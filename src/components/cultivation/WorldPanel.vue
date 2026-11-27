@@ -6,7 +6,7 @@ import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
-import { playerLookFromGear } from './paperDoll'
+import { faceDescription, playerLookFromGear } from './paperDoll'
 import { dyeColor } from './itemArt'
 
 const props = defineProps<{
@@ -17,6 +17,21 @@ const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
 const emit = defineEmits<{ command: [input: CultivationInput]; 'show-trip': [region: number, route: string] }>()
 const world = computed(() => props.player.world)
 const region = computed(() => props.catalog.world.regions.find(r => r.id === world.value.region))
+const inspecting = ref(false)
+const selectedTile = ref<{ x: number; y: number } | null>(null)
+const visitorsAtTile = computed(() => {
+  const tile = selectedTile.value
+  return tile ? world.value.nearby.filter(p => p.x === tile.x && p.y === tile.y) : []
+})
+
+function setInspection(active: boolean) {
+  inspecting.value = active
+  if (!active) selectedTile.value = null
+}
+function inspectTile(x: number, y: number) {
+  if (inspecting.value) selectedTile.value = { x, y }
+}
+watch([() => props.mode, () => world.value.region], () => setInspection(false))
 const regionalEncounters = computed(() => world.value.encounterJournal !== undefined && region.value?.encounter !== undefined)
 const localPages = computed(() => {
   if (regionalEncounters.value) return world.value.encounterJournal?.filter(page => page.region === world.value.region)
@@ -82,9 +97,28 @@ function enterRegion() {
       <RegionDrops :catalog="catalog" :region-id="destination" />
       <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
       <p v-if="previewSeed && destination !== world.region">{{ catalog.world.regions.find(r => r.id === destination)?.name }}染种 · {{ previewSeed.name }}可培育「{{ itemName(previewSeed.dye) || previewSeed.dye }}」。</p>
-      <p><strong>{{ region.name }}</strong> · 当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}），点选地块移动。</p>
-      <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked"
+      <div class="map-toolbar">
+        <span>当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}）</span>
+        <div class="map-modes" role="group" aria-label="地图操作">
+          <button type="button" :aria-pressed="!inspecting" @click="setInspection(false)">地块移动</button>
+          <button type="button" :aria-pressed="inspecting" @click="setInspection(true)">查看道友</button>
+        </div>
+      </div>
+      <p class="map-hint">{{ !inspecting ? '点选地块移动。' : world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
+      <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
+        :inspect="inspecting" :selected-tile="selectedTile" @inspect="inspectTile"
         :look="playerLookFromGear(player.gear)" :dye="dyeColor(catalog, player.gear.equipped.dye)" @move="travel" />
+      <section v-if="inspecting && selectedTile" class="tile-visitors" aria-label="地块道友">
+        <h3 aria-live="polite">地块（{{ selectedTile.x + 1 }}，{{ selectedTile.y + 1 }}） · {{ visitorsAtTile.length }} 位道友</h3>
+        <p v-if="!visitorsAtTile.length">这块地上暂时没有其他道友。</p>
+        <ul v-else class="visitor-cards">
+          <li v-for="(p, i) in visitorsAtTile" :key="i">
+            <strong>{{ p.name }}</strong>
+            <CultivationLook large :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" />
+            <small v-if="p.paperDoll?.face">{{ faceDescription(p.paperDoll.face) }}</small>
+          </li>
+        </ul>
+      </section>
       <p>{{ region.source }}</p>
       <div v-if="seed" class="seed-gather"><img :src="'/images/cultivation/seed-' + seed.region + '.webp'" width="56" height="56" loading="lazy" alt=""><p>{{ seed.name }} · 染方「{{ itemName(seed.dye) || seed.dye }}」<span v-if="gatherStatus"> · {{ gatherStatus }}</span></p>
         <button :disabled="locked || !!gatherStatus" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
@@ -177,6 +211,20 @@ function enterRegion() {
   </div>
 </template>
 <style scoped>
+.map-toolbar { margin-block-start: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .65rem; }
+.map-toolbar > span { font-size: .87rem; }
+.map-modes { display: inline-flex; align-items: stretch; border: 1px solid var(--cult-jade); border-radius: .35rem; overflow: hidden; }
+.map-modes button { min-height: 44px; margin: 0; padding: .4rem .75rem; border: 0; border-radius: 0; background: var(--fp-card); color: var(--fp-text); }
+.map-modes button[aria-pressed=true] { background: var(--cult-jade); color: var(--cult-paper); font-weight: 700; }
+.map-modes button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.cult-panel .map-hint { margin: .3rem 0 .5rem; font-size: .85rem; }
+.tile-visitors { margin-block: .6rem 1rem; padding: .75rem; border: 1px solid var(--fp-border); border-radius: .4rem; background: var(--fp-surface-subtle); }
+.tile-visitors h3 { margin: 0; font-size: 1rem; }
+.visitor-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); align-items: start; gap: .6rem; list-style: none; padding: 0; margin: .65rem 0 0; }
+.visitor-cards li { min-width: 0; display: grid; justify-items: center; gap: .2rem; padding: .55rem; border-radius: .3rem; background: var(--fp-card); text-align: center; overflow-wrap: anywhere; }
+.visitor-cards :deep(.dress-art), .visitor-cards :deep(.cult-avatar) { width: 96px; }
+.visitor-cards :deep(.cult-avatar) { height: 96px; }
+.visitor-cards :deep(.dress-name), .visitor-cards small { font-size: .8rem; line-height: 1.45; }
 .seed-gather, .guild-recipe, .guild-item, .encounter-enemy, .map-preview { display: flex; gap: .8rem; align-items: center; }
 .seed-gather { flex-wrap: wrap; margin-block: .75rem; }
 .seed-gather p { flex: 1 1 11rem; margin: 0; }

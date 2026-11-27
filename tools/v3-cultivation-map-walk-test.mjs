@@ -19,27 +19,47 @@ window.HTMLElement.prototype.animate = function (frames, options) {
   return animation
 }
 
-const source = new URL('../src/components/cultivation/CultivationTerrain.vue', import.meta.url).pathname
+const source = file => new URL('../src/components/cultivation/' + file, import.meta.url).pathname
 const Avatar = defineComponent({
   props: ['direction', 'walking', 'look', 'dye', 'size'],
-  setup(props) { return () => h('i', { 'data-direction': props.direction, 'data-walking': props.walking, 'data-dye': props.dye }) },
+  setup(props) { return () => h('i', {
+    'data-direction': props.direction, 'data-walking': props.walking, 'data-dye': props.dye, 'data-hair': props.look?.face?.hair, 'data-avatar': '',
+  }) },
 })
 globalThis.mapAvatarStub = Avatar
-const Terrain = (await import(await moduleFrom(source, { './CultivationAvatar.vue': moduleUrl('export default globalThis.mapAvatarStub') }))).default
-const area = ref({ id: 0, name: '青竹谷', width: 5, height: 5 })
+const art = {
+  './CultivationAvatar.vue': moduleUrl('export default globalThis.mapAvatarStub'),
+  './paperDoll': await moduleFrom(source('paperDoll.ts')),
+  './itemArt': await moduleFrom(source('itemArt.ts')),
+}
+const look = await moduleFrom(source('CultivationLook.vue'), art)
+const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
+const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
+  ...art, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+}))).default
+const regions = ['青竹谷', '云栖山'].map((name, id) => ({ id, name, width: 5, height: 5 }))
+const catalog = {
+  world: { regions, themes: [], limits: { normal: 6, elite: 2, explore: 3 } }, realms: [],
+  gear: { items: [{ id: 'fisher', name: '烟波钓客' }] },
+  journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
+}
 const actor = ref('A'), locked = ref(false), writes = []
-const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [] })
+const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, fusion: {}, collection: [], recent: [] })
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
-const dye = ref('#ae5544')
-const app = createApp({ render: () => h(Terrain, {
-  key: actor.value + '/' + area.value.id, region: area.value, world: world.value, locked: locked.value,
-  look: gear.value, dye: dye.value, onMove(x, y) { locked.value = true; writes.push({ action: 'travel', region: area.value.id, x, y }) },
+const dye = ref('map-red')
+const app = createApp({ render: () => h(WorldPanel, {
+  key: actor.value, catalog, mode: '大地图', locked: locked.value,
+  player: { realm: 0, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
+  onCommand(input) { locked.value = true; writes.push(input) },
 }) })
+app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
 app.mount('#app')
 const tile = (x,y) => document.querySelectorAll('.cult-map button')[y*5+x]
 const avatar = () => document.querySelector('.terrain-player i')
 const marker = () => document.querySelector('.terrain-player')
 const walking = () => avatar().dataset.walking === 'true'
+const modeButton = name => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === name)
+const tileCard = () => document.querySelector('[aria-label="地块道友"]')
 function update(x, y) { world.value = { ...world.value, x, y }; locked.value = false; return nextTick() }
 
 try {
@@ -48,6 +68,82 @@ try {
   assert.equal(avatar().dataset.direction, 'se')
   assert.equal(tile(2,2).disabled, true)
   assert.equal(document.querySelectorAll('.terrain-player').length, 1)
+
+  const publicLook = { robe: true, hat: false, basket: true, sword: false, face: { shape: 'heart', skin: 'rose', hair: 'twin', eyes: 'smile' } }
+  const nearby = [
+    { x: 1, y: 1, name: '望舒', outfit: 'future-cloud', dye: '', paperDoll: null },
+    { x: 1, y: 1, name: '小葵', outfit: '', dye: 'map-blue', paperDoll: publicLook },
+    { x: 1, y: 1, name: '听雪', outfit: 'fisher', dye: 'leaf-dye', paperDoll: null },
+    { x: 1, y: 1, name: '晚晴', outfit: '', dye: '', paperDoll: null },
+    { x: 2, y: 2, name: '秋白', outfit: 'future-cloud', dye: '', paperDoll: null },
+    { x: 2, y: 2, name: '归舟', outfit: '', dye: '', paperDoll: publicLook },
+    { x: 2, y: 2, name: '见山', outfit: 'fisher', dye: '', paperDoll: null },
+    { x: 0, y: 1, name: '青禾', outfit: 'unknown-outfit', dye: '', paperDoll: null },
+    { x: 0, y: 1, name: '轻帆', outfit: 'future-cloud', dye: '', paperDoll: null },
+  ]
+  world.value = { ...world.value, nearby, monsters: [{ x: 2, y: 2, name: '竹影狼', target: 'normal', hp: 10, maxHp: 10 }] }
+  await nextTick()
+  const painted = (x,y) => tile(x,y).querySelectorAll('[data-avatar], img[src*="outfit-"]')
+  assert.equal(painted(1,1).length, 2, '普通格最多画两位，人数仍包含其余道友')
+  assert.equal(painted(2,2).length, 1, '自己与魔兽同格时仍给一位道友留出位置')
+  assert.ok(tile(2,2).querySelector('img[src*="monster-"]'))
+  assert.match(tile(1,1).textContent, /4\s*人/)
+  assert.match(tile(2,2).textContent, /3\s*人/)
+  assert.match(tile(0,1).textContent, /2\s*人/)
+  const drawn = tile(1,1).querySelector('i[data-hair]')
+  assert.equal(drawn.dataset.hair, 'twin')
+  assert.equal(drawn.dataset.dye, '#5577aa', '同格道友只采用各自公开的面容与染方')
+  assert.ok(tile(1,1).querySelector('img[src$="outfit-fisher.webp"]'), '旧整套时装也有地图立绘')
+  assert.equal(painted(0,1).length, 0, '未知服装不借用其他人的画稿')
+  assert.match(tile(0,1).getAttribute('aria-label'), /青禾/)
+
+  modeButton('查看道友').click()
+  await nextTick()
+  assert.equal(tile(2,2).disabled, false, '查看时允许选自己的格子')
+  assert.equal(tile(4,4).disabled, true)
+  tile(2,2).click()
+  await nextTick()
+  assert.equal(tile(2,2).getAttribute('aria-pressed'), 'true')
+  const listedPeople = () => [...tileCard().querySelectorAll('li strong')].map(el => el.textContent)
+  assert.deepEqual(listedPeople(), ['秋白', '归舟', '见山'], '共格人数、名片和顺序包含未知装扮')
+  assert.equal(tile(2,2).querySelector('[data-avatar]').dataset.hair, 'twin', '绘制名额优先给可见装扮')
+  tile(0,1).click()
+  await nextTick()
+  assert.deepEqual(listedPeople(), ['青禾', '轻帆'])
+  assert.equal(tileCard().querySelector('[data-avatar], img'), null, '所有装扮未知时名片仍可查看，不借用默认立绘')
+  tile(1,1).click()
+  await nextTick()
+  assert.deepEqual(listedPeople(), ['望舒', '小葵', '听雪', '晚晴'])
+  assert.equal(tileCard().textContent.includes('归舟'), false)
+  world.value = { ...world.value, nearby: nearby.map(p => p.name === '小葵'
+    ? { ...p, paperDoll: { ...publicLook, face: { ...publicLook.face, hair: 'braid' } } }
+    : p) }
+  await nextTick()
+  for (const view of [tile(1,1), tileCard()]) {
+    assert.ok(view.querySelector('[data-hair=braid]'), '现有道友换装后，地块与打开的名片都随快照更新')
+    assert.equal(view.querySelector('[data-hair=twin]'), null)
+  }
+  world.value = { ...world.value, nearby: nearby.filter(p => p.y !== 1) }
+  await nextTick()
+  assert.match(tileCard().textContent, /这块地上暂时没有其他道友/)
+  assert.equal(tileCard().textContent.includes('小葵'), false, '刷新后不留已走道友的资料')
+  assert.equal(tile(1,1).disabled, true)
+  assert.deepEqual(writes, [], '切换查看、选格和刷新均不发移动命令')
+
+  tile(2,2).click()
+  await nextTick()
+  world.value = { ...world.value, region: 1 }
+  await nextTick()
+  assert.equal(modeButton('地块移动').getAttribute('aria-pressed'), 'true')
+  assert.equal(tileCard(), null, '换图清理选格，即使新图的相同坐标也有道友')
+  modeButton('查看道友').click(); await nextTick()
+  tile(2,2).click(); await nextTick()
+  modeButton('地块移动').click(); await nextTick()
+  assert.equal(tileCard(), null)
+  assert.equal(tile(2,2).disabled, true, '回到移动时本人格恢复禁用')
+  world.value = { ...world.value, region: 0, nearby: [], monsters: [] }
+  await nextTick()
+
   for (const [x,y,direction] of [[2,1,'n'], [3,1,'ne'], [3,2,'e'], [3,3,'se'], [2,3,'s'], [1,3,'sw'], [1,2,'w'], [1,1,'nw']]) {
     const count = writes.length
     tile(x,y).click()
@@ -112,13 +208,13 @@ try {
   Object.defineProperty(document, 'hidden', { value:false, configurable:true })
   tile(3,3).click(); await nextTick(); await update(3,3)
   const previousAccount = animations.at(-1)
-  actor.value='B'; dye.value='#5577aa'; await update(4,4)
+  actor.value='B'; dye.value='map-blue'; await update(4,4)
   assert.equal(previousAccount.cancelled, true)
   assert.equal(avatar().dataset.dye, '#5577aa')
   assert.equal(avatar().dataset.direction,'se')
   assert.equal(walking(),false)
   const beforeRegion = animations.length
-  area.value={...area.value,id:1,name:'云栖山'}; await update(2,2)
+  world.value={...world.value,region:1}; await update(2,2)
   assert.equal(animations.length,beforeRegion)
   assert.equal(listeners.size,1)
 } finally {
@@ -126,4 +222,4 @@ try {
   window.close()
 }
 assert.equal(listeners.size,0)
-console.log('PASS 玩家地图权威定位、八方向移动、转向、失败、减少动态与换号清理')
+console.log('PASS 地图同格道友装扮、只读查看、刷新清理、八方向移动与换号')

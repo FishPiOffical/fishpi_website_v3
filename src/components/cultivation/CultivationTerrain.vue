@@ -3,15 +3,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
 import type { AvatarDirection } from './qAvatar'
 import CultivationAvatar from './CultivationAvatar.vue'
+import CultivationLook from './CultivationLook.vue'
+import { outfitArtBase } from './itemArt'
 
 const props = defineProps<{
   region: CultivationCatalog['world']['regions'][number]
+  catalog: CultivationCatalog
   world: CultivationState['world']
   look: CultivationPaperDoll
   dye?: string
   locked: boolean
+  inspect?: boolean
+  selectedTile?: { x: number; y: number } | null
 }>()
-const emit = defineEmits<{ move: [x: number, y: number] }>()
+const emit = defineEmits<{ move: [x: number, y: number]; inspect: [x: number, y: number] }>()
 const tiles = computed(() => {
   const { region: area, world } = props
   return Array.from({ length: area.width * area.height }, (_, i) => {
@@ -19,9 +24,11 @@ const tiles = computed(() => {
     const here = x === world.x && y === world.y
     const monster = world.monsters.find(m => m.x === x && m.y === y)
     const others = world.nearby.filter(p => p.x === x && p.y === y)
-    return { x, y, here, monster, others }
+    const visitors = others.filter(p => p.paperDoll || outfitArtBase(p.outfit)).slice(0, here || monster ? 1 : 2)
+    return { x, y, here, monster, others, visitors }
   })
 })
+const sharesPlayerTile = computed(() => tiles.value.some(t => t.here && t.visitors.length))
 
 const compass: readonly AvatarDirection[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne']
 const marker = ref<HTMLElement | null>(null)
@@ -31,7 +38,12 @@ let requested: { x: number; y: number } | null = null
 let movement: Animation | null = null
 let motionPreference: MediaQueryList | undefined
 
-function choose(x: number, y: number) {
+function choose(tile: typeof tiles.value[number]) {
+  const { x, y } = tile
+  if (props.inspect) {
+    if (tile.others.length) emit('inspect', x, y)
+    return
+  }
   if (requested || props.locked || (props.world.x === x && props.world.y === y)) return
   const target = { x, y }
   requested = target
@@ -101,17 +113,23 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
 <template>
   <div class="terrain">
     <img class="terrain-ground" :src="'/images/cultivation/map-' + region.id + '.webp'" width="640" height="640" alt="">
-    <div class="cult-map" :style="{ gridTemplateColumns: 'repeat(' + region.width + ', minmax(0, 1fr))', gridTemplateRows: 'repeat(' + region.height + ', minmax(0, 1fr))' }" role="group" :aria-label="region.name + '地图'">
-      <button v-for="tile in tiles" :key="tile.x + '-' + tile.y" :class="{current: tile.here, occupied: tile.monster}"
-        :aria-label="[tile.x + 1, tile.y + 1, tile.here ? '我在这里' : '', tile.monster?.name, ...tile.others.map(p => p.name)].filter(Boolean).join('，')"
-        :disabled="locked || tile.here" @click="choose(tile.x, tile.y)">
+    <div class="cult-map" :class="{ 'inspect-mode': inspect }" :style="{ gridTemplateColumns: 'repeat(' + region.width + ', minmax(0, 1fr))', gridTemplateRows: 'repeat(' + region.height + ', minmax(0, 1fr))' }" role="group" :aria-label="region.name + '地图'">
+      <button v-for="tile in tiles" :key="tile.x + '-' + tile.y" type="button"
+        :class="{ current: tile.here, occupied: tile.monster, visited: tile.visitors.length }"
+        :aria-label="[tile.x + 1, tile.y + 1, tile.here ? '我在这里' : '', tile.monster?.name, tile.others.length ? tile.others.length + ' 位道友' : '', ...tile.others.map(p => p.name)].filter(Boolean).join('，')"
+        :aria-pressed="inspect && tile.others.length ? selectedTile?.x === tile.x && selectedTile.y === tile.y : undefined"
+        :disabled="inspect ? !tile.others.length : locked || tile.here" @click="choose(tile)">
         <img v-if="tile.monster && ['normal','elite'].includes(tile.monster.target)" class="terrain-marker"
           :src="'/images/cultivation/monster-' + region.id + '-' + tile.monster.target + '.webp'" width="52" height="52" alt="">
+        <span v-if="tile.visitors.length" class="visitors" :class="{ pair: tile.visitors.length > 1 }" aria-hidden="true">
+          <CultivationLook v-for="(p, i) in tile.visitors" :key="i" marker
+            :catalog="catalog" :paper-doll="p.paperDoll" :outfit="p.outfit" :dye="p.dye" />
+        </span>
         <span v-if="tile.monster" class="beast-label">{{ tile.monster.target === 'elite' ? '精英' : '魔兽' }}</span>
         <span v-if="tile.others.length" class="visitor-label">{{ tile.others.length }} 人</span>
       </button>
     </div>
-    <div ref="marker" class="terrain-player" aria-hidden="true" :style="{
+    <div ref="marker" class="terrain-player" :class="{ shared: sharesPlayerTile && !walking }" aria-hidden="true" :style="{
       width: 100 / region.width + '%', height: 100 / region.height + '%', transform: tileTransform(world.x, world.y)
     }">
       <span class="here-label">我</span>
@@ -126,10 +144,21 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
 .terrain .cult-map { position: absolute; inset: 0; gap: 0; }
 .terrain .cult-map button { position: relative; display: block; padding: 0; border-radius: 0; min-height: 0; border: 1px solid rgb(247 247 223 / 39%); background: transparent; }
 .terrain .cult-map button.current { box-shadow: inset 0 0 0 2px #204d43; background: rgb(255 255 255 / 10%); }
+.terrain .inspect-mode button.occupied:disabled { opacity: 1; }
+.terrain .cult-map button[aria-pressed=true] { box-shadow: inset 0 0 0 3px #ffeba7, inset 0 0 0 5px #385a4b; }
 .terrain .cult-map button:focus-visible { outline: 3px solid #102c23; outline-offset: -4px; z-index: 1; }
 .terrain .cult-map button:enabled:hover { background: rgb(255 249 219 / 23%); }
 .terrain-marker { position: absolute; inset: 3% 12% 15%; width: 76%; height: 82%; object-fit: contain; filter: drop-shadow(0 1px 2px #eff4df); }
-.terrain .cult-map button span { position: absolute; font: 650 clamp(.62rem, 2vw, .78rem)/1.3 system-ui, sans-serif; padding: 0 .25em; border-radius: .18em; }
+.visitors { position: absolute; inset: 8% 4% 0; display: grid; place-items: end center; pointer-events: none; }
+.visitors.pair .dress--marker { position: absolute; bottom: 0; left: -3%; width: 66%; height: auto; aspect-ratio: 1; }
+.visitors.pair .dress--marker + .dress--marker { left: auto; right: -3%; bottom: 5%; }
+.current .visitors { inset: auto 0 0 auto; width: 60%; aspect-ratio: 1; }
+.occupied:not(.current) .visitors { inset: auto auto 0 -1%; width: 65%; aspect-ratio: 1; }
+.terrain .cult-map button.visited.occupied .terrain-marker { inset: 10% 0 auto auto; width: 54%; height: 62%; }
+.terrain .cult-map button.current.visited.occupied .terrain-marker { inset: 0 auto auto 28%; width: 44%; height: 42%; }
+.terrain .cult-map button.visited.occupied:not(.current) .beast-label { inset: auto 4% 3% auto; transform: none; }
+.terrain .cult-map button.current.visited.occupied .beast-label { inset: 29% 50% auto auto; }
+.beast-label, .visitor-label { position: absolute; font: 650 clamp(.62rem, 2vw, .78rem)/1.3 system-ui, sans-serif; padding: 0 .25em; border-radius: .18em; }
 .here-label { position: absolute; inset: 3% auto auto 3%; padding: 0 .25em; border-radius: .18em; background: #28594c; color: white; font: 650 clamp(.62rem, 2vw, .78rem)/1.3 system-ui, sans-serif; }
 .visitor-label { inset: 3% 3% auto auto; background: #fffcdd; color: #28392f; }
 .beast-label { inset: auto 50% 3% auto; transform: translateX(50%); white-space: nowrap; color: #fff9e5; background: #614d3e; }
@@ -142,4 +171,5 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
   pointer-events: none;
 }
 .terrain .cult-map button.current .terrain-marker { inset: 2% 0 auto auto; width: 49%; height: 57%; }
+.terrain-player.shared .cult-avatar { justify-self: start; align-self: end; width: 68%; height: auto; aspect-ratio: 1; }
 </style>

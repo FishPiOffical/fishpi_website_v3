@@ -4,12 +4,18 @@ const pills = new Set(['qi', 'spirit', 'barrier', 'entry', 'guard', 'violet', 'r
 const gear = new Set(['bamboo-sword', 'linen-robe', 'wood-seal', 'tide-sword', 'rain-robe', 'tide-seal'])
 const shopColors = new Map([['leaf-dye', '#588260'], ['rose-dye', '#aa5156']])
 
+export function outfitArtBase(outfit: string) {
+  if (outfit === '') return '/images/cultivation/outfit-robe'
+  if (outfit === 'fisher') return '/images/cultivation/outfit-fisher'
+}
+
 export function pillArt(id: string) {
   return pills.has(id) ? '/images/cultivation/pill-' + id + '.webp' : undefined
 }
 
 export function gearArt(item: CultivationGearItem) {
-  if (item.id === 'fisher') return '/images/cultivation/outfit-fisher.webp'
+  const outfit = item.id && outfitArtBase(item.id)
+  if (outfit) return outfit + '.webp'
   return gear.has(item.id) ? '/images/cultivation/gear-' + item.id + '.webp' : undefined
 }
 
