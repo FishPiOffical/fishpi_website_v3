@@ -84,7 +84,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <div :key="game.owner">
         <template v-if="tab === '洞府'">
           <div class="cult-panel"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" /><p v-if="framed">悬挂画页 · {{ framed.story }}</p></div>
-          <GroveCompanion :world="game.state.world" :regions="game.catalog.world.regions" @visit="openMap" />
+          <GroveCompanion :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm" @visit="openMap" />
           <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <JourneyPanel garden @show-region="openMap" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <RubbingPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />

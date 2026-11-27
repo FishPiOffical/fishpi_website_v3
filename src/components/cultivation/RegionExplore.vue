@@ -4,6 +4,7 @@ import type { CultivationCatalog, CultivationState, CultivationInput } from '@/a
 
 const props = defineProps<{
   area: CultivationCatalog['world']['regions'][number]
+  pages: NonNullable<CultivationState['world']['groveJournal']>
   regional: boolean
   pet: NonNullable<CultivationState['world']['companion']> | null
   locked: boolean
@@ -11,6 +12,9 @@ const props = defineProps<{
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const legendId = useId()
 const path = ref<'' | 'footprints' | 'scent'>('')
+function status(route: 'footprints' | 'scent') {
+  return props.pages.some(page => page.path === route) ? '已收录' : '未收录'
+}
 function explore() {
   if (props.locked) return
   const region = props.regional ? props.area.id : undefined
@@ -22,9 +26,9 @@ function explore() {
   <form :aria-labelledby="legendId" @submit.prevent="explore">
     <fieldset class="cult-choices"><legend :id="legendId">{{ area.name }}奇遇</legend>
       <label><input v-model="path" type="radio" name="encounter-path" value="footprints">
-        独行 · {{ area.encounter?.footprints ?? '沿脚印寻踪' }}</label>
+        独行 · {{ area.encounter?.footprints ?? '沿脚印寻踪' }} · {{ status('footprints') }}</label>
       <label><input v-model="path" type="radio" name="encounter-path" value="scent" :disabled="!pet">
-        {{ pet ? '携' + pet.name : '需灵宠' }} · {{ area.encounter?.scent ?? '循气味寻踪' }}</label>
+        {{ pet ? '携' + pet.name : '需灵宠' }} · {{ area.encounter?.scent ?? '循气味寻踪' }} · {{ status('scent') }}</label>
     </fieldset>
     <small>出发用一次地图探索。第一次走完本图的这条路线会记入洞府手记。</small>
     <button type="submit" class="cult-primary" :disabled="locked || !path || (path === 'scent' && !pet)">出发寻踪</button>

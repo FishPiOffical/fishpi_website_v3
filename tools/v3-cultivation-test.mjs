@@ -157,6 +157,12 @@ const grovePage = { ...firstPage, region: 0 }
 const seaPage = { ...firstPage, region: 6, title: '星罗海的回声' }
 fixture.world.encounterJournal = [grovePage, seaPage]
 assert.deepEqual((await readCultivation()).world.encounterJournal, [grovePage, seaPage], '同一路线在两张地图分别收藏')
+const soloPage = { ...firstPage, path: 'footprints', companion: null }
+fixture.world.encounterJournal = [{ ...soloPage, region: 0 }, { ...soloPage, region: 1 }]
+assert.deepEqual((await readCultivation()).world.encounterJournal, [...fixture.world.encounterJournal, grovePage],
+  '同毫秒的三条路线独立收录，同时补回仅在旧字段返回的青竹谷携宠手记')
+fixture.world.encounterJournal = [{ ...grovePage, title: '统一手记原题' }]
+assert.deepEqual((await readCultivation()).world.encounterJournal, fixture.world.encounterJournal, '相同地区和路线只保留统一手记的一份')
 for (const badPages of [[grovePage, grovePage], [{ ...seaPage, region: 9 }], [firstPage], [{ ...seaPage, companion: null }]]) {
   fixture.world.encounterJournal = badPages
   await assert.rejects(readCultivation, e => e.code === 'invalid_response')

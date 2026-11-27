@@ -1,21 +1,37 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { formatDateTime } from '@/utils/time'
 import { petSpeciesChoices } from '@/components/pets/species'
 import { petPortrait } from '@/components/pets/animations'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 
-const props = defineProps<{ world: CultivationState['world']; regions: CultivationCatalog['world']['regions'] }>()
+const props = defineProps<{ world: CultivationState['world']; catalog: CultivationCatalog; realm: number }>()
 defineEmits<{ visit: [region: number] }>()
 const pet = computed(() => props.world.companion)
 const portrait = computed(() => pet.value && petPortrait(pet.value.species))
 const speciesName = computed(() => petSpeciesChoices.find(s => s.id === pet.value?.species)?.name)
 const allRegions = computed(() => props.world.encounterJournal !== undefined)
 const pages = computed(() => props.world.encounterJournal ?? (props.world.groveJournal ?? []).map(page => ({ ...page, region: 0 })))
-const groups = computed(() => props.regions.map(area => ({
-  area, pages: pages.value.filter(page => page.region === area.id),
-})).filter(group => group.pages.length))
-const destination = computed(() => props.regions.find(r => r.id === (allRegions.value ? props.world.region : 0)))
+const paths = ['footprints', 'scent'] as const
+const oldGroveRoutes = { footprints: '沿脚印寻踪', scent: '循气味寻踪' }
+const missingOnly = ref(false)
+const groups = computed(() => {
+  return props.catalog.world.regions.flatMap(area => {
+    if (!allRegions.value && area.id !== 0) return []
+    const titles = area.encounter ?? (area.id === 0 ? oldGroveRoutes : undefined)
+    const recorded = pages.value.filter(page => page.region === area.id)
+    const routes = paths.flatMap(path => {
+      const page = recorded.find(entry => entry.path === path)
+      const title = page?.title ?? titles?.[path]
+      if (!title || (missingOnly.value && page)) return []
+      return [{ path, title, page }]
+    })
+    if (!routes.length) return []
+    const realmName = props.catalog.realms.find(realm => realm.id === area.id)?.name
+    return [{ area, routes, count: recorded.length, realmName }]
+  })
+})
+const destination = computed(() => props.catalog.world.regions.find(r => r.id === (allRegions.value ? props.world.region : 0)))
 </script>
 <template>
   <section v-if="world.groveJournal !== undefined" class="cult-panel">
@@ -30,13 +46,20 @@ const destination = computed(() => props.regions.find(r => r.id === (allRegions.
     <p v-else>你可以独自出门寻踪，也可以先到<RouterLink to="/pets">宠物家园领养灵宠</RouterLink>。</p>
     <button v-if="destination" type="button" @click="$emit('visit', destination.id)">前往{{ destination.name }}</button>
     <details><summary>{{ allRegions ? '九境奇遇手记' : '青竹谷奇遇手记' }}（{{ pages.length }} / {{ allRegions ? 18 : 2 }}）</summary>
-      <p v-if="!pages.length">第一次走完一张地图的独行或携宠路线，就能留下这一页。</p>
+      <label class="cult-check"><input v-model="missingOnly" type="checkbox">只看未收录</label>
+      <p v-if="missingOnly && !groups.length">当前路线目录里没有未收录的手记。</p>
       <details v-for="group in groups" :key="group.area.id" class="journal-region">
-        <summary>{{ group.area.name }}（{{ group.pages.length }} / 2）</summary>
-        <ul class="cult-list"><li v-for="page in group.pages" :key="page.path">
-          <div><strong>{{ page.title }}</strong><small>{{ page.companion ? '同行 · ' + page.companion.name : '独行' }} · {{ formatDateTime(page.at) }}</small>
-            <p>{{ page.story }}</p></div>
+        <summary>{{ group.area.name }}（{{ group.count }} / 2）<span v-if="group.area.id > realm"> · {{ group.realmName ? group.realmName + '解锁' : '境界未解锁' }}</span></summary>
+        <ul class="cult-list"><li v-for="route in group.routes" :key="route.path">
+          <div><strong>{{ route.title }}</strong>
+            <template v-if="route.page">
+              <small>已收录 · {{ route.page.companion ? '同行 · ' + route.page.companion.name : '独行' }} · {{ formatDateTime(route.page.at) }}</small>
+              <p>{{ route.page.story }}</p>
+            </template>
+            <small v-else>{{ route.path === 'footprints' ? '独行' : '携宠' }} · 未收录<span v-if="route.path === 'scent' && !pet"> · 需领养灵宠</span></small>
+          </div>
         </li></ul>
+        <button type="button" @click="$emit('visit', group.area.id)">查看{{ group.area.name }}地图</button>
       </details>
     </details>
   </section>

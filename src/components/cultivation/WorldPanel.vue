@@ -12,6 +12,10 @@ const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const world = computed(() => props.player.world)
 const region = computed(() => props.catalog.world.regions.find(r => r.id === world.value.region))
 const regionalEncounters = computed(() => world.value.encounterJournal !== undefined && region.value?.encounter !== undefined)
+const localPages = computed(() => {
+  if (regionalEncounters.value) return world.value.encounterJournal?.filter(page => page.region === world.value.region)
+  if (world.value.region === 0) return world.value.groveJournal
+})
 const exploreLocked = computed(() => props.locked || world.value.daily.explore >= props.catalog.world.limits.explore
   || props.player.serverNow < world.value.nextExploreAt)
 const tiles = computed(() => {
@@ -94,10 +98,12 @@ function enterRegion() {
       </div>
       <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
         普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
-      <p v-if="destination !== world.region && previewRegion?.encounter">进入{{ previewRegion.name }}后可探索「{{ previewRegion.encounter.footprints }}」或携宠走「{{ previewRegion.encounter.scent }}」。</p>
-      <RegionExplore v-else-if="regionalEncounters || (world.region === 0 && world.groveJournal !== undefined)"
+      <template v-if="destination !== world.region">
+        <p v-if="world.encounterJournal !== undefined && previewRegion?.encounter">进入{{ previewRegion.name }}后可探索「{{ previewRegion.encounter.footprints }}」或携宠走「{{ previewRegion.encounter.scent }}」。</p>
+      </template>
+      <RegionExplore v-else-if="localPages !== undefined"
         :key="world.region + '/' + (world.companion?.id ?? '')" :pet="world.companion ?? null"
-        :area="region" :regional="regionalEncounters" :locked="exploreLocked"
+        :area="region" :pages="localPages" :regional="regionalEncounters" :locked="exploreLocked"
         @command="emit('command', $event)" />
       <button v-else class="cult-primary" :disabled="exploreLocked" @click="emit('command', { action: 'explore' })">探索当前地块</button>
       <small v-if="world.nextExploreAt > player.serverNow">下次探索 {{ new Date(world.nextExploreAt).toLocaleTimeString('zh-CN') }}</small>

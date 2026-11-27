@@ -136,7 +136,16 @@ const readWorld = fields({
 function world(value: unknown) {
   const location = readWorld(value)
   if ((location.companion === undefined) !== (location.groveJournal === undefined)) return invalid()
-  if (location.encounterJournal !== undefined && location.companion === undefined) return invalid()
+  const journal = location.encounterJournal
+  if (journal !== undefined) {
+    if (location.groveJournal === undefined) return invalid()
+    // 过渡版本可能仍只在青竹谷旧字段返回部分首篇。每张地图按路线收藏，时间相同也可能是两页。
+    const missing = location.groveJournal.filter(page => !journal.some(entry => entry.region === 0 && entry.path === page.path))
+    if (missing.length) {
+      const combined = [...journal, ...missing.map(page => ({ ...page, region: 0 }))]
+      location.encounterJournal = encounterJournal(combined.sort((a, b) => a.at - b.at))
+    }
+  }
   return location
 }
 const log = fields({ action: string, at: number, result: record })

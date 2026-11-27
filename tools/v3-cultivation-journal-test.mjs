@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { JSDOM } from 'jsdom'
+import ts from 'typescript'
+
+const { window } = new JSDOM('<main id="app"></main>')
+for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
+const { createApp, h, nextTick, ref } = await import('vue')
+const { parse, compileScript } = await import('@vue/compiler-sfc')
+const file = new URL('../src/components/cultivation/GroveCompanion.vue', import.meta.url)
+const { descriptor } = parse(await readFile(file, 'utf8'), { filename: file.pathname })
+const script = compileScript(descriptor, { id: 'grove-journal', inlineTemplate: true })
+const { outputText } = ts.transpileModule(script.content, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+})
+const js = outputText.replace(/from (['"])vue\1/g, "from '" + import.meta.resolve('vue') + "'")
+  .replace(/from (['"])@\/(.*?)\1/g, (_, quote, path) => 'from ' + quote + new URL('../src/' + path + '.ts', import.meta.url).href + quote)
+const { default: GroveCompanion } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+
+const regions = Array.from({ length: 9 }, (_, id) => ({
+  id, name: '地图' + id, encounter: { footprints: '足迹' + id, scent: '气味' + id },
+}))
+const catalog = ref({ world: { regions }, realms: regions.map(({ id }) => ({ id, name: '境界' + id })) })
+const pet = { id: '1', name: '旧灵宠', species: 'momota' }
+const pages = regions.flatMap(({ id }) => ['footprints', 'scent'].map(path => ({
+  region: id, path, title: '初访' + id + path, story: '旧见闻' + id + path,
+  companion: path === 'scent' ? pet : null, at: 1000,
+})))
+const world = ref({ region: 0, companion: null, groveJournal: [], encounterJournal: [] })
+const visits = []
+const app = createApp({ render: () => h(GroveCompanion, {
+  catalog: catalog.value, realm: 0, world: world.value, onVisit: region => visits.push(region),
+}) })
+app.component('RouterLink', { setup: (_, { slots }) => () => h('a', slots.default?.()) })
+app.mount('#app')
+
+const summaries = () => [...document.querySelectorAll('details details > summary')].map(s => s.textContent)
+const rows = () => [...document.querySelectorAll('details li')].map(li => li.textContent)
+const filter = () => document.querySelector('input[type=checkbox]').click()
+try {
+  assert.equal(summaries().length, 9)
+  assert.equal(rows().length, 18)
+  assert.ok(rows().every(text => text.includes('未收录')))
+  assert.ok(summaries()[8].includes('境界8'))
+
+  world.value.encounterJournal = pages.slice(0, -1)
+  await nextTick()
+  assert.ok(rows().some(text => text.includes('旧灵宠') && text.includes('旧见闻0scent')))
+  filter()
+  await nextTick()
+  assert.equal(summaries().length, 1)
+  assert.ok(summaries()[0].includes('地图8'))
+  assert.equal(rows().length, 1)
+  assert.match(rows()[0], /气味8.*携宠.*未收录/)
+  assert.deepEqual(visits, [])
+  document.querySelector('details details button').click()
+  assert.deepEqual(visits, [8])
+  assert.equal(world.value.region, 0)
+  assert.equal(world.value.encounterJournal.length, 17)
+  world.value.encounterJournal = pages
+  await nextTick()
+  assert.equal(summaries().length, 0)
+  assert.match(document.body.textContent, /没有未收录/)
+  filter()
+  await nextTick()
+
+  const { region: legacyRegion, ...grovePage } = pages[1]
+  world.value = { region: legacyRegion, companion: null, groveJournal: [grovePage] }
+  await nextTick()
+  assert.equal(summaries().length, 1)
+  assert.ok(rows().some(text => text.includes('旧见闻0scent')))
+  assert.ok(!document.body.textContent.includes('地图8'))
+
+  // 同一次滚动升级可能先读到旧目录，再读到含九图收藏的本人状态。
+  catalog.value.world.regions = regions.map(({ id, name }) => ({ id, name }))
+  world.value.encounterJournal = [pages[1], pages[17]]
+  await nextTick()
+  assert.equal(summaries().length, 2)
+  assert.ok(rows().some(text => text.includes('旧见闻8scent')))
+  assert.ok(!rows().some(text => text.includes('足迹8')))
+} finally {
+  app.unmount()
+  window.close()
+}
+console.log('PASS 洞府手记九图缺页、预览地图和新旧目录兼容')
