@@ -28,6 +28,11 @@ function schedule() {
   if (Number.isFinite(next)) timer = setTimeout(refresh, Math.max(500, Math.min(2147483647, next - estimatedNow + 100)))
 }
 function visibility() { if (document.hidden) clearTimeout(timer); else refresh() }
+function realmPercent(xp: number, threshold: number) {
+  if (threshold <= 0) return '未知'
+  const hundredths = Math.floor(xp * 10000 / threshold)
+  return xp > 0 && hundredths === 0 ? '不足 0.01%' : (hundredths / 100) + '%'
+}
 watch(() => game.owner, () => { tab.value = '洞府'; refresh() }, { flush: 'post' })
 watch(tab, () => {
   if (game.state && Date.now() - game.receivedAt >= 15000 && !game.pending) refresh()
@@ -59,7 +64,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <div><span>气血</span><strong>{{ game.state.hp.toLocaleString() }} / {{ game.state.maxHp.toLocaleString() }}</strong></div>
         <div class="cult-xp"><label for="cult-xp">本境修为 <b>{{ game.state.xp.toLocaleString() }} / {{ game.state.threshold.toLocaleString() }}</b></label>
           <progress id="cult-xp" :max="game.state.threshold" :value="game.state.xp"></progress>
-          <small>每日自然修为 {{ game.state.daily.toLocaleString() }} · 本境丹药加成已用 {{ game.state.bonusUsed.toLocaleString() }} / {{ game.state.bonusLimit.toLocaleString() }}</small>
+          <small>每日自然修为 {{ game.state.daily.toLocaleString() }} · 本境丹药修为加成已用 {{ realmPercent(game.state.bonusUsed, game.state.threshold) }}（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</small>
         </div>
       </section>
       <nav class="cult-nav" aria-label="修仙玩法"><button v-for="name in tabs" :key="name" :aria-current="tab === name ? 'page' : undefined" @click="tab = name">{{ name }}</button></nav>

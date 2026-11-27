@@ -35,7 +35,7 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
           <caption>{{ realmAt(player.realm)?.name }}阶 · {{ pillName(recipe.id, player.realm) }}药效</caption>
           <thead><tr><th scope="col">品质</th><th scope="col">药效</th></tr></thead>
           <tbody><tr v-for="(name, i) in catalog.grades" :key="name"><th scope="row">{{ name }}</th>
-            <td>{{ recipe.effectLabels[i] }}<template v-if="recipe.id === 'qi'">（{{ Math.floor(player.threshold * (recipe.effects[i] ?? 0) / 100).toLocaleString() }} 修为）</template></td>
+            <td>{{ recipe.effectLabels[i] }}</td>
           </tr></tbody>
         </table></div>
         <label>投入药引
@@ -67,7 +67,10 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
     <ul v-else class="cult-list">
       <li v-for="stack in player.inventory" :key="[stack.realm, stack.pill, stack.grade].join('-')">
         <div><strong>{{ realmAt(stack.realm)?.name }}阶 · {{ catalog.grades[stack.grade] }}{{ pillName(stack.pill, stack.realm) }}</strong> × {{ stack.quantity }}
-          <small v-if="stack.realm !== player.realm">适用于{{ realmAt(stack.realm)?.name }}境</small>
+          <template v-if="stack.realm !== player.realm">
+            <small>{{ catalog.pills.find(p => p.id === stack.pill)?.effectLabels[stack.grade] }}</small>
+            <small>适用于{{ realmAt(stack.realm)?.name }}境</small>
+          </template>
           <template v-else-if="['guard', 'violet'].includes(stack.pill)"><small>在洞府渡劫时选择，本次使用。</small></template>
           <template v-else><small>{{ effect(stack.pill, stack.grade)?.detail }}</small>
             <small v-if="!effect(stack.pill, stack.grade)?.usable">{{ effect(stack.pill, stack.grade)?.reason }}</small></template>
