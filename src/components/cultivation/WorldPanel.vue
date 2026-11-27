@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import GroveExplore from './GroveExplore.vue'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
@@ -89,7 +90,11 @@ function enterRegion() {
       </div>
       <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
         普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
-      <button class="cult-primary" :disabled="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>
+      <GroveExplore v-if="world.region === 0 && world.groveJournal !== undefined"
+        :key="world.companion?.id" :pet="world.companion ?? null"
+        :locked="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt"
+        @command="emit('command', $event)" />
+      <button v-else class="cult-primary" :disabled="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>
       <small v-if="world.nextExploreAt > player.serverNow">下次探索 {{ new Date(world.nextExploreAt).toLocaleTimeString('zh-CN') }}</small>
       <template v-for="m in activeMonsters" :key="m.target">
         <p>{{ m.name }} · 气血 {{ m.hp }} / {{ m.maxHp }}</p>

@@ -101,7 +101,10 @@ function rewardMode(value: unknown) {
   if (value === null || value === 'reward' || value === 'assist') return value
   return invalid()
 }
-const world = fields({
+const readCompanion = fields({ id: string, name: string, species: string })
+const companion = (v: unknown) => v === null ? null : readCompanion(v)
+const groveEntry = fields({ path: oneOf('footprints','scent'), title: string, story: string, at: natural, companion })
+const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string })),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural })),
@@ -110,8 +113,15 @@ const world = fields({
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
     catalysts: array(number), stones: number, at: number })),
   daily: fields({ date: string, ...quotas }),
+  companion: (v: unknown) => v === undefined ? undefined : companion(v),
+  groveJournal: (v: unknown) => v === undefined ? undefined : array(groveEntry)(v),
   fusion: fields({ pet: boolean, garage: boolean, partners: boolean }), nextAttackAt: number, nextExploreAt: number,
 })
+function world(value: unknown) {
+  const location = readWorld(value)
+  if ((location.companion === undefined) !== (location.groveJournal === undefined)) return invalid()
+  return location
+}
 const log = fields({ action: string, at: number, result: record })
 const state = fields({
   gear: gearState, journey: journeyState,
@@ -145,6 +155,8 @@ export type CultivationInput =
   | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
   | { action: 'guild-craft'; realm: number }
   | { action: 'explore' | 'guild-leave' }
+  | { action: 'explore'; path: 'footprints' }
+  | { action: 'explore'; path: 'scent'; petId: string }
   | { action: 'guild-create'; name: string; theme: number }
   | { action: 'guild-join'; guildId: string }
 

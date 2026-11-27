@@ -141,6 +141,20 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 }
 catalog.journey.seeds = []
 
+const { readCultivation } = await import(api)
+const oldWorld = (await readCultivation()).world
+assert.equal(oldWorld.groveJournal, undefined, '旧版未返回奇遇时继续使用普通探索')
+const pet = { id: 'pet-9', name: '小团', species: 'yubingmiao' }
+const firstPage = { path: 'scent', title: '竹林深处', story: '足印通向清泉。', at: 1000, companion: { ...pet } }
+fixture.world.companion = null
+await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+fixture.world.groveJournal = [firstPage]
+assert.deepEqual((await readCultivation()).world.groveJournal[0].companion, pet, '换宠后旧手记保留同伴')
+fixture.world.companion = { ...pet, id: 'new-pet', name: '阿禾' }
+assert.equal((await readCultivation()).world.companion.name, '阿禾')
+delete fixture.world.groveJournal
+delete fixture.world.companion
+
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })
 auth.account = { oId: 'second' }

@@ -18,6 +18,14 @@ const availableGrade = computed(() => props.catalog.catalysts.reduce((best, _, i
 function effect(pill: string, grade: number) {
   return props.player.previews.find(row => row.pill === pill && row.grade === grade)
 }
+function protectionDetail(pill: string, grade: number) {
+  const { trial } = props.player
+  const option = trial.options.find(o => o.guard === pill && o.grade === grade)
+  if (props.player.ascended) return '已飞升。'
+  if (!option) return '本关护劫效果暂不可用。'
+  if (!option.consumes) return '本关必成，保留这枚丹药。'
+  return `本关成功率 ${trial.chance}% → ${option.chance}%，实际增加 ${option.chance - trial.chance} 个百分点。`
+}
 function use(pill: string, realm: number, grade: number) { emit('command', { action: 'use', pill, realm, grade }) }
 </script>
 
@@ -71,7 +79,10 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
             <small>{{ catalog.pills.find(p => p.id === stack.pill)?.effectLabels[stack.grade] }}</small>
             <small>适用于{{ realmAt(stack.realm)?.name }}境</small>
           </template>
-          <template v-else-if="['guard', 'violet'].includes(stack.pill)"><small>在洞府渡劫时选择，本次使用。</small></template>
+          <template v-else-if="['guard', 'violet'].includes(stack.pill)">
+            <small>{{ catalog.pills.find(p => p.id === stack.pill)?.effectLabels[stack.grade] }}</small>
+            <small>{{ protectionDetail(stack.pill, stack.grade) }}在洞府渡劫时选择。</small>
+          </template>
           <template v-else><small>{{ effect(stack.pill, stack.grade)?.detail }}</small>
             <small v-if="!effect(stack.pill, stack.grade)?.usable">{{ effect(stack.pill, stack.grade)?.reason }}</small></template>
         </div>
