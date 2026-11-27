@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
-import GroveExplore from './GroveExplore.vue'
+import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
@@ -11,6 +11,9 @@ const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const world = computed(() => props.player.world)
 const region = computed(() => props.catalog.world.regions.find(r => r.id === world.value.region))
+const regionalEncounters = computed(() => world.value.encounterJournal !== undefined && region.value?.encounter !== undefined)
+const exploreLocked = computed(() => props.locked || world.value.daily.explore >= props.catalog.world.limits.explore
+  || props.player.serverNow < world.value.nextExploreAt)
 const tiles = computed(() => {
   const area = region.value
   if (!area) return []
@@ -27,6 +30,7 @@ const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === w
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const guildName = ref(''), themeId = ref(0), joinId = ref('')
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
+const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
 const regionPicker = ref<HTMLSelectElement | null>(null)
 onMounted(() => {
   if (props.mode === '大地图' && props.initialRegion === destination.value) {
@@ -90,11 +94,12 @@ function enterRegion() {
       </div>
       <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
         普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
-      <GroveExplore v-if="world.region === 0 && world.groveJournal !== undefined"
-        :key="world.companion?.id" :pet="world.companion ?? null"
-        :locked="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt"
+      <p v-if="destination !== world.region && previewRegion?.encounter">进入{{ previewRegion.name }}后可探索「{{ previewRegion.encounter.footprints }}」或携宠走「{{ previewRegion.encounter.scent }}」。</p>
+      <RegionExplore v-else-if="regionalEncounters || (world.region === 0 && world.groveJournal !== undefined)"
+        :key="world.region + '/' + (world.companion?.id ?? '')" :pet="world.companion ?? null"
+        :area="region" :regional="regionalEncounters" :locked="exploreLocked"
         @command="emit('command', $event)" />
-      <button v-else class="cult-primary" :disabled="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>
+      <button v-else class="cult-primary" :disabled="exploreLocked" @click="emit('command', { action: 'explore' })">探索当前地块</button>
       <small v-if="world.nextExploreAt > player.serverNow">下次探索 {{ new Date(world.nextExploreAt).toLocaleTimeString('zh-CN') }}</small>
       <template v-for="m in activeMonsters" :key="m.target">
         <p>{{ m.name }} · 气血 {{ m.hp }} / {{ m.maxHp }}</p>

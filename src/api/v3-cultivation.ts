@@ -34,8 +34,10 @@ function gridSize(value: unknown) {
   return Number.isInteger(size) && size >= 1 && size <= 32 ? size : invalid()
 }
 const loot = fields({ herb: number, beast: number, catalysts: array(number), stones: number, food: number })
+const encounterRoutes = fields({ footprints: string, scent: string })
 const region = fields({ id: number, name: string, width: gridSize, height: gridSize, ordinaryName: string, eliteName: string,
-  source: string, ordinaryLoot: loot, eliteLoot: loot })
+  source: string, ordinaryLoot: loot, eliteLoot: loot,
+  encounter: (v: unknown) => v === undefined ? undefined : encounterRoutes(v) })
 const theme = fields({ id: number, name: string, recipe: string, costHerb: number, costBeast: number, feeUnits: number })
 const quotas = { normal: number, elite: number, explore: number }
 const exploration = fields({ event: string, chance: number, herb: number, beast: number, common: number, stoneUnits: number, food: number })
@@ -104,6 +106,19 @@ function rewardMode(value: unknown) {
 const readCompanion = fields({ id: string, name: string, species: string })
 const companion = (v: unknown) => v === null ? null : readCompanion(v)
 const groveEntry = fields({ path: oneOf('footprints','scent'), title: string, story: string, at: natural, companion })
+function encounterJournal(value: unknown) {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > 18) return invalid()
+  const seen = new Set<string>()
+  return value.map((item: unknown) => {
+    const page = groveEntry(item)
+    const region = natural(record(item).region)
+    const key = region + '/' + page.path
+    if (region > 8 || seen.has(key) || (page.path === 'scent') !== (page.companion !== null)) return invalid()
+    seen.add(key)
+    return { ...page, region }
+  })
+}
 const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string })),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
@@ -115,11 +130,13 @@ const readWorld = fields({
   daily: fields({ date: string, ...quotas }),
   companion: (v: unknown) => v === undefined ? undefined : companion(v),
   groveJournal: (v: unknown) => v === undefined ? undefined : array(groveEntry)(v),
+  encounterJournal,
   fusion: fields({ pet: boolean, garage: boolean, partners: boolean }), nextAttackAt: number, nextExploreAt: number,
 })
 function world(value: unknown) {
   const location = readWorld(value)
   if ((location.companion === undefined) !== (location.groveJournal === undefined)) return invalid()
+  if (location.encounterJournal !== undefined && location.companion === undefined) return invalid()
   return location
 }
 const log = fields({ action: string, at: number, result: record })
@@ -155,8 +172,8 @@ export type CultivationInput =
   | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
   | { action: 'guild-craft'; realm: number }
   | { action: 'explore' | 'guild-leave' }
-  | { action: 'explore'; path: 'footprints' }
-  | { action: 'explore'; path: 'scent'; petId: string }
+  | { action: 'explore'; path: 'footprints'; region?: number }
+  | { action: 'explore'; path: 'scent'; petId: string; region?: number }
   | { action: 'guild-create'; name: string; theme: number }
   | { action: 'guild-join'; guildId: string }
 

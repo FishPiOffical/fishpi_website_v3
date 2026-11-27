@@ -152,6 +152,16 @@ fixture.world.groveJournal = [firstPage]
 assert.deepEqual((await readCultivation()).world.groveJournal[0].companion, pet, '换宠后旧手记保留同伴')
 fixture.world.companion = { ...pet, id: 'new-pet', name: '阿禾' }
 assert.equal((await readCultivation()).world.companion.name, '阿禾')
+assert.equal((await readCultivation()).world.encounterJournal, undefined)
+const grovePage = { ...firstPage, region: 0 }
+const seaPage = { ...firstPage, region: 6, title: '星罗海的回声' }
+fixture.world.encounterJournal = [grovePage, seaPage]
+assert.deepEqual((await readCultivation()).world.encounterJournal, [grovePage, seaPage], '同一路线在两张地图分别收藏')
+for (const badPages of [[grovePage, grovePage], [{ ...seaPage, region: 9 }], [firstPage], [{ ...seaPage, companion: null }]]) {
+  fixture.world.encounterJournal = badPages
+  await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+}
+delete fixture.world.encounterJournal
 delete fixture.world.groveJournal
 delete fixture.world.companion
 
