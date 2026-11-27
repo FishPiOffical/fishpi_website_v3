@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
 
-const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean }>()
+const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean; initialRegion?: number }>()
 const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const world = computed(() => props.player.world)
@@ -24,13 +24,30 @@ const tiles = computed(() => {
 const activeMonsters = computed(() => world.value.monsters.filter(m => m.x === world.value.x && m.y === world.value.y))
 const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === world.value.region))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
-const guildName = ref(''), themeId = ref(0), joinId = ref(''), destination = ref(0)
+const guildName = ref(''), themeId = ref(0), joinId = ref('')
+const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
+const regionPicker = ref<HTMLSelectElement | null>(null)
+onMounted(() => {
+  if (props.mode === '大地图' && props.initialRegion === destination.value) {
+    regionPicker.value?.focus({ preventScroll: true })
+    regionPicker.value?.scrollIntoView({ block: 'center' })
+  }
+})
+const previewSeed = computed(() => props.catalog.journey.seeds.find(s => s.region === destination.value))
+const gatherStatus = computed(() => {
+  const flower = seed.value
+  if (!flower) return ''
+  if (props.player.gear.owned.some(i => i.id === flower.dye)) return '已掌握染方'
+  if (props.player.journey.plot?.region === flower.region) return '已在洞府种下'
+  if (props.player.journey.seeds.includes(flower.region)) return '已采种，可回洞府种下'
+  return ''
+})
 const selectedMode = ref<'reward' | 'assist'>('reward'), feed = ref(false), craftRealm = ref(props.player.realm)
 watch(() => [world.value.region, ...activeMonsters.value.map(m => m.target + m.generation)].join('/'), () => {
   selectedMode.value = 'reward'
   feed.value = false
 })
-watch(() => world.value.region, id => { destination.value = id }, { immediate: true })
+watch(() => world.value.region, id => { destination.value = id })
 const collectionOwned = computed(() => world.value.collection.some(item => item.realm === craftRealm.value && item.theme === world.value.guild?.theme))
 const guildTheme = computed(() => props.catalog.world.themes.find(t => t.id === world.value.guild?.theme))
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
@@ -43,17 +60,19 @@ function travel(x: number, y: number, region = world.value.region) {
 }
 function enterRegion() {
   const target = props.catalog.world.regions.find(r => r.id === destination.value)
-  if (target) travel(Math.floor(target.width / 2), Math.floor(target.height / 2), target.id)
+  if (props.locked || !target || target.id > props.player.realm || target.id === world.value.region) return
+  travel(Math.floor(target.width / 2), Math.floor(target.height / 2), target.id)
 }
 </script>
 <template>
   <div v-if="mode === '大地图' && region" class="cult-split">
     <section class="cult-panel">
       <h2>{{ region.name }}</h2>
-      <form class="cult-inline" @submit.prevent="enterRegion"><label>历练区域<select v-model="destination">
+      <form class="cult-inline" @submit.prevent="enterRegion"><label>历练区域<select ref="regionPicker" v-model="destination">
         <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id">{{ r.name }} · {{ tier(r.id)?.name }}{{ r.id > player.realm ? '（未解锁）' : '' }}</option>
       </select></label><button :disabled="locked || destination === region.id || destination > player.realm">进入区域</button></form>
       <RegionDrops :catalog="catalog" :region-id="destination" />
+      <p v-if="previewSeed && destination !== world.region">{{ catalog.world.regions.find(r => r.id === destination)?.name }}染种 · {{ previewSeed.name }}可培育「{{ itemName(previewSeed.dye) || previewSeed.dye }}」。</p>
       <p>点选地块移动。当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}）。</p>
       <div class="cult-map" :style="{ gridTemplateColumns: 'repeat(' + region.width + ', minmax(0, 1fr))' }" role="group" :aria-label="region.name + '地图'">
         <button v-for="tile in tiles" :key="tile.x + '-' + tile.y" :class="{current: tile.here, occupied: tile.monster}"
@@ -65,7 +84,9 @@ function enterRegion() {
         </button>
       </div>
       <p>{{ region.source }}</p>
-      <button v-if="seed" :disabled="locked || player.journey.seeds.includes(seed.region) || player.journey.plot?.region===seed.region || player.gear.owned.some(i=>i.id===seed?.dye)" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
+      <div v-if="seed"><p>{{ seed.name }} · 染方「{{ itemName(seed.dye) || seed.dye }}」<span v-if="gatherStatus"> · {{ gatherStatus }}</span></p>
+        <button :disabled="locked || !!gatherStatus" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
+      </div>
       <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
         普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
       <button class="cult-primary" :disabled="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>

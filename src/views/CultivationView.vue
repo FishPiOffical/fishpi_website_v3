@@ -15,6 +15,11 @@ usePageSeo(() => ({ title: '灵宠修仙', path: '/cultivation', robots: 'noinde
 const game = useCultivationStore(), auth = useAuthStore()
 const tabs = ['洞府', '丹房', '行囊', '炼器坊', '大地图', '山海驿站', '宗门'] as const
 const tab = ref<typeof tabs[number]>('洞府'), mounted = ref(false)
+const seedMap = ref<number>()
+function openSeedMap(region: number) {
+  seedMap.value = region
+  tab.value = '大地图'
+}
 const framed = computed(() => game.state?.journey.pages.find(p => p.region + '/' + p.route === game.state?.journey.framed))
 const locked = computed(() => game.busy || !!game.pending || game.loading)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -39,8 +44,9 @@ function realmPercent(xp: number, threshold: number) {
   const hundredths = Math.floor(xp * 10000 / threshold)
   return xp > 0 && hundredths === 0 ? '不足 0.01%' : (hundredths / 100) + '%'
 }
-watch(() => game.owner, () => { tab.value = '洞府'; refresh() }, { flush: 'post' })
-watch(tab, () => {
+watch(() => game.owner, () => { seedMap.value = undefined; tab.value = '洞府'; refresh() }, { flush: 'post' })
+watch(tab, name => {
+  if (name !== '大地图') seedMap.value = undefined
   if (game.state && Date.now() - game.receivedAt >= 15000 && !game.pending) refresh()
 })
 watch([tab, () => game.state, locked], schedule, { flush: 'post' })
@@ -78,7 +84,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <template v-if="tab === '洞府'">
           <div class="cult-panel"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" /><p v-if="framed">悬挂画页 · {{ framed.story }}</p></div>
           <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-          <JourneyPanel garden :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+          <JourneyPanel garden @show-region="openSeedMap" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <RubbingPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <details class="cult-panel"><summary>九境修行表</summary><div class="cult-scroll"><table>
             <thead><tr><th scope="col">境界</th><th scope="col">层数</th><th scope="col">修满所需修为</th><th scope="col">基础突破率</th></tr></thead>
@@ -95,7 +101,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
         <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
         <JourneyPanel v-else-if="tab === '山海驿站'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-        <WorldPanel v-else :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
+        <WorldPanel v-else :initial-region="seedMap" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
       </div>
     </template>
   </main>

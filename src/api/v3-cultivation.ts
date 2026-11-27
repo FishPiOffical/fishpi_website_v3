@@ -53,8 +53,18 @@ const item = fields({ id: string, name: string, slot, source: oneOf('craft','poi
 const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural })
 const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural })),
   equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string })
+function seedSwatch(value: unknown) {
+  if (value === undefined) return undefined
+  return typeof value === 'string' && value.length === 7 && /^#[0-9a-fA-F]{6}$/.test(value) ? value : invalid()
+}
+const readSeed = fields({ region: natural, name: string, dye: string, swatch: seedSwatch })
+const legacySeedColors = new Map([['mist-dye', '#87a9a2'], ['ember-dye', '#bb873e']])
+function seed(value: unknown) {
+  const row = readSeed(value)
+  return { ...row, swatch: row.swatch ?? legacySeedColors.get(row.dye) }
+}
 const journeyDirectory = fields({ routes: array(fields({ id: string, name: string, description: string })),
-  seeds: array(fields({ region: natural, name: string, dye: string })), growHours: natural })
+  seeds: array(seed), growHours: natural })
 const invitation = fields({ ticket: string, fromName: string, toName: string, route: string, region: natural, expiresAt: natural })
 const plot = fields({ region: natural, readyAt: natural })
 const journeyState = fields({ partners: array(fields({ id: string, name: string })), incoming: array(invitation),

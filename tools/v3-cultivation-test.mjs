@@ -127,6 +127,20 @@ assert.equal(game.catalog.gear.items[0].price, 600)
 assert.equal(game.state.gear.owned.length, 0)
 globalThis.cultivationTest.request = currentRequest
 
+const { readCultivationCatalog } = await import(api)
+catalog.journey.seeds = [
+  { region: 0, name: '霜竹', dye: 'mist-dye' },
+  { region: 2, name: '金蕊', dye: 'ember-dye', swatch: '#B04E54' },
+  { region: 3, name: '花种', dye: 'custom-dye' },
+]
+const seedColors = (await readCultivationCatalog()).journey.seeds.map(seed => seed.swatch)
+assert.deepEqual(seedColors, ['#87a9a2', '#B04E54', undefined])
+for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
+  catalog.journey.seeds[0].swatch = invalidColor
+  await assert.rejects(readCultivationCatalog, e => e.code === 'invalid_response')
+}
+catalog.journey.seeds = []
+
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })
 auth.account = { oId: 'second' }
