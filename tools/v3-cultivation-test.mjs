@@ -142,6 +142,26 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+const oldTrip = { region: 0, route: 'cart', story: '青竹谷旧游', pet: 'paixiaoyu', mount: 'paper-plane' }
+const reunion = { ...oldTrip, region: 1, story: '云栖山会合', completedAt: 1800000000000,
+  travelers: { hostName: '阿青', guestName: '阿云' }, vehicle: { id: 'creek', name: '摸摸獭·溪岸皮卡' } }
+const petTrip = { ...oldTrip, region: 2, route: 'pet', mount: '', pet: 'yubingmiao', petName: '杏子' }
+fixture.journey.pages = [oldTrip, reunion, petTrip]
+const [legacy, joined, withPet] = (await readCultivation()).journey.pages
+assert.equal(legacy.pet, 'paixiaoyu')
+for (const key of ['completedAt', 'travelers', 'vehicle', 'petName']) assert.equal(legacy[key], undefined)
+assert.deepEqual(joined.travelers, reunion.travelers)
+assert.deepEqual(joined.vehicle, reunion.vehicle)
+assert.equal(joined.completedAt, reunion.completedAt)
+assert.equal(joined.petName, undefined, '随车灵宠沿用停车记录里的物种')
+assert.equal(withPet.petName, '杏子')
+assert.equal(withPet.travelers, undefined)
+for (const invalid of [{ completedAt: -1 }, { travelers: { hostName: '阿青' } }, { travelers: null },
+  { vehicle: { id: 'creek' } }, { petName: 42 }]) {
+  fixture.journey.pages = [{ ...reunion, ...invalid }]
+  await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+}
+fixture.journey.pages = []
 const oldWorld = (await readCultivation()).world
 assert.equal(oldWorld.groveJournal, undefined, '旧版未返回奇遇时继续使用普通探索')
 const pet = { id: 'pet-9', name: '小团', species: 'yubingmiao' }

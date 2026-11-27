@@ -5,6 +5,7 @@ import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import CultivationLook from '@/components/cultivation/CultivationLook.vue'
 import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
+import JourneyPage from '@/components/cultivation/JourneyPage.vue'
 import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
 import TrialPanel from '@/components/cultivation/TrialPanel.vue'
 import WorldPanel from '@/components/cultivation/WorldPanel.vue'
@@ -83,7 +84,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <nav class="cult-nav" aria-label="修仙玩法"><button v-for="name in tabs" :key="name" :aria-current="tab === name ? 'page' : undefined" @click="tab = name">{{ name }}</button></nav>
       <div :key="game.owner">
         <template v-if="tab === '洞府'">
-          <div class="cult-panel"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" /><p v-if="framed">悬挂画页 · {{ framed.story }}</p></div>
+          <div class="cult-panel"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" />
+            <template v-if="framed"><h3>悬挂画页</h3><JourneyPage :page="framed" :catalog="game.catalog" /></template>
+          </div>
           <GroveCompanion :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm" @visit="openMap" />
           <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <JourneyPanel garden @show-region="openMap" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />

@@ -69,9 +69,18 @@ const journeyDirectory = fields({ routes: array(fields({ id: string, name: strin
   seeds: array(seed), growHours: natural })
 const invitation = fields({ ticket: string, fromName: string, toName: string, route: string, region: natural, expiresAt: natural })
 const plot = fields({ region: natural, readyAt: natural })
+function optional<T>(read: Reader<T>) {
+  return (value: unknown) => value === undefined ? undefined : read(value)
+}
+const journeyPage = fields({
+  region: natural, route: string, story: string, pet: string, mount: string,
+  petName: optional(string), completedAt: optional(natural),
+  travelers: optional(fields({ hostName: string, guestName: string })),
+  vehicle: optional(fields({ id: string, name: string })),
+})
 const journeyState = fields({ partners: array(fields({ id: string, name: string })), incoming: array(invitation),
   outgoing: (v: unknown) => v === null ? null : invitation(v),
-  pages: array(fields({ region: natural, route: string, story: string, pet: string, mount: string })),
+  pages: array(journeyPage),
   framed: string, seeds: array(natural), plot: (v: unknown) => v === null ? null : plot(v) })
 const battleReport = fields({ hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
   won: boolean, totalDamage: natural, damageTaken: natural })
@@ -160,6 +169,7 @@ const state = fields({
 })
 export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
+export type CultivationJourneyPage = ReturnType<typeof journeyPage>
 export type CultivationInput =
   | { action: 'refine' | 'use'; realm: number; pill: string; grade: number }
   | { action: 'synthesize'; realm: number; grade: number }

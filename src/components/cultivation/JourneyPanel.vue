@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { formatDateTime } from '@/utils/time'
-import { mountAssets } from '@/utils/mounts'
-import { petSpeciesChoices } from '@/components/pets/species'
+import JourneyPage from './JourneyPage.vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; garden?: boolean }>()
@@ -14,7 +13,6 @@ const routeName = (id: string) => guide.value.routes.find(i => i.id === id)?.nam
 const realmName = (id: number) => props.catalog.realms.find(i => i.id === id)?.name
 const dyeName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name ?? id
 const seedName = (region: number) => guide.value.seeds.find(i => i.region === region)?.name
-const petName = (id: string) => petSpeciesChoices.find(species => species.id === id)?.name ?? id
 const owned = computed(() => new Set(props.player.gear.owned.map(item => item.id)))
 const dyesCollected = computed(() => guide.value.seeds.filter(s => owned.value.has(s.dye)).length)
 
@@ -96,9 +94,7 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
       <p>{{ selectedMap.name }} · 已收录 {{ selectedMap.collected }} / {{ selectedMap.routes.length }} 张画页</p>
       <p v-if="!selectedMap.collected">首次走完这里的一条路线，就能把画页挂入洞府。</p>
       <ul v-else class="cult-list"><template v-for="r in selectedMap.routes" :key="r.id"><li v-if="r.page">
-        <div><strong>{{ r.name }}</strong><p>{{ r.page.story }}</p>
-          <small v-if="r.page.pet">同行灵宠 · {{ petName(r.page.pet) }}</small><img v-if="r.page.mount && mountAssets[r.page.mount]" :src="mountAssets[r.page.mount]" alt="随行坐骑" width="40" height="40">
-        </div>
+        <JourneyPage :page="r.page" :catalog="catalog" />
         <button :disabled="locked" @click="emit('command',{action:'trip-frame',page:journal.framed === region+'/'+r.id ? '' : region+'/'+r.id})">{{ journal.framed === region+'/'+r.id ? '收起画页' : '装裱画页' }}</button>
       </li></template></ul>
     </section>
