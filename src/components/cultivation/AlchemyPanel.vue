@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialCost from './MaterialCost.vue'
+import { planAlchemyPreparation } from './alchemyPreparation'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; mode: '丹房' | '行囊' }>()
-const emit = defineEmits<{ command: [input: CultivationInput] }>()
-const selected = ref('qi'), grade = ref(0)
+const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number] }>()
+const selected = defineModel<string>('pill', { required: true })
+const grade = defineModel<number>('grade', { required: true })
 const recipe = computed(() => props.catalog.pills.find(row => row.id === selected.value))
 const supplies = computed(() => props.player.materials.find(row => row.realm === props.player.realm))
+const region = computed(() => props.catalog.world.regions.find(row => row.id === props.player.realm))
+const preparation = computed(() => recipe.value && planAlchemyPreparation(props.catalog, props.player, recipe.value, grade.value))
 const chances = computed(() => props.catalog.odds[grade.value] ?? [])
 const realmAt = (index: number) => props.catalog.realms.find(row => row.id === index)
 function pillName(pill: string, realm: number) {
   return (pill === 'entry' && realmAt(realm)?.entryName) || props.catalog.pills.find(row => row.id === pill)?.name || pill
 }
 function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
-const availableGrade = computed(() => props.catalog.catalysts.reduce((best, _, i) => stock(i) > 0 ? i : best, -1))
 function effect(pill: string, grade: number) {
   return props.player.previews.find(row => row.pill === pill && row.grade === grade)
 }
@@ -52,19 +55,32 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
           <li v-for="(chance, i) in chances" :key="i">{{ catalog.grades[i] }} <strong>{{ chance }}%</strong></li>
         </ul>
         <p v-if="chances.some(n => n > 0)">保底{{ catalog.grades[chances.findIndex(n => n > 0)] }}，每炉一枚。</p>
-        <MaterialCost :catalog="catalog" :player="player" :realm="player.realm" :herb="recipe.herb" :beast="recipe.beast" :fee-units="recipe.feeUnits" :grade="grade" :catalysts="1" v-slot="{ affordable, herbsAndFeeReady }">
-          <p v-if="availableGrade >= 0 && herbsAndFeeReady">用现有药材直接开炉，最高可保底{{ catalog.grades[catalog.odds[availableGrade]?.findIndex(n => n > 0) ?? -1] }}。</p>
+        <MaterialCost :catalog="catalog" :player="player" :realm="player.realm" :herb="recipe.herb" :beast="recipe.beast" :fee-units="recipe.feeUnits" :grade="grade" :catalysts="1" v-slot="{ affordable }">
+          <template v-if="preparation">
+            <p v-if="preparation.highestQuality !== null">计入可合成的药引，现有材料最高可保底<strong>{{ catalog.grades[preparation.highestQuality] }}</strong>。</p>
+            <p v-if="preparation.hours === 0">{{ preparation.steps.length ? '原料已齐，合成所选药引后即可开炉。' : '所选药引已备好，可以直接开炉。' }}</p>
+            <p v-else-if="preparation.hours !== null">最多再巡猎 <strong>{{ preparation.hours }} 个有效小时</strong>，就能备齐这一炉。</p>
+            <p v-else>仅靠本境巡猎的保底掉落，暂时无法估算备齐时间。</p>
+            <details v-if="preparation.hours || preparation.commonNeeded || preparation.steps.length">
+              <summary>查看备料步骤</summary>
+              <p v-if="preparation.commonNeeded">备齐所选药引还需{{ catalog.catalysts[0] }} {{ preparation.commonNeeded }} 份。</p>
+              <ol v-if="preparation.steps.length"><li v-for="step in preparation.steps" :key="step.fromGrade">{{ catalog.catalysts[step.fromGrade] }} → {{ catalog.catalysts[step.fromGrade + 1] }}，合成 {{ step.count }} 次</li></ol>
+              <small v-if="preparation.hours">按本境巡猎每整小时的固定产出估算，灵植、兽材、药引和灵石同时积累。单次离线最多累计 {{ catalog.offlineHours }} 小时。{{ player.hunting ? '' : '当前巡猎已暂停，可在洞府开启。' }}</small>
+            </details>
+          </template>
+          <small v-else-if="supplies">本炉的备料时间暂时无法估算。</small>
           <button class="cult-primary" :disabled="locked || !affordable" @click="emit('command', { action: 'refine', realm: player.realm, pill: selected, grade })">开炉炼丹</button>
         </MaterialCost>
       </template>
     </section>
     <section class="cult-panel">
       <h2>同阶药材</h2>
-      <p>{{ catalog.world.regions.find(r => r.id === player.realm)?.name }} · {{ catalog.world.regions.find(r => r.id === player.realm)?.source }}</p>
+      <p v-if="region">{{ region.source }}</p>
+      <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
       <p v-if="supplies">{{ realmAt(player.realm)?.herbName }} {{ supplies.herb }} 份 · {{ realmAt(player.realm)?.beastName }} {{ supplies.beast }} 份</p>
       <ul class="cult-list"><li v-for="(name, i) in catalog.catalysts" :key="name">
         <span>{{ name }} · {{ stock(i) }} 份</span>
-        <button v-if="i < 3" :disabled="locked || stock(i) < 4" @click="emit('command', { action: 'synthesize', realm: player.realm, grade: i })">4 合 1 · {{ catalog.catalysts[i + 1] }}</button>
+        <button v-if="i + 1 < catalog.catalysts.length" :disabled="locked || stock(i) < catalog.synthesisRatio" @click="emit('command', { action: 'synthesize', realm: player.realm, grade: i })">{{ catalog.synthesisRatio }} 合 1 · {{ catalog.catalysts[i + 1] }}</button>
       </li></ul>
     </section>
   </div>

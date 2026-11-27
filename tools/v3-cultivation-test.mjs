@@ -128,6 +128,18 @@ assert.equal(game.state.gear.owned.length, 0)
 globalThis.cultivationTest.request = currentRequest
 
 const { readCultivationCatalog } = await import(api)
+const legacyCatalog = await readCultivationCatalog()
+assert.equal(legacyCatalog.synthesisRatio, 4)
+assert.equal(legacyCatalog.offlineHours, 24)
+for (const [field, minimum] of [['synthesisRatio', 2], ['offlineHours', 1]]) {
+  catalog[field] = minimum
+  assert.equal((await readCultivationCatalog())[field], minimum)
+  for (const invalid of [null, String(minimum), minimum - 1, 2.5, Number.MAX_SAFE_INTEGER + 1]) {
+    catalog[field] = invalid
+    await assert.rejects(readCultivationCatalog, e => e.code === 'invalid_response')
+  }
+  delete catalog[field]
+}
 catalog.journey.seeds = [
   { region: 0, name: '霜竹', dye: 'mist-dye' },
   { region: 2, name: '金蕊', dye: 'ember-dye', swatch: '#B04E54' },

@@ -44,7 +44,7 @@ function attempt() {
     </section>
     <section class="cult-panel">
       <h2>巡猎与灵宠</h2>
-      <p>巡猎{{ player.hunting ? '进行中' : '已暂停' }}，离线最多累计 24 小时。</p>
+      <p>巡猎{{ player.hunting ? '进行中' : '已暂停' }}，离线最多累计 {{ catalog.offlineHours }} 小时。</p>
       <p v-if="realm">每满一小时获得{{ realm.herbName }} {{ catalog.hunt.herb }} 份、{{ realm.beastName }} {{ catalog.hunt.beast }} 份、普通药引 {{ catalog.hunt.common }} 份和灵石 {{ realm.stoneRate }} 枚。每累计 {{ catalog.hunt.foodHours }} 小时再得一份灵宠兽粮。</p>
       <small v-if="realm">巡猎遇到药脉的概率为 {{ catalog.hunt.veinChance }}%，额外获得{{ realm.herbName }} {{ catalog.hunt.veinHerb }} 份和普通药引 {{ catalog.hunt.veinCommon }} 份。</small>
       <button :disabled="locked" @click="emit('command', { action: 'hunt', active: !player.hunting })">{{ player.hunting ? '暂停巡猎' : '开始巡猎' }}</button>

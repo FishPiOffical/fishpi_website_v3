@@ -90,9 +90,17 @@ export type CultivationGearSlot = ReturnType<typeof slot>
 export type CultivationGearItem = ReturnType<typeof item>
 export type CultivationSpar = ReturnType<typeof spar>
 
+function catalogInteger(minimum: number, legacyValue: number): Reader<number> {
+  return value => {
+    if (value === undefined) return legacyValue
+    const count = integer(value)
+    return count >= minimum ? count : invalid()
+  }
+}
 const catalog = fields({
   gear: gearDirectory, journey: journeyDirectory,
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
+  synthesisRatio: catalogInteger(2, 4), offlineHours: catalogInteger(1, 24),
   rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
   hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number }),
   world: fields({ regions: array(region), themes: array(theme), limits: fields(quotas), exploration: array(exploration),

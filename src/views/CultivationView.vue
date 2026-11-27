@@ -18,6 +18,7 @@ const game = useCultivationStore(), auth = useAuthStore()
 const tabs = ['洞府', '丹房', '行囊', '炼器坊', '大地图', '山海驿站', '宗门'] as const
 const tab = ref<typeof tabs[number]>('洞府'), mounted = ref(false)
 const mapPreview = ref<number>()
+const alchemyPill = ref('qi'), alchemyGrade = ref(0)
 function openMap(region: number) {
   mapPreview.value = region
   tab.value = '大地图'
@@ -46,7 +47,13 @@ function realmPercent(xp: number, threshold: number) {
   const hundredths = Math.floor(xp * 10000 / threshold)
   return xp > 0 && hundredths === 0 ? '不足 0.01%' : (hundredths / 100) + '%'
 }
-watch(() => game.owner, () => { mapPreview.value = undefined; tab.value = '洞府'; refresh() }, { flush: 'post' })
+watch(() => game.owner, () => {
+  mapPreview.value = undefined
+  alchemyPill.value = 'qi'
+  alchemyGrade.value = 0
+  tab.value = '洞府'
+  refresh()
+}, { flush: 'post' })
 watch(tab, name => {
   if (name !== '大地图') mapPreview.value = undefined
   if (game.state && Date.now() - game.receivedAt >= 15000 && !game.pending) refresh()
@@ -103,7 +110,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
             </li></ol>
           </section>
         </template>
-        <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
+        <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
+          :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" @show-region="openMap" />
         <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
         <JourneyPanel v-else-if="tab === '山海驿站'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
         <WorldPanel v-else :initial-region="mapPreview" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
