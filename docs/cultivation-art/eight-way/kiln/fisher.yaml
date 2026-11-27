@@ -1,0 +1,114 @@
+spritekiln: 1
+name: fisher
+extends: humanoid
+remove: [use.sword]
+camera: {pitch: 18, scale: 0.043, center: [0, 1.02, 0]}
+brief:
+  summary: small wandering angler with a bamboo creel and short cane in one hand
+  head: large rounded cheeks, dark eyes with cream whites, peach skin and short wind-swept hair
+use:
+  - {kit: head, at: head, with: {width: 1.14, jaw: 0.32, chin: 0.15, ears: 0.8}}
+  - {kit: hair, at: head, with: {fringe: 0.72, part: 0.65, locks: 0.70, length: 0.55}}
+materials:
+  trim: {ramp: ["#719989","#bbcca8","#e1dfc0","#fcf1d0"]}
+  cloth: {ramp: ["#153e47","#26594d","#367867","#68a289","#a6bc95"]}
+  reed: {ramp: ["#4e3429","#875935","#c9944f","#e7b76a","#f1d69b"]}
+  binding: {ramp: ["#4d342e","#765336","#ab804d","#d2a66e"]}
+  hair: {ramp: ["#212632","#303441","#4f4950","#727075"]}
+  skin: {ramp: ["#714b3d","#9a6952","#c48869","#e4a883","#f1c59e","#ffe0b9"], gamma: 0.8}
+  blush: {ramp: ["#b57865","#d89780","#edae93"]}
+  eyes_dark: {ramp: ["#302f38","#373340","#4a4144"]}
+  eyes_light: {ramp: ["#f5d9b9","#fff0cc"]}
+  float: {ramp: ["#8a4e3e","#b75e44","#e28c60"]}
+bones:
+  torso_rot: {pos: "[0, 0.57 + bob, 0]"}
+  pelvis: {scale: "[1.11/sqrt(squash), squash*0.75, 1.04/sqrt(squash)]"}
+  headbase: {pos: [0, 0.69, 0.025]}
+  head: {scale: [2.34, 2.10, 2.00]}
+  crown: {parent: head, pos: [0,0.27,-0.055], scale: [0.76,0.85,0.79], rot: [-0.59,0,0]}
+  creel: {parent: pelvis, pos: [0.195,0.06,-0.20], rot: ["-0.10 + coat*0.08",0,0.10]}
+  pole: {parent: wrist_R, pos: [0,0.01,0.03], rot: [0.22,0.1,0.16]}
+ik:
+  leg_L: {lengths: [0.275,0.267]}
+  arm_L: {lengths: [0.22,0.21]}
+  # Two shorter steps keep the same left/right contact phases as the template.
+animations:
+  walk:
+    channels:
+      foot_L: "[0.14, 0.077*pos(-sin(p)), 0.012 + 0.177*cos(p)]"
+      foot_R: "[0.14, 0.077*pos(sin(p)), 0.012 - 0.177*cos(p)]"
+      hand_L: "[0.33, 0.055 + 0.03*pos(cos(p)), 0.05 - 0.14*cos(p)]"
+      hand_R: "[0.32, 0.08 + 0.03*pos(-cos(p)), 0.11 + 0.13*cos(p)]"
+parts:
+  eye_L:
+    material: eyes_light
+    space: head
+    prims:
+      - ellipsoid: {c: [0.075,0.12,0.117], r: [0.033,0.030,0.019], rot: [0,0.50,0]}
+  pupil_L:
+    space: head
+    material: eyes_dark
+    priority: 2
+    prims:
+      - ellipsoid: {c: [0.071,0.124,0.137], r: [0.017,0.025,0.012], rot: [0,0.50,0]}
+  cheek_L:
+    space: head
+    material: blush
+    line: false
+    prims:
+      - ellipsoid: {c: [0.092,0.081,0.101], r: [0.024,0.010,0.015], rot: [0,0.55,0]}
+  smile:
+    space: head
+    material: eyes_dark
+    line: false
+    prims:
+      - ellipsoid: {c: [0,0.063,0.133], r: [0.019,0.0065,0.007]}
+  robe_lapel:
+    space: pelvis
+    material: trim
+    prims:
+      - cone: {a: [-0.10,0.57,0.128], b: [0.105,0.27,0.140], r: [0.030,0.025]}
+      - cone: {a: [0.093,0.56,0.129], b: [-0.017,0.445,0.149], r: [0.028,0.024]}
+  woven_hat:
+    material: reed
+    space: crown
+    prims:
+      - revolve: {c: [0,0,0], profile: {polygon: [[0,0.205],[0.046,0.205],[0.332,0.038],[0.390,-0.001],[0.380,-0.025],[0,-0.02]]}}
+    paint:
+      - material: binding
+        stripes: {axis: y, at: [0.031,0.106], width: 0.009}
+  fish_basket:
+    material: reed
+    space: creel
+    prims:
+      - revolve: {c: [0,0,0], profile: {polygon: [[0,-0.18],[0.125,-0.18],[0.169,-0.10],[0.155,0.01],[0.113,0.102],[0.14,0.117],[0.14,0.145],[0.11,0.145],[0.106,0.09],[0,0.043]]}}
+    paint:
+      - material: binding
+        stripes: {axis: y, at: [-0.11,-0.041,0.018,0.115], width: 0.019}
+  fish_tail:
+    space: creel
+    material: steel
+    prims:
+      - ellipsoid: {c: [0.03,0.16,0.024], r: [0.042,0.100,0.030], rot: [0,0,-0.32]}
+      - ellipsoid: {c: [0.014,0.23,0.026], r: [0.030,0.067,0.026], rot: [0,0,0.5]}
+      - ellipsoid: {c: [0.076,0.23,0.027], r: [0.028,0.070,0.025], rot: [0,0,-0.78]}
+  bamboo_rod:
+    space: pole
+    material: binding
+    prims:
+      - cone: {a: [0,-0.065,0.01], b: [0.11,0.68,0.38], r: [0.026,0.011]}
+  line:
+    space: pole
+    material: trim
+    line: false
+    prims:
+      - cone: {a: [0.11,0.67,0.38], b: [0.11,0.52,0.39], r: [0.012,0.012]}
+  float:
+    space: pole
+    material: float
+    prims:
+      - ellipsoid: {c: [0.11,0.514,0.39], r: [0.025,0.046,0.025]}
+sockets:
+  creel: {bone: creel, offset: [0,0,0]}
+  hat_top: {bone: crown, offset: [0,0.20,0]}
+  rod_tip: {bone: pole, offset: [0.11,0.68,0.38]}
