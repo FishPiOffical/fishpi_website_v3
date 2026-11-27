@@ -101,6 +101,32 @@ assert.equal(catalogReads, 1)
 assert.equal(game.message, '报价已变更')
 globalThis.cultivationTest.request = currentRequest
 
+// A lost first attempt can meet a new price on recovery. Keep its original key until current ownership and quote are readable.
+const quote = { id:'tide-sword', name:'潮生剑', slot:'weapon', source:'points', minRealm:0, price:600,
+  revision:2, requires:'', description:'', technique:'tide-sword' }
+catalog.gear.items = [quote]
+let recoveryAttempt = 0
+const recoveredKeys = []
+globalThis.cultivationTest.request = (path, init) => {
+  if (init.method === 'POST') {
+    recoveredKeys.push(init.headers['Idempotency-Key'])
+    if (!recoveryAttempt++) throw new ApiError('连接中断', 0, 'offline')
+    throw new ApiError('报价已变更', 409, 'quote_changed')
+  }
+  return currentRequest(path, init)
+}
+await game.submit({action:'gear-buy', item:'tide-sword', revision:1, price:512})
+failRead = true
+await game.retry()
+assert.ok(game.pending)
+failRead = false
+await game.retry()
+assert.equal(game.pending, null)
+assert.deepEqual(recoveredKeys, Array(3).fill(recoveredKeys[0]))
+assert.equal(game.catalog.gear.items[0].price, 600)
+assert.equal(game.state.gear.owned.length, 0)
+globalThis.cultivationTest.request = currentRequest
+
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })
 auth.account = { oId: 'second' }

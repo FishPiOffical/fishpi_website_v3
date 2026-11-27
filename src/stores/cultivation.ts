@@ -23,8 +23,9 @@ export const useCultivationStore = defineStore('cultivation', () => {
     readError.value = message.value = ''
   }, { flush: 'sync' })
 
-  async function load() {
+  async function load(refreshCatalog = false) {
     if (import.meta.env.SSR || !auth.isLoggedIn) return
+    if (refreshCatalog) catalog.value = null
     const seq = ++sequence
     loading.value = true
     readError.value = ''
@@ -58,11 +59,26 @@ export const useCultivationStore = defineStore('cultivation', () => {
       await load()
     } catch (e) {
       if (command !== pending.value) return
+      const purchase = command.input
+      if (uncertain && purchase.action === 'gear-buy' && e instanceof ApiError && e.status === 409
+          && ['quote_changed', 'already_owned', 'insufficient_points'].includes(e.code ?? '')) {
+        // 永久权益只能获得一次。恢复时以本人最新库存和目录核实结果，读失败继续保留原键。
+        await load(true)
+        if (pending.value !== command || !state.value || !catalog.value) return
+        const owned = state.value.gear.owned.some(item => item.id === purchase.item)
+        const quote = catalog.value.gear.items.find(item => item.id === purchase.item)
+        if (owned || (quote && (quote.revision !== purchase.revision || quote.price !== purchase.price
+            || state.value.gear.points < quote.price))) {
+          pending.value = null
+          uncertain = false
+          message.value = owned ? '已确认这件物品在衣橱中。' : e.message
+        }
+        return
+      }
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !uncertain && e.code !== 'invalid_response') {
         pending.value = null
-        if (command.input.action === 'gear-buy') catalog.value = null
         message.value = e.message
-        await load()
+        await load(command.input.action === 'gear-buy')
       } else {
         uncertain = true
         message.value = '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'
