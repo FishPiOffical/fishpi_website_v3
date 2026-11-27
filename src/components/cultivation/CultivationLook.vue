@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CultivationCatalog } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationPaperDoll } from '@/api/v3-cultivation'
 import { dyeColor } from './itemArt'
+import PixelDoll from './PixelDoll.vue'
+import { paperDollDescription } from './paperDoll'
 
-const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean }>()
+const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean; paperDoll?: CultivationPaperDoll | null }>()
 const name = (id: string) => props.catalog.gear.items.find(item => item.id === id)?.name
 const portrait = computed(() => props.outfit === '' ? 'robe' : props.outfit === 'fisher' ? 'fisher' : null)
 const shade = computed(() => dyeColor(props.catalog, props.dye))
@@ -11,11 +13,12 @@ const base = computed(() => '/images/cultivation/outfit-' + portrait.value)
 </script>
 <template>
   <span class="cult-look dress" :class="{ 'dress--large': large }">
-    <span v-if="portrait" class="dress-art" aria-hidden="true">
+    <PixelDoll v-if="paperDoll" :look="paperDoll" :dye="shade" :size="large ? 'large' : 'small'" />
+    <span v-else-if="portrait" class="dress-art" aria-hidden="true">
       <img :src="base + '.webp'" alt="" width="168" height="224" loading="lazy" decoding="async">
       <span v-if="shade" class="dress-dye" :style="{ '--dye': shade, '--cloth': 'url(' + base + '-mask.webp)' }"></span>
     </span>
-    <span class="dress-name"><span>{{ name(outfit) || outfit || '素色道袍' }}</span> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(dye) || dye || '原色' }}</span></span>
+    <span class="dress-name"><span>{{ paperDoll ? paperDollDescription(paperDoll) : name(outfit) || outfit || '素色道袍' }}</span><template v-if="!paperDoll || paperDoll.robe"> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(dye) || dye || '原色' }}</span></template></span>
   </span>
 </template>
 <style scoped>

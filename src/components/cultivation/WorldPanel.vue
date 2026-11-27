@@ -149,7 +149,7 @@ function enterRegion() {
     <section class="cult-panel">
       <h2>同图道友</h2>
       <p v-if="!world.nearby.length">附近暂时没有其他道友。</p>
-      <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" /></details></li></ul>
+      <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" /></details></li></ul>
       <details v-if="world.recent.length"><summary>近期历练收获</summary>
         <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
           <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · 灵石 {{ event.stones }}</small>

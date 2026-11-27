@@ -53,8 +53,18 @@ const slot = oneOf('weapon','robe','relic','outfit','dye')
 const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden'), minRealm: natural, price: natural,
   revision: natural, requires: string, description: string, technique: string })
 const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural })
+const readFace = fields({ shape: oneOf('oval', 'square'), skin: oneOf('wheat', 'fair', 'umber'),
+  hair: oneOf('knot', 'short', 'silver'), eyes: oneOf('calm', 'keen') })
+const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
+function readLook(value: unknown): CultivationPaperDoll {
+  const layers = lookLayers(value)
+  const face = record(value).face
+  return face === undefined ? layers : { ...layers, face: readFace(face) }
+}
+const paperDoll = optional(value => value === null ? null : readLook(value))
 const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural })),
-  equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string })
+  equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string, paperDoll,
+  face: optional(readFace) })
 function seedSwatch(value: unknown) {
   if (value === undefined) return undefined
   return typeof value === 'string' && value.length === 7 && /^#[0-9a-fA-F]{6}$/.test(value) ? value : invalid()
@@ -89,6 +99,8 @@ const battleReport = fields({ hits: natural, counters: natural, remainingHp: nat
 const spar = fields({ itemId: string, region: natural, target: string, monsterName: string, monsterHp: natural,
   current: battleReport, candidate: battleReport })
 export type CultivationGearSlot = ReturnType<typeof slot>
+export type CultivationFace = ReturnType<typeof readFace>
+export type CultivationPaperDoll = ReturnType<typeof lookLayers> & { face?: CultivationFace }
 export type CultivationGearItem = ReturnType<typeof item>
 export type CultivationSpar = ReturnType<typeof spar>
 
@@ -139,7 +151,7 @@ function encounterJournal(value: unknown) {
   })
 }
 const readWorld = fields({
-  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string })),
+  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, paperDoll })),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
@@ -206,6 +218,7 @@ export type CultivationInput =
   | { action: 'gear-buy'; item: string; revision: number; price: number }
   | { action: 'gear-forge' | 'gear-reforge'; item: string; realm: number }
   | { action: 'gear-equip'; slot: CultivationGearSlot; item: string }
+  | ({ action: 'gear-look' } & (CultivationPaperDoll | { reset: true }))
   | { action: 'gear-attune'; item: string }
   | { action: 'trip-go'; region: number; route: string }
   | { action: 'trip-invite'; region: number; route: string; peer: string }

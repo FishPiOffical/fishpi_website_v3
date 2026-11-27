@@ -159,7 +159,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           <CultivationPath :catalog="game.catalog" :player="game.state" :locked="locked"
             @hunt="game.submit({action:'hunt', active:true})" @recipe="guideAlchemy(false)" @inventory="(pill, grade) => guideAlchemy(true,pill,grade)"
             @trial="focusPanel('cultivation-trial')" @map="openMap" @history="focusPanel('cultivation-history')" />
-          <div class="cult-panel abode-look"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" />
+          <div class="cult-panel abode-look"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="game.state.gear.paperDoll" />
             <template v-if="framed"><h3>悬挂画页</h3><JourneyPage :page="framed" :catalog="game.catalog" /></template>
           </div>
           <GroveCompanion :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm" @visit="openMap" />

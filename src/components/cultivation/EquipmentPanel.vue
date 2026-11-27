@@ -4,6 +4,7 @@ import type { CultivationCatalog, CultivationGearItem, CultivationGearSlot, Cult
 import CultivationLook from './CultivationLook.vue'
 import GearIcon from './GearIcon.vue'
 import MaterialCost from './MaterialCost.vue'
+import PaperDollWardrobe from './PaperDollWardrobe.vue'
 import SparPanel from './SparPanel.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
@@ -92,9 +93,10 @@ function equip(i: CultivationGearItem) {
   </section>
   <section v-else-if="section==='衣橱'" class="cult-panel wardrobe">
     <h2>我的衣橱与装配</h2>
+    <PaperDollWardrobe :catalog="catalog" :gear="gear" :locked="locked" @command="emit('command', $event)" />
     <div class="wardrobe-display">
       <div class="dressed"><CultivationLook :catalog="catalog" :outfit="gear.equipped.outfit" :dye="gear.equipped.dye" large /></div>
-      <div><h3>当前装配</h3><dl class="loadout">
+      <div><h3>整套时装与战斗装配</h3><dl class="loadout">
         <template v-for="slot in battleSlots" :key="slot"><dt>{{ slotNames[slot] }}</dt><dd>{{ entry(gear.equipped[slot])?.name || gear.equipped[slot] || '未装备' }}</dd></template>
       </dl>
       <p>出战战技：{{ entry(gear.active)?.name || '未激活' }}。首次出手后，本场装配与战技锁定。</p></div>
