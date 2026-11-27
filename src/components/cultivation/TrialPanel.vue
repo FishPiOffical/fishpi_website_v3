@@ -1,0 +1,59 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { CultivationCatalog, CultivationState, CultivationInput } from '@/api/v3-cultivation'
+
+const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; locked: boolean }>()
+const emit = defineEmits<{ command: [input: CultivationInput] }>()
+const selected = ref(''), healGrade = ref(0), healThreshold = ref(0)
+const trial = computed(() => props.player.trial)
+const option = computed(() => trial.value.options.find(v => v.guard + v.grade === selected.value))
+const cooling = computed(() => trial.value.readyAt > props.player.serverNow)
+const available = computed(() => trial.value.options.filter(o => o.quantity > 0 && o.consumes))
+watch(() => [props.player.realm, trial.value.failures], () => { selected.value = '' })
+watch(available, rows => { if (!rows.some(o => o.guard + o.grade === selected.value)) selected.value = '' })
+watch(() => props.player.autoheal, pref => {
+  healGrade.value = pref.grade
+  healThreshold.value = pref.threshold
+}, { immediate: true })
+function attempt() {
+  const guard = option.value
+  emit('command', { action: 'breakthrough', realm: props.player.realm, ...(guard ? { guard: guard.guard, grade: guard.grade } : {}) })
+}
+</script>
+<template>
+  <div class="cult-split">
+    <section class="cult-panel">
+      <h2>大境界突破</h2>
+      <p v-if="player.ascended">已飞升。</p>
+      <template v-else>
+        <p>目标 <strong>{{ catalog.realms.find(r => r.id === player.realm + 1)?.name ?? '飞升' }}</strong>
+          · {{ trial.opened ? '引境丹药力已锁定' : '本境修满后，在行囊服用' + catalog.realms.find(r => r.id === player.realm)?.entryName }}</p>
+        <label v-if="!trial.guaranteed">本次护劫丹
+          <select v-model="selected"><option value="">不用护劫丹</option>
+            <option v-for="o in available" :key="o.guard + o.grade" :value="o.guard + o.grade">{{ catalog.grades[o.grade] }}{{ catalog.pills.find(p => p.id === o.guard)?.name }}（+{{ o.bonus }} 个百分点）</option>
+          </select>
+        </label>
+        <p>基础 {{ trial.base }}% ＋ 引境 {{ trial.entryBonus }} ＋ 护劫 {{ option?.bonus ?? 0 }} ＋ 失败加成 {{ trial.failBonus }} 个百分点</p>
+        <p><strong>本次成功率 {{ option?.chance ?? trial.chance }}%</strong>
+          <small>{{ trial.guaranteed ? (trial.failures >= 3 ? '第四次保底必成，保留护劫丹。' : '第一次筑基必成，保留护劫丹。') : '前三次成功率上限为 95%，第四次必成。' }}</small>
+        </p>
+        <p v-if="cooling">调息至 {{ new Date(trial.readyAt).toLocaleString('zh-CN') }}。归元丹可缩短剩余时间。</p>
+        <button class="cult-primary" :disabled="locked || !trial.opened || cooling" @click="attempt">开始突破</button>
+      </template>
+    </section>
+    <section class="cult-panel">
+      <h2>巡猎与灵宠</h2>
+      <p>巡猎{{ player.hunting ? '进行中' : '已暂停' }}，离线最多累计 24 小时。</p>
+      <button :disabled="locked" @click="emit('command', { action: 'hunt', active: !player.hunting })">{{ player.hunting ? '暂停巡猎' : '开始巡猎' }}</button>
+      <p>聚灵加速 {{ player.buffs.spiritPct }}% · 剩余 {{ (player.buffs.spiritMs / 3600000).toFixed(1) }} 巡猎小时<br>寻珍抽取率 {{ player.buffs.treasurePct }}% · 剩余 {{ (player.buffs.treasureMs / 3600000).toFixed(1) }} 巡猎小时</p>
+      <h3>自动服用回春丹</h3>
+      <label>气血降至此百分比或更低时服用（0 关闭）
+        <input v-model.number="healThreshold" type="number" min="0" max="99" step="1">
+      </label>
+      <label>回春丹品质<select v-model="healGrade">
+        <option v-for="(name, i) in catalog.grades" :key="i" :value="i">{{ name }}</option>
+      </select></label>
+      <button :disabled="locked || !Number.isInteger(healThreshold) || healThreshold < 0 || healThreshold > 99 || (healGrade === player.autoheal.grade && healThreshold === player.autoheal.threshold)" @click="emit('command', { action: 'autoheal', threshold: healThreshold, grade: healGrade })">保存服药设置</button>
+    </section>
+  </div>
+</template>

@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import ts from 'typescript'
+import { createPinia, defineStore, setActivePinia } from 'pinia'
+import { computed, ref } from 'vue'
+
+const moduleURL = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
+const transport = moduleURL(`
+  export class ApiError extends Error {
+    constructor(message, status, code) { super(message); this.status = status; this.code = code }
+  }
+  export const getAuthContextVersion = () => 1
+  export const request = (...args) => globalThis.cultivationTest.request(...args)
+`)
+const { ApiError } = await import(transport)
+let id = 0
+const useAuthStore = defineStore('test-cultivation-auth', () => {
+  const account = ref({ oId: 'first' }), accessToken = ref('test')
+  return { account, accessToken, isLoggedIn: computed(() => !!account.value && !!accessToken.value) }
+})
+globalThis.cultivationTest = { useAuthStore, key: () => 'test-' + ++id }
+async function source(file, aliases) {
+  let js = ts.transpileModule(await readFile(file, 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  }).outputText.replaceAll('import.meta.env.SSR', 'false')
+  for (const [from, to] of Object.entries(aliases)) js = js.replaceAll("'" + from + "'", "'" + to + "'")
+  return moduleURL(js)
+}
+const api = await source('src/api/v3-cultivation.ts', { './http': transport })
+const store = await source('src/stores/cultivation.ts', {
+  pinia: import.meta.resolve('pinia'), vue: import.meta.resolve('vue'),
+  '@/api/http': transport, '@/api/v3-cultivation': api,
+  '@/api/v3-profile': moduleURL('export const profileOperationKey = globalThis.cultivationTest.key'),
+  './auth': moduleURL('export const useAuthStore = globalThis.cultivationTest.useAuthStore'),
+})
+setActivePinia(createPinia())
+const game = (await import(store)).useCultivationStore(), auth = useAuthStore()
+const catalog = { realms: [], grades: [], catalysts: [], pills: [], odds: [], world: { regions: [], themes: [] } }
+const fixture = {
+  realm: 0, realmName: '炼气', stage: 1, stageName: '炼气一层', xp: 0, threshold: 100000, daily: 50000,
+  bonusUsed: 0, bonusLimit: 3000, stones: 32, hp: 1000, maxHp: 1000, hunting: false, ascended: false,
+  inventory: [], materials: [], previews: [], recent: [], serverNow: 1,
+  trial: { base: 100, entryBonus: 0, failBonus: 0, failures: 0, guaranteed: true, chance: 100, opened: false, readyAt: 0, options: [] },
+  buffs: { spiritMs: 0, treasureMs: 0, spiritPct: 0, treasurePct: 0 }, autoheal: { grade: 0, threshold: 0 },
+  world: { region: 0, x: 2, y: 2, nearby: [], monsters: [], guild: null, guilds: [], collection: [], recent: [],
+    fusion: { pet: false, garage: false, partners: false }, nextAttackAt: 0, nextExploreAt: 0 },
+}
+const calls = []
+let loseReceipt = true, failRead = false, delayWrite
+globalThis.cultivationTest.request = async (path, init) => {
+  if (init.method === 'POST') {
+    calls.push([path, init.headers['Idempotency-Key'], init.body])
+    if (loseReceipt) throw new ApiError('连接中断', 0, 'offline')
+    if (delayWrite) await delayWrite.promise
+    return { code: 0, data: { action: 'hunt', at: 1, message: '已开始巡猎' } }
+  }
+  if (failRead) throw new ApiError('读取失败', 503)
+  return { code: 0, data: path.endsWith('catalog') ? catalog : fixture }
+}
+await game.load()
+assert.equal(game.state.xp, 0)
+await game.submit({ action: 'hunt', active: true })
+assert.ok(game.pending)
+await game.submit({ action: 'hunt', active: false })
+assert.equal(calls.length, 1)
+auth.accessToken = 'renewed'
+assert.ok(game.pending, '同一身份令牌轮换必须保留原命令')
+loseReceipt = false
+failRead = true
+await game.retry()
+assert.deepEqual(calls[0], calls[1])
+assert.equal(game.pending, null)
+assert.equal(game.state, null)
+assert.ok(game.readError)
+failRead = false
+await game.load()
+assert.equal(calls.length, 2, '回执后重新读取失败不得重发写操作')
+
+delayWrite = Promise.withResolvers()
+const old = game.submit({ action: 'hunt', active: true })
+auth.account = { oId: 'second' }
+assert.equal(game.pending, null)
+assert.equal(game.state, null)
+delayWrite.resolve()
+await old
+assert.equal(game.message, '')
+assert.equal(game.state, null, '旧账号的迟到写回执不能恢复私有状态')
+globalThis.cultivationTest.request = async () => ({ code: 0, data: { ...fixture, xp: 'unknown' } })
+await assert.rejects((await import(api)).readCultivation, e => e.code === 'invalid_response')
+console.log('PASS 修仙写回执丢失、幂等恢复、后置读取失败、换号隔离和响应解码')

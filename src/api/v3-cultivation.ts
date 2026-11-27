@@ -1,0 +1,95 @@
+import { ApiError, request } from './http'
+
+function invalid(): never {
+  throw new ApiError('修仙数据格式异常，请重新读取', 502, 'invalid_response')
+}
+type Reader<T> = (value: unknown) => T
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid()
+  return value as Record<string, unknown>
+}
+const string = (value: unknown) => typeof value === 'string' ? value : invalid()
+const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : invalid()
+const boolean = (value: unknown) => typeof value === 'boolean' ? value : invalid()
+function array<T>(read: Reader<T>) {
+  return (value: unknown): T[] => Array.isArray(value) ? value.map(read) : invalid()
+}
+function fields<S extends Record<string, Reader<unknown>>>(shape: S) {
+  return (value: unknown) => {
+    const row = record(value)
+    const result = {} as { [K in keyof S]: ReturnType<S[K]> }
+    for (const key of Object.keys(shape) as (keyof S & string)[]) {
+      result[key] = shape[key]!(row[key]) as typeof result[typeof key]
+    }
+    return result
+  }
+}
+
+const realm = fields({ id: number, name: string, threshold: number, daily: number, stages: number, base: number, entryName: string })
+const pill = fields({ id: string, name: string, unit: string, effects: array(number), effectLabels: array(string), main: number, stones: number, description: string })
+function gridSize(value: unknown) {
+  const size = number(value)
+  return Number.isInteger(size) && size >= 1 && size <= 32 ? size : invalid()
+}
+const region = fields({ id: number, name: string, width: gridSize, height: gridSize, ordinaryName: string, eliteName: string, source: string })
+const theme = fields({ id: number, name: string, recipe: string, costStones: number, costMain: number })
+const catalog = fields({
+  realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
+  world: fields({ regions: array(region), themes: array(theme) }),
+})
+
+const inventory = fields({ pill: string, realm: number, grade: number, quantity: number })
+const materials = fields({ realm: number, main: number, catalysts: array(number) })
+const preview = fields({ pill: string, grade: number, actual: number, unit: string, usable: boolean, reason: string, detail: string })
+const protection = fields({ guard: string, grade: number, bonus: number, chance: number, consumes: boolean, quantity: number })
+const trial = fields({
+  base: number, entryBonus: number, failBonus: number, failures: number, guaranteed: boolean,
+  chance: number, opened: boolean, readyAt: number, options: array(protection),
+})
+const guild = fields({ id: string, name: string, theme: number, members: number })
+const world = fields({
+  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number })),
+  monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number, respawnAt: number })),
+  guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
+  collection: array(fields({ realm: number, theme: number, name: string })),
+  recent: array(fields({ event: string, realm: number, main: number, catalysts: array(number), stones: number, at: number })),
+  fusion: fields({ pet: boolean, garage: boolean, partners: boolean }), nextAttackAt: number, nextExploreAt: number,
+})
+const log = fields({ action: string, at: number, result: record })
+const state = fields({
+  realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
+  bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
+  inventory: array(inventory), materials: array(materials), previews: array(preview), trial,
+  buffs: fields({ spiritMs: number, treasureMs: number, spiritPct: number, treasurePct: number }), autoheal: fields({ grade: number, threshold: number }),
+  serverNow: number, world, recent: array(log),
+})
+export type CultivationCatalog = ReturnType<typeof catalog>
+export type CultivationState = ReturnType<typeof state>
+export type CultivationInput =
+  | { action: 'refine' | 'use'; realm: number; pill: string; grade: number }
+  | { action: 'synthesize'; realm: number; grade: number }
+  | { action: 'hunt'; active: boolean }
+  | { action: 'breakthrough'; realm: number; guard?: string; grade?: number }
+  | { action: 'autoheal'; threshold: number; grade: number }
+  | { action: 'travel'; region: number; x: number; y: number }
+  | { action: 'attack'; region: number; target: string; generation: number }
+  | { action: 'explore' | 'guild-leave' | 'guild-craft' }
+  | { action: 'guild-create'; name: string; theme: number }
+  | { action: 'guild-join'; guildId: string }
+
+const base = '/api/v3/me/cultivation'
+async function data(path: string, init: RequestInit = {}) {
+  const response = await request<{ code: number; data: unknown }>(path, { cache: 'no-store', ...init, signal: AbortSignal.timeout(20_000) })
+  if (response?.code !== 0) return invalid()
+  return response.data
+}
+export async function readCultivationCatalog() { return catalog(await data('/api/v3/cultivation/catalog')) }
+export async function readCultivation() { return state(await data(base)) }
+export async function writeCultivation(input: CultivationInput, key: string) {
+  const { action, ...body } = input
+  const result = record(await data(base + '/' + action, {
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body),
+  }))
+  if (result.action !== action) return invalid()
+  return string(result.message)
+}
