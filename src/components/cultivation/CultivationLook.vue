@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationPaperDoll } from '@/api/v3-cultivation'
 import { dyeColor } from './itemArt'
-import PixelDoll from './PixelDoll.vue'
+import CultivationAvatar from './CultivationAvatar.vue'
 import { paperDollDescription } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean; paperDoll?: CultivationPaperDoll | null }>()
@@ -13,7 +13,7 @@ const base = computed(() => '/images/cultivation/outfit-' + portrait.value)
 </script>
 <template>
   <span class="cult-look dress" :class="{ 'dress--large': large }">
-    <PixelDoll v-if="paperDoll" :look="paperDoll" :dye="shade" :size="large ? 'large' : 'small'" />
+    <CultivationAvatar v-if="paperDoll" :look="paperDoll" :dye="shade" :size="large ? 'large' : 'small'" />
     <span v-else-if="portrait" class="dress-art" aria-hidden="true">
       <img :src="base + '.webp'" alt="" width="168" height="224" loading="lazy" decoding="async">
       <span v-if="shade" class="dress-dye" :style="{ '--dye': shade, '--cloth': 'url(' + base + '-mask.webp)' }"></span>

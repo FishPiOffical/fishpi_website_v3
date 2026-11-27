@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationFace, CultivationInput, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
-import PixelDoll from './PixelDoll.vue'
+import CultivationAvatar from './CultivationAvatar.vue'
+import { avatarDirections } from './qAvatar'
 import { dyeColor } from './itemArt'
-import { defaultCultivationFace, faceNames, paperDollDescription } from './paperDoll'
+import { defaultCultivationFace, faceNames, paperDollDescription, playerLookFromGear } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
@@ -22,11 +23,13 @@ const features = [
 ] as const
 const id = useId()
 const saved = computed(() => props.gear.paperDoll)
-const current = computed<CultivationPaperDoll>(() => {
-  const fisher = props.gear.equipped.outfit === 'fisher'
-  const layers = saved.value ?? { robe: true, hat: fisher, basket: fisher, sword: false }
-  return { ...layers, face: saved.value?.face ?? props.gear.face ?? defaultCultivationFace }
-})
+const current = computed(() => playerLookFromGear(props.gear))
+const facing = ref(avatarDirections.indexOf('sw'))
+const walking = ref(false)
+const compass = ['南', '东南', '东', '东北', '北', '西北', '西', '西南']
+function turn(step: number) {
+  facing.value = (facing.value + step + avatarDirections.length) % avatarDirections.length
+}
 const draft = ref<CultivationPaperDoll | null>(null)
 const look = computed(() => draft.value ?? current.value)
 const face = computed(() => look.value.face ?? defaultCultivationFace)
@@ -59,11 +62,17 @@ function reset() {
 </script>
 
 <template>
-  <section class="fitting" aria-label="像素试衣间">
+  <section class="fitting" aria-label="Q 版试衣间">
     <figure class="mirror">
-      <span class="mirror-label">{{ saved && !changed ? '当前像素装扮' : '像素试穿' }}</span>
-      <div class="mirror-stage"><PixelDoll :look="look" :dye="shade" size="large" /></div>
-      <figcaption>{{ paperDollDescription(look) }}</figcaption>
+      <span class="mirror-label">{{ saved && !changed ? '当前装扮' : 'Q 版试穿' }}</span>
+      <div class="mirror-stage"><CultivationAvatar :look="look" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" size="large" /></div>
+      <div class="mirror-controls" role="group" aria-label="查看动作和朝向">
+        <button type="button" aria-label="向左转" title="向左转" @click="turn(1)">↶</button>
+        <span aria-live="polite">朝{{ compass[facing] }}</span>
+        <button type="button" aria-label="向右转" title="向右转" @click="turn(-1)">↷</button>
+        <button type="button" class="mirror-walk" @click="walking = !walking">{{ walking ? '停下' : '试走' }}</button>
+      </div>
+      <figcaption>{{ paperDollDescription(look) }}<template v-if="look.robe && gear.equipped.dye"> · {{ itemName(gear.equipped.dye) }}</template></figcaption>
     </figure>
     <div class="fitting-controls">
       <div class="fitting-heading">
@@ -84,7 +93,7 @@ function reset() {
         <summary>捏脸</summary>
         <div class="face-editor">
           <figure class="face-mirror">
-            <PixelDoll :look="{ ...look, hat: false }" :dye="shade" size="portrait" />
+            <CultivationAvatar :look="{ ...look, hat: false }" :dye="shade" direction="s" size="portrait" />
             <figcaption>面容细看</figcaption>
           </figure>
           <div class="features">
@@ -118,10 +127,13 @@ function reset() {
 
 <style scoped>
 .fitting { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: stretch; gap: clamp(1rem, 4vw, 3rem); padding-block: .4rem 1.45rem; border-block-end: 1px solid var(--fp-border); }
-.mirror { margin: 0; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; padding: 1rem .75rem; color: #214b43; background: linear-gradient(165deg, #e9eee0 12%, #d6e3d8 63%, #cadbcc); border: 1px solid #bfccc0; }
+.mirror { margin: 0; display: grid; grid-template-rows: auto 1fr auto auto; justify-items: center; align-items: center; padding: 1rem .75rem; color: #214b43; background: linear-gradient(165deg, #e9eee0 12%, #d6e3d8 63%, #cadbcc); border: 1px solid #bfccc0; }
 .mirror-label { justify-self: start; padding-inline-start: .5rem; border-inline-start: 2px solid #628575; font-size: .8rem; letter-spacing: .13em; }
 .mirror-stage { display: grid; place-items: center; width: 100%; min-height: 12rem; }
-.mirror figcaption { text-align: center; font-size: .85rem; line-height: 1.6; }
+.mirror-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .25rem; }
+.mirror-controls button { min-width: 44px; padding: .25rem .55rem; border: 1px solid #94ad9f; border-radius: .3rem; background: #f3f6ed; color: #24483a; }
+.mirror-controls span { min-width: 3.5em; text-align: center; font-size: .85rem; }
+.mirror figcaption { margin-top: .55rem; text-align: center; font-size: .85rem; line-height: 1.6; }
 .fitting-controls { align-self: center; min-width: 0; }
 .fitting-heading, .fitting-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .fitting-heading { justify-content: space-between; margin-block-end: .65rem; }
@@ -149,6 +161,7 @@ function reset() {
 .feature-options { display: flex; flex-wrap: wrap; gap: 0 .35rem; }
 .feature-options label { display: inline-flex; align-items: center; min-height: 44px; margin: 0; gap: .25rem; padding-inline: .15rem; cursor: pointer; }
 .feature-options input { inline-size: 1rem; block-size: 1rem; margin: 0; padding: 0; accent-color: var(--cult-jade); }
+@media (prefers-reduced-motion: reduce) { .mirror-walk { display: none; } }
 @media (max-width: 48rem) {
   .fitting { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
   .mirror { padding: .65rem; }

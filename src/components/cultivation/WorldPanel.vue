@@ -5,6 +5,9 @@ import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
+import CultivationTerrain from './CultivationTerrain.vue'
+import { playerLookFromGear } from './paperDoll'
+import { dyeColor } from './itemArt'
 
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
@@ -21,17 +24,6 @@ const localPages = computed(() => {
 })
 const exploreLocked = computed(() => props.locked || world.value.daily.explore >= props.catalog.world.limits.explore
   || props.player.serverNow < world.value.nextExploreAt)
-const tiles = computed(() => {
-  const area = region.value
-  if (!area) return []
-  return Array.from({ length: area.width * area.height }, (_, i) => {
-    const x = i % area.width, y = Math.floor(i / area.width)
-    const here = x === world.value.x && y === world.value.y
-    const monster = world.value.monsters.find(m => m.x === x && m.y === y)
-    const others = world.value.nearby.filter(p => p.x === x && p.y === y)
-    return { x, y, here, monster, others }
-  })
-})
 const activeMonsters = computed(() => world.value.monsters.filter(m => m.x === world.value.x && m.y === world.value.y))
 const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === world.value.region))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
@@ -91,20 +83,8 @@ function enterRegion() {
       <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
       <p v-if="previewSeed && destination !== world.region">{{ catalog.world.regions.find(r => r.id === destination)?.name }}染种 · {{ previewSeed.name }}可培育「{{ itemName(previewSeed.dye) || previewSeed.dye }}」。</p>
       <p><strong>{{ region.name }}</strong> · 当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}），点选地块移动。</p>
-      <div class="terrain">
-      <img class="terrain-ground" :src="'/images/cultivation/map-' + region.id + '.webp'" width="640" height="640" alt="">
-      <div class="cult-map" :style="{ gridTemplateColumns: 'repeat(' + region.width + ', minmax(0, 1fr))', gridTemplateRows: 'repeat(' + region.height + ', minmax(0, 1fr))' }" role="group" :aria-label="region.name + '地图'">
-        <button v-for="tile in tiles" :key="tile.x + '-' + tile.y" :class="{current: tile.here, occupied: tile.monster}"
-          :aria-label="[tile.x + 1, tile.y + 1, tile.here ? '我在这里' : '', tile.monster?.name, ...tile.others.map(p => p.name)].filter(Boolean).join('，')"
-          :disabled="locked || tile.here" @click="travel(tile.x, tile.y)">
-          <img v-if="tile.monster && ['normal','elite'].includes(tile.monster.target)" class="terrain-marker"
-            :src="'/images/cultivation/monster-' + region.id + '-' + tile.monster.target + '.webp'" width="52" height="52" alt="">
-          <span v-if="tile.monster" class="beast-label">{{ tile.monster.target === 'elite' ? '精英' : '魔兽' }}</span>
-          <span v-if="tile.here" class="here-label">我</span>
-          <span v-if="tile.others.length" class="visitor-label">{{ tile.others.length }} 人</span>
-        </button>
-      </div>
-      </div>
+      <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked"
+        :look="playerLookFromGear(player.gear)" :dye="dyeColor(catalog, player.gear.equipped.dye)" @move="travel" />
       <p>{{ region.source }}</p>
       <div v-if="seed" class="seed-gather"><img :src="'/images/cultivation/seed-' + seed.region + '.webp'" width="56" height="56" loading="lazy" alt=""><p>{{ seed.name }} · 染方「{{ itemName(seed.dye) || seed.dye }}」<span v-if="gatherStatus"> · {{ gatherStatus }}</span></p>
         <button :disabled="locked || !!gatherStatus" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
@@ -197,18 +177,6 @@ function enterRegion() {
   </div>
 </template>
 <style scoped>
-.terrain { position: relative; isolation: isolate; border: 1px solid #647a68; border-radius: .65rem; overflow: hidden; background: #bacbb4; }
-.terrain-ground { width: 100%; height: auto; aspect-ratio: 1; display: block; object-fit: cover; }
-.terrain .cult-map { position: absolute; inset: 0; gap: 0; }
-.terrain .cult-map button { position: relative; display: block; padding: 0; border-radius: 0; min-height: 0; border: 1px solid rgb(247 247 223 / 39%); background: transparent; }
-.terrain .cult-map button.current { box-shadow: inset 0 0 0 2px #204d43; background: rgb(255 255 255 / 10%); }
-.terrain .cult-map button:focus-visible { outline: 3px solid #102c23; outline-offset: -4px; z-index: 1; }
-.terrain .cult-map button:enabled:hover { background: rgb(255 249 219 / 23%); }
-.terrain-marker { position: absolute; inset: 3% 12% 15%; width: 76%; height: 82%; object-fit: contain; filter: drop-shadow(0 1px 2px #eff4df); }
-.terrain .cult-map button span { position: absolute; font: 650 clamp(.62rem, 2vw, .78rem)/1.3 system-ui, sans-serif; padding: 0 .25em; border-radius: .18em; }
-.here-label { inset: 3% auto auto 3%; background: #28594c; color: white; }
-.visitor-label { inset: 3% 3% auto auto; background: #fffcdd; color: #28392f; }
-.beast-label { inset: auto 50% 3% auto; transform: translateX(50%); white-space: nowrap; color: #fff9e5; background: #614d3e; }
 .seed-gather, .guild-recipe, .guild-item, .encounter-enemy, .map-preview { display: flex; gap: .8rem; align-items: center; }
 .seed-gather { flex-wrap: wrap; margin-block: .75rem; }
 .seed-gather p { flex: 1 1 11rem; margin: 0; }

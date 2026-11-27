@@ -1,6 +1,13 @@
-import type { CultivationFace, CultivationPaperDoll } from '@/api/v3-cultivation'
+import type { CultivationFace, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
 
 export const defaultCultivationFace: CultivationFace = { shape: 'oval', skin: 'wheat', hair: 'knot', eyes: 'calm' }
+
+// Earlier saves store the outfit as a whole. A map avatar can use it before the first wardrobe save.
+export function playerLookFromGear(gear: CultivationState['gear']): CultivationPaperDoll {
+  const fisher = gear.equipped.outfit === 'fisher'
+  const pieces = gear.paperDoll ?? { robe: true, hat: fisher, basket: fisher, sword: false }
+  return { ...pieces, face: pieces.face ?? gear.face ?? defaultCultivationFace }
+}
 
 export const faceNames = {
   shape: { oval: '鹅蛋脸', square: '方脸' },

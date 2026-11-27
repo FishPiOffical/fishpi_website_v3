@@ -1,10 +1,16 @@
 # 衣橱纸娃娃
 
-[离线试衣镜](paperdoll-preview.html)可直接在浏览器打开。游戏里的试穿、洞府和同图道友名片共用 [PixelDoll.vue](../../src/components/cultivation/PixelDoll.vue)。穿搭保存在 Rhythm 的修仙角色存档里。离线样板只用于看效果。
+现行衣橱与大地图使用同一个 [Q 版人物组件](../../src/components/cultivation/CultivationAvatar.vue)。角色以玩家在 Rhythm 中保存的面容、穿搭和配色渲染。各方向共用 64 × 64 的脚底坐标，站姿和走路都能摘掉斗笠、佩剑或鱼篓。[正式素材与生成说明](../../tools/cultivation-art/README.md)
 
-[三种造型对照](screens/paperdoll-faces.webp) · [桌面衣橱](screens/paperdoll-desktop.webp) · [手机模拟视口](screens/paperdoll-mobile.webp)
+两名隔离测试角色已在本地 Rhythm 和 Chrome 中走查。衣橱保存后刷新，地图与衣橱在同一朝向显示相同的面容、配色和装备。点击地图后，服务器确认坐标才开始迈步。八个朝向均已实走，移动被拒绝时角色留在原格，断线重试复用原指令。手机截图使用 390 像素触屏模拟视口。
 
-## 图层规格
+[地图实走动图](screens/q-map-walk.gif) · [桌面衣橱](screens/q-wardrobe-desktop.webp) · [手机衣橱](screens/q-wardrobe-mobile.webp) · [桌面地图](screens/q-map-desktop.webp) · [手机地图](screens/q-map-mobile.webp)
+
+### 初版试衣镜
+
+早期静态版本仍可[离线试穿](paperdoll-preview.html)。[三种造型对照](screens/paperdoll-faces.webp) · [初版桌面衣橱](screens/paperdoll-desktop.webp) · [初版手机模拟视口](screens/paperdoll-mobile.webp)
+
+## 初版静态图层规格
 
 [像素原图目录](../../public/images/cultivation/paperdoll/)的 21 张 PNG 全部使用 64 × 96 透明画布，坐标原点在左上角。导出时保留整张画布，避免换部件时人物移动。站姿朝画面左侧，双脚落在 y=89 附近。绘制顺序如下。
 
@@ -28,4 +34,4 @@
 
 ## 地图走路样片
 
-[八方向步态与休闲配饰试做](eight-way/README.md)包含常规身形及 Q 版人物的走路动图、开源出处和制作配方。衣橱当前使用前述静态图层。
+[八方向步态与休闲配饰试做](eight-way/README.md)包含常规身形及 Q 版人物的走路动图、开源出处和制作配方。正式版沿用了右侧 Q 版样片的身形和步态。

@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>')
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
 const { createApp, h, nextTick, ref } = await import('vue')
 const file = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
 const description = await moduleFrom(file('paperDoll.ts'))
+const renderer = await moduleFrom(file('qAvatar.ts'), { './paperDoll': description })
+const avatar = moduleUrl(`
+  import { h } from '${import.meta.resolve('vue')}'
+  import { avatarParts } from '${renderer}'
+  export default { props: ['look', 'dye', 'direction', 'walking'], setup: props => () => h('canvas', {
+    'data-layers': avatarParts(props.look).join(' '), 'data-dye': props.dye,
+    'data-walking': String(!!props.walking), 'data-direction': props.direction,
+  }) }
+`)
 const component = await moduleFrom(file('PaperDollWardrobe.vue'), {
-  './PixelDoll.vue': await moduleFrom(file('PixelDoll.vue'), { './paperDoll': description }),
+  './CultivationAvatar.vue': avatar, './qAvatar': renderer,
   './itemArt': await moduleFrom(file('itemArt.ts')), './paperDoll': description,
 })
 const Wardrobe = (await import(component)).default
@@ -23,18 +32,28 @@ const button = label => [...document.querySelectorAll('button')].find(b => (b.ge
 const press = async label => { button(label).click(); await nextTick() }
 const worn = () => [...document.querySelectorAll('[aria-pressed=true]')].map(b => b.getAttribute('aria-label'))
 const hint = () => document.querySelector('[role=status]').textContent
-const clothingLayers = selector => [...document.querySelectorAll(selector + ' img')].map(img => img.getAttribute('src').split('/').pop())
-  .filter(name => ['basket.png', 'sword.png', 'robe.png', 'hat.png'].includes(name))
+const clothingLayers = selector => document.querySelector(selector + ' canvas').dataset.layers.split(' ')
+  .filter(name => ['basket', 'sword', 'robe', 'hat'].includes(name))
 const selectedFace = () => [...document.querySelectorAll('.features :checked')].map(input => input.value)
 const choose = async value => { document.querySelector('.features input[value="' + value + '"]').click(); await nextTick() }
 
 try {
   assert.deepEqual(worn(), ['素色道袍'])
   assert.equal(button('保存装扮').disabled, false, '整套装扮可显式切换成相同衣件的像素造型')
+  const stage = document.querySelector('.mirror-stage canvas')
+  await press('向左转')
+  assert.equal(stage.dataset.direction, 's')
+  await press('向右转')
+  assert.equal(stage.dataset.direction, 'sw')
+  await press('试走')
+  assert.equal(stage.dataset.walking, 'true')
+  await press('停下')
+  assert.equal(stage.dataset.walking, 'false')
+  assert.deepEqual(commands, [], '查看动作不改变角色存档')
   await press('试穿全套')
   assert.deepEqual(worn(), ['素色道袍', '斗笠', '鱼篓', '潮生剑'])
-  assert.deepEqual(clothingLayers('.mirror-stage').sort(), ['basket.png', 'hat.png', 'robe.png', 'sword.png'])
-  assert.equal(clothingLayers('.face-mirror').includes('hat.png'), false, '戴笠仍能细看脸型和头发')
+  assert.deepEqual(clothingLayers('.mirror-stage').sort(), ['basket', 'hat', 'robe', 'sword'])
+  assert.equal(clothingLayers('.face-mirror').includes('hat'), false, '戴笠仍能细看脸型和头发')
   assert.equal(button('保存装扮').disabled, true)
   assert.match(hint(), /烟波钓客.*潮生剑/)
   await press('保存装扮')
@@ -68,7 +87,7 @@ try {
   await press('撤销试穿')
   assert.equal(button('保存装扮').disabled, true)
   await press('素色道袍')
-  assert.deepEqual(clothingLayers('.mirror-stage'), ['hat.png'])
+  assert.deepEqual(clothingLayers('.mirror-stage'), ['hat'])
   await choose('fair')
   await press('撤销试穿')
   assert.deepEqual(worn(), ['素色道袍', '斗笠'])
@@ -81,7 +100,7 @@ try {
   await nextTick()
   assert.deepEqual(worn(), ['素色道袍', '斗笠', '鱼篓'])
   assert.deepEqual(selectedFace(), ['square', 'umber', 'silver', 'keen'], '穿回整套手绘保留上次保存的面容')
-  assert.equal(document.querySelector('.pixel-doll-dye').style.backgroundColor, 'rgb(88, 130, 96)')
+  assert.equal(stage.dataset.dye, '#588260')
   await choose('calm')
   await press('保存装扮')
   assert.deepEqual(commands[2], { action: 'gear-look', robe: true, hat: true, basket: true, sword: false, face: { ...face, eyes: 'calm' } })
@@ -90,7 +109,7 @@ try {
   gear.value = { equipped: startingGear.equipped, owned: [] }
   await nextTick()
   assert.deepEqual(worn(), ['素色道袍'], '换号丢弃前一账号的试穿和配色')
-  assert.equal(document.querySelector('.pixel-doll-dye'), null)
+  assert.equal(document.querySelector('.mirror-stage canvas').dataset.dye, undefined)
   assert.match(hint(), /仅支持试穿/)
   assert.equal(button('保存装扮').disabled, true)
   await press('潮生剑')

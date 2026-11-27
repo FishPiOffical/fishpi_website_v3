@@ -95,8 +95,8 @@ function equip(i: CultivationGearItem) {
     <h2>我的衣橱与装配</h2>
     <PaperDollWardrobe :catalog="catalog" :gear="gear" :locked="locked" @command="emit('command', $event)" />
     <div class="wardrobe-display">
-      <div class="dressed"><CultivationLook :catalog="catalog" :outfit="gear.equipped.outfit" :dye="gear.equipped.dye" large /></div>
-      <div><h3>整套时装与战斗装配</h3><dl class="loadout">
+      <div class="dressed"><CultivationLook :catalog="catalog" :outfit="gear.equipped.outfit" :dye="gear.equipped.dye" :paper-doll="gear.paperDoll" large /></div>
+      <div><h3>当前装扮与战斗装配</h3><dl class="loadout">
         <template v-for="slot in battleSlots" :key="slot"><dt>{{ slotNames[slot] }}</dt><dd>{{ entry(gear.equipped[slot])?.name || gear.equipped[slot] || '未装备' }}</dd></template>
       </dl>
       <p>出战战技：{{ entry(gear.active)?.name || '未激活' }}。首次出手后，本场装配与战技锁定。</p></div>
