@@ -154,6 +154,30 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+assert.equal(legacyCatalog.gear.faceOptions, undefined)
+const faceOptions = {
+  shape: ['oval', 'square', 'round', 'heart'], skin: ['wheat', 'fair', 'umber', 'honey', 'rose'],
+  hair: ['knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave'], eyes: ['calm', 'keen', 'apricot', 'smile', 'peach'],
+}
+catalog.gear.faceOptions = faceOptions
+assert.deepEqual((await readCultivationCatalog()).gear.faceOptions, faceOptions)
+const look = { robe: true, hat: false, basket: false, sword: false, face: { shape: 'heart', skin: 'rose', hair: 'braid', eyes: 'peach' } }
+fixture.gear.paperDoll = look
+fixture.world.nearby = [{ name: '同行', x: 0, y: 0, outfit: '', dye: '', paperDoll: look }]
+const requestState = globalThis.cultivationTest.request
+globalThis.cultivationTest.request = (path, init) => {
+  assert.equal(path, '/api/v3/me/cultivation?facePalette=2')
+  return requestState(path, init)
+}
+const portraitState = await readCultivation()
+assert.deepEqual(portraitState.gear.paperDoll, look)
+assert.deepEqual(portraitState.world.nearby[0].paperDoll, look)
+globalThis.cultivationTest.request = requestState
+catalog.gear.faceOptions = { ...faceOptions, hair: null }
+await assert.rejects(readCultivationCatalog, e => e.code === 'invalid_response')
+delete catalog.gear.faceOptions
+delete fixture.gear.paperDoll
+fixture.world.nearby = []
 assert.equal((await readCultivation()).journey.outgoingResult, undefined, '兼容旧驿站未提供答复')
 fixture.journey.outgoingResult = null
 assert.equal((await readCultivation()).journey.outgoingResult, null)

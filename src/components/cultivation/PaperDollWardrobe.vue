@@ -4,7 +4,7 @@ import type { CultivationCatalog, CultivationFace, CultivationInput, Cultivation
 import CultivationAvatar from './CultivationAvatar.vue'
 import { avatarDirections } from './qAvatar'
 import { dyeColor } from './itemArt'
-import { defaultCultivationFace, faceNames, paperDollDescription, playerLookFromGear } from './paperDoll'
+import { defaultCultivationFace, faceNames, paperDollDescription, playerLookFromGear, supportsFaceOption } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
@@ -22,6 +22,8 @@ const features = [
   { key: 'eyes', name: '眼神', options: faceNames.eyes },
 ] as const
 const id = useId()
+const editorOpen = ref(true)
+const activeFeature = ref<keyof CultivationFace>('hair')
 const saved = computed(() => props.gear.paperDoll)
 const current = computed(() => playerLookFromGear(props.gear))
 const facing = ref(avatarDirections.indexOf('sw'))
@@ -40,7 +42,8 @@ const shade = computed(() => dyeColor(props.catalog, props.gear.equipped.dye))
 const owns = (item: string) => !item || props.gear.owned.some(owned => owned.id === item)
 const itemName = (item: string) => props.catalog.gear.items.find(i => i.id === item)?.name || item
 const missing = computed(() => [...new Set(pieces.filter(p => look.value[p.key] && !owns(p.unlock)).map(p => itemName(p.unlock)))])
-const canSave = computed(() => saved.value !== undefined && !props.locked && !missing.value.length && (!saved.value || changed.value))
+const unsupported = computed(() => features.some(({ key }) => !supportsFaceOption(props.catalog.gear.faceOptions, key, face.value[key])))
+const canSave = computed(() => saved.value !== undefined && !props.locked && !missing.value.length && !unsupported.value && (!saved.value || changed.value))
 
 // 回读确认当前造型后释放草稿。玩家在请求途中继续试穿时保留新选择。
 watch([draft, changed], ([fitting, dirty]) => { if (fitting && !dirty) draft.value = null })
@@ -50,6 +53,12 @@ function toggle(key: (typeof pieces)[number]['key']) {
 }
 function setFeature<K extends keyof CultivationFace>(key: K, value: CultivationFace[K]) {
   draft.value = { ...look.value, face: { ...face.value, [key]: value } }
+}
+function sample(key: keyof CultivationFace, value: string) {
+  return { ...look.value, hat: false, face: { ...face.value, [key]: value } }
+}
+function onEditorToggle(event: Event) {
+  editorOpen.value = (event.currentTarget as HTMLDetailsElement).open
 }
 function save() {
   if (canSave.value) emit('command', { action: 'gear-look', ...look.value, face: { ...face.value } })
@@ -89,21 +98,28 @@ function reset() {
           <span class="piece-check" aria-hidden="true">{{ look[p.key] ? '✓' : '+' }}</span>
         </button>
       </div>
-      <details class="face-fit">
+      <details class="face-fit" open @toggle="onEditorToggle">
         <summary>捏脸</summary>
-        <div class="face-editor">
+        <div v-if="editorOpen" class="face-editor">
           <figure class="face-mirror">
             <CultivationAvatar :look="{ ...look, hat: false }" :dye="shade" direction="s" size="portrait" />
-            <figcaption>面容细看</figcaption>
+            <figcaption>正面细看</figcaption>
           </figure>
           <div class="features">
-            <fieldset v-for="f in features" :key="f.key">
-              <legend>{{ f.name }}</legend>
+            <div class="feature-nav" role="group" aria-label="选择捏脸部位">
+              <button v-for="f in features" :key="f.key" type="button" :aria-pressed="activeFeature === f.key"
+                @click="activeFeature = f.key">{{ f.name }}</button>
+            </div>
+            <fieldset v-for="f in features" v-show="activeFeature === f.key" :key="f.key">
+              <legend class="feature-legend">{{ f.name }}</legend>
               <div class="feature-options">
                 <label v-for="(label, value) in f.options" :key="value">
-                  <input type="radio" :name="id + '-' + f.key" :value="value" :checked="face[f.key] === value"
+                  <input type="radio" :name="id + '-' + f.key" :value="value" :aria-label="label" :checked="face[f.key] === value"
                     @change="setFeature(f.key, value)">
-                  <span>{{ label }}</span>
+                  <span class="feature-choice">
+                    <CultivationAvatar v-if="activeFeature === f.key" :look="sample(f.key, value)" direction="s" size="swatch" aria-hidden="true" />
+                    <span>{{ label }}</span>
+                  </span>
                 </label>
               </div>
             </fieldset>
@@ -112,6 +128,7 @@ function reset() {
       </details>
       <p class="fitting-hint" role="status">
         <template v-if="saved === undefined">当前服务仅支持试穿，暂时无法保存分件装扮。</template>
+        <template v-else-if="unsupported">当前服务暂未开放这款面容，仍可试穿。</template>
         <template v-else-if="missing.length">这身装扮还需拥有{{ missing.map(name => '「' + name + '」').join('、') }}。</template>
         <template v-else-if="saved && !changed">洞府和同图道友看到的是这身装扮。</template>
         <template v-else>保存后在洞府和地图展示，战斗装配由下方单独设置。</template>
@@ -127,9 +144,11 @@ function reset() {
 
 <style scoped>
 .fitting { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: stretch; gap: clamp(1rem, 4vw, 3rem); padding-block: .4rem 1.45rem; border-block-end: 1px solid var(--fp-border); }
-.mirror { margin: 0; display: grid; grid-template-rows: auto 1fr auto auto; justify-items: center; align-items: center; padding: 1rem .75rem; color: #214b43; background: linear-gradient(165deg, #e9eee0 12%, #d6e3d8 63%, #cadbcc); border: 1px solid #bfccc0; }
-.mirror-label { justify-self: start; padding-inline-start: .5rem; border-inline-start: 2px solid #628575; font-size: .8rem; letter-spacing: .13em; }
-.mirror-stage { display: grid; place-items: center; width: 100%; min-height: 12rem; }
+.mirror { position: relative; align-self: start; margin: 0; display: grid; justify-items: center; align-items: center; padding: 0 0 .85rem; overflow: hidden; color: #294c46; background: #f5f4e9; border: 1px solid #b6c4b9; border-radius: .5rem; }
+.mirror-label { position: absolute; top: .7rem; left: .7rem; z-index: 1; padding: .25rem .55rem; border: 1px solid #b5b9a0; border-radius: .15rem; background: #f9f5e6ed; font-size: .78rem; letter-spacing: .1em; }
+.mirror-stage { display: grid; place-items: end center; width: 100%; aspect-ratio: 1; background: #e4ecdf url('/images/cultivation/wardrobe-pavilion.webp') center / cover; }
+.mirror-stage .cult-avatar { margin-bottom: 4%; width: min(88%, 302px); height: auto; aspect-ratio: 1; }
+.mirror-controls { margin-top: .7rem; }
 .mirror-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .25rem; }
 .mirror-controls button { min-width: 44px; padding: .25rem .55rem; border: 1px solid #94ad9f; border-radius: .3rem; background: #f3f6ed; color: #24483a; }
 .mirror-controls span { min-width: 3.5em; text-align: center; font-size: .85rem; }
@@ -152,19 +171,28 @@ function reset() {
 .fitting-actions button { padding-inline: .75rem; }
 .fitting .face-fit { margin-block: .65rem 0; border-block: 1px solid var(--fp-border); }
 .face-fit summary { padding-block: .7rem; font-weight: 650; }
-.face-editor { display: flex; align-items: flex-start; flex-wrap: wrap; gap: .65rem 1.1rem; padding-bottom: .75rem; }
-.face-mirror { margin: 0; display: grid; justify-items: center; align-content: center; padding: .4rem; background: #d6e3d8; color: #214b43; }
+.face-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .5rem .75rem; padding-bottom: .75rem; }
+.face-mirror { margin: 0; display: grid; justify-items: center; align-content: center; padding: .3rem; border-radius: .35rem; background: #e7eadc; color: #294c46; }
 .face-mirror figcaption { font-size: .75rem; }
-.features { flex: 1 1 14rem; min-width: 0; }
+.features { min-width: 0; }
+.feature-nav { display: flex; flex-wrap: wrap; gap: .1rem; border-block-end: 1px solid var(--fp-border); margin-bottom: .45rem; }
+.fitting .feature-nav button { flex: auto; padding: 0 .25rem; background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; font-size: .82rem; }
+.feature-nav button[aria-pressed=true] { border-bottom-color: var(--cult-jade); color: var(--cult-jade); font-weight: 700; }
 .features fieldset { border: 0; margin: 0; padding: 0; }
-.features legend { color: var(--fp-muted); padding: 0; font-size: .78rem; }
-.feature-options { display: flex; flex-wrap: wrap; gap: 0 .35rem; }
-.feature-options label { display: inline-flex; align-items: center; min-height: 44px; margin: 0; gap: .25rem; padding-inline: .15rem; cursor: pointer; }
-.feature-options input { inline-size: 1rem; block-size: 1rem; margin: 0; padding: 0; accent-color: var(--cult-jade); }
+.feature-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: .3rem; }
+.feature-options label { position: relative; display: grid; margin: 0; cursor: pointer; }
+.feature-legend, .feature-options input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.feature-choice { position: relative; display: grid; justify-items: center; padding: .12rem 0 .24rem; font-size: .75rem; line-height: 1.3; border: 1px solid var(--fp-border); border-radius: .3rem; }
+.feature-options input:checked + .feature-choice { color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); border-color: var(--cult-jade); font-weight: 650; }
+.feature-options input:checked + .feature-choice::after { content: '✓'; position: absolute; top: 1px; right: 2px; line-height: 1; }
+.feature-options input:focus-visible + .feature-choice { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .mirror-walk { display: none; } }
 @media (max-width: 48rem) {
   .fitting { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
-  .mirror { padding: .65rem; }
-  .mirror-stage { min-height: 0; }
+  .mirror { width: min(100%, 24rem); justify-self: center; }
+}
+@media (max-width: 35rem) {
+  .face-editor { grid-template-columns: minmax(0, 1fr); }
+  .face-mirror { justify-self: center; }
 }
 </style>

@@ -52,9 +52,11 @@ function oneOf<const T extends readonly string[]>(...options: T) {
 const slot = oneOf('weapon','robe','relic','outfit','dye')
 const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden'), minRealm: natural, price: natural,
   revision: natural, requires: string, description: string, technique: string })
-const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural })
-const readFace = fields({ shape: oneOf('oval', 'square'), skin: oneOf('wheat', 'fair', 'umber'),
-  hair: oneOf('knot', 'short', 'silver'), eyes: oneOf('calm', 'keen') })
+const readFace = fields({ shape: oneOf('oval', 'square', 'round', 'heart'), skin: oneOf('wheat', 'fair', 'umber', 'honey', 'rose'),
+  hair: oneOf('knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave'), eyes: oneOf('calm', 'keen', 'apricot', 'smile', 'peach') })
+// A server can advertise additional art before this build has learned to draw it.
+const faceOptions = fields({ shape: array(string), skin: array(string), hair: array(string), eyes: array(string) })
+const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural, faceOptions: optional(faceOptions) })
 const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
 function readLook(value: unknown): CultivationPaperDoll {
   const layers = lookLayers(value)
@@ -246,7 +248,7 @@ async function data(path: string, init: RequestInit = {}) {
   return response.data
 }
 export async function readCultivationCatalog() { return catalog(await data('/api/v3/cultivation/catalog')) }
-export async function readCultivation() { return state(await data(base)) }
+export async function readCultivation() { return state(await data(base + '?facePalette=2')) }
 export async function readCultivationSpar(itemId: string, target: string, seal: string, signal: AbortSignal) {
   const query = new URLSearchParams({ itemId, target, seal })
   const result = spar(await data(base + '/spar?' + query, { signal }))

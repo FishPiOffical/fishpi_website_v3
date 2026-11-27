@@ -1,10 +1,14 @@
 # 衣橱纸娃娃
 
-现行衣橱与大地图使用同一个 [Q 版人物组件](../../src/components/cultivation/CultivationAvatar.vue)。角色以玩家在 Rhythm 中保存的面容、穿搭和配色渲染。各方向共用 64 × 64 的脚底坐标，站姿和走路都能摘掉斗笠、佩剑或鱼篓。[正式素材与生成说明](../../tools/cultivation-art/README.md)
+衣橱、大地图和分件装扮名片共用[人物组件](../../src/components/cultivation/CultivationAvatar.vue)。角色使用平滑曲线和分层上色绘制。脸型、肤色、发型、眉眼共可搭配 4 × 5 × 7 × 5 = 700 种面容。试衣镜、摘帽正面特写和捏脸选项都取当前角色的实际搭配。[衣橱造型一览](screens/illustrated-looks.webp) · [桌面衣橱](screens/illustrated-wardrobe.webp) · [手机衣橱](screens/illustrated-wardrobe-mobile.webp) · [地图实景](screens/illustrated-map.webp)
 
-两名隔离测试角色已在本地 Rhythm 和 Chrome 中走查。衣橱保存后刷新，地图与衣橱在同一朝向显示相同的面容、配色和装备。点击地图后，服务器确认坐标才开始迈步。八个朝向均已实走，移动被拒绝时角色留在原格，断线重试复用原指令。手机截图使用 390 像素触屏模拟视口。
+[头部画稿](../../src/components/cultivation/illustratedHead.ts)包含前、侧和后视图的发束、发饰与五官；[衣物画稿](../../src/components/cultivation/illustratedBody.ts)负责衣纹、配饰、前后遮挡和四肢步态。两者用同一套肤色绘制脸、颈与手。绘制以 256 × 256 为坐标，按显示密度输出。每个朝向有站姿和十二帧步态。在地图上服务器确认移动后才开始迈步，开启减少动态时直接到达。试衣镜的水榭背景使用独立 WebP。
 
-[地图实走动图](screens/q-map-walk.gif) · [桌面衣橱](screens/q-wardrobe-desktop.webp) · [手机衣橱](screens/q-wardrobe-mobile.webp) · [桌面地图](screens/q-map-desktop.webp) · [手机地图](screens/q-map-mobile.webp)
+用桌面 Chrome 和 390 像素宽触屏视口联调了两个本地 Rhythm 测试账号。新面容保存、刷新、另一账号的旧面容，以及八个朝向的实际移动均已核对。画稿在 Chrome 正面实绘得到 700 幅不同的面容。
+
+## 早期八方向像素版
+
+上一版由 SpriteKiln 图集提供人物图层。[图集重建方法](../../tools/cultivation-art/README.md) · [地图实走动图](screens/q-map-walk.gif) · [桌面衣橱](screens/q-wardrobe-desktop.webp) · [手机衣橱](screens/q-wardrobe-mobile.webp)
 
 ### 初版试衣镜
 
@@ -34,4 +38,4 @@
 
 ## 地图走路样片
 
-[八方向步态与休闲配饰试做](eight-way/README.md)包含常规身形及 Q 版人物的走路动图、开源出处和制作配方。正式版沿用了右侧 Q 版样片的身形和步态。
+[八方向步态与休闲配饰试做](eight-way/README.md)包含常规身形及 Q 版人物的走路动图、开源出处和制作配方。上一版的八方向像素造型沿用了右侧样片的身形和步态。

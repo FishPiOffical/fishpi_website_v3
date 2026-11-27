@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 
 // The browser suites deliberately tolerate missing images. Check the shipped art separately.
 const root = new URL('../public/images/cultivation/', import.meta.url)
-const names = ['abode','abode-small','furnace','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask']
+const names = ['wardrobe-pavilion','abode','abode-small','furnace','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask']
 const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure']
 const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal']
 names.push(...pills.map(id => 'pill-' + id), ...gear.map(id => 'gear-' + id))
@@ -25,52 +25,42 @@ for (const name of names) {
 }
 console.log('修仙正式素材可读，共 ' + names.length + ' 个 WebP 文件')
 
-// Exercise the same palette and depth compositor used by the wardrobe and the map.
-const { moduleFrom } = await import('./helpers/cultivation-ui-fixture.mjs')
+// Verify the canvas contract shared by large previews, option thumbnails, and map strides.
+const { moduleFrom, moduleUrl } = await import('./helpers/cultivation-ui-fixture.mjs')
 const source = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
-const lookModule = await moduleFrom(source('paperDoll.ts'))
-const { avatarColors, avatarDirections, avatarParts, paintAvatarRow } = await import(await moduleFrom(source('qAvatar.ts'), {
-  './paperDoll': lookModule,
+const description = await moduleFrom(source('paperDoll.ts'))
+const { defaultCultivationFace } = await import(description)
+const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleFrom(source('qAvatar.ts'), {
+  './paperDoll': description,
+  './illustratedHead': moduleUrl('export const drawIllustratedHead = (ctx, ...args) => ctx.heads.push(args)'),
+  './illustratedBody': moduleUrl('export const drawIllustratedBody = (ctx, look, dye, dir, phase, head) => { ctx.bodies.push({look,dye,dir,phase}); head() }'),
 }))
-const palette = JSON.parse(await readFile(new URL('q-doll/palette.json', root), 'utf8'))
-const artNames = new Set()
-for (const shape of ['oval', 'square']) for (const eyes of ['calm', 'keen']) for (const hair of ['knot', 'short', 'silver']) {
-  for (const robe of [false, true]) {
-    for (const part of avatarParts({ face: { shape, eyes, hair, skin: 'wheat' }, robe, hat: true, sword: true, basket: true })) {
-      artNames.add(part)
-    }
-  }
+function surface() {
+  const ctx = { heads: [], bodies: [], save() {}, restore() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, scale() {} }
+  return { width: 0, height: 0, getContext: () => ctx, ctx }
 }
-assert.equal(artNames.size, 12)
-for (const name of artNames) {
-  const png = await readFile(new URL('q-doll/' + name + '.png', root))
-  assert.equal(png.readUInt32BE(16), 9 * 64, name)
-  assert.equal(png.readUInt32BE(20), 8 * 64, name)
+const face = { shape: 'heart', skin: 'rose', hair: 'twin', eyes: 'peach' }
+const look = { robe: true, hat: true, sword: true, basket: true, face }
+for (const dir of avatarDirections) {
+  const map = surface()
+  paintAvatar(map, look, '#aa5156', dir, 'map', true, 3)
+  const { heads, bodies } = map.ctx
+  assert.equal(map.width, map.height * (walkFrames + 1))
+  assert.equal(bodies.length, walkFrames + 1)
+  assert.equal(bodies[0].phase, null, '每个朝向都保留静止帧')
+  assert.equal(new Set(bodies.slice(1).map(p => p.phase)).size, walkFrames)
+  assert.ok(bodies.every(p => p.look === look && p.dir === dir && p.dye === '#aa5156'))
+  assert.ok(heads.every(([saved, angle, hat]) => saved === face && angle === dir && hat === true))
 }
-const natural = avatarColors(palette, 'wheat'), fair = avatarColors(palette, 'fair'), umber = avatarColors(palette, 'umber')
-assert.notDeepEqual(fair, umber)
-const dyed = avatarColors(palette, 'umber', '#aa5156')
-for (let i = 0; i < natural.length; i++) {
-  if (palette.dye.includes(i)) assert.notDeepEqual(dyed[i], umber[i], '布料应随已穿戴染方换色')
-  else assert.deepEqual(dyed[i], umber[i], '染衣应保留皮肤与装备原色')
+for (const size of ['portrait', 'swatch']) {
+  const closeup = surface()
+  paintAvatar(closeup, look, undefined, 'nw', size, true, 2)
+  assert.deepEqual(closeup.ctx.heads, [[face, 's', false]], '细看和选项均显示同一人物的正面素颜')
+  assert.deepEqual(closeup.ctx.bodies, [])
+  assert.equal(closeup.width, closeup.height)
 }
-const sheetWidth = 576, sheetHeight = 512
-const body = new Uint8ClampedArray(sheetWidth * sheetHeight * 4)
-const item = new Uint8ClampedArray(body.length)
-const colors = [[24,35,46], [143,154,165]]
-for (const [row, direction] of avatarDirections.entries()) {
-  for (let frame = 0; frame < 9; frame++) {
-    const p = (row * 64 * sheetWidth + frame * 64) * 4
-    body.set([0, 1, 3, 255], p)
-    // Equal high bytes distinguish two close surfaces; directions and frames change their depth.
-    item.set([1, 1, (row + frame) % 2 ? 2 : 4, 255], p)
-  }
-  const target = { width: sheetWidth, data: new Uint8ClampedArray(sheetWidth * 64 * 4) }
-  paintAvatarRow(target, [body,item], colors, direction)
-  for (let frame = 0; frame < 9; frame++) {
-    const pixel = frame * 64 * 4
-    assert.deepEqual([...target.data.subarray(pixel, pixel + 4)], [...colors[(row + frame) % 2], 255])
-    assert.equal(target.data[pixel + 7], 0, '留白应透明')
-  }
-}
-console.log('Q 版图层、染色、八方向站姿与步态遮挡通过')
+const legacy = surface()
+paintAvatar(legacy, { robe: true, hat: false, sword: false, basket: false }, undefined, 's', 'large', true, 3)
+assert.deepEqual(legacy.ctx.heads[0], [defaultCultivationFace, 's', false])
+assert.ok(legacy.width < 4096, '高分屏横向步态图仍在纹理预算内')
+console.log('插画造型、面容特写、八个方向及高分屏步态通过')

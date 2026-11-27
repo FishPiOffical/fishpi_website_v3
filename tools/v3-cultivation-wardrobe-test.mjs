@@ -7,17 +7,16 @@ for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']
 const { createApp, h, nextTick, ref } = await import('vue')
 const file = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
 const description = await moduleFrom(file('paperDoll.ts'))
-const renderer = await moduleFrom(file('qAvatar.ts'), { './paperDoll': description })
+const directions = moduleUrl("export const avatarDirections = ['s','se','e','ne','n','nw','w','sw']")
 const avatar = moduleUrl(`
   import { h } from '${import.meta.resolve('vue')}'
-  import { avatarParts } from '${renderer}'
   export default { props: ['look', 'dye', 'direction', 'walking'], setup: props => () => h('canvas', {
-    'data-layers': avatarParts(props.look).join(' '), 'data-dye': props.dye,
+    'data-layers': ['robe','hat','basket','sword'].filter(key => props.look[key]).join(' '), 'data-dye': props.dye,
     'data-walking': String(!!props.walking), 'data-direction': props.direction,
   }) }
 `)
 const component = await moduleFrom(file('PaperDollWardrobe.vue'), {
-  './CultivationAvatar.vue': avatar, './qAvatar': renderer,
+  './CultivationAvatar.vue': avatar, './qAvatar': directions,
   './itemArt': await moduleFrom(file('itemArt.ts')), './paperDoll': description,
 })
 const Wardrobe = (await import(component)).default
@@ -30,7 +29,7 @@ const app = createApp({ render: () => h(Wardrobe, {
 app.mount('#app')
 const button = label => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === label)
 const press = async label => { button(label).click(); await nextTick() }
-const worn = () => [...document.querySelectorAll('[aria-pressed=true]')].map(b => b.getAttribute('aria-label'))
+const worn = () => [...document.querySelectorAll('.pieces [aria-pressed=true]')].map(b => b.getAttribute('aria-label'))
 const hint = () => document.querySelector('[role=status]').textContent
 const clothingLayers = selector => document.querySelector(selector + ' canvas').dataset.layers.split(' ')
   .filter(name => ['basket', 'sword', 'robe', 'hat'].includes(name))
@@ -39,7 +38,7 @@ const choose = async value => { document.querySelector('.features input[value="'
 
 try {
   assert.deepEqual(worn(), ['素色道袍'])
-  assert.equal(button('保存装扮').disabled, false, '整套装扮可显式切换成相同衣件的像素造型')
+  assert.equal(button('保存装扮').disabled, false, '整套装扮可显式切换成相同衣件的 Q 版造型')
   const stage = document.querySelector('.mirror-stage canvas')
   await press('向左转')
   assert.equal(stage.dataset.direction, 's')
@@ -58,7 +57,6 @@ try {
   assert.match(hint(), /烟波钓客.*潮生剑/)
   await press('保存装扮')
   assert.deepEqual(commands, [])
-  document.querySelector('summary').click()
   assert.deepEqual(selectedFace(), ['oval', 'wheat', 'knot', 'calm'])
   for (const value of ['square', 'umber', 'silver', 'keen']) await choose(value)
   await press('试穿全套')
@@ -118,6 +116,15 @@ try {
   assert.deepEqual(selectedFace(), ['oval', 'umber', 'knot', 'calm'])
   assert.equal(button('保存装扮').disabled, true)
   assert.equal(commands.length, 3)
+  owner.value = 'C'
+  gear.value = { ...startingGear }
+  await nextTick()
+  await press('发型')
+  await choose('twin')
+  assert.equal(button('保存装扮').disabled, true, '旧目录允许预览新发型并阻止无效保存')
+  assert.match(hint(), /暂未开放这款面容/)
+  await press('撤销试穿')
+  assert.equal(button('保存装扮').disabled, false)
 } finally {
   app.unmount()
   window.close()
