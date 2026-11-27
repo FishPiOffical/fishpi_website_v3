@@ -48,3 +48,6 @@
   .cultivation .cult-summary { grid-template-columns: 1fr 1fr; }
   .cultivation .cult-summary > :first-child { grid-column: 1 / -1; }
 }
+.cultivation .cult-actions, .cultivation .cult-look { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.cultivation .cult-look i { inline-size: 1.1rem; block-size: 1.1rem; border-radius: 50%; border: 1px solid var(--fp-border); }
+.cultivation .cult-confirm, .cultivation .cult-preview { flex-basis: 100%; padding: .75rem; background: var(--fp-surface-subtle); border-inline-start: .2rem solid var(--fp-primary); }

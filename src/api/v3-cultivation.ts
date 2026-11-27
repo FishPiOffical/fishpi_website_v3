@@ -39,7 +39,38 @@ const region = fields({ id: number, name: string, width: gridSize, height: gridS
 const theme = fields({ id: number, name: string, recipe: string, costHerb: number, costBeast: number, feeUnits: number })
 const quotas = { normal: number, elite: number, explore: number }
 const exploration = fields({ event: string, chance: number, herb: number, beast: number, common: number, stoneUnits: number, food: number })
+const integer = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) ? v : invalid()
+function natural(value: unknown) {
+  const count = integer(value)
+  return count >= 0 ? count : invalid()
+}
+function oneOf<const T extends readonly string[]>(...options: T) {
+  return (v: unknown): T[number] => typeof v === 'string' && options.includes(v) ? v : invalid()
+}
+const slot = oneOf('weapon','robe','relic','outfit','dye')
+const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden'), minRealm: natural, price: natural,
+  revision: natural, requires: string, description: string, technique: string })
+const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural })
+const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural })),
+  equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string })
+const journeyDirectory = fields({ routes: array(fields({ id: string, name: string, description: string })),
+  seeds: array(fields({ region: natural, name: string, dye: string })), growHours: natural })
+const invitation = fields({ ticket: string, fromName: string, toName: string, route: string, region: natural, expiresAt: natural })
+const plot = fields({ region: natural, readyAt: natural })
+const journeyState = fields({ partners: array(fields({ id: string, name: string })), incoming: array(invitation),
+  outgoing: (v: unknown) => v === null ? null : invitation(v),
+  pages: array(fields({ region: natural, route: string, story: string, pet: string, mount: string })),
+  framed: string, seeds: array(natural), plot: (v: unknown) => v === null ? null : plot(v) })
+const battleReport = fields({ hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
+  won: boolean, totalDamage: natural, damageTaken: natural })
+const spar = fields({ itemId: string, region: natural, target: string, monsterName: string, monsterHp: natural,
+  current: battleReport, candidate: battleReport })
+export type CultivationGearSlot = ReturnType<typeof slot>
+export type CultivationGearItem = ReturnType<typeof item>
+export type CultivationSpar = ReturnType<typeof spar>
+
 const catalog = fields({
+  gear: gearDirectory, journey: journeyDirectory,
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
   rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
   hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number }),
@@ -61,9 +92,9 @@ function rewardMode(value: unknown) {
   return invalid()
 }
 const world = fields({
-  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number })),
+  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string })),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
-    respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean })),
+    respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
   collection: array(fields({ realm: number, theme: number, name: string })),
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
@@ -73,6 +104,7 @@ const world = fields({
 })
 const log = fields({ action: string, at: number, result: record })
 const state = fields({
+  gear: gearState, journey: journeyState,
   realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
   inventory: array(inventory), materials: array(materials), food: number, rubbings: array(fields({ realm: number, plain: number, color: number })),
@@ -85,11 +117,21 @@ export type CultivationState = ReturnType<typeof state>
 export type CultivationInput =
   | { action: 'refine' | 'use'; realm: number; pill: string; grade: number }
   | { action: 'synthesize'; realm: number; grade: number }
+  | { action: 'gear-buy'; item: string; revision: number; price: number }
+  | { action: 'gear-forge' | 'gear-reforge'; item: string; realm: number }
+  | { action: 'gear-equip'; slot: CultivationGearSlot; item: string }
+  | { action: 'gear-attune'; item: string }
+  | { action: 'trip-go'; region: number; route: string }
+  | { action: 'trip-invite'; region: number; route: string; peer: string }
+  | { action: 'trip-accept' | 'trip-cancel'; ticket: string }
+  | { action: 'trip-frame'; page: string }
+  | { action: 'garden-gather' | 'garden-plant'; region: number }
+  | { action: 'garden-harvest' }
   | { action: 'hunt'; active: boolean }
   | { action: 'breakthrough'; realm: number; guard?: string; grade?: number }
   | { action: 'autoheal'; threshold: number; grade: number }
   | { action: 'travel'; region: number; x: number; y: number }
-  | { action: 'attack'; region: number; target: string; generation: number; mode: 'reward' | 'assist'; feed: boolean }
+  | { action: 'attack'; region: number; target: string; generation: number; mode: 'reward' | 'assist'; feed: boolean; seal?: 'attack' | 'guard' }
   | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
   | { action: 'guild-craft'; realm: number }
   | { action: 'explore' | 'guild-leave' }
@@ -98,12 +140,17 @@ export type CultivationInput =
 
 const base = '/api/v3/me/cultivation'
 async function data(path: string, init: RequestInit = {}) {
-  const response = await request<{ code: number; data: unknown }>(path, { cache: 'no-store', ...init, signal: AbortSignal.timeout(20_000) })
+  const response = await request<{ code: number; data: unknown }>(path, { cache: 'no-store', ...init, signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) })
   if (response?.code !== 0) return invalid()
   return response.data
 }
 export async function readCultivationCatalog() { return catalog(await data('/api/v3/cultivation/catalog')) }
 export async function readCultivation() { return state(await data(base)) }
+export async function readCultivationSpar(itemId: string, target: string, seal: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ itemId, target, seal })
+  const result = spar(await data(base + '/spar?' + query, { signal }))
+  return result.itemId === itemId && result.target === target ? result : invalid()
+}
 export async function writeCultivation(input: CultivationInput, key: string) {
   const { action, ...body } = input
   const result = record(await data(base + '/' + action, {

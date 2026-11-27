@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
+import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
+import CultivationLook from '@/components/cultivation/CultivationLook.vue'
+import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
 import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
 import TrialPanel from '@/components/cultivation/TrialPanel.vue'
 import WorldPanel from '@/components/cultivation/WorldPanel.vue'
@@ -10,8 +13,9 @@ import { useAuthStore } from '@/stores/auth'
 
 usePageSeo(() => ({ title: '灵宠修仙', path: '/cultivation', robots: 'noindex' }))
 const game = useCultivationStore(), auth = useAuthStore()
-const tabs = ['洞府', '丹房', '行囊', '大地图', '宗门'] as const
+const tabs = ['洞府', '丹房', '行囊', '炼器坊', '大地图', '山海驿站', '宗门'] as const
 const tab = ref<typeof tabs[number]>('洞府'), mounted = ref(false)
+const framed = computed(() => game.state?.journey.pages.find(p => p.region + '/' + p.route === game.state?.journey.framed))
 const locked = computed(() => game.busy || !!game.pending || game.loading)
 let timer: ReturnType<typeof setTimeout> | undefined
 function refresh() {
@@ -23,7 +27,8 @@ function schedule() {
   if (!mounted.value || !state || document.hidden || !auth.isLoggedIn || game.loading || game.busy || game.pending) return
   const deadlines: number[] = []
   if (tab.value === '大地图') deadlines.push(state.serverNow + 15000, state.world.nextAttackAt, state.world.nextExploreAt, ...state.world.monsters.map(m => m.respawnAt))
-  if (tab.value === '洞府') deadlines.push(state.trial.readyAt)
+  if (tab.value === '洞府') deadlines.push(state.trial.readyAt, state.journey.plot?.readyAt ?? 0)
+  if (tab.value === '山海驿站') deadlines.push(...state.journey.incoming.map(i => i.expiresAt), state.journey.outgoing?.expiresAt ?? 0)
   const next = Math.min(...deadlines.filter(t => t > state.serverNow))
   const estimatedNow = state.serverNow + Math.max(0, Date.now() - game.receivedAt)
   if (Number.isFinite(next)) timer = setTimeout(refresh, Math.max(500, Math.min(2147483647, next - estimatedNow + 100)))
@@ -71,7 +76,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <nav class="cult-nav" aria-label="修仙玩法"><button v-for="name in tabs" :key="name" :aria-current="tab === name ? 'page' : undefined" @click="tab = name">{{ name }}</button></nav>
       <div :key="game.owner">
         <template v-if="tab === '洞府'">
+          <div class="cult-panel"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" /><p v-if="framed">悬挂画页 · {{ framed.story }}</p></div>
           <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+          <JourneyPanel garden :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <RubbingPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <details class="cult-panel"><summary>九境修行表</summary><div class="cult-scroll"><table>
             <thead><tr><th scope="col">境界</th><th scope="col">层数</th><th scope="col">修满所需修为</th><th scope="col">基础突破率</th></tr></thead>
@@ -86,6 +93,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           </section>
         </template>
         <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
+        <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+        <JourneyPanel v-else-if="tab === '山海驿站'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
         <WorldPanel v-else :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
       </div>
     </template>

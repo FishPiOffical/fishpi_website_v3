@@ -60,6 +60,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (command !== pending.value) return
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !uncertain && e.code !== 'invalid_response') {
         pending.value = null
+        if (command.input.action === 'gear-buy') catalog.value = null
         message.value = e.message
         await load()
       } else {

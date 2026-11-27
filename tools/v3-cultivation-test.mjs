@@ -35,12 +35,14 @@ const store = await source('src/stores/cultivation.ts', {
 })
 setActivePinia(createPinia())
 const game = (await import(store)).useCultivationStore(), auth = useAuthStore()
-const catalog = { realms: [], grades: [], catalysts: [], pills: [], odds: [],
+const catalog = { gear: { items: [], herb: 12, beast: 8, feeUnits: 4 }, journey: { routes: [], seeds: [], growHours: 8 }, realms: [], grades: [], catalysts: [], pills: [], odds: [],
   hunt: { herb: 4, beast: 2, common: 1, veinChance: 12, veinHerb: 2, veinCommon: 1, foodHours: 8 },
   rubbing: { herb: 48, beast: 24, catalysts: 12, plainFeeUnits: 12, colorFeeUnits: 30 },
   world: { regions: [], themes: [], limits: { normal: 6, elite: 2, explore: 3 }, exploration: [],
     normalFoodChance: 20, eliteCatalystOdds: [55, 33, 10, 2], treasureBeast: 3 } }
 const fixture = {
+  gear: { points: -3, owned: [], equipped: {weapon:'',robe:'',relic:'',outfit:'',dye:''}, active:'' },
+  journey: { partners: [], incoming: [], outgoing:null, pages:[], framed:'', seeds:[], plot:null },
   realm: 0, realmName: '炼气', stage: 1, stageName: '炼气一层', xp: 0, threshold: 100000, daily: 50000,
   bonusUsed: 0, bonusLimit: 3000, stones: 600, hp: 1000, maxHp: 1000, hunting: false, ascended: false,
   inventory: [], materials: [{ realm: 0, herb: 12, beast: 6, legacyMain: 0, catalysts: [4, 0, 0, 0] }],
@@ -65,6 +67,7 @@ globalThis.cultivationTest.request = async (path, init) => {
 }
 await game.load()
 assert.equal(game.state.xp, 0)
+assert.equal(game.state.gear.points, -3)
 assert.equal(game.state.world.daily.explore, 2)
 assert.equal(game.state.materials[0].herb, 12)
 await game.submit({ action: 'hunt', active: true })
@@ -83,6 +86,20 @@ assert.ok(game.readError)
 failRead = false
 await game.load()
 assert.equal(calls.length, 2, '回执后重新读取失败不得重发写操作')
+
+// A rejected quote must refresh the directory before the player can confirm a different price.
+const currentRequest = globalThis.cultivationTest.request
+let catalogReads = 0
+globalThis.cultivationTest.request = (path, init) => {
+  if (init.method === 'POST') throw new ApiError('报价已变更', 409, 'quote_changed')
+  if (path.endsWith('catalog')) catalogReads++
+  return currentRequest(path, init)
+}
+await game.submit({action:'gear-buy', item:'tide-sword', revision:1, price:512})
+assert.equal(game.pending, null)
+assert.equal(catalogReads, 1)
+assert.equal(game.message, '报价已变更')
+globalThis.cultivationTest.request = currentRequest
 
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })

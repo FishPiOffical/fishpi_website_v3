@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
 
@@ -21,6 +22,8 @@ const tiles = computed(() => {
   })
 })
 const activeMonsters = computed(() => world.value.monsters.filter(m => m.x === world.value.x && m.y === world.value.y))
+const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === world.value.region))
+const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const guildName = ref(''), themeId = ref(0), joinId = ref(''), destination = ref(0)
 const selectedMode = ref<'reward' | 'assist'>('reward'), feed = ref(false), craftRealm = ref(props.player.realm)
 watch(() => [world.value.region, ...activeMonsters.value.map(m => m.target + m.generation)].join('/'), () => {
@@ -31,9 +34,9 @@ watch(() => world.value.region, id => { destination.value = id }, { immediate: t
 const collectionOwned = computed(() => world.value.collection.some(item => item.realm === craftRealm.value && item.theme === world.value.guild?.theme))
 const guildTheme = computed(() => props.catalog.world.themes.find(t => t.id === world.value.guild?.theme))
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
-function attack(m: CultivationState['world']['monsters'][number]) {
+function attack(m: CultivationState['world']['monsters'][number], seal?: 'attack' | 'guard') {
   emit('command', { action: 'attack', region: world.value.region, target: m.target, generation: m.generation,
-    mode: m.mode ?? selectedMode.value, feed: feed.value && !m.countered && world.value.fusion.pet && props.player.food > 0 })
+    ...(seal ? {seal} : {}), mode: m.mode ?? selectedMode.value, feed: feed.value && !m.countered && world.value.fusion.pet && props.player.food > 0 })
 }
 function travel(x: number, y: number, region = world.value.region) {
   emit('command', { action: 'travel', x, y, region })
@@ -62,6 +65,7 @@ function enterRegion() {
         </button>
       </div>
       <p>{{ region.source }}</p>
+      <button v-if="seed" :disabled="locked || player.journey.seeds.includes(seed.region) || player.journey.plot?.region===seed.region || player.gear.owned.some(i=>i.id===seed?.dye)" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
       <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
         普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
       <button class="cult-primary" :disabled="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>
@@ -78,6 +82,11 @@ function enterRegion() {
           <p v-if="m.fed">灵宠已进食，本场首次反击已减伤。</p>
           <label v-else-if="world.fusion.pet && !m.countered" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food">首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</label>
         </template>
+        <p v-if="m.mode && m.technique">本场战技 · {{ itemName(m.technique) }}（已出招 {{ m.hits }} 次、遭反击 {{ m.counters }} 次）<span v-if="m.technique==='tide-seal'"> · 蓄力 {{ m.charge }}/4</span></p>
+        <div v-if="m.technique==='tide-seal' && m.charge===4 && m.hp>0" class="cult-actions">
+          <button :disabled="locked || player.serverNow < world.nextAttackAt" @click="attack(m,'attack')">放印出击</button>
+          <button :disabled="locked || player.serverNow < world.nextAttackAt" @click="attack(m,'guard')">结印护身</button>
+        </div>
         <button :disabled="locked || player.serverNow < world.nextAttackAt || m.hp <= 0" @click="attack(m)">攻击{{ m.name }}</button>
         <small v-if="!m.hp">再次出现于 {{ new Date(m.respawnAt).toLocaleTimeString('zh-CN') }}</small>
       </template>
@@ -85,7 +94,7 @@ function enterRegion() {
     <section class="cult-panel">
       <h2>同图道友</h2>
       <p v-if="!world.nearby.length">附近暂时没有其他道友。</p>
-      <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i">{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</li></ul>
+      <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" /></details></li></ul>
       <details v-if="world.recent.length"><summary>近期历练收获</summary>
         <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
           <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · 灵石 {{ event.stones }}</small>
