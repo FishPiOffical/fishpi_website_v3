@@ -23,7 +23,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     readError.value = message.value = ''
   }, { flush: 'sync' })
 
-  async function load(refreshCatalog = false) {
+  async function load({ refreshCatalog = false, background = false } = {}) {
     if (import.meta.env.SSR || !auth.isLoggedIn) return
     if (refreshCatalog) catalog.value = null
     const seq = ++sequence
@@ -38,7 +38,9 @@ export const useCultivationStore = defineStore('cultivation', () => {
       }
     } catch (e) {
       if (sequence === seq) {
-        state.value = null
+        const transient = e instanceof ApiError && e.code !== 'invalid_response'
+          && (e.status === 0 || e.status === 408 || e.status >= 500)
+        if (!background || !transient) state.value = null
         readError.value = e instanceof Error ? e.message : '洞府读取失败'
       }
     } finally {
@@ -63,7 +65,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (uncertain && purchase.action === 'gear-buy' && e instanceof ApiError && e.status === 409
           && ['quote_changed', 'already_owned', 'insufficient_points'].includes(e.code ?? '')) {
         // 永久权益只能获得一次。恢复时以本人最新库存和目录核实结果，读失败继续保留原键。
-        await load(true)
+        await load({ refreshCatalog: true })
         if (pending.value !== command || !state.value || !catalog.value) return
         const owned = state.value.gear.owned.some(item => item.id === purchase.item)
         const quote = catalog.value.gear.items.find(item => item.id === purchase.item)
@@ -78,7 +80,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !uncertain && e.code !== 'invalid_response') {
         pending.value = null
         message.value = e.message
-        await load(command.input.action === 'gear-buy')
+        await load({ refreshCatalog: command.input.action === 'gear-buy' })
       } else {
         uncertain = true
         message.value = '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'
@@ -88,7 +90,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     }
   }
   function submit(input: CultivationInput) {
-    if (pending.value || busy.value || loading.value || !state.value || !auth.isLoggedIn) return
+    if (pending.value || busy.value || loading.value || readError.value || !state.value || !auth.isLoggedIn) return
     pending.value = { input: { ...input }, key: profileOperationKey() }
     message.value = ''
     uncertain = false

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatDateTime } from '@/utils/time'
 import JourneyPage from './JourneyPage.vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
@@ -25,6 +25,17 @@ const atlas = computed(() => props.catalog.world.regions.map(map => {
 }))
 const selectedMap = computed(() => atlas.value.find(map => map.id === region.value))
 const pagesCollected = computed(() => atlas.value.reduce((sum, map) => sum + map.collected, 0))
+const inviteUpdate = ref('')
+watch(journal, (current, previous) => {
+  if (props.garden) return
+  if (current.outgoing) { inviteUpdate.value = ''; return }
+  const invite = previous.outgoing
+  if (!invite) return
+  const onRoute = (page: CultivationState['journey']['pages'][number]) => page.region === invite.region && page.route === invite.route
+  const newPage = current.pages.some(onRoute) && !previous.pages.some(onRoute)
+  const routeLabel = [mapName(invite.region), routeName(invite.route)].filter(Boolean).join(' · ')
+  inviteUpdate.value = newPage ? `已收录新画页「${routeLabel}」。` : `与${invite.toName}的同行邀请已结束。`
+})
 function requirement(id: string) {
   if (region.value > props.player.realm) return '需达到' + realmName(region.value)
   if (id === 'pet' && !props.player.world.fusion.pet) return '需拥有灵宠'
@@ -78,6 +89,7 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
         <button type="submit" class="cult-primary" :disabled="!canDepart">独自出游</button>
       </form>
       <h3>邀请搭子</h3>
+      <p v-if="inviteUpdate" role="status">{{ inviteUpdate }}</p>
       <p v-if="journal.outgoing">已邀{{ journal.outgoing.toName }}，{{ mapName(journal.outgoing.region) }} · {{ routeName(journal.outgoing.route) }}。
         <button :disabled="locked" @click="emit('command',{action:'trip-cancel',ticket:journal.outgoing.ticket})">撤回邀请</button></p>
       <form v-else-if="journal.partners.length" aria-label="邀请搭子同行" @submit.prevent="depart(true)">

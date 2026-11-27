@@ -24,24 +24,36 @@ function openMap(region: number) {
   tab.value = '大地图'
 }
 const framed = computed(() => game.state?.journey.pages.find(p => p.region + '/' + p.route === game.state?.journey.framed))
-const locked = computed(() => game.busy || !!game.pending || game.loading)
+const locked = computed(() => game.busy || !!game.pending || game.loading || !!game.readError)
+const pollInterval = 15_000
 let timer: ReturnType<typeof setTimeout> | undefined
 function refresh() {
-  if (mounted.value && auth.isLoggedIn && !game.busy && !game.loading && !document.hidden) void game.load()
+  if (mounted.value && auth.isLoggedIn && !game.busy && !game.loading && !document.hidden) {
+    void game.load({ background: tab.value === '山海驿站' })
+  }
+}
+function autoRefresh() {
+  if (!game.pending) refresh()
 }
 function schedule() {
   clearTimeout(timer)
   const state = game.state
   if (!mounted.value || !state || document.hidden || !auth.isLoggedIn || game.loading || game.busy || game.pending) return
+  // 短时读错保留上次驿站快照，从这次失败起等待；旧邀请的到期时间可能已经过去。
+  if (game.readError) {
+    if (tab.value === '山海驿站') timer = setTimeout(autoRefresh, pollInterval)
+    return
+  }
   const deadlines: number[] = []
-  if (tab.value === '大地图') deadlines.push(state.serverNow + 15000, state.world.nextAttackAt, state.world.nextExploreAt, ...state.world.monsters.map(m => m.respawnAt))
+  if (tab.value === '大地图' || tab.value === '山海驿站') deadlines.push(state.serverNow + pollInterval)
+  if (tab.value === '大地图') deadlines.push(state.world.nextAttackAt, state.world.nextExploreAt, ...state.world.monsters.map(m => m.respawnAt))
   if (tab.value === '洞府') deadlines.push(state.trial.readyAt, state.journey.plot?.readyAt ?? 0)
   if (tab.value === '山海驿站') deadlines.push(...state.journey.incoming.map(i => i.expiresAt), state.journey.outgoing?.expiresAt ?? 0)
   const next = Math.min(...deadlines.filter(t => t > state.serverNow))
   const estimatedNow = state.serverNow + Math.max(0, Date.now() - game.receivedAt)
-  if (Number.isFinite(next)) timer = setTimeout(refresh, Math.max(500, Math.min(2147483647, next - estimatedNow + 100)))
+  if (Number.isFinite(next)) timer = setTimeout(autoRefresh, Math.max(500, Math.min(2147483647, next - estimatedNow + 100)))
 }
-function visibility() { if (document.hidden) clearTimeout(timer); else refresh() }
+function visibility() { if (document.hidden) clearTimeout(timer); else autoRefresh() }
 function realmPercent(xp: number, threshold: number) {
   if (threshold <= 0) return '未知'
   const hundredths = Math.floor(xp * 10000 / threshold)
@@ -56,12 +68,12 @@ watch(() => game.owner, () => {
 }, { flush: 'post' })
 watch(tab, name => {
   if (name !== '大地图') mapPreview.value = undefined
-  if (game.state && Date.now() - game.receivedAt >= 15000 && !game.pending) refresh()
+  if (game.state && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
 })
-watch([tab, () => game.state, locked], schedule, { flush: 'post' })
+watch([tab, () => game.state, () => game.loading, () => game.busy, () => game.pending], schedule, { flush: 'post' })
 onMounted(() => {
   mounted.value = true
-  refresh()
+  autoRefresh()
   document.addEventListener('visibilitychange', visibility)
 })
 onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.removeEventListener('visibilitychange', visibility) })
