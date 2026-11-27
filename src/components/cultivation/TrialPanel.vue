@@ -6,6 +6,7 @@ const props = defineProps<{ player: CultivationState; catalog: CultivationCatalo
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const selected = ref(''), healGrade = ref(0), healThreshold = ref(0)
 const trial = computed(() => props.player.trial)
+const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
 const option = computed(() => trial.value.options.find(v => v.guard + v.grade === selected.value))
 const cooling = computed(() => trial.value.readyAt > props.player.serverNow)
 const available = computed(() => trial.value.options.filter(o => o.quantity > 0 && o.consumes))
@@ -44,6 +45,8 @@ function attempt() {
     <section class="cult-panel">
       <h2>巡猎与灵宠</h2>
       <p>巡猎{{ player.hunting ? '进行中' : '已暂停' }}，离线最多累计 24 小时。</p>
+      <p v-if="realm">每满一小时获得{{ realm.herbName }} {{ catalog.hunt.herb }} 份、{{ realm.beastName }} {{ catalog.hunt.beast }} 份、普通药引 {{ catalog.hunt.common }} 份和灵石 {{ realm.stoneRate }} 枚。每累计 {{ catalog.hunt.foodHours }} 小时再得一份灵宠兽粮。</p>
+      <small v-if="realm">巡猎遇到药脉的概率为 {{ catalog.hunt.veinChance }}%，额外获得{{ realm.herbName }} {{ catalog.hunt.veinHerb }} 份和普通药引 {{ catalog.hunt.veinCommon }} 份。</small>
       <button :disabled="locked" @click="emit('command', { action: 'hunt', active: !player.hunting })">{{ player.hunting ? '暂停巡猎' : '开始巡猎' }}</button>
       <p>聚灵加速 {{ player.buffs.spiritPct }}% · 剩余 {{ (player.buffs.spiritMs / 3600000).toFixed(1) }} 巡猎小时<br>寻珍抽取率 {{ player.buffs.treasurePct }}% · 剩余 {{ (player.buffs.treasureMs / 3600000).toFixed(1) }} 巡猎小时</p>
       <h3>自动服用回春丹</h3>

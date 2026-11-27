@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import MaterialCost from './MaterialCost.vue'
+import RegionDrops from './RegionDrops.vue'
 
 const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean }>()
 const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
@@ -20,10 +22,19 @@ const tiles = computed(() => {
 })
 const activeMonsters = computed(() => world.value.monsters.filter(m => m.x === world.value.x && m.y === world.value.y))
 const guildName = ref(''), themeId = ref(0), joinId = ref(''), destination = ref(0)
+const selectedMode = ref<'reward' | 'assist'>('reward'), feed = ref(false), craftRealm = ref(props.player.realm)
+watch(() => [world.value.region, ...activeMonsters.value.map(m => m.target + m.generation)].join('/'), () => {
+  selectedMode.value = 'reward'
+  feed.value = false
+})
 watch(() => world.value.region, id => { destination.value = id }, { immediate: true })
-const collectionOwned = computed(() => world.value.collection.some(item => item.realm === props.player.realm && item.theme === world.value.guild?.theme))
-const materials = computed(() => props.player.materials.find(item => item.realm === props.player.realm))
+const collectionOwned = computed(() => world.value.collection.some(item => item.realm === craftRealm.value && item.theme === world.value.guild?.theme))
 const guildTheme = computed(() => props.catalog.world.themes.find(t => t.id === world.value.guild?.theme))
+const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
+function attack(m: CultivationState['world']['monsters'][number]) {
+  emit('command', { action: 'attack', region: world.value.region, target: m.target, generation: m.generation,
+    mode: m.mode ?? selectedMode.value, feed: feed.value && !m.countered && world.value.fusion.pet && props.player.food > 0 })
+}
 function travel(x: number, y: number, region = world.value.region) {
   emit('command', { action: 'travel', x, y, region })
 }
@@ -37,8 +48,9 @@ function enterRegion() {
     <section class="cult-panel">
       <h2>{{ region.name }}</h2>
       <form class="cult-inline" @submit.prevent="enterRegion"><label>历练区域<select v-model="destination">
-        <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id" :disabled="r.id > player.realm">{{ r.name }} · {{ catalog.realms.find(realm => realm.id === r.id)?.name }}</option>
-      </select></label><button :disabled="locked || destination === region.id">进入区域</button></form>
+        <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id">{{ r.name }} · {{ tier(r.id)?.name }}{{ r.id > player.realm ? '（未解锁）' : '' }}</option>
+      </select></label><button :disabled="locked || destination === region.id || destination > player.realm">进入区域</button></form>
+      <RegionDrops :catalog="catalog" :region-id="destination" />
       <p>点选地块移动。当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}）。</p>
       <div class="cult-map" :style="{ gridTemplateColumns: 'repeat(' + region.width + ', minmax(0, 1fr))' }" role="group" :aria-label="region.name + '地图'">
         <button v-for="tile in tiles" :key="tile.x + '-' + tile.y" :class="{current: tile.here, occupied: tile.monster}"
@@ -50,11 +62,23 @@ function enterRegion() {
         </button>
       </div>
       <p>{{ region.source }}</p>
-      <button class="cult-primary" :disabled="locked || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>
+      <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
+        普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
+      <button class="cult-primary" :disabled="locked || world.daily.explore >= catalog.world.limits.explore || player.serverNow < world.nextExploreAt" @click="emit('command', { action: 'explore' })">探索当前地块</button>
       <small v-if="world.nextExploreAt > player.serverNow">下次探索 {{ new Date(world.nextExploreAt).toLocaleTimeString('zh-CN') }}</small>
       <template v-for="m in activeMonsters" :key="m.target">
         <p>{{ m.name }} · 气血 {{ m.hp }} / {{ m.maxHp }}</p>
-        <button :disabled="locked || player.serverNow < world.nextAttackAt || m.hp <= 0" @click="emit('command', { action: 'attack', region: region.id, target: m.target, generation: m.generation })">攻击{{ m.name }}</button>
+        <template v-if="m.hp > 0">
+          <p v-if="m.mode">本场已选{{ m.mode === 'reward' ? '领奖' : '助战' }}。</p>
+          <fieldset v-else class="cult-choices"><legend>首次出手后锁定本场选择</legend>
+            <label><input v-model="selectedMode" type="radio" :name="'loot-' + m.target" value="reward">领奖</label>
+            <label><input v-model="selectedMode" type="radio" :name="'loot-' + m.target" value="assist">助战（放弃本场奖励）</label>
+          </fieldset>
+          <small v-if="world.daily[m.target === 'elite' ? 'elite' : 'normal'] >= catalog.world.limits[m.target === 'elite' ? 'elite' : 'normal']">此类魔兽的今日领奖次数已用完，仍可助战。</small>
+          <p v-if="m.fed">灵宠已进食，本场首次反击已减伤。</p>
+          <label v-else-if="world.fusion.pet && !m.countered" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food">首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</label>
+        </template>
+        <button :disabled="locked || player.serverNow < world.nextAttackAt || m.hp <= 0" @click="attack(m)">攻击{{ m.name }}</button>
         <small v-if="!m.hp">再次出现于 {{ new Date(m.respawnAt).toLocaleTimeString('zh-CN') }}</small>
       </template>
     </section>
@@ -64,7 +88,10 @@ function enterRegion() {
       <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i">{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</li></ul>
       <details v-if="world.recent.length"><summary>近期历练收获</summary>
         <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
-          <div>{{ event.event }}<small>{{ catalog.realms.find(r => r.id === event.realm)?.name }}阶主材 {{ event.main }} · 灵石 {{ event.stones }}</small>
+          <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · 灵石 {{ event.stones }}</small>
+            <small v-if="event.herb">{{ tier(event.realm)?.herbName }} × {{ event.herb }}</small>
+            <small v-if="event.beast">{{ tier(event.realm)?.beastName }} × {{ event.beast }}</small>
+            <small v-if="event.legacyMain">旧主材 × {{ event.legacyMain }}</small><small v-if="event.food">灵宠兽粮 × {{ event.food }}</small>
             <small v-for="(count, grade) in event.catalysts" :key="grade"><template v-if="count">{{ catalog.catalysts[grade] }} × {{ count }}</template></small>
           </div>
         </li></ul>
@@ -72,7 +99,7 @@ function enterRegion() {
       <h3>游园助力</h3>
       <ul class="cult-list"><li><RouterLink to="/pets">洞府灵宠</RouterLink><span>{{ world.fusion.pet ? '攻击提高 10%' : '尚未助战' }}</span></li>
         <li><RouterLink to="/parking">车库</RouterLink><span>{{ world.fusion.garage ? '探索间隔缩至 15 分钟' : '尚无出行加成' }}</span></li>
-        <li><RouterLink to="/partners">经营搭子</RouterLink><span>{{ world.fusion.partners ? '每次探索多得 1 份主材' : '尚无采集加成' }}</span></li></ul>
+        <li><RouterLink to="/partners">经营搭子</RouterLink><span>{{ world.fusion.partners ? '每次有奖探索多得 1 份灵植' : '尚无采集加成' }}</span></li></ul>
     </section>
   </div>
   <div v-else-if="mode === '宗门'" class="cult-split">
@@ -80,8 +107,11 @@ function enterRegion() {
       <h2>{{ world.guild?.name ?? '加入宗门' }}</h2>
       <template v-if="world.guild && guildTheme">
         <p>宗门号 {{ world.guild.id }} · {{ guildTheme.name }} · {{ world.guild.members }} 名成员</p>
-        <h3>{{ guildTheme.recipe }}</h3><p>同阶主材 {{ guildTheme.costMain }} 份，灵石 {{ guildTheme.costStones }}。</p>
-        <button class="cult-primary" :disabled="locked || collectionOwned || player.stones < guildTheme.costStones || (materials?.main ?? 0) < guildTheme.costMain" @click="emit('command', { action: 'guild-craft' })">{{ collectionOwned ? '本境已收藏' : '炼制宗门收藏' }}</button>
+        <h3>{{ guildTheme.recipe }}</h3>
+        <label>收藏境阶<select v-model="craftRealm"><option v-for="r in catalog.realms.filter(r => r.id <= player.realm)" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
+        <MaterialCost :player="player" :catalog="catalog" :realm="craftRealm" :herb="guildTheme.costHerb" :beast="guildTheme.costBeast" :fee-units="guildTheme.feeUnits" v-slot="{ affordable }">
+          <button class="cult-primary" :disabled="locked || collectionOwned || !affordable" @click="emit('command', { action: 'guild-craft', realm: craftRealm })">{{ collectionOwned ? '本境已收藏' : '炼制宗门收藏' }}</button>
+        </MaterialCost>
         <details><summary>退出宗门</summary><button :disabled="locked" @click="emit('command', { action: 'guild-leave' })">确认退出</button></details>
       </template>
       <template v-else>

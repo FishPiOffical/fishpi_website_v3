@@ -35,14 +35,20 @@ const store = await source('src/stores/cultivation.ts', {
 })
 setActivePinia(createPinia())
 const game = (await import(store)).useCultivationStore(), auth = useAuthStore()
-const catalog = { realms: [], grades: [], catalysts: [], pills: [], odds: [], world: { regions: [], themes: [] } }
+const catalog = { realms: [], grades: [], catalysts: [], pills: [], odds: [],
+  hunt: { herb: 4, beast: 2, common: 1, veinChance: 12, veinHerb: 2, veinCommon: 1, foodHours: 8 },
+  rubbing: { herb: 48, beast: 24, catalysts: 12, plainFeeUnits: 12, colorFeeUnits: 30 },
+  world: { regions: [], themes: [], limits: { normal: 6, elite: 2, explore: 3 }, exploration: [],
+    normalFoodChance: 20, eliteCatalystOdds: [55, 33, 10, 2], treasureBeast: 3 } }
 const fixture = {
   realm: 0, realmName: '炼气', stage: 1, stageName: '炼气一层', xp: 0, threshold: 100000, daily: 50000,
-  bonusUsed: 0, bonusLimit: 3000, stones: 32, hp: 1000, maxHp: 1000, hunting: false, ascended: false,
-  inventory: [], materials: [], previews: [], recent: [], serverNow: 1,
+  bonusUsed: 0, bonusLimit: 3000, stones: 600, hp: 1000, maxHp: 1000, hunting: false, ascended: false,
+  inventory: [], materials: [{ realm: 0, herb: 12, beast: 6, legacyMain: 0, catalysts: [4, 0, 0, 0] }],
+  food: 0, rubbings: [], previews: [], recent: [], serverNow: 1,
   trial: { base: 100, entryBonus: 0, failBonus: 0, failures: 0, guaranteed: true, chance: 100, opened: false, readyAt: 0, options: [] },
   buffs: { spiritMs: 0, treasureMs: 0, spiritPct: 0, treasurePct: 0 }, autoheal: { grade: 0, threshold: 0 },
   world: { region: 0, x: 2, y: 2, nearby: [], monsters: [], guild: null, guilds: [], collection: [], recent: [],
+    daily: { date: '2026-11-27', normal: 1, elite: 0, explore: 2 },
     fusion: { pet: false, garage: false, partners: false }, nextAttackAt: 0, nextExploreAt: 0 },
 }
 const calls = []
@@ -59,6 +65,8 @@ globalThis.cultivationTest.request = async (path, init) => {
 }
 await game.load()
 assert.equal(game.state.xp, 0)
+assert.equal(game.state.world.daily.explore, 2)
+assert.equal(game.state.materials[0].herb, 12)
 await game.submit({ action: 'hunt', active: true })
 assert.ok(game.pending)
 await game.submit({ action: 'hunt', active: false })

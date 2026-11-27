@@ -1,0 +1,30 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { CultivationCatalog } from '@/api/v3-cultivation'
+const props = defineProps<{ catalog: CultivationCatalog; regionId: number }>()
+const area = computed(() => props.catalog.world.regions.find(r => r.id === props.regionId))
+const tier = computed(() => props.catalog.realms.find(r => r.id === props.regionId))
+function items(herb: number, beast: number, common: number, stones: number, food: number) {
+  return [[tier.value?.herbName, herb], [tier.value?.beastName, beast], ['普通药引', common], ['灵石', stones], ['兽粮', food]]
+    .filter(([, count]) => count).map(([name, count]) => name + ' × ' + count?.toLocaleString('zh-CN')).join('、')
+}
+const monsters = computed(() => area.value ? [
+  { name: area.value.ordinaryName, loot: area.value.ordinaryLoot },
+  { name: area.value.eliteName, loot: area.value.eliteLoot },
+] : [])
+</script>
+<template>
+  <details v-if="area && tier"><summary>{{ area.name }}掉落一览</summary>
+    <dl class="cult-drops">
+      <template v-for="{ name, loot } in monsters" :key="name">
+        <dt>{{ name }} · 全队保底</dt><dd>{{ items(loot.herb, loot.beast, loot.catalysts[0] ?? 0, loot.stones, loot.food) }}</dd>
+      </template>
+      <template v-for="row in catalog.world.exploration" :key="row.event">
+        <dt>{{ row.event }} · 探索 {{ row.chance }}%</dt><dd>{{ items(row.herb, row.beast, row.common, row.stoneUnits * tier.stoneRate, row.food) }}</dd>
+      </template>
+    </dl>
+    <p>普通魔兽有 {{ catalog.world.normalFoodChance }}% 概率掉一份兽粮；寻珍丹可额外获得 {{ catalog.world.treasureBeast }} 份{{ tier.beastName }}，全队最多一包。</p>
+    <p>精英全队另抽一次药引：<span v-for="(chance, i) in catalog.world.eliteCatalystOdds" :key="i">{{ i ? '、' + catalog.catalysts[i] : '无额外药引' }} {{ chance }}%</span>。</p>
+    <small>战利品按有效伤害分配，单件兽粮和高品药引按伤害占比抽取归属。</small>
+  </details>
+</template>

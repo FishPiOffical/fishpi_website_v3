@@ -25,21 +25,30 @@ function fields<S extends Record<string, Reader<unknown>>>(shape: S) {
   }
 }
 
-const realm = fields({ id: number, name: string, threshold: number, daily: number, stages: number, base: number, entryName: string })
-const pill = fields({ id: string, name: string, unit: string, effects: array(number), effectLabels: array(string), main: number, stones: number, description: string })
+const realm = fields({ id: number, name: string, threshold: number, daily: number, stages: number, base: number, entryName: string,
+  herbName: string, beastName: string, stoneRate: number })
+const pill = fields({ id: string, name: string, unit: string, effects: array(number), effectLabels: array(string),
+  herb: number, beast: number, feeUnits: number, description: string })
 function gridSize(value: unknown) {
   const size = number(value)
   return Number.isInteger(size) && size >= 1 && size <= 32 ? size : invalid()
 }
-const region = fields({ id: number, name: string, width: gridSize, height: gridSize, ordinaryName: string, eliteName: string, source: string })
-const theme = fields({ id: number, name: string, recipe: string, costStones: number, costMain: number })
+const loot = fields({ herb: number, beast: number, catalysts: array(number), stones: number, food: number })
+const region = fields({ id: number, name: string, width: gridSize, height: gridSize, ordinaryName: string, eliteName: string,
+  source: string, ordinaryLoot: loot, eliteLoot: loot })
+const theme = fields({ id: number, name: string, recipe: string, costHerb: number, costBeast: number, feeUnits: number })
+const quotas = { normal: number, elite: number, explore: number }
+const exploration = fields({ event: string, chance: number, herb: number, beast: number, common: number, stoneUnits: number, food: number })
 const catalog = fields({
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
-  world: fields({ regions: array(region), themes: array(theme) }),
+  rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
+  hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number }),
+  world: fields({ regions: array(region), themes: array(theme), limits: fields(quotas), exploration: array(exploration),
+    normalFoodChance: number, eliteCatalystOdds: array(number), treasureBeast: number }),
 })
 
 const inventory = fields({ pill: string, realm: number, grade: number, quantity: number })
-const materials = fields({ realm: number, main: number, catalysts: array(number) })
+const materials = fields({ realm: number, herb: number, beast: number, legacyMain: number, catalysts: array(number) })
 const preview = fields({ pill: string, grade: number, actual: number, unit: string, usable: boolean, reason: string, detail: string })
 const protection = fields({ guard: string, grade: number, bonus: number, chance: number, consumes: boolean, quantity: number })
 const trial = fields({
@@ -47,19 +56,27 @@ const trial = fields({
   chance: number, opened: boolean, readyAt: number, options: array(protection),
 })
 const guild = fields({ id: string, name: string, theme: number, members: number })
+function rewardMode(value: unknown) {
+  if (value === null || value === 'reward' || value === 'assist') return value
+  return invalid()
+}
 const world = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number })),
-  monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number, respawnAt: number })),
+  monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
+    respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
   collection: array(fields({ realm: number, theme: number, name: string })),
-  recent: array(fields({ event: string, realm: number, main: number, catalysts: array(number), stones: number, at: number })),
+  recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
+    catalysts: array(number), stones: number, at: number })),
+  daily: fields({ date: string, ...quotas }),
   fusion: fields({ pet: boolean, garage: boolean, partners: boolean }), nextAttackAt: number, nextExploreAt: number,
 })
 const log = fields({ action: string, at: number, result: record })
 const state = fields({
   realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
-  inventory: array(inventory), materials: array(materials), previews: array(preview), trial,
+  inventory: array(inventory), materials: array(materials), food: number, rubbings: array(fields({ realm: number, plain: number, color: number })),
+  previews: array(preview), trial,
   buffs: fields({ spiritMs: number, treasureMs: number, spiritPct: number, treasurePct: number }), autoheal: fields({ grade: number, threshold: number }),
   serverNow: number, world, recent: array(log),
 })
@@ -72,8 +89,10 @@ export type CultivationInput =
   | { action: 'breakthrough'; realm: number; guard?: string; grade?: number }
   | { action: 'autoheal'; threshold: number; grade: number }
   | { action: 'travel'; region: number; x: number; y: number }
-  | { action: 'attack'; region: number; target: string; generation: number }
-  | { action: 'explore' | 'guild-leave' | 'guild-craft' }
+  | { action: 'attack'; region: number; target: string; generation: number; mode: 'reward' | 'assist'; feed: boolean }
+  | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
+  | { action: 'guild-craft'; realm: number }
+  | { action: 'explore' | 'guild-leave' }
   | { action: 'guild-create'; name: string; theme: number }
   | { action: 'guild-join'; guildId: string }
 

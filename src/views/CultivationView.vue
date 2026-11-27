@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
+import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
 import TrialPanel from '@/components/cultivation/TrialPanel.vue'
 import WorldPanel from '@/components/cultivation/WorldPanel.vue'
 import { useCultivationStore } from '@/stores/cultivation'
@@ -71,6 +72,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <div :key="game.owner">
         <template v-if="tab === '洞府'">
           <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+          <RubbingPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <details class="cult-panel"><summary>九境修行表</summary><div class="cult-scroll"><table>
             <thead><tr><th scope="col">境界</th><th scope="col">层数</th><th scope="col">修满所需修为</th><th scope="col">基础突破率</th></tr></thead>
             <tbody><tr v-for="r in game.catalog.realms" :key="r.id"><th scope="row">{{ r.name }}</th><td>{{ r.stages }}</td><td>{{ r.threshold.toLocaleString() }}</td><td>{{ r.base }}%</td></tr></tbody>
