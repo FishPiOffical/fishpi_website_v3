@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { mock } from 'node:test'
-import { compileScript, parse } from '@vue/compiler-sfc'
 import { JSDOM } from 'jsdom'
-import ts from 'typescript'
 
 const { window } = new JSDOM('<div id="app"></div>', { pretendToBeVisual: true })
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
 const { createApp, nextTick, reactive } = await import('vue')
 const { createPinia } = await import('pinia')
-const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 const fixtures = globalThis.stationTest = {
   auth: reactive({ account: { oId: 'traveler' }, accessToken: 'fixture', initialized: true, isLoggedIn: true }),
 }
@@ -26,21 +23,6 @@ const api = moduleUrl(`
   export const usePageSeo = () => {}
 `)
 const { ApiError } = await import(api)
-const components = moduleUrl('export default { inheritAttrs: false, render: () => null }')
-async function moduleFrom(file, aliases) {
-  let source = await readFile(file, 'utf8')
-  if (file.endsWith('.vue')) {
-    const { descriptor } = parse(source, { filename: file })
-    source = compileScript(descriptor, { id: 'station-refresh', inlineTemplate: true }).content
-  }
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  })
-  return moduleUrl(outputText.replaceAll('import.meta.env.SSR', 'false').replace(
-    /from (['"])([^'"]+)\1/g, (_, quote, path) => 'from ' + quote
-      + (aliases[path] ?? (path.endsWith('.vue') ? components : import.meta.resolve(path))) + quote,
-  ))
-}
 const storeModule = await moduleFrom('src/stores/cultivation.ts', {
   './auth': api, '@/api/http': api, '@/api/v3-cultivation': api, '@/api/v3-profile': api,
 })

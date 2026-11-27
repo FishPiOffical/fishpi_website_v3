@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialCost from './MaterialCost.vue'
+import PillIcon from './PillIcon.vue'
 import { planAlchemyPreparation } from './alchemyPreparation'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; mode: '丹房' | '行囊' }>()
@@ -33,26 +34,29 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
 </script>
 
 <template>
-  <div v-if="mode === '丹房'" class="cult-split">
+  <div v-if="mode === '丹房'" class="cult-split alchemy">
     <section class="cult-panel">
-      <h2>个人丹炉</h2>
+      <header class="furnace-head">
+        <div><h2>个人丹炉</h2><p v-if="realmAt(player.realm)">{{ realmAt(player.realm)?.name }}阶 · {{ pillName(selected, player.realm) }}</p></div>
+        <img src="/images/cultivation/furnace.webp" alt="" width="120" height="96" decoding="async">
+      </header>
       <label>丹方
-        <select v-model="selected"><option v-for="item in catalog.pills" :key="item.id" :value="item.id">{{ pillName(item.id, player.realm) }}</option></select>
+        <select id="cultivation-recipe" v-model="selected"><option v-for="item in catalog.pills" :key="item.id" :value="item.id">{{ pillName(item.id, player.realm) }}</option></select>
       </label>
       <template v-if="recipe">
         <p>{{ recipe.description }}</p>
-        <div class="cult-scroll"><table>
+        <div class="cult-scroll" tabindex="0" role="region" aria-label="各品质药效"><table class="pill-effects">
           <caption>{{ realmAt(player.realm)?.name }}阶 · {{ pillName(recipe.id, player.realm) }}药效</caption>
           <thead><tr><th scope="col">品质</th><th scope="col">药效</th></tr></thead>
-          <tbody><tr v-for="(name, i) in catalog.grades" :key="name"><th scope="row">{{ name }}</th>
+          <tbody><tr v-for="(name, i) in catalog.grades" :key="name"><th scope="row"><span class="grade-label"><PillIcon :pill="recipe.id" :grade="i" />{{ name }}</span></th>
             <td>{{ recipe.effectLabels[i] }}</td>
           </tr></tbody>
         </table></div>
         <label>投入药引
           <select v-model="grade"><option v-for="(name, i) in catalog.catalysts" :key="name" :value="i">{{ name }}（持有 {{ stock(i) }}）</option></select>
         </label>
-        <ul class="cult-odds" aria-label="本炉成丹概率">
-          <li v-for="(chance, i) in chances" :key="i">{{ catalog.grades[i] }} <strong>{{ chance }}%</strong></li>
+        <ul class="cult-odds odds" aria-label="本炉成丹概率">
+          <li v-for="(chance, i) in chances" :key="i">{{ catalog.grades[i] }} <strong>{{ chance }}%</strong><span aria-hidden="true"><i :style="{ width: chance + '%' }"></i></span></li>
         </ul>
         <p v-if="chances.some(n => n > 0)">保底{{ catalog.grades[chances.findIndex(n => n > 0)] }}，每炉一枚。</p>
         <MaterialCost :catalog="catalog" :player="player" :realm="player.realm" :herb="recipe.herb" :beast="recipe.beast" :fee-units="recipe.feeUnits" :grade="grade" :catalysts="1" v-slot="{ affordable }">
@@ -73,7 +77,7 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
         </MaterialCost>
       </template>
     </section>
-    <section class="cult-panel">
+    <section class="cult-panel supplies">
       <h2>同阶药材</h2>
       <p v-if="region">{{ region.source }}</p>
       <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
@@ -84,12 +88,13 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
       </li></ul>
     </section>
   </div>
-  <section v-else class="cult-panel">
-    <h2>丹药行囊</h2>
+  <section v-else class="cult-panel pack">
+    <h2 id="cultivation-inventory" tabindex="-1">丹药行囊</h2>
     <p>灵宠兽粮 <strong>{{ player.food }}</strong> 份。带宠物出战时可选喂食。</p>
     <p v-if="!player.inventory.length">行囊里还没有丹药。可以去丹房选一张丹方开炉。</p>
-    <ul v-else class="cult-list">
-      <li v-for="stack in player.inventory" :key="[stack.realm, stack.pill, stack.grade].join('-')">
+    <ul v-else class="cult-list stacks">
+      <li v-for="stack in player.inventory" :id="['cultivation-stock', stack.realm, stack.pill, stack.grade].join('-')" :key="[stack.realm, stack.pill, stack.grade].join('-')" tabindex="-1">
+        <PillIcon :pill="stack.pill" :grade="stack.grade" />
         <div><strong>{{ realmAt(stack.realm)?.name }}阶 · {{ catalog.grades[stack.grade] }}{{ pillName(stack.pill, stack.realm) }}</strong> × {{ stack.quantity }}
           <template v-if="stack.realm !== player.realm">
             <small>{{ catalog.pills.find(p => p.id === stack.pill)?.effectLabels[stack.grade] }}</small>
@@ -107,3 +112,28 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
     </ul>
   </section>
 </template>
+<style scoped>
+.alchemy, .pack { --jade: #427966; }
+.furnace-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 6rem; border-block-end: 1px solid var(--fp-border); margin-block-end: 1rem; }
+.furnace-head img { inline-size: min(8rem, 32%); block-size: 6rem; object-fit: contain; }
+.furnace-head h2, .furnace-head p { margin: 0; }
+.furnace-head p { margin-block-start: .4rem; color: var(--fp-muted); }
+.pill-effects { margin-block: .4rem 1.2rem; }
+.grade-label { display: inline-flex; align-items: center; gap: .55rem; white-space: nowrap; }
+.odds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; gap: .65rem; padding: 0; }
+.odds strong { display: block; font-variant-numeric: tabular-nums; }
+.odds span { display: block; block-size: .2rem; background: var(--fp-border); margin-block: .35rem; }
+.odds i { display: block; block-size: 100%; background: var(--jade); }
+.supplies { border-block-start: 3px solid var(--jade); }
+.pack .stacks li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem 1rem; align-items: center; }
+.stacks li > div { grid-column: 2; }
+.stacks li:focus-visible { outline: 2px solid var(--fp-primary); outline-offset: 2px; }
+.stacks { --pill-size: 3.5rem; }
+@media (max-width: 560px) {
+  .pack .stacks li { grid-template-columns: auto minmax(0, 1fr); }
+  .stacks button { grid-column: 2; justify-self: start; }
+}
+@media (pointer: coarse) {
+  .alchemy :deep(button), .alchemy select, .pack button { min-block-size: 44px; }
+}
+</style>

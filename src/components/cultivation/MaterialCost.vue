@@ -28,7 +28,7 @@ const affordable = computed(() => herbsAndFeeReady.value && catalystStock.value 
   </table>
   <p v-else role="alert">当前境阶的用料信息缺失，请刷新洞府。</p>
   <small v-if="stock?.legacyMain">本境另有旧主材 {{ stock.legacyMain }} 份，可逐份抵扣缺少的灵植或兽材。本次抵扣 {{ credit }} 份。</small>
-  <p v-if="stock && tier && !affordable">还缺
+  <p v-if="stock && tier && !affordable" class="cost-shortfall">还缺
     <template v-if="short > credit"><template v-if="credit">灵植或兽材合计 {{ short - credit }} 份</template><template v-else>
       <span v-if="herb > stock.herb">{{ tier.herbName }} {{ herb - stock.herb }} 份 </span><span v-if="beast > stock.beast">{{ tier.beastName }} {{ beast - stock.beast }} 份</span>
     </template> </template>
@@ -37,3 +37,8 @@ const affordable = computed(() => herbsAndFeeReady.value && catalystStock.value 
   </p>
   <slot :affordable="affordable" :herbs-and-fee-ready="herbsAndFeeReady" />
 </template>
+<style scoped>
+.cult-cost caption { color: var(--fp-title); font-weight: 650; }
+.cult-cost :is(td, thead th):not(:first-child) { text-align: end; }
+.cost-shortfall { margin-block: .7rem; border-inline-start: 3px solid #ab824c; padding: .5rem .75rem; background: color-mix(in srgb, #ab824c 10%, transparent); }
+</style>

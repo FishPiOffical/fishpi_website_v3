@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { routeLocationKey } from 'vue-router'
+import CultivationPath from '@/components/cultivation/CultivationPath.vue'
+import RealmHistory from '@/components/cultivation/RealmHistory.vue'
+import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
@@ -17,11 +21,44 @@ usePageSeo(() => ({ title: '灵宠修仙', path: '/cultivation', robots: 'noinde
 const game = useCultivationStore(), auth = useAuthStore()
 const tabs = ['洞府', '丹房', '行囊', '炼器坊', '大地图', '山海驿站', '宗门'] as const
 const tab = ref<typeof tabs[number]>('洞府'), mounted = ref(false)
+const route = inject(routeLocationKey, null)
 const mapPreview = ref<number>()
+const mapPath = ref<'footprints' | 'scent'>()
+const stationRegion = ref<number>()
+const stationRoute = ref<string>()
 const alchemyPill = ref('qi'), alchemyGrade = ref(0)
-function openMap(region: number) {
+function openMap(region: number, path?: 'footprints' | 'scent') {
   mapPreview.value = region
+  mapPath.value = path
   tab.value = '大地图'
+}
+function openTrip(region: number | undefined, path: string) {
+  stationRegion.value = region
+  stationRoute.value = path
+  tab.value = '山海驿站'
+}
+function stationLink() {
+  const query = route?.query
+  const path = query?.route
+  if (query?.tab !== 'station' || typeof path !== 'string' || !['foot','pet','cart'].includes(path)) return
+  const region = typeof query.region === 'string' && /^[0-8]$/.test(query.region) ? Number(query.region) : undefined
+  openTrip(region, path)
+}
+async function focusPanel(id: string) {
+  await nextTick()
+  const el = document.getElementById(id)
+  if (!el) return
+  const details = el.closest('details')
+  if (details) details.open = true
+  const target = el.tagName === 'DETAILS' ? el.querySelector('summary') : el
+  target?.focus({ preventScroll:true })
+  target?.scrollIntoView?.({ block:'center' })
+}
+function guideAlchemy(inventory: boolean, pill = 'entry', grade = 0) {
+  alchemyPill.value = pill
+  alchemyGrade.value = grade
+  tab.value = inventory ? '行囊' : '丹房'
+  void focusPanel(inventory ? 'cultivation-stock-' + game.state?.realm + '-' + pill + '-' + grade : 'cultivation-recipe')
 }
 const framed = computed(() => game.state?.journey.pages.find(p => p.region + '/' + p.route === game.state?.journey.framed))
 const locked = computed(() => game.busy || !!game.pending || game.loading || !!game.readError)
@@ -61,11 +98,16 @@ function realmPercent(xp: number, threshold: number) {
 }
 watch(() => game.owner, () => {
   mapPreview.value = undefined
+  mapPath.value = undefined
+  stationRegion.value = undefined
+  stationRoute.value = undefined
   alchemyPill.value = 'qi'
   alchemyGrade.value = 0
   tab.value = '洞府'
+  stationLink()
   refresh()
 }, { flush: 'post' })
+watch(() => route?.fullPath, stationLink)
 watch(tab, name => {
   if (name !== '大地图') mapPreview.value = undefined
   if (game.state && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
@@ -73,6 +115,7 @@ watch(tab, name => {
 watch([tab, () => game.state, () => game.loading, () => game.busy, () => game.pending], schedule, { flush: 'post' })
 onMounted(() => {
   mounted.value = true
+  stationLink()
   autoRefresh()
   document.addEventListener('visibilitychange', visibility)
 })
@@ -82,7 +125,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
 <template>
   <main class="cultivation fp-page fp-page--wide fp-ui">
     <header class="cult-header">
-      <div><RouterLink to="/games">游戏 / 鱼游</RouterLink><h1>灵宠修仙</h1></div>
+      <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><h1>灵宠修仙</h1></div>
       <button v-if="mounted && auth.isLoggedIn" :disabled="game.loading || game.busy" @click="refresh">刷新洞府</button>
     </header>
     <p v-if="mounted && auth.initialized && !auth.isLoggedIn"><RouterLink to="/login?redirect=/cultivation">登录后进入洞府</RouterLink></p>
@@ -91,24 +134,39 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
     <p v-if="game.message" role="status" class="cult-notice">{{ game.message }}</p>
     <button v-if="game.pending && !game.busy" @click="game.retry()">核对原操作</button>
     <template v-if="mounted && game.state && game.catalog">
-      <section class="cult-summary">
-        <div><span>个人境界</span><h2>{{ game.state.ascended ? '飞升' : game.state.stageName }}</h2></div>
-        <div><span>灵石</span><strong>{{ game.state.stones.toLocaleString() }}</strong></div>
-        <div><span>气血</span><strong>{{ game.state.hp.toLocaleString() }} / {{ game.state.maxHp.toLocaleString() }}</strong></div>
-        <div class="cult-xp"><label for="cult-xp">本境修为 <b>{{ game.state.xp.toLocaleString() }} / {{ game.state.threshold.toLocaleString() }}</b></label>
-          <progress id="cult-xp" :max="game.state.threshold" :value="game.state.xp"></progress>
-          <small>每日自然修为 {{ game.state.daily.toLocaleString() }} · 本境丹药修为加成已用 {{ realmPercent(game.state.bonusUsed, game.state.threshold) }}（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</small>
+      <section class="cult-hero" :class="{ compact:tab !== '洞府' }" aria-label="人物修行状态">
+        <img v-if="tab === '洞府'" class="cult-landscape" src="/images/cultivation/abode.webp"
+          srcset="/images/cultivation/abode-small.webp 760w, /images/cultivation/abode.webp 1600w"
+          sizes="(max-width: 760px) 100vw, 1100px" width="1600" height="640" fetchpriority="high" alt="">
+        <div class="cult-hero-copy">
+          <small>个人境界</small><h2>{{ game.state.ascended ? '飞升' : game.state.stageName }}</h2>
+          <span v-if="tab === '洞府' && game.state.world.companion">{{ game.state.world.companion.name }}在洞府陪伴你</span>
+          <span v-else-if="tab === '洞府' && game.state.world.companion === null">独自修行</span>
+        </div>
+        <div class="cult-resources">
+          <div><small>灵石</small><strong>{{ game.state.stones.toLocaleString() }}</strong></div>
+          <div><small>气血</small><strong>{{ game.state.hp.toLocaleString() }} / {{ game.state.maxHp.toLocaleString() }}</strong></div>
         </div>
       </section>
+      <div class="cult-xp">
+        <label for="cult-xp">本境修为 <b>{{ game.state.xp.toLocaleString() }} / {{ game.state.threshold.toLocaleString() }}</b></label>
+        <progress id="cult-xp" :max="game.state.threshold" :value="game.state.xp"></progress>
+        <small>每日自然修为 {{ game.state.daily.toLocaleString() }} · 丹药加成已用 {{ realmPercent(game.state.bonusUsed, game.state.threshold) }}（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</small>
+      </div>
       <nav class="cult-nav" aria-label="修仙玩法"><button v-for="name in tabs" :key="name" :aria-current="tab === name ? 'page' : undefined" @click="tab = name">{{ name }}</button></nav>
       <div :key="game.owner">
         <template v-if="tab === '洞府'">
-          <div class="cult-panel"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" />
+          <CultivationPath :catalog="game.catalog" :player="game.state" :locked="locked"
+            @hunt="game.submit({action:'hunt', active:true})" @recipe="guideAlchemy(false)" @inventory="(pill, grade) => guideAlchemy(true,pill,grade)"
+            @trial="focusPanel('cultivation-trial')" @map="openMap" @history="focusPanel('cultivation-history')" />
+          <div class="cult-panel abode-look"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" />
             <template v-if="framed"><h3>悬挂画页</h3><JourneyPage :page="framed" :catalog="game.catalog" /></template>
           </div>
           <GroveCompanion :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm" @visit="openMap" />
           <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <JourneyPanel garden @show-region="openMap" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+          <RealmHistory :catalog="game.catalog" :player="game.state" @collections="focusPanel('cultivation-collection-region')" />
+          <CultivationAtlas :catalog="game.catalog" :player="game.state" @show-region="openMap" @show-trip="openTrip" @show-garden="focusPanel('cultivation-garden')" />
           <RubbingPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <details class="cult-panel"><summary>九境修行表</summary><div class="cult-scroll"><table>
             <thead><tr><th scope="col">境界</th><th scope="col">层数</th><th scope="col">修满所需修为</th><th scope="col">基础突破率</th></tr></thead>
@@ -125,8 +183,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
           :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" @show-region="openMap" />
         <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-        <JourneyPanel v-else-if="tab === '山海驿站'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-        <WorldPanel v-else :initial-region="mapPreview" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
+        <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+        <WorldPanel v-else :initial-region="mapPreview" :initial-path="mapPath" @show-trip="openTrip" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
       </div>
     </template>
   </main>

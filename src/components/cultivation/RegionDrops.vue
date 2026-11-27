@@ -9,15 +9,16 @@ function items(herb: number, beast: number, common: number, stones: number, food
     .filter(([, count]) => count).map(([name, count]) => name + ' × ' + count?.toLocaleString('zh-CN')).join('、')
 }
 const monsters = computed(() => area.value ? [
-  { name: area.value.ordinaryName, loot: area.value.ordinaryLoot },
-  { name: area.value.eliteName, loot: area.value.eliteLoot },
+  { type: 'normal', name: area.value.ordinaryName, loot: area.value.ordinaryLoot },
+  { type: 'elite', name: area.value.eliteName, loot: area.value.eliteLoot },
 ] : [])
 </script>
 <template>
   <details v-if="area && tier"><summary>{{ area.name }}掉落一览</summary>
     <dl class="cult-drops">
-      <template v-for="{ name, loot } in monsters" :key="name">
-        <dt>{{ name }} · 全队保底</dt><dd>{{ items(loot.herb, loot.beast, loot.catalysts[0] ?? 0, loot.stones, loot.food) }}</dd>
+      <template v-for="{ type, name, loot } in monsters" :key="type">
+        <dt class="bestiary-name"><img :src="'/images/cultivation/monster-' + area.id + '-' + type + '.webp'" width="46" height="46" loading="lazy" alt="">{{ name }} · 全队保底</dt>
+        <dd>{{ items(loot.herb, loot.beast, loot.catalysts[0] ?? 0, loot.stones, loot.food) }}</dd>
       </template>
       <template v-for="row in catalog.world.exploration" :key="row.event">
         <dt>{{ row.event }} · 探索 {{ row.chance }}%</dt><dd>{{ items(row.herb, row.beast, row.common, row.stoneUnits * tier.stoneRate, row.food) }}</dd>
@@ -28,3 +29,7 @@ const monsters = computed(() => area.value ? [
     <small>战利品按有效伤害分配，单件兽粮和高品药引按伤害占比抽取归属。</small>
   </details>
 </template>
+<style scoped>
+.bestiary-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.bestiary-name img { object-fit: contain; }
+</style>

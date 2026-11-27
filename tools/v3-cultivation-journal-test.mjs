@@ -4,18 +4,21 @@ import { JSDOM } from 'jsdom'
 import ts from 'typescript'
 
 const { window } = new JSDOM('<main id="app"></main>')
-for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
+for (const key of ['window', 'document', 'history', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
 const { createApp, h, nextTick, ref } = await import('vue')
 const { parse, compileScript } = await import('@vue/compiler-sfc')
-const file = new URL('../src/components/cultivation/GroveCompanion.vue', import.meta.url)
-const { descriptor } = parse(await readFile(file, 'utf8'), { filename: file.pathname })
-const script = compileScript(descriptor, { id: 'grove-journal', inlineTemplate: true })
-const { outputText } = ts.transpileModule(script.content, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-})
-const js = outputText.replace(/from (['"])vue\1/g, "from '" + import.meta.resolve('vue') + "'")
-  .replace(/from (['"])@\/(.*?)\1/g, (_, quote, path) => 'from ' + quote + new URL('../src/' + path + '.ts', import.meta.url).href + quote)
-const { default: GroveCompanion } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+async function component(name) {
+  const file = new URL('../src/components/cultivation/' + name + '.vue', import.meta.url)
+  const { descriptor } = parse(await readFile(file, 'utf8'), { filename: file.pathname })
+  const script = compileScript(descriptor, { id: name, inlineTemplate: true })
+  const { outputText } = ts.transpileModule(script.content, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  })
+  const js = outputText.replace(/from (['"])(vue|vue-router)\1/g, (_, quote, id) => 'from ' + quote + import.meta.resolve(id) + quote)
+    .replace(/from (['"])@\/(.*?)\1/g, (_, quote, path) => 'from ' + quote + new URL('../src/' + path + '.ts', import.meta.url).href + quote)
+  return (await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))).default
+}
+const GroveCompanion = await component('GroveCompanion')
 
 const regions = Array.from({ length: 9 }, (_, id) => ({
   id, name: '地图' + id, encounter: { footprints: '足迹' + id, scent: '气味' + id },
@@ -80,6 +83,70 @@ try {
   assert.ok(!rows().some(text => text.includes('足迹8')))
 } finally {
   app.unmount()
-  window.close()
 }
 console.log('PASS 洞府手记九图缺页、预览地图和新旧目录兼容')
+
+const CultivationAtlas = await component('CultivationAtlas')
+const stationRoutes = ['foot', 'pet', 'cart'].map(id => ({ id, name: id + '路线' }))
+const atlasCatalog = {
+  world: { regions }, realms: catalog.value.realms,
+  journey: { routes: stationRoutes, seeds: regions.map(({ id }) => ({ region: id, dye: '染方' + id, name: '种子' + id })) },
+  gear: { items: [] },
+}
+const atlasPlayer = ref({
+  realm: 0, world: { region: 0, encounterJournal: [], groveJournal: [] }, gear: { owned: [] },
+  journey: { pages: [{ region: 8, route: 'cart', travelers: { hostName: '首游甲', guestName: '首游乙' } }], seeds: [], plot: null },
+})
+const navigation = []
+const atlasApp = createApp({ render: () => h(CultivationAtlas, {
+  catalog: atlasCatalog, player: atlasPlayer.value,
+  onShowRegion: (...args) => navigation.push(['map', ...args]), onShowTrip: (...args) => navigation.push(['trip', ...args]),
+  onShowGarden: () => navigation.push(['garden']),
+}) })
+atlasApp.mount('#app')
+try {
+  const selector = document.querySelector('select')
+  selector.value = '8'
+  selector.dispatchEvent(new window.Event('change'))
+  await nextTick()
+  assert.deepEqual(navigation, [], '预览未解锁地图只切换图鉴')
+  const row = text => [...document.querySelectorAll('li')].find(li => li.textContent.includes(text))
+  assert.match(row('cart路线').textContent, /已收录.*首游甲与首游乙/)
+  row('气味8').querySelector('button').click()
+  row('cart路线').querySelector('button').click()
+  row('染方8').querySelector('button').click()
+  assert.deepEqual(navigation, [['map', 8, 'scent'], ['trip', 8, 'cart'], ['map', 8]])
+  atlasPlayer.value.journey.seeds.push(8)
+  await nextTick()
+  row('染方8').querySelector('button').click()
+  assert.deepEqual(navigation.at(-1), ['garden'])
+  atlasPlayer.value.world = { region: 0, groveJournal: [] }
+  await nextTick()
+  assert.equal(row('气味8'), undefined, '旧快照缺少九境奇遇时不伪造未知的收集情况')
+} finally {
+  atlasApp.unmount()
+}
+
+const StationReturn = await component('StationReturn')
+const { createMemoryHistory, createRouter } = await import('vue-router')
+const router = createRouter({ history: createMemoryHistory(), routes: [
+  { path: '/parking', component: {} }, { path: '/cultivation', component: {} },
+] })
+const returnApp = createApp({ render: () => h(StationReturn, { route: 'cart' }, () => '返回驿站') })
+await router.push('/parking?region=8&route=pet')
+returnApp.use(router)
+returnApp.mount('#app')
+try {
+  const params = () => new URL(document.querySelector('a').getAttribute('href'), 'http://localhost').searchParams
+  assert.equal(params().get('region'), '8')
+  assert.equal(params().get('route'), 'pet')
+  await router.replace('/parking?region=9&route=unknown&peer=private')
+  await nextTick()
+  assert.equal(params().get('route'), 'cart')
+  assert.equal(params().has('region'), false)
+  assert.equal(params().has('peer'), false)
+} finally {
+  returnApp.unmount()
+  window.close()
+}
+console.log('PASS 地图见闻定位奇遇、驿站与灵圃，旧游戏返回保留有效目的地')

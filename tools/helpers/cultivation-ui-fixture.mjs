@@ -1,0 +1,20 @@
+import { readFile } from 'node:fs/promises'
+import { compileScript, parse } from '@vue/compiler-sfc'
+import ts from 'typescript'
+
+export const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
+const components = moduleUrl('export default { inheritAttrs: false, render: () => null }')
+export async function moduleFrom(file, aliases = {}) {
+  let source = await readFile(file, 'utf8')
+  if (file.endsWith('.vue')) {
+    const { descriptor } = parse(source, { filename: file })
+    source = compileScript(descriptor, { id: file, inlineTemplate: true }).content
+  }
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  })
+  return moduleUrl(outputText.replaceAll('import.meta.env.SSR', 'false').replace(
+    /from (['"])([^'"]+)\1/g, (_, quote, path) => 'from ' + quote
+      + (aliases[path] ?? (path.endsWith('.vue') ? components : import.meta.resolve(path))) + quote,
+  ))
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import StationReturn from '@/components/cultivation/StationReturn.vue'
 import { petSpeciesChoices } from '@/components/pets/species'
 import { petBattlePoster, petPortrait } from '@/components/pets/animations'
 import { mountAssets } from '@/utils/mounts'
@@ -88,7 +89,8 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
 <template>
   <main class="parking fp-page fp-page--wide fp-ui">
     <header class="mast">
-      <div class="mast-title"><RouterLink to="/games">游戏 / 鱼游</RouterLink><h1>抢车位</h1></div>
+      <div class="mast-title"><RouterLink to="/games">游戏 / 鱼游</RouterLink><h1>抢车位</h1>
+        <StationReturn route="cart">山海驿站 · 驿车巡游</StationReturn></div>
       <div v-if="game.state" class="balance">
         <div class="wallet"><span><PetIcon name="coin" />游园币余额</span><strong>{{ game.state.coins.toLocaleString() }}</strong></div>
         <div class="mast-actions"><RouterLink to="/top/parking">停车周榜 <span aria-hidden="true">↗</span></RouterLink><button type="button" :disabled="locked" @click="game.load()"><PetIcon name="refresh" />刷新</button></div>

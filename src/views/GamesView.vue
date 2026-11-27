@@ -18,7 +18,7 @@ watch(()=>store.completed,c=>{if(c?.kind==='comment'&&c.id===selected.value&&c.c
 async function sendComment(){if(!game.value||store.pending||store.busy)return;submitted.value=comment.value;await store.comment(game.value.id,comment.value)}
 onMounted(()=>{mounted.value=true})
 const parkGames = [
-  { to: '/cultivation', theme: 'cultivation', title: '灵宠修仙', description: '携宠巡猎，炼丹破境，渡劫飞升。', symbol: '丹' },
+  { to: '/cultivation', theme: 'cultivation', title: '灵宠修仙', description: '携宠巡猎，炼丹破境，渡劫飞升。', symbol: '丹', image: '/images/cultivation/abode-small.webp' },
   { to: '/pets', theme: 'pet', title: '宠物家园', description: '领养、喂养，陪宠物一起长大。', image: petPortrait('hexiaotun'), symbol: '🌿' },
   { to: '/partners', theme: 'partner', title: '抢搭子', description: '请鱼友搭班，一起赚游园币。', symbol: '🤝' },
   { to: '/parking', theme: 'parking', title: '抢车位', description: '开车串门，去鱼友家停车赚币。', image: '/images/parking/punch.webp', symbol: '🛵' },
@@ -127,6 +127,7 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   line-height: 1;
 }
 .park-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.park-entry[data-theme-color='cultivation'] .park-art img { object-fit: cover; }
 .park-copy { display: grid; gap: 4px; }
 .park-copy strong { color: var(--fp-title); font-size: 18px; }
 .park-copy > span { color: var(--fp-muted); font-size: 13px; line-height: 1.55; }

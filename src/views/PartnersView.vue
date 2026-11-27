@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { avatarUrl, avatarThumbnail, fallbackAvatar } from '@/utils/avatar'
 import { useRoute } from 'vue-router'
+import StationReturn from '@/components/cultivation/StationReturn.vue'
 import PartnerActivity from '@/components/PartnerActivity.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import FpDialog from '@/components/FpDialog.vue'
@@ -39,7 +40,8 @@ function accept() {
 <template>
   <main class="partners fp-page fp-page--wide fp-ui">
     <header class="mast">
-      <div><RouterLink to="/games">游戏 / 鱼游</RouterLink><h1>抢搭子</h1></div>
+      <div><RouterLink to="/games">游戏 / 鱼游</RouterLink><h1>抢搭子</h1>
+        <StationReturn route="foot">山海驿站 · 邀请搭子</StationReturn></div>
       <div v-if="game.state" class="wallet"><PetIcon name="coin" /><strong>{{ game.state.coins.toLocaleString() }}</strong> 游园币</div>
     </header>
     <p v-if="game.error" role="alert">{{ game.error }} <button @click="game.load()">重试</button></p>

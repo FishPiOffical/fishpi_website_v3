@@ -1,15 +1,13 @@
 .cultivation { max-width: 64rem; margin-inline: auto; color: var(--fp-text); }
 .cultivation .cult-header, .cultivation .cult-inline, .cultivation .cult-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .cultivation .cult-header { padding-block: .5rem 1rem; }
-.cultivation .cult-header a, .cultivation small, .cultivation time, .cultivation .cult-summary span { color: var(--fp-muted); font-size: .85rem; }
+.cultivation .cult-header a, .cultivation small, .cultivation time { color: var(--fp-muted); font-size: .85rem; }
 .cultivation h1, .cultivation h2, .cultivation h3 { color: var(--fp-title); line-height: 1.4; }
 .cultivation h1 { margin: .3rem 0; font-size: clamp(1.65rem, 4vw, 2.2rem); }
 .cultivation h2 { font-size: 1.2rem; margin: 0 0 .8rem; }
 .cultivation h3 { font-size: 1rem; margin: 1.1rem 0 .45rem; }
 .cultivation p { line-height: 1.65; margin: .7rem 0; }
-.cultivation .cult-summary, .cultivation .cult-panel { border: 1px solid var(--fp-border); border-radius: var(--fp-panel-radius); background: var(--fp-card); padding: clamp(.9rem, 2.5vw, 1.5rem); min-width: 0; }
-.cultivation .cult-summary { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: .8rem; border-top: .22rem solid var(--fp-primary); }
-.cultivation .cult-summary h2, .cultivation .cult-summary strong { margin: .25rem 0 0; display: block; font-size: 1.15rem; }
+.cultivation .cult-panel { border: 1px solid var(--fp-border); border-radius: var(--fp-panel-radius); background: var(--fp-card); padding: clamp(.9rem, 2.5vw, 1.5rem); min-width: 0; }
 .cultivation .cult-xp { grid-column: 1 / -1; }
 .cultivation progress { width: 100%; accent-color: var(--fp-primary); }
 .cultivation .cult-xp label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
@@ -45,9 +43,93 @@
 .cultivation .cult-notice { padding: .6rem 1rem; background: var(--fp-primary-soft); border-radius: .45rem; }
 @media (max-width: 700px) {
   .cultivation .cult-split { display: block; }
-  .cultivation .cult-summary { grid-template-columns: 1fr 1fr; }
-  .cultivation .cult-summary > :first-child { grid-column: 1 / -1; }
 }
 .cultivation .cult-actions, .cultivation .cult-look { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .cultivation .cult-look i { inline-size: 1.1rem; block-size: 1.1rem; border-radius: 50%; border: 1px solid var(--fp-border); }
 .cultivation .cult-confirm, .cultivation .cult-preview { flex-basis: 100%; padding: .75rem; background: var(--fp-surface-subtle); border-inline-start: .2rem solid var(--fp-primary); }
+
+/* 青绿山水的纸、墨、石绿只在修仙界面使用。 */
+.cultivation.fp-page {
+  --cult-ink: #203d37;
+  --cult-jade: #276858;
+  --cult-paper: #faf8ef;
+  --cult-line: #d6d6c5;
+  --cult-reading: #56665b;
+  --fp-card: var(--cult-paper);
+  --fp-title: var(--cult-ink);
+  --fp-text: #36483d;
+  --fp-muted: var(--cult-reading);
+  --fp-primary: var(--cult-jade);
+  --fp-primary-soft: #e2ede3;
+  --fp-border: var(--cult-line);
+  --fp-surface-subtle: #eeeee1;
+  --cult-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  max-width: 72rem;
+  padding: clamp(.8rem, 3vw, 2rem);
+  background: var(--cult-paper);
+  border: 1px solid var(--cult-line);
+  border-radius: .65rem;
+}
+html[data-theme='classic-dark'] .cultivation.fp-page {
+  --cult-ink: #e4e4d4; --cult-paper: #202d29; --cult-jade: #9bcbb4; --cult-line: #405249;
+  --cult-reading: #b2c1b4; --fp-text: #d0d9cb; --fp-primary-soft: #324b40; --fp-surface-subtle: #2a3932;
+}
+.cultivation .cult-header { padding: 0 0 .9rem; }
+.cultivation .cult-heading { display: flex; align-items: baseline; gap: .6rem; }
+.cultivation .cult-heading h1 { font: 650 clamp(1.28rem, 2vw, 1.65rem)/1.4 var(--cult-display); margin: 0; letter-spacing: .08em; }
+.cultivation .cult-heading span { color: var(--cult-reading); }
+.cultivation :is(h2,h3) { font-family: var(--cult-display); }
+.cultivation .cult-panel { border-radius: .4rem; }
+.cultivation .cult-hero {
+  position: relative; overflow: hidden; isolation: isolate; display: grid; align-content: end;
+  gap: 1.15rem; min-height: clamp(16rem, 26vw, 20rem); box-sizing: border-box;
+  padding: clamp(1.25rem, 3vw, 2.6rem); background: #eeead5; color: #203d37; border-radius: .4rem;
+}
+.cultivation .cult-landscape { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 47%; }
+.cultivation .cult-hero:not(.compact)::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg,rgba(249,245,222,.94),rgba(249,245,222,.84) 20%,rgba(249,245,222,.12) 58%,transparent 77%);
+}
+.cultivation .cult-hero-copy small, .cultivation .cult-resources small { color: #435849; font-size: .84rem; }
+.cultivation .cult-hero-copy h2 { color: #1c3c33; font-size: clamp(2.1rem, 4.1vw, 3.45rem); line-height: 1.2; letter-spacing: .04em; margin: .18rem 0 .4rem; }
+.cultivation .cult-hero-copy span { font-size: .97rem; color: #344f41; }
+.cultivation .cult-resources { display: flex; gap: 2.1rem; font-variant-numeric: tabular-nums; }
+.cultivation .cult-resources strong { font-weight: 650; }
+.cultivation .cult-hero.compact { background: var(--fp-surface-subtle); color: var(--cult-ink); display: flex; align-items: center; justify-content: space-between; min-height: 0; padding: .75rem 1.1rem; }
+.cultivation .compact .cult-hero-copy h2 { font-size: 1.4rem; margin: 0; color: var(--cult-ink); }
+.cultivation .compact small { color: var(--cult-reading); }
+.cultivation .cult-xp { padding: .8rem .1rem .3rem; }
+.cultivation .cult-xp label { margin-bottom: .2rem; }
+.cultivation .cult-xp progress { display: block; height: .42rem; appearance: none; background: var(--fp-surface-subtle); border: 0; border-radius: .18rem; overflow: hidden; }
+.cultivation .cult-xp progress::-webkit-progress-bar { background: var(--fp-surface-subtle); }
+.cultivation .cult-xp progress::-webkit-progress-value { background: var(--cult-jade); }
+.cultivation .cult-xp progress::-moz-progress-bar { background: var(--cult-jade); }
+.cultivation .cult-nav { gap: .18rem; border-block: 1px solid var(--cult-line); margin: .9rem 0 1.1rem; padding: .18rem 0; }
+.cultivation .cult-nav button { flex: 1 1 auto; border: 0; background: transparent; color: var(--cult-reading); border-radius: .16rem; min-height: 44px; }
+.cultivation .cult-nav button[aria-current='page'] { background: var(--fp-primary-soft); color: var(--cult-ink); box-shadow: inset 0 -2px 0 var(--cult-jade); }
+.cultivation button.cult-primary { color: #fff; background: #285f50; border-color: #285f50; }
+.cultivation button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--cult-jade); }
+.cultivation .cult-path { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.5rem; border-left: .24rem solid var(--cult-jade); background: var(--fp-primary-soft); padding: 1.1rem 1.4rem; margin-bottom: 1rem; }
+.cultivation .cult-path small { color: var(--cult-reading); }
+.cultivation .cult-path h2 { margin: .18rem 0; font-size: 1.55rem; }
+.cultivation .cult-path p { margin: .3rem 0 0; }
+.cultivation .cult-path button { min-height: 44px; }
+.cultivation .abode-look > h2 { margin-bottom: .5rem; }
+.cultivation .realm-history ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(6.5rem,1fr)); gap: .7rem; margin-bottom: 0; }
+.cultivation .realm-history li { border-top: 2px solid var(--cult-line); padding: .5rem 0; color: var(--cult-reading); }
+.cultivation .realm-history li.reached { border-color: var(--cult-jade); color: var(--cult-ink); }
+.cultivation .realm-history time { display: block; }
+@media (max-width: 620px) {
+  .cultivation.fp-page { padding: .75rem; }
+  .cultivation .cult-hero { min-height: 12.25rem; padding: 1rem; gap: .55rem; }
+  .cultivation .cult-landscape { object-position: 62% center; }
+  .cultivation .cult-hero:not(.compact)::before { background: linear-gradient(90deg,rgba(249,245,222,.97),rgba(249,245,222,.83) 38%,rgba(249,245,222,.06) 85%); }
+  .cultivation .cult-hero-copy h2 { font-size: 1.94rem; }
+  .cultivation .cult-resources { gap: 1rem; }
+  .cultivation .cult-hero.compact { flex-wrap: wrap; gap: .5rem; }
+  .cultivation .cult-nav { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .1rem; }
+  .cultivation .cult-nav button { padding: .35rem .1rem; }
+  .cultivation .cult-path { padding: .8rem 1rem; }
+  .cultivation .cult-path h2 { font-size: 1.3rem; }
+  .cultivation .cult-header button { min-height: 44px; }
+}

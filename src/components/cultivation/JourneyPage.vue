@@ -17,6 +17,8 @@ const mountNames = new Map([['paipai-scooter', '派派小电驴'], ['paper-plane
 
 <template>
   <figure class="journey-page">
+    <img v-if="mapName && ['foot','pet','cart'].includes(page.route)" class="page-art"
+      :src="'/images/cultivation/page-' + page.region + '-' + page.route + '.webp'" width="640" height="320" alt="" loading="lazy">
     <figcaption><strong><template v-if="mapName">{{ mapName }} · </template>{{ routeName }}</strong>
       <small v-if="page.completedAt !== undefined">成行于 <time :datetime="timeISO(page.completedAt)">{{ formatDateTime(page.completedAt) }}</time></small>
     </figcaption>
@@ -40,9 +42,10 @@ const mountNames = new Map([['paipai-scooter', '派派小电驴'], ['paper-plane
 </template>
 
 <style scoped>
-.journey-page { margin: 0; min-width: 0; }
+.journey-page { margin: 0; min-width: 0; width: 100%; }
 .journey-page dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: .35rem .75rem; margin: .5rem 0; }
 .journey-page dt { color: var(--fp-muted); }
 .journey-page dd { margin: 0; }
 .journey-page img { object-fit: contain; vertical-align: middle; margin-inline-end: .25rem; }
+.journey-page img.page-art { width: 100%; height: auto; aspect-ratio: 2; object-fit: cover; border-radius: .4rem; margin: 0 0 .65rem; }
 </style>

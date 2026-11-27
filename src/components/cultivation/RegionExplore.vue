@@ -8,10 +8,11 @@ const props = defineProps<{
   regional: boolean
   pet: NonNullable<CultivationState['world']['companion']> | null
   locked: boolean
+  initialPath?: 'footprints' | 'scent'
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const legendId = useId()
-const path = ref<'' | 'footprints' | 'scent'>('')
+const path = ref<'' | 'footprints' | 'scent'>(props.initialPath ?? '')
 function status(route: 'footprints' | 'scent') {
   return props.pages.some(page => page.path === route) ? '已收录' : '未收录'
 }

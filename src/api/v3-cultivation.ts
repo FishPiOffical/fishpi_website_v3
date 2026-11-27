@@ -168,8 +168,22 @@ function world(value: unknown) {
   return location
 }
 const log = fields({ action: string, at: number, result: record })
-const state = fields({
+const readMilestone = fields({
+  realm: natural,
+  reachedAt: (v: unknown) => v === null ? null : natural(v),
+})
+function realmHistory(value: unknown) {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length < 1 || value.length > 10) return invalid()
+  return value.map((item: unknown, index: number) => {
+    const milestone = readMilestone(item)
+    if (milestone.realm !== index || (milestone.reachedAt !== null && milestone.reachedAt > 8_640_000_000_000_000)) return invalid()
+    return milestone
+  })
+}
+const readState = fields({
   gear: gearState, journey: journeyState,
+  realmHistory,
   realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
   inventory: array(inventory), materials: array(materials), food: number, rubbings: array(fields({ realm: number, plain: number, color: number })),
@@ -177,6 +191,12 @@ const state = fields({
   buffs: fields({ spiritMs: number, treasureMs: number, spiritPct: number, treasurePct: number }), autoheal: fields({ grade: number, threshold: number }),
   serverNow: number, world, recent: array(log),
 })
+function state(value: unknown) {
+  const snapshot = readState(value)
+  const lastRealm = snapshot.ascended ? 9 : snapshot.realm
+  if (snapshot.realmHistory && snapshot.realmHistory.length !== lastRealm + 1) return invalid()
+  return snapshot
+}
 export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>

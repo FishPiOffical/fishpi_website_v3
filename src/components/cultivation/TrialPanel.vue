@@ -24,10 +24,10 @@ function attempt() {
 <template>
   <div class="cult-split">
     <section class="cult-panel">
-      <h2>大境界突破</h2>
+      <h2 id="cultivation-trial" tabindex="-1">大境界突破</h2>
       <p v-if="player.ascended">已飞升。</p>
       <template v-else>
-        <p>目标 <strong>{{ catalog.realms.find(r => r.id === player.realm + 1)?.name ?? '飞升' }}</strong>
+        <p>目标 <strong>{{ catalog.realms.find(r => r.id === player.realm + 1)?.name ?? (player.realm === 8 ? '飞升' : '下个境界') }}</strong>
           · {{ trial.opened ? '引境丹药力已锁定' : '本境修满后，在行囊服用' + catalog.realms.find(r => r.id === player.realm)?.entryName }}</p>
         <label v-if="!trial.guaranteed">本次护劫丹
           <select v-model="selected"><option value="">不用护劫丹</option>

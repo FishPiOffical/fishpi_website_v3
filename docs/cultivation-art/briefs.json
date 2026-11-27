@@ -1,0 +1,496 @@
+{
+  "tool": "image_gen",
+  "style": "Authentic hand painted Chinese qinglü shanshui landscape on fine silk, mineral malachite, azurite, warm ochre stone, atmospheric pale parchment mist, restrained ink contour and meticulous gongbi detail. Hand painted, confident sweeping brushwork and tactile fine-grained art. NO text, calligraphy, characters, glyphs, captions, labels, border, watermarks, UI, frames or grids.",
+  "images": [
+    {
+      "name": "abode",
+      "subject": "Wide 2.5:1 panoramic key art for a cultivator's dwelling. A pale warm misty creek and soft open negative space across left 45%, at right a beautiful Daoist mountain home with layered dark turquoise tiled eaves, warm amber window, rockery, elegant pines, bamboo and a narrow winding footbridge across water. Distant receding mineral blue karst peaks. Dappled dawn, finely illustrated inhabited world. Full bleed, no people.",
+      "transparent": false
+    },
+    {
+      "name": "flower-0",
+      "subject": "Chinese botanical folio illustration: one mature spray of powdered frost bamboo, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-1",
+      "subject": "Chinese botanical folio illustration: one mature spray of soft ivory alpine cotton grass, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-2",
+      "subject": "Chinese botanical folio illustration: one mature spray of golden safflower blossom, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-3",
+      "subject": "Chinese botanical folio illustration: one mature spray of green aquatic duckweed, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-4",
+      "subject": "Chinese botanical folio illustration: one mature spray of drooping orange foxtail millet, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-5",
+      "subject": "Chinese botanical folio illustration: one mature spray of violet shadow orchid, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-6",
+      "subject": "Chinese botanical folio illustration: one mature spray of blue tidal alga, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-7",
+      "subject": "Chinese botanical folio illustration: one mature spray of spiky indigo thunder thistle, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "flower-8",
+      "subject": "Chinese botanical folio illustration: one mature spray of crimson Chinese hibiscus flower, with characteristic botanical shape, leaves and blossom where appropriate. Isolated in the middle of transparent square with margin, game inventory icon, no ground, no pot.",
+      "transparent": true
+    },
+    {
+      "name": "furnace",
+      "subject": "A traditional tripodal Chinese alchemy censer, ornate aged bronze body with patinated malachite, two lifted handles, domed pierced cover and small warm amber fire. Whole object isolated centered on transparent ground, slight three-quarter view, no background or ground.",
+      "transparent": true
+    },
+    {
+      "name": "gear-bamboo-sword",
+      "subject": "Individual collectible artifact, one modest straight bamboo-bladed green jian sword, wrapped handle and bamboo nodes. Museum-quality gongbi illustration on transparent background. Complete object centered diagonally or upright in a square with 12% safe margin; crisp silhouette, no labels, no surface.",
+      "transparent": true
+    },
+    {
+      "name": "gear-linen-robe",
+      "subject": "Individual collectible artifact, one plain folded ivory linen battle robe, sober grey-green hem and woven belt, no person. Museum-quality gongbi illustration on transparent background. Complete object centered diagonally or upright in a square with 12% safe margin; crisp silhouette, no labels, no surface.",
+      "transparent": true
+    },
+    {
+      "name": "gear-rain-robe",
+      "subject": "Individual collectible artifact, one elaborate folded deep teal rain-silk battle robe with misty silver raindrop embroidery, no person. Museum-quality gongbi illustration on transparent background. Complete object centered diagonally or upright in a square with 12% safe margin; crisp silhouette, no labels, no surface.",
+      "transparent": true
+    },
+    {
+      "name": "gear-tide-seal",
+      "subject": "Individual collectible artifact, one square blue jade imperial seal surmounted by a carved cresting wave, gilt base. Museum-quality gongbi illustration on transparent background. Complete object centered diagonally or upright in a square with 12% safe margin; crisp silhouette, no labels, no surface.",
+      "transparent": true
+    },
+    {
+      "name": "gear-tide-sword",
+      "subject": "Individual collectible artifact, one finely crafted turquoise wave-etched Chinese jian sword with foaming silver blade and jade tassel. Museum-quality gongbi illustration on transparent background. Complete object centered diagonally or upright in a square with 12% safe margin; crisp silhouette, no labels, no surface.",
+      "transparent": true
+    },
+    {
+      "name": "gear-wood-seal",
+      "subject": "Individual collectible artifact, one simple square wooden Chinese seal carved with a sprouting branch, carved dark hardwood. Museum-quality gongbi illustration on transparent background. Complete object centered diagonally or upright in a square with 12% safe margin; crisp silhouette, no labels, no surface.",
+      "transparent": true
+    },
+    {
+      "name": "grade-0",
+      "prompt": "One clear ornamental square hollow frame around an ENTIRELY TRANSPARENT CENTER for a Chinese gongbi RPG pill inventory item. Thin elegant restrained grey-green bamboo corners, single sober stroke for the common tier. Flat frontal view of a rim with four symmetrical corner ornaments. Frame closely follows outer square, centered and nearly fills square canvas. Both the center (at least 75% square) and outside of frame are transparent. Use painted mineral pigments with visible ink taper, consistent jade silk album style. No numbers, no writing, no symbols, no item, no emblems in center, no landscape, no blur, no shadow.",
+      "transparent": true
+    },
+    {
+      "name": "grade-1",
+      "prompt": "One clear ornamental square hollow frame around an ENTIRELY TRANSPARENT CENTER for a Chinese gongbi RPG pill inventory item. Thin elegant green jade leaf corners and a second slim keyline for the refined tier. Flat frontal view of a rim with four symmetrical corner ornaments. Frame closely follows outer square, centered and nearly fills square canvas. Both the center (at least 75% square) and outside of frame are transparent. Use painted mineral pigments with visible ink taper, consistent jade silk album style. No numbers, no writing, no symbols, no item, no emblems in center, no landscape, no blur, no shadow.",
+      "transparent": true
+    },
+    {
+      "name": "grade-2",
+      "prompt": "One clear ornamental square hollow frame around an ENTIRELY TRANSPARENT CENTER for a Chinese gongbi RPG pill inventory item. Thin elegant violet silver cloud curls in four corners for the superior tier. Flat frontal view of a rim with four symmetrical corner ornaments. Frame closely follows outer square, centered and nearly fills square canvas. Both the center (at least 75% square) and outside of frame are transparent. Use painted mineral pigments with visible ink taper, consistent jade silk album style. No numbers, no writing, no symbols, no item, no emblems in center, no landscape, no blur, no shadow.",
+      "transparent": true
+    },
+    {
+      "name": "grade-3",
+      "prompt": "One clear ornamental square hollow frame around an ENTIRELY TRANSPARENT CENTER for a Chinese gongbi RPG pill inventory item. Thin elegant imperial gold gilt corners with cinnabar jewel knots and interlaced fine gold curl for the highest tier. Flat frontal view of a rim with four symmetrical corner ornaments. Frame closely follows outer square, centered and nearly fills square canvas. Both the center (at least 75% square) and outside of frame are transparent. Use painted mineral pigments with visible ink taper, consistent jade silk album style. No numbers, no writing, no symbols, no item, no emblems in center, no landscape, no blur, no shadow.",
+      "transparent": true
+    },
+    {
+      "name": "guild-0",
+      "subject": "One exquisite Daoist apothecary collection artifact: jade medicinal pearl cradled by two delicate medicinal leaves. Strong outline, rich subtle ink and mineral colours, isolated square transparent ground.",
+      "transparent": true
+    },
+    {
+      "name": "guild-1",
+      "subject": "One exquisite Daoist apothecary collection artifact: aquamarine luminous round pearl inside a tiny silver wave. Strong outline, rich subtle ink and mineral colours, isolated square transparent ground.",
+      "transparent": true
+    },
+    {
+      "name": "guild-2",
+      "subject": "One exquisite Daoist apothecary collection artifact: midnight-indigo luminous bead engraved with a small constellation of golden stars. Strong outline, rich subtle ink and mineral colours, isolated square transparent ground.",
+      "transparent": true
+    },
+    {
+      "name": "map-0",
+      "subject": "Square overhead illustrated playable topographic map of a lush bamboo valley, jade streams crossing ochre stepping stones, clumps of bamboo and cliffs near outer edges, walkable, subtle paths, evenly visible landscape across image, no people or creature. Oblique top-down aerial view, all terrain, no sky.",
+      "transparent": false
+    },
+    {
+      "name": "map-1",
+      "subject": "Square overhead aerial bird's-eye playable topography of lofty blue mountain switchbacks across curling cloud banks, old windswept pines, three distinct summit spires. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-2",
+      "subject": "Square overhead aerial bird's-eye playable topography of sunset-red sandstone ridges, vermilion rock gate, terraced ochre path, red alpine flowers. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-3",
+      "subject": "Square overhead aerial bird's-eye playable topography of emerald marsh, shallow reed pools, duckweed and a partly flooded stone causeway. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-4",
+      "subject": "Square overhead aerial bird's-eye playable topography of golden grass plain in late sunlight, wind-rippled seed heads, long shadows and old ruts. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-5",
+      "subject": "Square overhead aerial bird's-eye playable topography of violet mist realm, suspended rocks, hollow stone arches casting impossible shadows. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-6",
+      "subject": "Square overhead aerial bird's-eye playable topography of indigo tidal archipelago, luminous algae and stardust sandbars, dark reef trails. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-7",
+      "subject": "Square overhead aerial bird's-eye playable topography of high frost-lilac cloud terraces, copper lightning bells, wet rope bridge and thunder spires. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "map-8",
+      "subject": "Square overhead aerial bird's-eye playable topography of abandoned celestial gate, fractured stone thresholds, red hibiscus, faded cinnabar gateposts. Entire frame is terrain no sky, no humans, no animals. Paths and terrain visible across all 25 imaginary zones with interesting details concentrated at edges. No real grid or lines. Landscape fills the square.",
+      "transparent": false
+    },
+    {
+      "name": "monster-0-elite",
+      "subject": "Single complete isolated majestic malachite-maned alpha wolf arching back and head howling. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-0-normal",
+      "subject": "Single isolated whole bamboo-shadow grey wolf facing left, lithe low stalking stance, grey-green fur with ink brush tips, bamboo leaf shaped markings and amber eye. Clean, distinctive realistic creature silhouette centered within square, all body inside 10% safe margin, game bestiary ink and watercolor illustration, genuinely transparent isolated background, no landscape or cast shadows.",
+      "transparent": true
+    },
+    {
+      "name": "monster-1-elite",
+      "subject": "Single complete isolated massive golden snub-nosed ape crouches atop its fists. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-1-normal",
+      "subject": "Single complete isolated slender silver stag with cloud markings. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-2-elite",
+      "subject": "Single complete isolated flame-crowned luan bird of Chinese legend, phoenix fan tail and fiery golden plumage. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-2-normal",
+      "subject": "Single complete isolated cinnabar-feathered long-eared owl with folded wings. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-3-elite",
+      "subject": "Single complete isolated emerald water jiao dragon, long rippling aquatic serpent with antlers. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-3-normal",
+      "subject": "Single complete isolated low elongated marsh crocodile scaled in grey olive. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-4-elite",
+      "subject": "Single complete isolated luminous amber qilin with tall branching antlers and golden scales. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-4-normal",
+      "subject": "Single complete isolated nimble sunlit leopard mid-leap, tawny rosettes. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-5-elite",
+      "subject": "Single complete isolated spectral violet mirage dragon, coiled body like clouds with opalescent horns. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-5-normal",
+      "subject": "Single complete isolated purple long-eared void bat with open wings. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-6-elite",
+      "subject": "Single complete isolated enormous deep-blue celestial whale with starlight in its flukes. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-6-normal",
+      "subject": "Single complete isolated navy sand stingray swimming in the air, star speckles. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-7-elite",
+      "subject": "Single complete isolated immense thunder roc raptor, angular blue feathers, dramatic spread wings. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-7-normal",
+      "subject": "Single complete isolated elegant white frost crane, thin legs folded, silver flight feathers. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-8-elite",
+      "subject": "Single complete isolated vermilion and jade thunder qilin, powerful scaled body, golden branching horns. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "monster-8-normal",
+      "subject": "Single complete isolated guardian stone beast, blocky carved lion, chipped slate mane. Illustrated Chinese fantasy bestiary, bold gongbi ink contour, fine expressive anatomy, clear limbs and no scenery. Center animal on a transparent image, 12% breathing space, square icon, unmistakable silhouette at 44px.",
+      "transparent": true
+    },
+    {
+      "name": "outfit-fisher",
+      "subject": "Head-to-toe full-length centered front-facing standing adult traveller illustration, relaxed stance, warm skin, ink-black hair, wearing traditional Chinese angler wearing straw rain cape and conical straw hat, woven wicker fish basket, a visible long teal under-robe with turquoise sleeves. Dyeable cloth is one rich saturated turquoise hue across its light and shadow; ALL other details (skin, outlines, straw, wood, metal and accessories) use warm grey, tan or brown, absolutely no teal outside cloth. Transparent surrounding ground, no scenery, all silhouette visible.",
+      "transparent": true
+    },
+    {
+      "name": "outfit-robe",
+      "subject": "Head-to-toe full-length centered front-facing standing adult traveller illustration, relaxed stance, warm skin, ink-black hair, wearing plain scholar's Daoist robe, cloth belt, simple black hair gathered in traditional topknot. Dyeable cloth is one rich saturated turquoise hue across its light and shadow; ALL other details (skin, outlines, straw, wood, metal and accessories) use warm grey, tan or brown, absolutely no teal outside cloth. Transparent surrounding ground, no scenery, all silhouette visible.",
+      "transparent": true
+    },
+    {
+      "name": "page-0-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in verdant bamboo valley with pale ochre stepping stones and a winding stream. Depict this exact evocative incident: an antique small courier cart passes a bamboo drying yard and lifting wooden drawbridge. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-0-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in verdant bamboo valley with pale ochre stepping stones and a winding stream. Depict this exact evocative incident: raindrops ringing a hollow bamboo pipe beside a spring. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-0-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in verdant bamboo valley with pale ochre stepping stones and a winding stream. Depict this exact evocative incident: a canopy opens on a she-wolf carrying two small cubs across a creek. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-1-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in lofty blue mountain switchbacks across curling cloud banks, old windswept pines, three distinct summit spires. Depict this exact evocative incident: a covered wooden mountain cart on one of three hairpin roads curling past a bent pine. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-1-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in lofty blue mountain switchbacks across curling cloud banks, old windswept pines, three distinct summit spires. Depict this exact evocative incident: a rope-railed stone staircase rising above a sea of clouds and three sharp summits. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-1-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in lofty blue mountain switchbacks across curling cloud banks, old windswept pines, three distinct summit spires. Depict this exact evocative incident: dew dripping from an ancient pine to a clear mountain spring, tiny paw tracks along a winding path. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-2-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in sunset-red sandstone ridges, vermilion rock gate, terraced ochre path, red alpine flowers. Depict this exact evocative incident: wood wheels rest beside a red mountain pass gate with layers of peeling red lacquer. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-2-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in sunset-red sandstone ridges, vermilion rock gate, terraced ochre path, red alpine flowers. Depict this exact evocative incident: sun-warmed steps under tall glowing red sandstone, a cool pebble near shade. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-2-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in sunset-red sandstone ridges, vermilion rock gate, terraced ochre path, red alpine flowers. Depict this exact evocative incident: rock martins skim a cliff face through falling scarlet flower petals, small fresh pawprints. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-3-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in emerald marsh, shallow reed pools, duckweed and a partly flooded stone causeway. Depict this exact evocative incident: a traditional wooden cart carried over the marsh on a wide wooden flatboat. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-3-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in emerald marsh, shallow reed pools, duckweed and a partly flooded stone causeway. Depict this exact evocative incident: partly drowned stepping-stones and a flight of white egrets from a turquoise lake. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-3-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in emerald marsh, shallow reed pools, duckweed and a partly flooded stone causeway. Depict this exact evocative incident: a path of submerged posts under duckweed opens beyond reeds into quiet green water. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-4-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in golden grass plain in late sunlight, wind-rippled seed heads, long shadows and old ruts. Depict this exact evocative incident: gold sunset reflected along two long wheel ruts behind a distant covered wooden coach. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-4-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in golden grass plain in late sunlight, wind-rippled seed heads, long shadows and old ruts. Depict this exact evocative incident: luminous waves of long golden grass lead to a weathered milestone at low sun. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-4-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in golden grass plain in late sunlight, wind-rippled seed heads, long shadows and old ruts. Depict this exact evocative incident: small paw trails twist through orange pollen grass, lowered vegetation as if a pet just ran through. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-5-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in violet mist realm, suspended rocks, hollow stone arches casting impossible shadows. Depict this exact evocative incident: a lantern-lit Chinese courier cart navigates a ring of floating stone and mist. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-5-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in violet mist realm, suspended rocks, hollow stone arches casting impossible shadows. Depict this exact evocative incident: a stone arch with three shadows, only one wet with dew, another sky visible beyond. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-5-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in violet mist realm, suspended rocks, hollow stone arches casting impossible shadows. Depict this exact evocative incident: three hints of a small animal shadow in violet fog among hollow rocks and a wild orchid. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-6-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in indigo tidal archipelago, luminous algae and stardust sandbars, dark reef trails. Depict this exact evocative incident: a timber tide gauge and newly exposed coast road lead a small cart towards distant island lights. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-6-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in indigo tidal archipelago, luminous algae and stardust sandbars, dark reef trails. Depict this exact evocative incident: black reef pools at low tide each reflect one bright evening star. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-6-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in indigo tidal archipelago, luminous algae and stardust sandbars, dark reef trails. Depict this exact evocative incident: blue algae flare in a winding line across shallow water toward a shell-covered shoal. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-7-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in high frost-lilac cloud terraces, copper lightning bells, wet rope bridge and thunder spires. Depict this exact evocative incident: a covered cart crosses wet suspended planks above thunderclouds and mountain needles. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-7-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in high frost-lilac cloud terraces, copper lightning bells, wet rope bridge and thunder spires. Depict this exact evocative incident: a wind-sheltered stone colonnade, small bronze bells and nine high wet steps. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-7-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in high frost-lilac cloud terraces, copper lightning bells, wet rope bridge and thunder spires. Depict this exact evocative incident: a tiny violet thistle opening in fine rain beneath a sheltered stone pillar, faint pawprints. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-8-cart",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in abandoned celestial gate, fractured stone thresholds, red hibiscus, faded cinnabar gateposts. Depict this exact evocative incident: a ruined final waystation and last stone mile marker where old wheel ruts end. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-8-foot",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in abandoned celestial gate, fractured stone thresholds, red hibiscus, faded cinnabar gateposts. Depict this exact evocative incident: a broken red rope on an empty carved monumental gate framing distant mountains. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "page-8-pet",
+      "subject": "Wide landscape-format collector's painted travel journal illustration (circa 1.9:1) set in abandoned celestial gate, fractured stone thresholds, red hibiscus, faded cinnabar gateposts. Depict this exact evocative incident: a small hibiscus in a cracked stone threshold beneath a fallen gilded plaque, animal prints in red dust. Ground-level cinematic composition, foreground-middle-background separation, rich narrative detail; no portraits or foreground humans, no identifiable community pet or modern cars. Classic silk album painting fills image edge to edge. No text.",
+      "transparent": false
+    },
+    {
+      "name": "pill-barrier",
+      "subject": "A single spherical Chinese immortal alchemical pill, amber cracked mineral outer shell with bright ochre fault line. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-entry",
+      "subject": "A single spherical Chinese immortal alchemical pill, vermilion with a luminous gold ring representing a celestial gate. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-guard",
+      "subject": "A single spherical Chinese immortal alchemical pill, copper brown agate with a bold octagonal protection pattern engraved in gold. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-heal",
+      "subject": "A single spherical Chinese immortal alchemical pill, rose-red with a subtle small leaf of warm green. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-qi",
+      "subject": "Single alchemy sphere pearl called Qi Gathering Pill, jade green orb, unique swirling thin pale qi spiral within translucent medicinal stone and a subtle small bevel. Chinese gongbi inventory icon, vibrant visual readability at 48 pixels. Centered isolated item on genuinely transparent ground with 12% safe margin, no holder, no scenery, no shadow.",
+      "transparent": true
+    },
+    {
+      "name": "pill-recovery",
+      "subject": "A single spherical Chinese immortal alchemical pill, ivory-white with soft rose spiral. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-spirit",
+      "subject": "A single spherical Chinese immortal alchemical pill, concentric double teal and azure bands, cool luminous core. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-treasure",
+      "subject": "A single spherical Chinese immortal alchemical pill, brilliant lapis blue with fine gold flecks like a constellation. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "pill-violet",
+      "subject": "A single spherical Chinese immortal alchemical pill, deep violet with a bright branching lightning vein. Precious smooth medicinal orb with delicately shaded round volume, strong distinctive motif and a little silk-painting texture. Single centered transparent square icon, 15% margin. No bowl, stand or scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-0",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of powdered frost bamboo, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-1",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of soft ivory alpine cotton grass, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-2",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of golden safflower blossom, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-3",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of green aquatic duckweed, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-4",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of drooping orange foxtail millet, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-5",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of violet shadow orchid, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-6",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of blue tidal alga, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-7",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of spiky indigo thunder thistle, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    },
+    {
+      "name": "seed-8",
+      "subject": "Chinese botanical painting: a small cluster of seeds or propagules of crimson Chinese hibiscus flower, identifiable seed husk with just a hint of its distinctive plant pigment. Isolated inventory illustration in the middle of a transparent square with margin, sharp ink contours, no soil, no scenery.",
+      "transparent": true
+    }
+  ]
+}
