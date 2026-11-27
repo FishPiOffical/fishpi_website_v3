@@ -154,6 +154,20 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+assert.equal((await readCultivation()).journey.outgoingResult, undefined, '兼容旧驿站未提供答复')
+fixture.journey.outgoingResult = null
+assert.equal((await readCultivation()).journey.outgoingResult, null)
+const answeredInvite = { ticket: 'trip-1', toName: '阿云', region: 1, route: 'cart' }
+for (const status of ['accepted', 'declined']) {
+  fixture.journey.outgoingResult = { ...answeredInvite, status }
+  assert.deepEqual((await readCultivation()).journey.outgoingResult, { ...answeredInvite, status })
+}
+for (const invalid of [{ ...answeredInvite }, { ...answeredInvite, status: 'expired' },
+  { ...answeredInvite, status: 'accepted', ticket: null }]) {
+  fixture.journey.outgoingResult = invalid
+  await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+}
+delete fixture.journey.outgoingResult
 const oldTrip = { region: 0, route: 'cart', story: '青竹谷旧游', pet: 'paixiaoyu', mount: 'paper-plane' }
 const reunion = { ...oldTrip, region: 1, story: '云栖山会合', completedAt: 1800000000000,
   travelers: { hostName: '阿青', guestName: '阿云' }, vehicle: { id: 'creek', name: '摸摸獭·溪岸皮卡' } }

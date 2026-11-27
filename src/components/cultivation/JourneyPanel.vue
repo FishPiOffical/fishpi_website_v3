@@ -10,6 +10,7 @@ const region = ref(props.player.world.region), route = ref('foot'), peer = ref('
 const journal = computed(() => props.player.journey), guide = computed(() => props.catalog.journey)
 const mapName = (id: number) => props.catalog.world.regions.find(i => i.id === id)?.name
 const routeName = (id: string) => guide.value.routes.find(i => i.id === id)?.name
+const routeLabel = (region: number, route: string) => [mapName(region), routeName(route) ?? route].filter(Boolean).join(' · ')
 const realmName = (id: number) => props.catalog.realms.find(i => i.id === id)?.name
 const dyeName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name ?? id
 const seedName = (region: number) => guide.value.seeds.find(i => i.region === region)?.name
@@ -26,15 +27,17 @@ const atlas = computed(() => props.catalog.world.regions.map(map => {
 const selectedMap = computed(() => atlas.value.find(map => map.id === region.value))
 const pagesCollected = computed(() => atlas.value.reduce((sum, map) => sum + map.collected, 0))
 const inviteUpdate = ref('')
+const reply = computed(() => journal.value.outgoingResult)
 watch(journal, (current, previous) => {
   if (props.garden) return
-  if (current.outgoing) { inviteUpdate.value = ''; return }
+  const result = current.outgoingResult
+  if (current.outgoing || result?.ticket !== previous.outgoingResult?.ticket) inviteUpdate.value = ''
   const invite = previous.outgoing
-  if (!invite) return
+  if (!invite || current.outgoing || (result && (result.ticket !== invite.ticket || result.status === 'declined'))) return
   const onRoute = (page: CultivationState['journey']['pages'][number]) => page.region === invite.region && page.route === invite.route
   const newPage = current.pages.some(onRoute) && !previous.pages.some(onRoute)
-  const routeLabel = [mapName(invite.region), routeName(invite.route)].filter(Boolean).join(' · ')
-  inviteUpdate.value = newPage ? `已收录新画页「${routeLabel}」。` : `与${invite.toName}的同行邀请已结束。`
+  if (newPage) inviteUpdate.value = `已收录新画页「${routeLabel(invite.region, invite.route)}」。`
+  else if (!result) inviteUpdate.value = `与${invite.toName}的同行邀请已结束。`
 })
 function requirement(id: string) {
   if (region.value > props.player.realm) return '需达到' + realmName(region.value)
@@ -89,7 +92,9 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
         <button type="submit" class="cult-primary" :disabled="!canDepart">独自出游</button>
       </form>
       <h3>邀请搭子</h3>
-      <p v-if="inviteUpdate" role="status">{{ inviteUpdate }}</p>
+      <div role="status"><p v-if="reply || inviteUpdate">
+        <template v-if="reply">{{ reply.toName }}{{ reply.status === 'accepted' ? '接受了' : '婉拒了' }}你的同行邀请（{{ routeLabel(reply.region, reply.route) }}）。</template>{{ inviteUpdate }}
+      </p></div>
       <p v-if="journal.outgoing">已邀{{ journal.outgoing.toName }}，{{ mapName(journal.outgoing.region) }} · {{ routeName(journal.outgoing.route) }}。
         <button :disabled="locked" @click="emit('command',{action:'trip-cancel',ticket:journal.outgoing.ticket})">撤回邀请</button></p>
       <form v-else-if="journal.partners.length" aria-label="邀请搭子同行" @submit.prevent="depart(true)">

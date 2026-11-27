@@ -20,7 +20,7 @@ const api = moduleUrl(`
   export const getAuthContextVersion = () => 1
   export const useAuthStore = () => globalThis.stationTest.auth
   export const readCultivation = () => globalThis.stationTest.read()
-  export const readCultivationCatalog = () => ({ realms: [] })
+  export const readCultivationCatalog = () => globalThis.stationTest.catalog
   export const writeCultivation = () => globalThis.stationTest.write()
   export const profileOperationKey = () => 'test-key'
   export const usePageSeo = () => {}
@@ -38,21 +38,34 @@ async function moduleFrom(file, aliases) {
   })
   return moduleUrl(outputText.replaceAll('import.meta.env.SSR', 'false').replace(
     /from (['"])([^'"]+)\1/g, (_, quote, path) => 'from ' + quote
-      + (path.endsWith('.vue') ? components : aliases[path] ?? import.meta.resolve(path)) + quote,
+      + (aliases[path] ?? (path.endsWith('.vue') ? components : import.meta.resolve(path))) + quote,
   ))
 }
 const storeModule = await moduleFrom('src/stores/cultivation.ts', {
   './auth': api, '@/api/http': api, '@/api/v3-cultivation': api, '@/api/v3-profile': api,
 })
 const { useCultivationStore } = await import(storeModule)
+const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
+  '@/utils/time': new URL('../src/utils/time.ts', import.meta.url).href,
+})
 const { default: View } = await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/stores/cultivation': storeModule, '@/stores/auth': api, '@/composables/usePageSeo': api,
+  '@/components/cultivation/JourneyPanel.vue': journeyPanel,
 }))
 
 const start = 1800000000000
 mock.timers.enable({ apis: ['setTimeout', 'Date'], now: start })
 let calls = 0, writes = 0, gate, failStatus = 0, hidden = false
 let incoming = []
+fixtures.catalog = {
+  realms: [{ id: 1, name: '筑基', threshold: 1600000, stages: 12, base: 85 }],
+  world: { regions: [{ id: 1, name: '云栖山' }] },
+  gear: { items: [] }, journey: {
+    routes: [{ id: 'foot', name: '古道步行' }, { id: 'cart', name: '驿车巡游' }], seeds: [], growHours: 8,
+  },
+}
+const firstPage = { region: 1, route: 'foot', story: '最初的见闻', pet: '', mount: '' }
+let trip = { outgoing: null, pages: [firstPage] }
 Object.defineProperty(document, 'hidden', { get: () => hidden })
 fixtures.read = async () => {
   calls++
@@ -60,8 +73,8 @@ fixtures.read = async () => {
   if (failStatus) throw new ApiError('驿站读取失败', failStatus)
   return {
     serverNow: Date.now(), stones: 10, hp: 10, maxHp: 10, xp: 0, threshold: 100, daily: 1,
-    gear: { equipped: {} }, world: { monsters: [] }, trial: {}, recent: [],
-    journey: { plot: null, framed: '', pages: [], incoming: incoming.filter(i => i.expiresAt > Date.now()), outgoing: null },
+    realm: 1, gear: { equipped: {}, owned: [] }, world: { region: 1, monsters: [], fusion: {} }, trial: {}, recent: [],
+    journey: { plot: null, framed: '', partners: [], seeds: [], incoming: incoming.filter(i => i.expiresAt > Date.now()), ...trip },
   }
 }
 fixtures.write = () => { writes++; throw new ApiError('回执未知', 503) }
@@ -93,7 +106,7 @@ try {
   await flush()
   await choose('山海驿站')
   let previous = calls
-  incoming = [{ ticket: 'guest', expiresAt: Date.now() + 18000 }]
+  incoming = [{ ticket: 'guest', fromName: '林舟', toName: '阿云', region: 1, route: 'foot', expiresAt: Date.now() + 18000 }]
   await advance(14000)
   assert.equal(calls, previous, '无邀请时也应等待正常的轮询间隔')
   await advance(2000)
@@ -164,6 +177,38 @@ try {
   document.querySelector('[role=alert] button').click()
   await flush()
   assert.ok(game.state)
+
+  const stationStatus = () => document.querySelector('.cult-split section [role="status"]').textContent.trim()
+  const response = { ticket: 'revisit-1', toName: '望潮', region: 1, route: 'foot' }
+  const invitation = { ...response, fromName: '泊舟', expiresAt: Date.now() + 86400000 }
+  async function pollTrip(outgoing, outgoingResult, pages = [firstPage]) {
+    trip = { outgoing, pages }
+    if (outgoingResult !== undefined) trip.outgoingResult = outgoingResult
+    await advance(16000)
+  }
+  await pollTrip(invitation, null)
+  await pollTrip(null, { ...response, status: 'accepted' })
+  assert.match(stationStatus(), /望潮接受了你的同行邀请（云栖山 · 古道步行）/)
+  assert.doesNotMatch(stationStatus(), /新画页|已结束/)
+  await choose('行囊')
+  await choose('山海驿站')
+  assert.match(stationStatus(), /望潮接受了你的同行邀请/, '重进驿站仍能看见上次应邀')
+
+  const nextInvite = { ...invitation, ticket: 'revisit-2' }
+  await pollTrip(nextInvite, null)
+  assert.equal(stationStatus(), '', '新邀请替换上次答复')
+  await pollTrip(null, { ...response, ticket: nextInvite.ticket, status: 'declined' })
+  assert.match(stationStatus(), /望潮婉拒了你的同行邀请（云栖山 · 古道步行）/)
+  assert.doesNotMatch(stationStatus(), /接受了|新画页|已结束/)
+
+  await pollTrip({ ...invitation, ticket: 'legacy' }, undefined)
+  await pollTrip(null, undefined)
+  assert.match(stationStatus(), /同行邀请已结束/, '旧服务没有答复字段，只能确认结束')
+  assert.doesNotMatch(stationStatus(), /接受了|婉拒了/)
+  const newRoute = { ticket: 'first-cart', route: 'cart' }
+  await pollTrip({ ...invitation, ...newRoute }, null)
+  await pollTrip(null, { ...response, ...newRoute, status: 'accepted' }, [firstPage, { ...firstPage, route: 'cart', story: '驿车初游' }])
+  assert.match(stationStatus(), /接受了你的同行邀请.*已收录新画页/s, '首次应邀也提示新画页')
 } finally {
   app.unmount()
   const atUnmount = calls
@@ -177,4 +222,4 @@ try {
     delete globalThis.stationTest
   }
 }
-console.log('PASS 驿站自动发现邀请、优先核对到期、读取恢复及刷新生命周期')
+console.log('PASS 驿站自动刷新、到期与读错恢复、重游接受和婉拒、重进与旧服务兼容')

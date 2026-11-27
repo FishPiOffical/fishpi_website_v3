@@ -68,6 +68,7 @@ function seed(value: unknown) {
 const journeyDirectory = fields({ routes: array(fields({ id: string, name: string, description: string })),
   seeds: array(seed), growHours: natural })
 const invitation = fields({ ticket: string, fromName: string, toName: string, route: string, region: natural, expiresAt: natural })
+const invitationResult = fields({ ticket: string, toName: string, region: natural, route: string, status: oneOf('accepted', 'declined') })
 const plot = fields({ region: natural, readyAt: natural })
 function optional<T>(read: Reader<T>) {
   return (value: unknown) => value === undefined ? undefined : read(value)
@@ -80,6 +81,7 @@ const journeyPage = fields({
 })
 const journeyState = fields({ partners: array(fields({ id: string, name: string })), incoming: array(invitation),
   outgoing: (v: unknown) => v === null ? null : invitation(v),
+  outgoingResult: optional(v => v === null ? null : invitationResult(v)),
   pages: array(journeyPage),
   framed: string, seeds: array(natural), plot: (v: unknown) => v === null ? null : plot(v) })
 const battleReport = fields({ hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
