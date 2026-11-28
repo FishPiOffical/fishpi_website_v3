@@ -1,5 +1,7 @@
 import type { PetActivityKind, PetCatalog } from '@/api/v3-pets'
 
+export interface PetPracticeVisit { source: 'boss' | 'encounter'; petId: string }
+
 export type PetHomeSection = 'care' | 'activities' | 'stories' | 'shop' | 'workshop' | 'history'
 export type PetHomeTarget =
   | { section: 'activities'; kind?: PetActivityKind; entryId?: string }

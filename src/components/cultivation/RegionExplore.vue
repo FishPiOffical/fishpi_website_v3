@@ -12,6 +12,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const legendId = useId()
+const scentRadio = ref<HTMLInputElement | null>(null)
+function focusCompanion() {
+  if (!pet.value || !scentRadio.value) return
+  path.value = 'scent'
+  scentRadio.value.focus({ preventScroll: true })
+  scentRadio.value.scrollIntoView?.({ block: 'center' })
+}
+defineExpose({ focusCompanion })
 const pet = computed(() => props.player.world.companion)
 const trip = computed(() => props.player.expedition)
 function savedPath() {
@@ -61,7 +69,7 @@ function depart() {
     <fieldset class="cult-choices"><legend :id="legendId">{{ area.name }}历练</legend>
       <label><input v-model="path" type="radio" :name="legendId" value="footprints">
         独行<span v-if="area.encounter"> · {{ area.encounter.footprints }}{{ status('footprints') }}</span></label>
-      <label><input v-model="path" type="radio" :name="legendId" value="scent" :disabled="!pet">
+      <label><input ref="scentRadio" v-model="path" type="radio" :name="legendId" value="scent" :disabled="!pet">
         {{ pet ? '携' + pet.name + '同行' : '需领养灵宠' }}<span v-if="area.encounter"> · {{ area.encounter.scent }}{{ status('scent') }}</span></label>
     </fieldset>
     <section v-if="path === 'scent' && pet && specialty" aria-label="同行灵宠特长">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { PetActivityEntry, PetActivityKind, PetActivityRewards, PetJobEntry } from '@/api/v3-pets'
+import { RouterLink } from 'vue-router'
 import { getAuthContextVersion } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { usePetsStore } from '@/stores/pets'
@@ -31,10 +32,21 @@ const entryGroups = computed(() => tab.value === 'work' ? [{ name: '', entries: 
   { name: tab.value === 'outing' ? '日常外出' : '入门课程', entries: entries.value.filter(entry => !entry.requirements.length) },
   { name: tab.value === 'outing' ? '进阶探索' : '进阶课程', entries: entries.value.filter(entry => entry.requirements.length) },
 ].filter(group => group.entries.length))
-const skills = computed(() => pets.catalog
-  ? pets.catalog.skills.map(skill => ({ ...skill, progress: pets.pet?.skills.find(value => value.id === skill.id) }))
-  : pets.pet?.skills.map(progress => ({ id: progress.id, name: petSkillNames[progress.id], description: '', progress })) ?? [])
-const practiceSourceNames = { boss: '首领奖励', encounter: '有奖奇遇' } as const
+const skills = computed(() => {
+  const catalog = pets.catalog
+  const definitions = catalog?.skills ?? pets.pet?.skills.map(({ id }) => ({ id, name: petSkillNames[id], description: '' })) ?? []
+  return definitions.map(skill => {
+    const progress = pets.pet?.skills.find(entry => entry.id === skill.id)
+    const detail = progress?.experienceBreakdown
+    const courses = catalog?.courses.filter(course => course.rewards.skills.some(gain => gain.id === skill.id && gain.experience > 0))
+    const course = courses?.find(entry => !entry.requirements.length) ?? courses?.[0]
+    // 每两点历练经验共用一档家园课业，下一档只算家园已学的部分。
+    const needed = detail?.source && detail.remaining === 0
+      ? Math.max(0, (Math.floor(detail.practice / 2) + 1) * 10 - detail.home)
+      : undefined
+    return { ...skill, progress, detail, course, needed }
+  })
+})
 const jobs = computed(() => pets.catalog
   ? pets.catalog.jobs.map(job => ({ id: job.id, name: job.name, progress: pets.pet?.jobs.find(value => value.id === job.id) }))
   : pets.pet?.jobs.map(progress => ({ id: progress.id, name: petJobNames[progress.id] || progress.id, progress })) ?? [])
@@ -104,7 +116,8 @@ async function focusEntry(kind: PetActivityKind = tab.value, entryId?: string, s
     : root.value?.querySelector<HTMLElement>('#pet-activities-title')
   if (!heading?.isConnected || root.value?.closest<HTMLElement>('[data-pet-panel]')?.style.display === 'none') return false
   heading.focus({ preventScroll: true })
-  heading.scrollIntoView?.({ block: 'nearest' })
+  if (entryId) heading.closest('article')?.scrollIntoView?.({ block: 'center' })
+  else heading.scrollIntoView?.({ block: 'nearest' })
   return document.activeElement === heading
 }
 defineExpose({ focusEntry })
@@ -147,12 +160,22 @@ watch([now, () => pets.state?.today, () => pets.loading, () => pets.busy], () =>
               <th scope="row" :title="skill.description">{{ skill.name }}
                 <small v-if="skill.progress">Lv. {{ skill.progress.level }} · 共 {{ skill.progress.experience }} 点</small>
               </th>
-              <td>{{ skill.progress?.experienceBreakdown?.home ?? '—' }}</td>
-              <td>{{ skill.progress?.experienceBreakdown?.practice ?? '—' }}</td>
-              <td><template v-if="skill.progress?.experienceBreakdown">
-                <strong>{{ skill.progress.experienceBreakdown.remaining }}</strong>
-                <small>{{ skill.progress.experienceBreakdown.source ? practiceSourceNames[skill.progress.experienceBreakdown.source] : '仅家园学习' }}</small>
-              </template><template v-else>—</template></td>
+              <td>{{ skill.detail?.home ?? '—' }}</td>
+              <td>{{ skill.detail?.practice ?? '—' }}</td>
+              <td>
+                <strong>{{ skill.detail?.remaining ?? '—' }}</strong>
+                <RouterLink v-if="skill.detail?.source && skill.detail.remaining > 0" class="skill-action"
+                  :to="{ path: '/cultivation', query: { practice: skill.detail.source, petId: pets.pet.id } }"
+                  :aria-label="skill.name + (skill.detail.source === 'boss' ? '：去打首领' : '：去找奇遇')">
+                  {{ skill.detail.source === 'boss' ? '去打首领' : '去找奇遇' }}
+                </RouterLink>
+                <template v-else>
+                  <small v-if="skill.needed">家园再学 {{ skill.needed }} 点</small>
+                  <small v-else-if="skill.detail && !skill.detail.source">仅家园学习</small>
+                  <button v-if="skill.course" type="button" class="skill-action" :aria-label="'查看' + skill.course.name"
+                    @click="focusEntry('course', skill.course.id)">查看课程</button>
+                </template>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -205,6 +228,9 @@ watch([now, () => pets.state?.today, () => pets.loading, () => pets.busy], () =>
 .skill-table thead th { font-size: 12px; font-weight: 500; color: var(--fp-muted); background: var(--fp-bg); }
 .skill-table th:first-child { text-align: left; }
 .skill-table small { display: block; color: var(--fp-muted); font-size: 12px; font-weight: 400; }
+.skill-action { display: block; width: fit-content; margin-inline-start: auto; padding: 4px 0; background: none; border: 0; font: inherit; font-size: 13px; color: var(--fp-primary-ink, var(--fp-primary)); text-decoration: underline; cursor: pointer; }
+.skill-action:focus-visible, [data-pet-entry]:focus { outline: 2px solid var(--fp-primary); outline-offset: 2px; }
+[data-pet-entry] { scroll-margin-block: calc(var(--fp-nav-h, 58px) + 24px); }
 .skill-table tbody th, .skill-table strong { color: var(--fp-title); font-weight: 600; }
 @media (max-width: 600px) {
   .skill-table th, .skill-table td { padding-inline: 4px; }

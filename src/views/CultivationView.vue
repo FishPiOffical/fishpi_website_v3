@@ -12,6 +12,7 @@ import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
 import JourneyPage from '@/components/cultivation/JourneyPage.vue'
 import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
 import TrialPanel from '@/components/cultivation/TrialPanel.vue'
+import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import WorldPanel from '@/components/cultivation/WorldPanel.vue'
 import { useCultivationStore } from '@/stores/cultivation'
 import { usePageSeo } from '@/composables/usePageSeo'
@@ -22,12 +23,14 @@ const game = useCultivationStore(), auth = useAuthStore()
 const tabs = ['洞府', '丹房', '行囊', '炼器坊', '大地图', '山海驿站', '宗门'] as const
 const tab = ref<typeof tabs[number]>('洞府'), mounted = ref(false)
 const route = inject(routeLocationKey, null)
+const practiceVisit = ref<PetPracticeVisit>()
 const mapPreview = ref<number>()
 const mapPath = ref<'footprints' | 'scent'>()
 const stationRegion = ref<number>()
 const stationRoute = ref<string>()
 const alchemyPill = ref('qi'), alchemyGrade = ref(0)
 function openMap(region: number, path?: 'footprints' | 'scent') {
+  practiceVisit.value = undefined
   mapPreview.value = region
   mapPath.value = path
   tab.value = '大地图'
@@ -42,8 +45,16 @@ function openTrip(region: number | undefined, path: string) {
   stationRoute.value = path
   tab.value = '山海驿站'
 }
-function stationLink() {
+function routeTarget() {
   const query = route?.query
+  practiceVisit.value = undefined
+  if ((query?.practice === 'boss' || query?.practice === 'encounter') && typeof query.petId === 'string' && query.petId) {
+    mapPreview.value = undefined
+    mapPath.value = undefined
+    practiceVisit.value = { source: query.practice, petId: query.petId }
+    tab.value = '大地图'
+    return
+  }
   const path = query?.route
   if (query?.tab !== 'station' || typeof path !== 'string' || !['foot','pet','cart'].includes(path)) return
   const region = typeof query.region === 'string' && /^[0-8]$/.test(query.region) ? Number(query.region) : undefined
@@ -121,18 +132,18 @@ watch(() => game.owner, () => {
   alchemyPill.value = 'qi'
   alchemyGrade.value = 0
   tab.value = '洞府'
-  stationLink()
+  routeTarget()
   refresh()
 }, { flush: 'post' })
-watch(() => route?.fullPath, stationLink)
+watch(() => route?.fullPath, routeTarget)
 watch(tab, name => {
-  if (name !== '大地图') mapPreview.value = undefined
+  if (name !== '大地图') { mapPreview.value = undefined; practiceVisit.value = undefined }
   if (game.state && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
 })
 watch([tab, () => game.state, () => game.loading, () => game.busy, () => game.pending], schedule, { flush: 'post' })
 onMounted(() => {
   mounted.value = true
-  stationLink()
+  routeTarget()
   autoRefresh()
   document.addEventListener('visibilitychange', visibility)
 })
@@ -145,7 +156,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><h1>灵宠修仙</h1></div>
       <button v-if="mounted && auth.isLoggedIn" :disabled="game.loading || game.busy" @click="refresh">刷新洞府</button>
     </header>
-    <p v-if="mounted && auth.initialized && !auth.isLoggedIn"><RouterLink to="/login?redirect=/cultivation">登录后进入洞府</RouterLink></p>
+    <p v-if="mounted && auth.initialized && !auth.isLoggedIn"><RouterLink :to="{ path: '/login', query: { redirect: route?.fullPath ?? '/cultivation' } }">登录后进入洞府</RouterLink></p>
     <p v-else-if="!mounted || (!game.state && !game.readError)" role="status">正在读取洞府…</p>
     <p v-if="game.readError" role="alert">{{ game.readError }} <button :disabled="game.loading" @click="refresh">重新读取</button></p>
     <p v-if="game.message" role="status" class="cult-notice">{{ game.message }}</p>
@@ -212,7 +223,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" @show-region="openMap" />
         <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
         <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-        <WorldPanel v-else :initial-region="mapPreview" :initial-path="mapPath" @show-trip="openTrip" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
+        <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-path="mapPath" @show-trip="openTrip" :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
       </div>
     </template>
   </main>

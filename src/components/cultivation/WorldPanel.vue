@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
@@ -14,6 +15,7 @@ import { formatDateTime } from '@/utils/time'
 
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
+  practiceVisit?: PetPracticeVisit
   initialRegion?: number; initialPath?: 'footprints' | 'scent'
 }>()
 const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
@@ -53,6 +55,32 @@ onMounted(() => {
     regionPicker.value?.scrollIntoView({ block: 'center' })
   }
 })
+const exploreForm = ref<InstanceType<typeof RegionExplore> | null>(null)
+const bossHeading = ref<HTMLElement | null>(null)
+const visitNotice = ref<HTMLElement | null>(null)
+const visitMatches = computed(() => !!props.practiceVisit && props.practiceVisit.petId === world.value.companion?.id)
+const bossRewardsFull = computed(() => world.value.daily.elite >= props.catalog.world.limits.elite)
+const bossNeedsPet = computed(() => visitMatches.value && props.practiceVisit?.source === 'boss' && !boss.value?.hits
+  && !bossRewardsFull.value && !!props.player.expedition?.startedAt && !canFeedBoss.value && selectedMode.value === 'reward')
+function focusBoss() {
+  bossHeading.value?.focus({ preventScroll: true })
+  bossHeading.value?.scrollIntoView?.({ block: 'center' })
+}
+let appliedVisit: PetPracticeVisit | undefined
+watch([() => props.practiceVisit, () => props.locked, () => props.mode], async ([visit, locked, mode]) => {
+  if (!visit || mode !== '大地图') { appliedVisit = undefined; return }
+  if (locked || visit === appliedVisit) return
+  destination.value = world.value.region
+  await nextTick()
+  if (props.practiceVisit !== visit || props.mode !== '大地图' || props.locked || appliedVisit === visit) return
+  appliedVisit = visit
+  if (visitMatches.value && visit.source === 'encounter') exploreForm.value?.focusCompanion()
+  else if (visitMatches.value && bossHeading.value) focusBoss()
+  else {
+    visitNotice.value?.focus({ preventScroll: true })
+    visitNotice.value?.scrollIntoView?.({ block: 'center' })
+  }
+}, { immediate: true, flush: 'post' })
 const previewSeed = computed(() => props.catalog.journey.seeds.find(s => s.region === destination.value))
 const gatherStatus = computed(() => {
   const flower = seed.value
@@ -83,7 +111,7 @@ function rewardItems(regionId: number, reward: CultivationCatalog['world']['regi
 }
 function joinBoss() {
   const m = boss.value
-  if (props.locked || resting.value || !m || m.autoBattle !== false || m.hp <= 0) return
+  if (props.locked || resting.value || bossNeedsPet.value || !m || m.autoBattle !== false || m.hp <= 0) return
   emit('command', { action: 'boss-join', region: world.value.region, generation: m.generation,
     mode: m.mode ?? selectedMode.value, feed: canFeedBoss.value && feed.value && !m.countered && props.player.food > 0 })
 }
@@ -112,8 +140,14 @@ function enterRegion() {
         <img :src="'/images/cultivation/map-' + destination + '.webp'" width="256" height="256" alt="">
         <div><strong>{{ previewRegion.name }}</strong><small>{{ tier(destination)?.name }}解锁 · 区域预览</small></div>
       </div>
-      <RegionExplore v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked" :specialties="catalog.petSpecialties"
+      <p v-if="practiceVisit && !visitMatches" ref="visitNotice" tabindex="-1">当前同行灵宠已变更。<RouterLink to="/pets#pet-activities">返回家园查看技能</RouterLink></p>
+      <p v-else-if="practiceVisit?.source === 'boss' && !boss" ref="visitNotice" tabindex="-1">本图暂无首领可迎战。</p>
+      <RegionExplore ref="exploreForm" v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked" :specialties="catalog.petSpecialties"
         :initial-path="initialRegion === destination ? initialPath : undefined" @command="emit('command', $event)" />
+      <template v-if="visitMatches && destination === world.region">
+        <p v-if="practiceVisit?.source === 'encounter' && world.daily.explore >= catalog.world.limits.explore">今日奇遇奖励已领满，明天的有奖奇遇可以继续练习。</p>
+        <button v-if="practiceVisit?.source === 'boss' && boss" type="button" @click="focusBoss">查看{{ boss.name }}</button>
+      </template>
       <RegionDrops :catalog="catalog" :region-id="destination" />
       <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
       <p v-if="previewSeed && destination !== world.region">{{ catalog.world.regions.find(r => r.id === destination)?.name }}染种 · {{ previewSeed.name }}可培育「{{ itemName(previewSeed.dye) || previewSeed.dye }}」。</p>
@@ -149,11 +183,16 @@ function enterRegion() {
         <section v-if="boss" aria-labelledby="cultivation-boss">
           <div class="encounter-enemy">
             <img :src="'/images/cultivation/monster-' + region.id + '-elite.webp'" width="84" height="84" loading="lazy" alt="">
-            <div><h3 id="cultivation-boss" tabindex="-1">{{ boss.name }}</h3>
+            <div><h3 ref="bossHeading" id="cultivation-boss" tabindex="-1">{{ boss.name }}</h3>
               <small v-if="boss.hp">区域首领 · 地块（{{ boss.x + 1 }}，{{ boss.y + 1 }}） · 气血 {{ boss.hp }} / {{ boss.maxHp }}</small>
               <small v-else>再次现身于 {{ formatDateTime(boss.respawnAt) }}</small>
               <progress :value="boss.hp" :max="boss.maxHp" :aria-label="boss.name + '气血'"></progress></div>
           </div>
+          <template v-if="visitMatches && practiceVisit?.source === 'boss' && boss.hp > 0">
+            <p v-if="boss.hits">本场按首次出手时的同行灵宠结算。</p>
+            <p v-else-if="bossNeedsPet">{{ player.expedition?.path === 'footprints' ? '当前路线是独行。' : '当前路线携带的是另一只灵宠。' }}先确认携宠路线，再按贡献领奖，{{ world.companion?.name }}就能随你练习。
+              <button type="button" @click="exploreForm?.focusCompanion()">设置携宠历练</button></p>
+          </template>
           <PetBattleHelp v-if="boss.petReport" :report="boss.petReport" :realm="tier(region.id)" />
           <template v-if="boss.hp > 0 && boss.autoBattle !== undefined">
             <p v-if="boss.mode">本场已选{{ boss.mode === 'reward' ? '领奖' : '帮道友打' }}。</p>
@@ -161,7 +200,7 @@ function enterRegion() {
               <label><input v-model="selectedMode" type="radio" name="boss-loot" value="reward">按贡献领奖</label>
               <label><input v-model="selectedMode" type="radio" name="boss-loot" value="assist">帮道友打（放弃本场奖励）</label>
             </fieldset>
-            <small v-if="world.daily.elite >= catalog.world.limits.elite">今日首领奖励已领完，仍可参战。</small>
+            <small v-if="bossRewardsFull">今日首领奖励已领完，仍可参战。<template v-if="visitMatches && practiceVisit?.source === 'boss'">明天可继续练习。</template></small>
             <p v-if="boss.fed">灵宠已进食，本场首次反击已减伤。</p>
             <label v-else-if="canFeedBoss && !boss.countered && !boss.autoBattle" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food">首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</label>
             <template v-if="boss.autoBattle">
@@ -176,7 +215,7 @@ function enterRegion() {
             </template>
             <template v-else>
               <p v-if="resting">正在调息，{{ formatDateTime(world.nextAttackAt) }} 可再次迎战。</p>
-              <button type="button" class="cult-primary" :disabled="locked || resting" @click="joinBoss">前往迎战</button>
+              <button type="button" class="cult-primary" :disabled="locked || resting || bossNeedsPet" @click="joinBoss">前往迎战</button>
             </template>
           </template>
         </section>
