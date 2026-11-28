@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import MaterialIcon from './MaterialIcon.vue'
 import PetGrowthDetails from './PetGrowthDetails.vue'
 
 const props = defineProps<{
@@ -72,9 +73,9 @@ function depart() {
       <label><input ref="scentRadio" v-model="path" type="radio" :name="legendId" value="scent" :disabled="!pet">
         {{ pet ? '携' + pet.name + '同行' : '需领养灵宠' }}<span v-if="area.encounter"> · {{ area.encounter.scent }}{{ status('scent') }}</span></label>
     </fieldset>
-    <label v-if="canSort" class="cult-check"><input v-model="preferHerbs" type="checkbox">优先收集灵植</label>
+    <label v-if="canSort" class="cult-check"><input v-model="preferHerbs" type="checkbox"><span><MaterialIcon kind="herb" :realm="area.id" />优先收集灵植</span></label>
     <label v-if="path === 'scent' && pet" class="cult-check"><input v-model="feed" type="checkbox">
-      普通战也可用兽粮护主（默认留给首领）</label>
+      <span><MaterialIcon kind="food" />普通战也可用兽粮护主（默认留给首领）</span></label>
     <p>途中自动遭遇{{ area.ordinaryName }}和当地奇遇。离开地图后，历练继续。</p>
     <small v-if="area.id > player.realm">这张地图还未解锁。</small>
     <small v-else-if="!trip">当前服务尚未开放后台历练。</small>

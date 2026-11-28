@@ -5,6 +5,8 @@ import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
+import MaterialIcon from './MaterialIcon.vue'
+import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
@@ -130,15 +132,6 @@ watch(() => world.value.region, id => { destination.value = id })
 const collectionOwned = computed(() => world.value.collection.some(item => item.realm === craftRealm.value && item.theme === world.value.guild?.theme))
 const guildTheme = computed(() => props.catalog.world.themes.find(t => t.id === world.value.guild?.theme))
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
-function rewardItems(regionId: number, reward: CultivationCatalog['world']['regions'][number]['ordinaryLoot']) {
-  const realm = tier(regionId)
-  const items: [string, number][] = [
-    [realm?.herbName ?? '灵植', reward.herb], [realm?.beastName ?? '兽材', reward.beast],
-    ...reward.catalysts.map((count, grade): [string, number] => [props.catalog.catalysts[grade] ?? '药引', count]),
-    ['灵石', reward.stones], ['灵宠兽粮', reward.food],
-  ]
-  return items.filter(([, count]) => count > 0).map(([name, count]) => name + ' × ' + count.toLocaleString('zh-CN')).join('、')
-}
 function joinBoss() {
   const m = boss.value
   if (props.locked || resting.value || bossNeedsPet.value || !m || m.autoBattle !== false || m.hp <= 0) return
@@ -238,7 +231,7 @@ function enterRegion() {
           <details><summary>游园助力</summary>
             <ul class="cult-list"><li><RouterLink :to="{ path: '/pets', query: { region: destination } }">洞府灵宠</RouterLink><span>{{ world.companion ? '携宠历练时攻击提高 10%' : '独行也可历练' }}</span></li>
               <li><RouterLink :to="{ path: '/parking', query: { region: destination } }">车库</RouterLink><span>{{ world.fusion.garage ? '探索间隔缩至 15 分钟' : '尚无出行加成' }}</span></li>
-              <li><RouterLink :to="{ path: '/partners', query: { region: destination } }">经营搭子</RouterLink><span>{{ world.fusion.partners ? '每次有奖探索多得 1 份灵植' : '尚无采集加成' }}</span></li></ul>
+              <li><RouterLink :to="{ path: '/partners', query: { region: destination } }">经营搭子</RouterLink><span><MaterialIcon v-if="world.fusion.partners" kind="herb" :realm="destination" />{{ world.fusion.partners ? '每次有奖探索多得 1 份灵植' : '尚无采集加成' }}</span></li></ul>
           </details>
         </template>
         <template v-if="section === 'boss'">
@@ -264,8 +257,8 @@ function enterRegion() {
                 <label><input v-model="selectedMode" type="radio" name="boss-loot" value="assist">帮道友打（放弃本场奖励）</label>
               </fieldset>
               <small v-if="bossRewardsFull">今日首领奖励已领完，仍可参战。<template v-if="visitMatches && practiceVisit?.source === 'boss'">明天可继续练习。</template></small>
-              <p v-if="boss.fed">灵宠已进食，本场首次反击已减伤。</p>
-              <label v-else-if="canFeedBoss && !boss.countered && !boss.autoBattle" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food">首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</label>
+              <p v-if="boss.fed"><MaterialIcon kind="food" />灵宠已进食，本场首次反击已减伤。</p>
+              <label v-else-if="canFeedBoss && !boss.countered && !boss.autoBattle" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food"><span><MaterialIcon kind="food" />首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</span></label>
               <template v-if="boss.autoBattle">
                 <p>正在自动迎战，已出招 {{ boss.hits }} 次、遭反击 {{ boss.counters }} 次。离开地图后仍会出招。</p>
                 <p v-if="boss.technique">本场战技 · {{ itemName(boss.technique) }}<span v-if="boss.technique === 'tide-seal'"> · 蓄力 {{ boss.charge }}/4</span></p>
@@ -296,7 +289,7 @@ function enterRegion() {
                   {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
                   <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
                   <PetHomeGrowth v-if="entry.rewarded && entry.homeGrowth" :receipt="entry.homeGrowth" />
-                  <small v-if="entry.reward">{{ rewardItems(entry.region, entry.reward) }}</small></div>
+                  <small v-if="entry.reward"><RegionLoot :catalog="catalog" :region-id="entry.region" :reward="entry.reward" /></small></div>
               </li></ol>
           </details>
           <details v-if="world.bossReports?.length"><summary>近期首领战报</summary>
@@ -310,9 +303,9 @@ function enterRegion() {
           </details>
           <details v-if="world.recent.length"><summary>近期历练收获</summary>
             <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
-                <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · {{ rewardItems(event.realm, event) }}</small>
+                <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · <RegionLoot :catalog="catalog" :region-id="event.realm" :reward="event" /></small>
                   <PetHomeGrowth v-if="event.homeGrowth" :receipt="event.homeGrowth" />
-                  <small v-if="event.legacyMain">旧主材 × {{ event.legacyMain }}</small>
+                  <small v-if="event.legacyMain"><MaterialIcon kind="legacy" />旧主材 × {{ event.legacyMain }}</small>
                 </div>
               </li></ul>
           </details>

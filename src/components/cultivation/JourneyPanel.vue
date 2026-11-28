@@ -96,16 +96,19 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
 <template>
   <details v-if="garden" id="cultivation-garden" class="cult-panel" open><summary>洞府灵圃与染坊</summary>
     <p>已掌握 {{ dyesCollected }} / {{ guide.seeds.length }} 种染方 · 每株培育 {{ guide.growHours }} 小时</p>
-    <p v-if="journal.plot">{{ seedName(journal.plot.region) }} · {{ formatDateTime(journal.plot.readyAt) }} 成熟
+    <p v-if="journal.plot" class="planting-now">
+      <img v-if="journal.plot.region !== gardenSeed?.region && journal.plot.region >= 0 && journal.plot.region < 9 && seedName(journal.plot.region)"
+        :src="'/images/cultivation/' + (player.serverNow >= journal.plot.readyAt ? 'flower-' : 'seed-') + journal.plot.region + '.webp'" width="36" height="36" alt="" loading="lazy">
+      <span>{{ seedName(journal.plot.region) }} · {{ formatDateTime(journal.plot.readyAt) }} 成熟</span>
       <button type="button" :disabled="locked || player.serverNow < journal.plot.readyAt" @click="emit('command', { action: 'garden-harvest' })">收取染方</button></p>
     <template v-if="gardenSeed">
       <label class="station-field">地图染方<select :value="gardenSeed.region" @change="gardenRegion = Number(($event.target as HTMLSelectElement).value)">
         <option v-for="s in guide.seeds" :key="s.region" :value="s.region">{{ mapName(s.region) }} · {{ dyeName(s.dye) }}{{ owned.has(s.dye) ? '（已掌握）' : '' }}</option>
       </select></label>
-      <div class="garden-entry"><img :src="'/images/cultivation/' + (owned.has(gardenSeed.dye) || (journal.plot?.region === gardenSeed.region && player.serverNow >= journal.plot.readyAt) ? 'flower-' : 'seed-') + gardenSeed.region + '.webp'"
+      <div class="garden-entry"><img v-if="gardenSeed.region >= 0 && gardenSeed.region < 9" :src="'/images/cultivation/' + (owned.has(gardenSeed.dye) || (journal.plot?.region === gardenSeed.region && player.serverNow >= journal.plot.readyAt) ? 'flower-' : 'seed-') + gardenSeed.region + '.webp'"
         width="72" height="72" loading="lazy" alt="">
-        <div><strong class="cult-look"><i v-if="gardenSeed.swatch" aria-hidden="true" :style="{ backgroundColor: gardenSeed.swatch }"></i>{{ gardenSeed.name }}</strong>
-          <small>{{ dyeName(gardenSeed.dye) }} · 基础道袍与时装可用</small>
+        <div><strong>{{ gardenSeed.name }}</strong>
+          <small><span class="cult-look"><i v-if="gardenSeed.swatch" aria-hidden="true" :style="{ backgroundColor: gardenSeed.swatch }"></i>{{ dyeName(gardenSeed.dye) }}</span> · 基础道袍与时装可用</small>
         </div>
       </div>
       <span v-if="owned.has(gardenSeed.dye)">已掌握染方</span>
@@ -130,7 +133,7 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
       <option v-for="map in atlas" :key="map.id" :value="map.id">{{ map.name }} · {{ map.collected }}/{{ map.routes.length }}{{ map.id > player.realm ? '（未解锁）' : '' }}</option>
     </select></label>
     <form v-if="section === '出游'" class="travel-plan" aria-label="选择驿站路线" @submit.prevent="depart(false)">
-      <img v-if="selectedMap && ['foot','pet','cart'].includes(route)" class="route-landscape"
+      <img v-if="selectedMap && region >= 0 && region < 9 && ['foot','pet','cart'].includes(route)" class="route-landscape"
         :src="'/images/cultivation/page-' + region + '-' + route + '.webp'" width="600" height="300" alt="">
       <div class="travel-options">
         <fieldset class="cult-choices journey-routes"><legend>同行路线</legend>
@@ -187,6 +190,8 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
 .travel-options { min-width: 0; }
 .garden-entry, .station-invite-route { display: flex; align-items: center; gap: .75rem; }
 .garden-entry { margin: .75rem 0; }
+.planting-now { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; }
+.planting-now img { object-fit: contain; }
 .garden-entry img { flex: none; object-fit: contain; }
 .cult-choices.journey-routes { border: 0; padding: 0; margin: 0; min-width: 0; }
 .journey-routes legend { font-weight: 650; padding: 0; margin-bottom: .35rem; }

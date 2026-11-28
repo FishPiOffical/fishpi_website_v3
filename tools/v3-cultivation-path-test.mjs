@@ -121,10 +121,14 @@ try {
   await nextTick()
   await click(nextStep())
   assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-1', '聚焦有库存的本境最低可用品质')
-  const inventorySelect = document.querySelector('select[name=inventory-stack]')
-  inventorySelect.value = '0-foreign-pill-3'
-  inventorySelect.dispatchEvent(new window.Event('change', { bubbles: true }))
-  await nextTick()
+  assert.equal(document.querySelector('.inventory-shelf :checked').value, '0-entry-1')
+  for (const grade of [1, 3]) {
+    await click(document.querySelector(`.inventory-shelf input[value="0-entry-${grade}"]`))
+    const icon = document.getElementById('cultivation-stock-0-entry-' + grade).querySelector('.pill-icon')
+    assert.equal(icon.dataset.grade, String(grade), '库存详情使用所选丹药的品质')
+    assert.equal(icon.querySelector('img').getAttribute('src'), '/images/cultivation/pill-entry.webp')
+  }
+  await click(document.querySelector('.inventory-shelf input[value="0-foreign-pill-3"]'))
   const unknown = document.getElementById('cultivation-stock-0-foreign-pill-3')
   assert.match(unknown.textContent, /foreign-pill/)
   assert.equal(unknown.querySelector('img'), null)
@@ -258,13 +262,22 @@ try {
   await nextTick()
   await openHome()
   await click([...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '丹房'))
-  const selectRecipe = document.getElementById('cultivation-recipe')
-  selectRecipe.value = 'entry'
-  selectRecipe.dispatchEvent(new window.Event('change', { bubbles: true }))
-  await nextTick()
+  await click(document.querySelector('.recipe-shelf input[value=entry]'))
+  assert.equal(document.querySelector('.recipe-shelf :checked').value, 'entry')
   assert.equal(document.querySelectorAll('.pill-effects tbody tr').length, 4)
   assert.deepEqual([...document.querySelectorAll('.pill-effects td')].map(cell => cell.textContent), Array(4).fill('开启筑基，成功率 100%'))
   assert.match(document.querySelector('.alchemy').textContent, /下品即可开启/)
+
+  const pillIds = ['qi', 'spirit', 'barrier', 'entry', 'guard', 'violet', 'recovery', 'heal', 'treasure']
+  game.catalog.pills = pillIds.map(id => ({ ...recipe, id }))
+  await nextTick()
+  for (const id of pillIds) {
+    await click(document.querySelector(`.recipe-shelf input[value="${id}"]`))
+    const icons = [...document.querySelectorAll('.quality-result .pill-icon')]
+    assert.deepEqual(icons.map(icon => icon.dataset.grade), ['0', '1', '2', '3'])
+    assert.deepEqual(icons.map(icon => icon.querySelector('img').getAttribute('src')),
+      Array(4).fill('/images/cultivation/pill-' + id + '.webp'), id + ' 的四品应使用同一张丹丸原画')
+  }
 } finally {
   app.unmount()
   window.close()

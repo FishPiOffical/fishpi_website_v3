@@ -36,15 +36,21 @@ const art = {
 const look = await moduleFrom(source('CultivationLook.vue'), art)
 const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
 const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './usePetClock': moduleUrl('export function petDuration() {}') })
+const material = { './MaterialIcon.vue': await moduleFrom(source('MaterialIcon.vue')) }
+const rewards = { ...material, './RegionLoot.vue': await moduleFrom(source('RegionLoot.vue'), material) }
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
-  ...art, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+  ...art, ...rewards, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+  './RegionDrops.vue': await moduleFrom(source('RegionDrops.vue'), rewards),
+  './PetBattleHelp.vue': await moduleFrom(source('PetBattleHelp.vue'), material),
   './PetHomeGrowth.vue': await moduleFrom(source('PetHomeGrowth.vue'), { '@/components/pets/petActivityStatus': petLabels }),
-  './RegionExplore.vue': await moduleFrom(source('RegionExplore.vue')),
+  './RegionExplore.vue': await moduleFrom(source('RegionExplore.vue'), material),
   '@/utils/time': await moduleFrom(new URL('../src/utils/time.ts', import.meta.url).pathname),
 }))).default
 const regions = ['青竹谷', '云栖山', '赤霞岭', '碧落泽', '流光原', '太虚境', '星罗海', '九霄台', '天门墟'].map((name, id) => ({ id, name, width: 5, height: 5 }))
+const bambooLoot = { herb: 1, beast: 2, catalysts: [0, 0, 0, 0], stones: 30, food: 0 }
+for (const area of regions) Object.assign(area, { ordinaryLoot: bambooLoot, eliteLoot: bambooLoot })
 const catalog = {
-  world: { regions, themes: [], limits: { normal: 6, elite: 2, explore: 3 } },
+  world: { regions, themes: [], exploration: [], eliteCatalystOdds: [70, 20, 10, 0], limits: { normal: 6, elite: 2, explore: 3 } },
   catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'],
   realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙' }, { id: 1, herbName: '卧云芝', beastName: '云纹灵骨' }],
   gear: { items: [{ id: 'fisher', name: '烟波钓客' }] },
@@ -298,6 +304,8 @@ try {
   await nextTick()
   modeButton('战报').click(); await nextTick()
   const log = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('历练见闻'))
+  const materials = within => [...within.querySelectorAll('.material-icon')].map(img => img.getAttribute('src').split('/').pop())
+  assert.deepEqual(materials(log), ['beast-0.webp', 'catalyst-0.webp', 'stones.webp'], '按战报产地取正数物品的图')
   assert.match(log.textContent, /青狼牙\s*×\s*4/)
   assert.match(log.textContent, /灵石\s*×\s*100/)
   assert.ok(!log.textContent.includes('云纹灵骨'), '查看另一地区时仍然按事件产地显示掉落')
@@ -311,6 +319,14 @@ try {
   const lootHistory = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('近期历练收获'))
   assert.match(lootHistory.textContent, /阿团 · 家园经验 \+1，知识经验 \+1。/)
 
+  assert.deepEqual(materials(lootHistory), ['herb-0.webp'])
+  await choose(0)
+  modeButton('物产').click(); await nextTick()
+  const drops = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('掉落一览'))
+  assert.deepEqual(materials(drops.querySelector('dd')), ['herb-0.webp', 'beast-0.webp', 'stones.webp'])
+  assert.match(drops.textContent, /无额外药引 70%/)
+  assert.match(drops.textContent, /极品药引 0%/, '零概率仍有明示')
+  await choose(1)
   const beforeVisit = writes.length
   world.value = { ...world.value, monsters: [boss] }
   trip.value = { ...trip.value, startedAt: 1 }

@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { siteDialogCountKey } from '@/composables/useDialog'
+import MaterialIcon from '@/components/cultivation/MaterialIcon.vue'
 import CultivationFeedback from '@/components/cultivation/CultivationFeedback.vue'
 import CultivationPath from '@/components/cultivation/CultivationPath.vue'
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
@@ -255,7 +256,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
             <span v-else-if="game.state.world.companion === null">独自修行</span>
           </div>
           <div class="abode-vitals">
-            <span>灵石 <b>{{ game.state.stones.toLocaleString() }}</b></span>
+            <span><MaterialIcon kind="stones" /> 灵石 <b>{{ game.state.stones.toLocaleString() }}</b></span>
             <span>气血 <b>{{ game.state.hp.toLocaleString() }} / {{ game.state.maxHp.toLocaleString() }}</b></span>
           </div>
           <div class="cult-xp">

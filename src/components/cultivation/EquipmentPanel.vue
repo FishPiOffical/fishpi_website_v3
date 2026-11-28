@@ -22,6 +22,11 @@ const outfitView = ref<'outfit' | 'face' | 'loadout'>('outfit')
 const sparView = ref<'gear' | 'pet'>('gear')
 const slotNames: Record<CultivationGearSlot,string> = { weapon:'主手', robe:'法衣', relic:'本命法宝', outfit:'时装', dye:'配色' }
 const entry = (id: string) => directory.value.items.find(i => i.id === id)
+const marketRequirement = computed(() => entry(marketItem.value?.requires ?? ''))
+const equippedSlots = computed(() => battleSlots.map(slot => {
+  const id = gear.value.equipped[slot]
+  return { slot, id, item: entry(id) }
+}))
 const held = (id: string) => gear.value.owned.find(i => i.id === id)
 const tierName = (n: number) => props.catalog.realms.find(r => r.id === n)?.name
 const combat = (i: CultivationGearItem) => ['weapon','robe','relic'].includes(i.slot)
@@ -81,8 +86,8 @@ function equip(i: CultivationGearItem) {
         <div class="stall-detail">
           <small>{{ slotNames[marketItem.slot] }} · {{ tierName(marketItem.minRealm) }}起</small>
           <h3>{{ marketItem.name }}</h3><p>{{ marketItem.description }}</p>
-          <strong>{{ marketItem.price.toLocaleString('zh-CN') }} 积分</strong>
-          <small v-if="marketItem.requires">需拥有{{ entry(marketItem.requires)?.name }}</small>
+          <strong>{{ marketItem.price.toLocaleString('zh-CN') }} 社区积分</strong>
+          <small v-if="marketItem.requires" class="required-item">需拥有 <GearIcon v-if="marketRequirement" :item="marketRequirement" :catalog="catalog" /> {{ marketRequirement?.name ?? marketItem.requires }}</small>
           <div class="cult-actions">
             <button type="button" :disabled="marketItem.minRealm > player.realm" @click="tryOn(marketItem)">{{ combat(marketItem) ? '试打' : '试穿' }}{{ marketItem.name }}</button>
             <button type="button" class="cult-primary" :disabled="locked || !canBuy(marketItem)" @click="quote = marketItem">{{ held(marketItem.id) ? '已拥有' : marketItem.minRealm > player.realm ? '境界未解锁' : marketItem.requires && !held(marketItem.requires) ? '缺少对应时装' : gear.points < marketItem.price ? '积分不足' : '兑换' + marketItem.name }}</button>
@@ -125,7 +130,9 @@ function equip(i: CultivationGearItem) {
       <div class="wardrobe-display">
         <div class="dressed"><CultivationLook :catalog="catalog" :outfit="gear.equipped.outfit" :dye="gear.equipped.dye" :paper-doll="gear.paperDoll" large /></div>
         <div><h3>当前装扮与战斗装配</h3><dl class="loadout">
-          <template v-for="slot in battleSlots" :key="slot"><dt>{{ slotNames[slot] }}</dt><dd>{{ entry(gear.equipped[slot])?.name || gear.equipped[slot] || '未装备' }}</dd></template>
+          <template v-for="{ slot, id, item } in equippedSlots" :key="slot">
+            <dt>{{ slotNames[slot] }}</dt><dd><GearIcon v-if="item" :item="item" :catalog="catalog" /> {{ item?.name || id || '未装备' }}</dd>
+          </template>
         </dl>
         <p>出战战技：{{ entry(gear.active)?.name || '未激活' }}。首次出手后，本场装配与战技锁定。</p></div>
       </div>
@@ -174,6 +181,7 @@ function equip(i: CultivationGearItem) {
 .loadout { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem .75rem; margin: .75rem 0; }
 .loadout dt { color: var(--fp-muted); }
 .loadout dd { margin: 0; }
+.loadout dd, .required-item { --gear-width: 1.7rem; }
 @media (pointer: coarse) {
   .market button, .forge :deep(button), .forge select, .wardrobe button { min-block-size: 44px; }
 }

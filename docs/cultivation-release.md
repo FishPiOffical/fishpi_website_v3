@@ -4,13 +4,15 @@
 
 ## 美术清单
 
-下表文件均在 [public/images/cultivation](../public/images/cultivation/) 内。共 98 件原画，另有两张衣料染色遮罩和一张适配窄屏的洞府图。山水用青绿矿物色和赭石岩面，图标用工笔轮廓。原画由内置图像生成工具绘制，发布时按用途导出为 WebP。[原画与绘制提示](cultivation-art/briefs.json)
+下表文件均在 [public/images/cultivation](../public/images/cultivation/) 内。首版有 98 件原画、两张衣料染色遮罩和一张适配窄屏的洞府图。本次为物资新增 25 枚透明图标。山水用青绿矿物色和赭石岩面，图标用工笔轮廓。原画由内置图像生成工具绘制，发布时按用途导出为 WebP。[首批原画与绘制提示](cultivation-art/briefs.json)
 
 | 素材 | 文件命名与数量 | 可在哪里看到 |
 | --- | --- | --- |
 | 洞府、丹炉 | `abode`、`abode-small`、`furnace` | 洞府首屏和鱼游入口共用洞府图，丹房使用丹炉 |
 | 地图、魔兽 | `map-{境}` 共九张，每图各有 `monster-{境}-normal` 和 `monster-{境}-elite` | 5×5 历练地块、掉落预览、战斗与收藏 |
-| 主线丹药与品质 | `pill-{丹方}` 九枚，`grade-0` 至 `grade-3` 四种通用边框 | 丹房四品对照、行囊药效与库存 |
+| 主线丹药与品质 | `pill-{丹方}` 九枚，每种丹药四品共用原图，下品银灰光、中品青玉光、上品紫光、极品金光 | 丹房、行囊、渡劫调息 |
+| 灵植与兽材 | `materials/herb-{境}`、`materials/beast-{境}` 各九枚 | 九境掉落预览、历练战报、丹房和炼器用料 |
+| 药引与补给 | `materials/catalyst-{品}` 四枚，`materials/stones` 灵石、`materials/food` 兽粮、`materials/legacy` 旧主材 | 备料合成、历练收获、灵宠喂食 |
 | 战斗装备 | `gear-bamboo-sword`、`gear-linen-robe`、`gear-wood-seal`、`gear-tide-sword`、`gear-rain-robe`、`gear-tide-seal` | 坊市、器室、衣橱与试剑台 |
 | 两套衣装 | `outfit-robe`、`outfit-fisher`，每套另有对齐的 `-mask` | 洞府、试穿、衣橱和同图道友名片；染方改变衣料，保留头发、鱼篓与斗笠 |
 | 山海旅行画页 | `page-{境}-foot`、`page-{境}-pet`、`page-{境}-cart`，合计 27 幅 | 驿站选路、首次旅行手记与洞府装裱；真实同行与坐骑记录另行展示 |

@@ -100,7 +100,7 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
 .cultivation .abode-scene-copy small { color: #fff1c9; font-size: .82rem; letter-spacing: .12em; }
 .cultivation .abode-scene-copy h2 { margin: .12rem 0 .26rem; color: #fff9e8; font: 650 clamp(1.9rem,3.5vw,3.25rem)/1.12 var(--cult-display); letter-spacing: .04em; }
 .abode-scene-copy span { font-size: .9rem; }
-.abode-vitals { display: flex; flex-wrap: wrap; gap: .35rem 1.15rem; font-size: .82rem; }
+.abode-vitals { --material-size: 1.15rem; display: flex; flex-wrap: wrap; gap: .35rem 1.15rem; font-size: .82rem; }
 .abode-vitals b, .cultivation .cult-xp b { margin-left: .15rem; font-variant-numeric: tabular-nums; font-weight: 600; }
 .cultivation .cult-xp { max-width: 29rem; width: 100%; font-size: .8rem; }
 .cultivation .cult-xp label { margin-bottom: .25rem; }
@@ -164,6 +164,7 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
   .cultivation .cult-tools button { min-height: 44px; padding: .35rem .65rem; }
   .cultivation .cult-workspace { width: calc(100% - .75rem); max-height: calc(100vh - 1rem); max-height: calc(100dvh - max(1rem, env(safe-area-inset-top) + env(safe-area-inset-bottom))); }
   .workspace-body { scrollbar-gutter: auto; }
+  .workspace-body:has(.alchemy .furnace) { display: flex; flex-direction: column; overflow: hidden; }
 }
 @media (max-height: 690px) and (max-width: 700px) {
   .abode-links { padding-inline-end: 3.5rem; gap: .25rem; }

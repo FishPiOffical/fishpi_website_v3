@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import MaterialIcon from './MaterialIcon.vue'
+import PillIcon from './PillIcon.vue'
 import type { CultivationCatalog, CultivationState, CultivationInput } from '@/api/v3-cultivation'
 
 const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; locked: boolean }>()
@@ -22,14 +24,14 @@ function attempt() {
 }
 </script>
 <template>
-  <div class="cult-split">
+  <div class="cult-split trial-layout">
     <section class="cult-panel">
       <h2 id="cultivation-trial" tabindex="-1">大境界突破</h2>
       <p v-if="player.ascended">已飞升。</p>
       <template v-else>
         <p>目标 <strong>{{ catalog.realms.find(r => r.id === player.realm + 1)?.name ?? (player.realm === 8 ? '飞升' : '下个境界') }}</strong>
-          · {{ trial.opened ? '引境丹药力已锁定' : '本境修满后，在行囊服用' + catalog.realms.find(r => r.id === player.realm)?.entryName }}</p>
-        <label v-if="!trial.guaranteed">本次护劫丹
+          · <PillIcon pill="entry" /> {{ trial.opened ? '引境丹药力已锁定' : '本境修满后，在行囊服用' + (realm?.entryName || '本境引境丹') }}</p>
+        <label v-if="!trial.guaranteed"><span class="pill-setting"><PillIcon :pill="option?.guard ?? 'guard'" :grade="option?.grade" /> 本次护劫丹</span>
           <select v-model="selected"><option value="">不用护劫丹</option>
             <option v-for="o in available" :key="o.guard + o.grade" :value="o.guard + o.grade">{{ catalog.grades[o.grade] }}{{ catalog.pills.find(p => p.id === o.guard)?.name }}（本次 +{{ o.chance - trial.chance }} 个百分点）</option>
           </select>
@@ -38,18 +40,27 @@ function attempt() {
         <p><strong>本次成功率 {{ option?.chance ?? trial.chance }}%</strong>
           <small>{{ trial.guaranteed ? (trial.failures >= 3 ? '第四次保底必成，保留护劫丹。' : '第一次筑基必成，保留护劫丹。') : '前三次成功率上限为 95%，第四次必成。' }}</small>
         </p>
-        <p v-if="cooling">调息至 {{ new Date(trial.readyAt).toLocaleString('zh-CN') }}。归元丹可缩短剩余时间。</p>
+        <p v-if="cooling">调息至 {{ new Date(trial.readyAt).toLocaleString('zh-CN') }}。<PillIcon pill="recovery" /> 归元丹可缩短剩余时间。</p>
         <button class="cult-primary" :disabled="locked || !trial.opened || cooling" @click="attempt">开始突破</button>
       </template>
     </section>
     <section class="cult-panel">
       <h2>历练补给</h2>
       <p>历练{{ player.hunting ? '进行中' : '已暂停' }}，离线最多累计 {{ catalog.offlineHours }} 小时。</p>
-      <p v-if="realm">每满一小时获得{{ realm.herbName }} {{ catalog.hunt.herb }} 份、{{ realm.beastName }} {{ catalog.hunt.beast }} 份、普通药引 {{ catalog.hunt.common }} 份和灵石 {{ realm.stoneRate }} 枚。每累计 {{ catalog.hunt.foodHours }} 小时再得一份灵宠兽粮。</p>
-      <small v-if="realm">巡猎遇到药脉的概率为 {{ catalog.hunt.veinChance }}%，额外获得{{ realm.herbName }} {{ catalog.hunt.veinHerb }} 份和普通药引 {{ catalog.hunt.veinCommon }} 份。</small>
+      <template v-if="realm">
+        <h3>每小时收获</h3>
+        <ul class="hourly-loot" aria-label="每小时历练物资">
+          <li><MaterialIcon kind="herb" :realm="player.realm" /> {{ realm.herbName }} × {{ catalog.hunt.herb }}</li>
+          <li><MaterialIcon kind="beast" :realm="player.realm" /> {{ realm.beastName }} × {{ catalog.hunt.beast }}</li>
+          <li><MaterialIcon kind="catalyst" :grade="0" /> {{ catalog.catalysts[0] }} × {{ catalog.hunt.common }}</li>
+          <li><MaterialIcon kind="stones" /> 灵石 × {{ realm.stoneRate }}</li>
+        </ul>
+        <small><MaterialIcon kind="food" /> 每累计 {{ catalog.hunt.foodHours }} 个巡猎小时再得一份灵宠兽粮。</small>
+        <small>遇到药脉（{{ catalog.hunt.veinChance }}%）时额外获得 <MaterialIcon kind="herb" :realm="player.realm" /> {{ realm.herbName }} × {{ catalog.hunt.veinHerb }}、<MaterialIcon kind="catalyst" :grade="0" /> {{ catalog.catalysts[0] }} × {{ catalog.hunt.veinCommon }}。</small>
+      </template>
       <button @click="emit('map', player.expedition?.region ?? player.realm)">查看历练安排</button>
-      <p>聚灵加速 {{ player.buffs.spiritPct }}% · 剩余 {{ (player.buffs.spiritMs / 3600000).toFixed(1) }} 巡猎小时<br>寻珍抽取率 {{ player.buffs.treasurePct }}% · 剩余 {{ (player.buffs.treasureMs / 3600000).toFixed(1) }} 巡猎小时</p>
-      <h3>自动服用回春丹</h3>
+      <p><PillIcon pill="spirit" /> 聚灵加速 {{ player.buffs.spiritPct }}% · 剩余 {{ (player.buffs.spiritMs / 3600000).toFixed(1) }} 巡猎小时<br><PillIcon pill="treasure" /> 寻珍抽取率 {{ player.buffs.treasurePct }}% · 剩余 {{ (player.buffs.treasureMs / 3600000).toFixed(1) }} 巡猎小时</p>
+      <h3 class="pill-setting"><PillIcon pill="heal" :grade="healGrade" /> 自动服用回春丹</h3>
       <label>气血降至此百分比或更低时服用（0 关闭）
         <input v-model.number="healThreshold" type="number" min="0" max="99" step="1">
       </label>
@@ -60,3 +71,10 @@ function attempt() {
     </section>
   </div>
 </template>
+<style scoped>
+.trial-layout { --pill-size: 1.6rem; }
+.trial-layout :deep(.pill-icon) { vertical-align: middle; }
+.pill-setting { display: inline-flex; align-items: center; gap: .35rem; }
+.hourly-loot { display: flex; flex-wrap: wrap; gap: .35rem .8rem; list-style: none; padding: 0; margin: .5rem 0; }
+.hourly-loot li { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; }
+</style>
