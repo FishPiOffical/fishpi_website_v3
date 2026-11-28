@@ -101,7 +101,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !uncertain && e.code !== 'invalid_response') {
         pending.value = null
         message.value = e.message
-        await load({ refreshCatalog: purchase.action === 'gear-buy' || purchase.action === 'formation-upgrade' })
+        await load({ refreshCatalog: purchase.action === 'gear-buy' || purchase.action === 'formation-upgrade' || purchase.action === 'artifact-draw' })
       } else {
         uncertain = true
         message.value = '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { pillArt } from './itemArt'
 const props = defineProps<{ pill: string; grade?: number }>()
 const src = computed(() => pillArt(props.pill))
-const quality = computed(() => [0, 1, 2, 3].includes(props.grade ?? -1) ? props.grade : undefined)
+const quality = computed(() => [0, 1, 2, 3, 4].includes(props.grade ?? -1) ? props.grade : undefined)
 </script>
 <template>
   <span v-if="src" aria-hidden="true" class="pill-icon" :data-grade="quality">
@@ -26,6 +26,8 @@ const quality = computed(() => [0, 1, 2, 3].includes(props.grade ?? -1) ? props.
 .pill-icon[data-grade="1"] { --glow: #27af83; }
 .pill-icon[data-grade="2"] { --glow: #ad72e5; }
 .pill-icon[data-grade="3"] { --glow: #ecab30; }
+.pill-icon[data-grade="4"] { --glow: #d94d48; }
+.pill-icon[data-grade="4"]::after { content: ''; position: absolute; inset: 9%; border: 1px solid #f2c674; border-radius: 50%; pointer-events: none; }
 .pill-icon[data-grade]::before {
   content: '';
   position: absolute;

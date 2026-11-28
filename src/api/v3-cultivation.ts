@@ -117,7 +117,7 @@ const journeyPage = fields({
 const journeyState = fields({ partners: array(fields({ id: string, name: string })), incoming: array(invitation),
   outgoing: (v: unknown) => v === null ? null : invitation(v),
   outgoingResult: optional(v => v === null ? null : invitationResult(v)),
-  pages: array(journeyPage),
+  pages: array(journeyPage), reflections: optional(array(journeyPage)),
   framed: string, seeds: array(natural), plot: (v: unknown) => v === null ? null : plot(v) })
 const encounterOdds = fields({ herbs: natural, ore: natural, healer: natural })
 const petSpecialty = fields({ species: string, speciesName: string, name: string, normal: string, encounter: string, boss: string,
@@ -186,7 +186,23 @@ const formation = fields({
   level: natural, mode: oneOf('idle', 'hunt', 'meditate'), remainingMs: natural, percent: natural,
   next: (value: unknown) => value === null ? null : formationQuote(value),
 })
+const artifactId = oneOf('bottle', 'mirror')
+const mirrorEvent = oneOf('herbs', 'ore', 'healer')
+export type CultivationArtifact = ReturnType<typeof artifactId>
+export type CultivationMirrorEvent = ReturnType<typeof mirrorEvent>
+const positive = (v: unknown) => natural(v) > 0 ? v as number : invalid()
+const artifactDirectory = fields({
+  drawPrice: positive, oddsDenominator: positive, weeklyLimit: positive,
+  bottleMaxCharges: positive, bottleChargeHours: positive, bottleFeeUnits: natural,
+  items: array(fields({ id: artifactId, name: string, description: string })),
+})
+const artifactState = fields({
+  owned: array(artifactId), weeklyUsed: natural, weekResetsAt: natural,
+  bottleCharges: natural, nextBottleChargeAt: natural, mirrorAvailable: boolean,
+  mirrorPending: (v: unknown) => v === null ? null : fields({ region: natural, event: mirrorEvent })(v),
+})
 const catalog = fields({
+  artifacts: optional(artifactDirectory),
   formation: optional(fields({ dailyMs: natural, levels: array(fields(formationLevel)) })),
   gear: gearDirectory, journey: journeyDirectory, petSpecialties: optional(array(petSpecialty)),
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
@@ -293,6 +309,7 @@ function realmHistory(value: unknown) {
   })
 }
 const readState = fields({
+  artifacts: optional(artifactState),
   gear: gearState, journey: journeyState, formation: optional(formation),
   realmHistory,
   realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
@@ -314,6 +331,9 @@ export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>
 export type CultivationInput =
+  | { action: 'artifact-draw'; artifact: CultivationArtifact; price: number }
+  | { action: 'artifact-convert'; realm: number; pill: string; grade: number }
+  | { action: 'artifact-designate'; region: number; event: CultivationMirrorEvent }
   | { action: 'meditate'; active: boolean }
   | { action: 'formation-upgrade'; level: number; cost: number; realm?: number }
   | { action: 'refine'; realm: number; pill: string; grade: number; recipe?: string }
@@ -386,6 +406,14 @@ export async function writeCultivationReceipt(input: CultivationInput, key: stri
   }))
   if (result.action !== action) return invalid()
   const message = string(result.message)
+  if (input.action === 'artifact-draw') {
+    if (result.artifact !== input.artifact || typeof result.won !== 'boolean'
+      || result.paidPoints !== input.price || !natural(result.weeklyUsed)) return invalid()
+  }
+  if (input.action === 'artifact-convert') {
+    if (result.realm !== input.realm || result.pill !== input.pill || result.grade !== 4
+      || result.spentGrade !== input.grade || result.quantity !== 1) return invalid()
+  }
   if (input.action !== 'refine' || (result.pill === undefined && result.grade === undefined && result.quantity === undefined)) {
     return { message, refined: null }
   }

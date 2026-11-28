@@ -14,9 +14,10 @@ const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
   refined?: Stack | null; refining?: boolean
 }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number]; 'show-stock': [realm: number, pill: string, grade: number] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; artifact: []; 'show-region': [region: number]; 'show-stock': [realm: number, pill: string, grade: number] }>()
 const selected = defineModel<string>('pill', { required: true })
 const grade = defineModel<number>('grade', { required: true })
+watch(grade, value => { if (!props.catalog.catalysts[value]) grade.value = 0 }, { immediate: true })
 const recipeGroup = useId()
 const cost = ref<InstanceType<typeof MaterialCost> | null>(null)
 const room = ref<'furnace' | 'supplies'>('furnace')
@@ -56,6 +57,7 @@ function refine() {
     <nav class="cult-tools" aria-label="丹房操作">
       <button type="button" :aria-pressed="room === 'furnace'" @click="room = 'furnace'">炼丹</button>
       <button type="button" :aria-pressed="room === 'supplies'" @click="room = 'supplies'">药材与合成</button>
+      <button v-if="catalog.artifacts && player.artifacts" type="button" @click="emit('artifact')">丹瓶点化</button>
     </nav>
     <section v-if="room === 'furnace'" class="cult-panel furnace">
       <div class="furnace-scroll">

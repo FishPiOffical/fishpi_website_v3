@@ -41,11 +41,14 @@ const pillNotes: Record<string, string | undefined> = {
 export function cultivationPillSections(catalog: CultivationCatalog, pill: string, realm: number, grade?: number): ItemHintSection[] {
   const recipe = catalog.pills.find(row => row.id === pill)
   if (!recipe) return [{ title: '用途', rows: [{ text: '当前目录未提供这颗丹药的用途。' }] }]
+  const origin = catalog.artifacts && (grade === undefined || grade === 4)
+    ? [{ title: '神品来源', rows: [{ text: '用凝霞丹瓶点化同境阶的上品或极品丹药。' }] }] : []
   if (pill === 'entry' && realm === 0) {
     return [
       { title: '用途', rows: [{ text: '炼气大圆满后，在行囊服用一枚筑基丹即可开启突破。' }] },
       { title: '品级药效', rows: [{ label: grade === undefined ? undefined : catalog.grades[grade], grade,
-        text: '首次筑基固定成功，四品都是 100%，下品即可开启。' }] },
+        text: '首次筑基固定成功，各品都是 100%，下品即可开启。' }] },
+      ...origin,
     ]
   }
   const description = pill === 'entry' ? '本境大圆满后，在行囊服用一枚即可开启大突破。' : recipe.description
@@ -62,7 +65,7 @@ export function cultivationPillSections(catalog: CultivationCatalog, pill: strin
   }
   const note = Object.hasOwn(pillNotes, pill) && pillNotes[pill]
   if (note) sections.push({ title: '使用条件', rows: [{ text: note }] })
-  return sections
+  return [...sections, ...origin]
 }
 
 export function inventoryPill(catalog: CultivationCatalog, player: CultivationState, stack: Stack): InventoryPillView {

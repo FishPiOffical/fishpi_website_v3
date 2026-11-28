@@ -95,7 +95,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
   '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais, './FormationStone.vue': stone }),
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
-  '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
+  '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time, './JourneyPage.vue': journeyPage }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
   '@/components/cultivation/AlchemyPanel.vue': alchemy,
   '@/components/cultivation/InventoryPanel.vue': await inventoryPanelModule(),
@@ -683,6 +683,25 @@ try {
   await click(action('前往山海驿站'))
   assert.equal(document.querySelector('.workspace-head h2').textContent, '山海驿站')
   assert.equal(writes.length, beforeAffairs + 3, '其余洞府导航与读取都没有写入')
+  const reflection = { ...pages[0], story: '携搭子重游竹桥', travelers: { hostName: '子云', guestName: '月樵' } }
+  Object.assign(game.state.journey, { pages, reflections: [reflection], framed: '0/foot' })
+  await click(action('同行手记'))
+  const editions = dialog().querySelector('.station-journal select:not([name])')
+  editions.value = 'mirror:foot'
+  editions.dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
+  assert.match(dialog().querySelector('.journey-page').textContent, /携搭子重游竹桥.*月樵/)
+  await click(action('装裱留影'))
+  assert.deepEqual(writes.at(-1), { action: 'trip-frame', page: 'mirror:0/foot' })
+  game.state.journey.framed = 'mirror:0/foot'
+  await openHome()
+  await enterAffairs()
+  assert.match(wall().getAttribute('aria-description'), /月樵/)
+  await click(action('换画'))
+  assert.equal(dialog().querySelector('[data-page-key][aria-current=true]').dataset.pageKey, 'mirror:0/foot')
+  assert.match(dialog().querySelector('[data-page-key="0/foot"]').getAttribute('aria-label'), /首游/)
+  await click(dialog().querySelector('[data-page-key="0/foot"]'))
+  assert.deepEqual(writes.at(-1), { action: 'trip-frame', page: '0/foot' }, '留影与首游可以分别装裱')
   await openHome()
   assert.equal(document.querySelector('.formation-entry'), null, '旧服缺阵法目录时保留原洞府')
   game.state = player()

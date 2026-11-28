@@ -30,13 +30,17 @@ const atlas = computed(() => props.catalog.world.regions.map(map => {
   const routes = guide.value.routes.map(r => ({
     ...r,
     page: journal.value.pages.find(p => p.region === map.id && p.route === r.id),
+    reflection: journal.value.reflections?.find(p => p.region === map.id && p.route === r.id),
   }))
   return { ...map, routes, collected: routes.filter(r => r.page).length }
 }))
 const selectedMap = computed(() => atlas.value.find(map => map.id === region.value))
 const selectedPeer = computed(() => journal.value.partners.find(p => p.id === peer.value))
-const journalEntry = computed(() => selectedMap.value?.routes.find(r => r.id === journalRoute.value)
+const journalEntry = computed(() => selectedMap.value?.routes.find(r => r.id === journalRoute.value || 'mirror:' + r.id === journalRoute.value)
   ?? selectedMap.value?.routes.find(r => r.page) ?? selectedMap.value?.routes[0])
+const viewingReflection = computed(() => Boolean(journalEntry.value?.reflection && journalRoute.value.startsWith('mirror:')))
+const displayedPage = computed(() => viewingReflection.value ? journalEntry.value?.reflection : journalEntry.value?.page)
+const displayedKey = computed(() => (viewingReflection.value ? 'mirror:' : '') + region.value + '/' + journalEntry.value?.id)
 const gardenSeed = computed(() => guide.value.seeds.find(s => s.region === (gardenRegion.value ?? journal.value.plot?.region))
   ?? guide.value.seeds.find(s => journal.value.seeds.includes(s.region) && !owned.value.has(s.dye))
   ?? guide.value.seeds.find(s => s.region === props.player.world.region) ?? guide.value.seeds[0])
@@ -67,6 +71,7 @@ function routeDetail(r: typeof atlas.value[number]['routes'][number]) {
   const title = '《' + routeLabel(region.value, r.id) + '》'
   return [r.description, needs.length && '路线条件 · ' + needs.join('，'),
     knownRoute(r.id) ? (r.page ? '已收录' + title + '，重游保留首游画页。' : '首次走完可收录画页' + title + '。') : '当前版本暂未开放这条路线。',
+    r.page && props.player.artifacts?.owned.includes('mirror') && '山海留影镜会另存最近一次重游。',
   ].filter(Boolean).join('\n')
 }
 const blockedReason = computed(() => {
@@ -165,14 +170,17 @@ function planRoute(id: string) {
       <label class="station-field">目的地<select v-model="region" name="region">
         <option v-for="map in atlas" :key="map.id" :value="map.id">{{ map.name }} · {{ map.collected }}/{{ map.routes.length }}{{ map.id > player.realm ? '（未解锁）' : '' }}</option>
       </select></label>
-      <label class="station-field">旅行画页<select :value="journalEntry.id" @change="journalRoute = ($event.target as HTMLSelectElement).value">
-        <option v-for="r in selectedMap.routes" :key="r.id" :value="r.id">{{ r.name }} · {{ r.page ? '已收录' : '未收录' }}</option>
+      <label class="station-field">旅行画页<select aria-label="旅行画页" :value="viewingReflection ? 'mirror:' + journalEntry.id : journalEntry.id" @change="journalRoute = ($event.target as HTMLSelectElement).value">
+        <template v-for="r in selectedMap.routes" :key="r.id">
+          <option :value="r.id">{{ r.name }} · {{ r.reflection ? '首游画页' : r.page ? '已收录' : '未收录' }}</option>
+          <option v-if="r.reflection" :value="'mirror:' + r.id">{{ r.name }} · 最近重游留影</option>
+        </template>
       </select></label>
       <small>已收录 {{ pagesCollected }} / {{ atlas.length * guide.routes.length }} 张</small>
-      <JourneyPage v-if="journalEntry.page" :page="journalEntry.page" :catalog="catalog" />
+      <JourneyPage v-if="displayedPage" :page="displayedPage" :catalog="catalog" />
       <p v-else>首次走完{{ selectedMap.name }}的「{{ journalEntry.name }}」，即可收录这张画页。</p>
       <div class="cult-actions">
-        <button v-if="journalEntry.page" type="button" :disabled="locked" @click="emit('command',{action:'trip-frame',page:journal.framed === region+'/'+journalEntry.id ? '' : region+'/'+journalEntry.id})">{{ journal.framed === region+'/'+journalEntry.id ? '收起画页' : '装裱画页' }}</button>
+        <button v-if="displayedPage" type="button" :disabled="locked" @click="emit('command',{action:'trip-frame',page:journal.framed === displayedKey ? '' : displayedKey})">{{ journal.framed === displayedKey ? '收起画页' : viewingReflection ? '装裱留影' : '装裱画页' }}</button>
         <button type="button" @click="planRoute(journalEntry.id)">{{ journalEntry.page ? '重游这条路线' : '查看这条路线' }}</button>
       </div>
     </div>

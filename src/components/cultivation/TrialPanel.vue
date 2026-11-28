@@ -17,7 +17,7 @@ const full = computed(() => props.player.threshold > 0 && props.player.xp === pr
 const cooling = computed(() => trial.value.readyAt > props.player.serverNow)
 const canAttempt = computed(() => !props.player.ascended && full.value && trial.value.opened && !cooling.value)
 const options = computed(() => trial.value.options.filter(o => o.quantity > 0 && ['guard', 'violet'].includes(o.guard)
-  && Number.isInteger(o.grade) && o.grade >= 0 && o.grade <= 3))
+  && Number.isInteger(o.grade) && o.grade >= 0 && o.grade < props.catalog.grades.length))
 const keyOf = (o: Guard) => o.guard + '-' + o.grade
 const pillName = (pill: string) => cultivationPillName(props.catalog, pill, props.player.realm)
 const fullName = (o: Guard) => (props.catalog.grades[o.grade] || '') + pillName(o.guard)

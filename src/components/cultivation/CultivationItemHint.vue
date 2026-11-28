@@ -163,4 +163,5 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
 .hint-label[data-grade="1"] { color: #92e5bc; }
 .hint-label[data-grade="2"] { color: #ddbafa; }
 .hint-label[data-grade="3"] { color: #ffce77; }
+.hint-label[data-grade="4"] { color: #ffb0a6; border-color: #efc27d; }
 </style>

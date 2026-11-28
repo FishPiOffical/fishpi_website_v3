@@ -22,7 +22,7 @@ const props = defineProps<{
   practiceVisit?: PetPracticeVisit
   initialRegion?: number; initialPath?: 'footprints' | 'scent'; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; 'show-trip': [region: number, route: string] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string] }>()
 const world = computed(() => props.player.world)
 const playerLook = computed(() => playerLookFromGear(props.player.gear))
 const playerDye = computed(() => dyeColor(props.catalog, outfitDye(props.catalog, wornOutfit(playerLook.value), props.player.gear.equipped.dye)))
@@ -246,6 +246,7 @@ function enterRegion() {
           <button class="station-link" type="button" @click="emit('show-trip', destination, 'foot')">{{ previewRegion?.name }}驿站路线 ›</button>
         </template>
         <div v-show="section === 'explore'">
+          <button v-if="catalog.artifacts && player.artifacts && destination <= player.realm" class="station-link" type="button" @click="emit('artifact', destination)">山海留影镜 · 指定奇遇 ›</button>
           <RegionExplore ref="exploreForm" v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked" :specialties="catalog.petSpecialties"
             :initial-path="initialRegion === destination ? initialPath : undefined" @command="emit('command', $event)" />
           <template v-if="visitMatches && destination === world.region">

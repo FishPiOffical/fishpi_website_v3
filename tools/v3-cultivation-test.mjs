@@ -517,6 +517,9 @@ for (const [chosen, nextChoice] of [
   [{ action: 'use', realm: 0, pill: 'qi', grade: 3 }, { action: 'use', realm: 0, pill: 'qi', grade: 0 }],
   [{ action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 }, { action: 'breakthrough', realm: 8 }],
   [{ action: 'trip-frame', page: '1/cart' }, { action: 'trip-frame', page: '0/foot' }],
+  [{ action: 'artifact-draw', artifact: 'bottle', price: 256 }, { action: 'artifact-draw', artifact: 'mirror', price: 256 }],
+  [{ action: 'artifact-convert', realm: 1, pill: 'qi', grade: 2 }, { action: 'artifact-convert', realm: 1, pill: 'qi', grade: 3 }],
+  [{ action: 'artifact-designate', region: 0, event: 'ore' }, { action: 'artifact-designate', region: 0, event: 'healer' }],
   [{ action: 'garden-harvest' }, { action: 'garden-harvest' }],
 ]) {
   const attempts = []
@@ -525,7 +528,9 @@ for (const [chosen, nextChoice] of [
     if (path !== '/api/v3/me/cultivation/' + action) return requestState(path, init)
     attempts.push({ key: init.headers['Idempotency-Key'], input: JSON.parse(init.body) })
     if (attempts.length === 1) throw new ApiError('回执未到达', 0, 'offline')
-    return { code: 0, data: { action, message: '已结算' } }
+    const result = action === 'artifact-draw' ? { artifact: 'bottle', won: false, weeklyUsed: 5, paidPoints: 256 }
+      : action === 'artifact-convert' ? { realm: 1, pill: 'qi', grade: 4, quantity: 1, spentGrade: 2 } : {}
+    return { code: 0, data: { action, ...result, message: '已结算' } }
   }
   await game.submit(chosen)
   await game.submit(nextChoice)

@@ -10,6 +10,8 @@ import CultivationJournal from '@/components/cultivation/CultivationJournal.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
 import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
+import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
+import type { CultivationArtifact } from '@/api/v3-cultivation'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
@@ -38,9 +40,16 @@ const destinations = [
 ] as const
 const journals = ['修行记录', '九境历程', '九境见闻', '图录拓印', '境界总览'] as const
 type JournalSection = typeof journals[number]
-type HomeTool = JournalSection | '修行手记' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息' | '聚灵阵'
+type HomeTool = JournalSection | '修行手记' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息' | '聚灵阵' | '洞府神器'
 const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
+const artifactTarget = ref<CultivationArtifact>('bottle')
+const artifactRegion = ref<number>()
+function openArtifact(target: CultivationArtifact, region?: number) {
+  artifactTarget.value = target
+  artifactRegion.value = region
+  openHomeTool('洞府神器')
+}
 const mounted = ref(false)
 const workspace = computed(() => tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, string>> = {
@@ -63,7 +72,7 @@ function goHome() {
   tab.value = '洞府'
 }
 function openHomeTool(tool: HomeTool, focusId?: string) {
-  if ((tool === '渡劫调息' || tool === '洞府事务' || tool === '洞府灵圃' || tool === '修行手记' || tool === '聚灵阵') && tab.value === '洞府' && game.state
+  if ((tool === '渡劫调息' || tool === '洞府事务' || tool === '洞府灵圃' || tool === '修行手记' || tool === '聚灵阵' || tool === '洞府神器') && tab.value === '洞府' && game.state
     && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
   gardenRegion.value = undefined
   tab.value = '洞府'
@@ -201,6 +210,11 @@ function schedule() {
     return
   }
   const deadlines: number[] = []
+  if (workspace.value === '洞府神器' && state.artifacts) {
+    deadlines.push(state.artifacts.weekResetsAt, state.artifacts.nextBottleChargeAt)
+    const day = 86_400_000
+    deadlines.push(state.serverNow + day - (state.serverNow + 8 * 3_600_000) % day)
+  }
   if (backgroundInterval.value) deadlines.push(state.serverNow + backgroundInterval.value)
   if (tab.value === '洞府' && state.formation && game.catalog?.formation && state.formation.level > 0) {
     if (state.formation.remainingMs && state.formation.mode !== 'idle' && !state.ascended && state.xp < state.threshold) {
@@ -248,7 +262,7 @@ watch(tab, name => {
   if (name !== '洞府') homeTool.value = undefined
   if (game.state && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
 })
-watch([tab, () => game.state, () => game.loading, () => game.busy, () => game.pending], schedule, { flush: 'post' })
+watch([workspace, () => game.state, () => game.loading, () => game.busy, () => game.pending], schedule, { flush: 'post' })
 onMounted(() => {
   mounted.value = true
   routeTarget()
@@ -263,6 +277,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
     <header class="cult-header">
       <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><h1 id="cultivation-title">灵宠修仙</h1></div>
       <nav v-if="mounted && game.state && game.catalog" class="abode-links" aria-label="洞府">
+        <button v-if="game.state.artifacts && game.catalog.artifacts" type="button" aria-haspopup="dialog" @click="openArtifact('bottle')">洞府神器</button>
         <button type="button" aria-haspopup="dialog" @click="openHomeTool('渡劫调息')">渡劫调息</button>
         <button type="button" aria-haspopup="dialog" title="挂画、灵宠与灵圃" @click="openHomeTool('洞府事务')">洞府事务</button>
         <button type="button" aria-haspopup="dialog" title="修行记录、九境历程与收藏" @click="openHomeTool('修行手记')">修行手记</button>
@@ -338,7 +353,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               <div v-else-if="homeTool === '洞府灵宠' || homeTool === '洞府灵圃'" class="affairs-back">
                 <button type="button" @click="openHomeTool('洞府事务', homeTool === '洞府灵圃' ? 'abode-open-garden' : 'abode-open-pet')">返回洞府事务</button>
               </div>
-              <FormationPanel v-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
+              <ArtifactPanel v-if="homeTool === '洞府神器'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-artifact="artifactTarget"
+                :initial-region="artifactRegion" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
+              <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
                 @inventory="openStock" @map="r => openMap(r, undefined, 'explore')" />
@@ -369,11 +386,13 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               :stock-realm="stockRealm" :pill="alchemyPill" :grade="alchemyGrade" @command="game.submit"
               @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="tab = '丹房'" />
             <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
+              @artifact="openArtifact('bottle')"
               :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
+              @artifact="r => openArtifact('mirror', r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
           </div>
           <CultivationItemHint v-if="!interrupted" :key="game.owner + '/' + workspace" :host="workspaceBody" />

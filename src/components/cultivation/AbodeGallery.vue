@@ -7,23 +7,30 @@ const props = defineProps<{ catalog: CultivationCatalog; player: CultivationStat
 const emit = defineEmits<{ command: [input: CultivationInput]; station: [region: number, route: string] }>()
 const journal = computed(() => props.player.journey)
 const pageKey = (page: CultivationJourneyPage) => page.region + '/' + page.route
-const framed = computed(() => journal.value.pages.find(page => pageKey(page) === journal.value.framed))
+const frames = computed(() => journal.value.pages.flatMap(page => {
+  const key = pageKey(page)
+  const reflection = journal.value.reflections?.find(item => pageKey(item) === key)
+  return reflection
+    ? [{ key, page, label: '首游' }, { key: 'mirror:' + key, page: reflection, label: '重游留影' }]
+    : [{ key, page, label: '' }]
+}))
+const framed = computed(() => frames.value.find(frame => frame.key === journal.value.framed))
 const choosing = ref(false), group = ref(0)
 const perGroup = 3
-const groups = computed(() => Math.ceil(journal.value.pages.length / perGroup))
+const groups = computed(() => Math.ceil(frames.value.length / perGroup))
 const visibleGroup = computed(() => Math.max(0, Math.min(group.value, groups.value - 1)))
-const choices = computed(() => journal.value.pages.slice(visibleGroup.value * perGroup, (visibleGroup.value + 1) * perGroup))
+const choices = computed(() => frames.value.slice(visibleGroup.value * perGroup, (visibleGroup.value + 1) * perGroup))
 const toggle = ref<HTMLButtonElement | null>(null)
 function toggleChoices() {
   if (!choosing.value) {
-    const index = journal.value.pages.findIndex(page => pageKey(page) === journal.value.framed)
+    const index = frames.value.findIndex(frame => frame.key === journal.value.framed)
     group.value = Math.floor(Math.max(0, index) / perGroup)
   }
   choosing.value = !choosing.value
 }
 function hang(page: string) {
   if (props.locked || page === journal.value.framed) return
-  if (page && !journal.value.pages.some(item => pageKey(item) === page)) return
+  if (page && !frames.value.some(frame => frame.key === page)) return
   choosing.value = false
   emit('command', { action: 'trip-frame', page })
   nextTick(() => toggle.value?.focus({ preventScroll: true }))
@@ -42,13 +49,13 @@ function hang(page: string) {
 
     <div v-if="choosing && journal.pages.length" class="gallery-picker" role="group" aria-label="选择挂画" data-hint-group>
       <div class="gallery-choices">
-        <JourneyPage v-for="page in choices" :key="pageKey(page)" :catalog="catalog" :page="page" v-slot="{ title, art, detail }">
-          <button type="button" class="gallery-choice" :data-page-key="pageKey(page)" :data-item-name="title" :aria-description="detail"
-            :aria-label="title" :aria-current="journal.framed === pageKey(page) ? 'true' : undefined"
-            :aria-disabled="locked || journal.framed === pageKey(page)" data-dismiss-hint @click="hang(pageKey(page))">
+        <JourneyPage v-for="frame in choices" :key="frame.key" :catalog="catalog" :page="frame.page" v-slot="{ title, art, detail }">
+          <button type="button" class="gallery-choice" :data-page-key="frame.key" :data-item-name="title" :aria-description="detail"
+            :aria-label="[title, frame.label].filter(Boolean).join(' · ')" :aria-current="journal.framed === frame.key ? 'true' : undefined"
+            :aria-disabled="locked || journal.framed === frame.key" data-dismiss-hint @click="hang(frame.key)">
             <img v-if="art" :src="art" width="116" height="76" alt="">
-            <strong>{{ title }}</strong>
-            <small v-if="journal.framed === pageKey(page)">已挂</small>
+            <strong>{{ title }}</strong><span v-if="frame.label" class="frame-edition">{{ frame.label }}</span>
+            <small v-if="journal.framed === frame.key">已挂</small>
           </button>
         </JourneyPage>
       </div>
@@ -58,10 +65,10 @@ function hang(page: string) {
         <button type="button" aria-label="下一组画页" :disabled="visibleGroup === groups - 1" @click="group = visibleGroup + 1">›</button>
       </div>
     </div>
-    <JourneyPage v-else-if="framed" :catalog="catalog" :page="framed" v-slot="{ title, art, detail }">
-      <figure class="gallery-wall" tabindex="0" :data-item-name="title" :aria-label="title" :aria-description="detail">
+    <JourneyPage v-else-if="framed" :catalog="catalog" :page="framed.page" v-slot="{ title, art, detail }">
+      <figure class="gallery-wall" tabindex="0" :data-item-name="title" :aria-label="[title, framed.label].filter(Boolean).join(' · ')" :aria-description="detail">
         <img v-if="art" :src="art" width="640" height="320" alt="">
-        <figcaption>{{ title }}</figcaption>
+        <figcaption>{{ title }}<span v-if="framed.label" class="frame-edition"> · {{ framed.label }}</span></figcaption>
       </figure>
     </JourneyPage>
     <div v-else class="gallery-empty">
@@ -70,7 +77,7 @@ function hang(page: string) {
       <small v-else-if="!journal.pages.length">走完一条驿站路线可获得首张画页</small>
     </div>
     <footer class="gallery-foot">
-      <span>已收藏 {{ journal.pages.length }} 张</span>
+      <span>已收藏 {{ journal.pages.length }} 张<template v-if="journal.reflections?.length"> · 留影 {{ journal.reflections.length }} 张</template></span>
       <button v-if="journal.pages.length" type="button" @click="emit('station', player.world.region, 'foot')">去驿站集画</button>
       <button v-if="journal.framed" type="button" :disabled="locked" @click="hang('')">收起画页</button>
     </footer>
@@ -107,6 +114,7 @@ function hang(page: string) {
 .gallery-choices .gallery-choice { display: flex; align-items: stretch; flex-direction: column; position: relative; gap: .25rem; padding: .2rem .2rem .35rem; }
 .gallery-choice img { width: 100%; height: auto; aspect-ratio: 1.55; max-height: 5.4rem; object-fit: cover; border-radius: .2rem; }
 .gallery-choice strong { margin-block: auto; color: var(--cult-ink); font: 600 .85rem/1.35 var(--cult-display); overflow-wrap: anywhere; }
+.frame-edition { font-size: .78rem; }
 .gallery-choice[aria-current] { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
 .gallery-choice small { position: absolute; inset: .3rem .3rem auto auto; margin: 0; padding: .04rem .22rem; border-radius: .2rem; background: #214438; color: #fff9e8; font-size: .72rem; }
 .gallery-pager { justify-content: center; font-size: .85rem; color: var(--cult-reading); }
