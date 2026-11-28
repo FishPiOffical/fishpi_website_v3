@@ -35,8 +35,10 @@ const art = {
 }
 const look = await moduleFrom(source('CultivationLook.vue'), art)
 const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
+const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './usePetClock': moduleUrl('export function petDuration() {}') })
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
   ...art, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+  './PetHomeGrowth.vue': await moduleFrom(source('PetHomeGrowth.vue'), { '@/components/pets/petActivityStatus': petLabels }),
   './RegionExplore.vue': await moduleFrom(source('RegionExplore.vue')),
   '@/utils/time': await moduleFrom(new URL('../src/utils/time.ts', import.meta.url).pathname),
 }))).default
@@ -272,18 +274,35 @@ try {
   locked.value = false; await nextTick()
   modeButton('撤离首领战').click(); await nextTick()
   assert.deepEqual(writes.at(-1), { action: 'boss-leave' })
+  const homeGrowth = { petId: 'old-pet', petName: '阿团', experience: 1, skillExperience: 0, archived: false }
   trip.value.recent = [
-    { kind: 'battle', region: 0, at: 1, rewarded: true, message: '击退竹影狼', reward: {
+    { kind: 'battle', region: 0, at: 1, rewarded: true, message: '击退竹影狼', homeGrowth, reward: {
       herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0,
     } },
     { kind: 'encounter', region: 1, at: 2, rewarded: false, message: '旧日见闻' },
+    { kind: 'encounter', region: 0, at: 3, rewarded: true, message: '采到灵植',
+      homeGrowth: { ...homeGrowth, skillId: 'knowledge', neededHomeExperience: 4 } },
   ]
+  world.value.bossReports = [{ region: 0, generation: 14, at: 4, outcome: 'victory', rewarded: true,
+    homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', skillExperience: 1 } },
+  { region: 0, generation: 15, at: 5, outcome: 'victory', rewarded: true,
+    homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', neededHomeExperience: 8 } }]
+  world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 1, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
+    homeGrowth: { ...homeGrowth, skillId: 'knowledge', skillExperience: 1 } }]
   await nextTick()
   const log = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('历练见闻'))
   assert.match(log.textContent, /青狼牙\s*×\s*4/)
   assert.match(log.textContent, /灵石\s*×\s*100/)
   assert.ok(!log.textContent.includes('云纹灵骨'), '查看另一地区时仍然按事件产地显示掉落')
   assert.ok(log.textContent.includes('旧日见闻'))
+  const row = text => [...log.querySelectorAll('li')].find(li => li.textContent.includes(text)).textContent
+  assert.match(row('击退竹影狼'), /阿团 · 家园经验 \+1。/)
+  assert.match(row('采到灵植'), /知识经验 \+0。\s*在家园再学 4 点知识经验/)
+  assert.doesNotMatch(row('旧日见闻'), /家园经验/)
+  assert.match(document.body.textContent, /阿团（已归入旧宠档案） · 家园经验 \+3，体能经验 \+1。/)
+  assert.doesNotMatch(document.body.textContent, /在家园再学 8 点/, '旧宠的历史记录不提示回家补学')
+  const lootHistory = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('近期历练收获'))
+  assert.match(lootHistory.textContent, /阿团 · 家园经验 \+1，知识经验 \+1。/)
 
 } finally {
   app.unmount()

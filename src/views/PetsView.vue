@@ -83,7 +83,7 @@ async function rename() {
     if (await pets.rename(normalizePetName(renameDraft.value))) editingName.value = false
   } catch (error) { nameError.value = error instanceof Error ? error.message : '请检查宠物名字' }
 }
-function load() { if (mounted.value && auth.isLoggedIn && !document.hidden) void pets.ensureLoaded() }
+function load() { if (mounted.value && auth.isLoggedIn && !document.hidden) void pets.ensureLoaded({ refreshState: true }) }
 async function navigate(target: PetHomeTarget, focusPanel = true) {
   // 用户主动切换分区后，不让较晚完成的初次读取重新抢回活动区。
   activityRouteIntent = null

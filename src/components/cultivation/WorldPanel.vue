@@ -6,6 +6,7 @@ import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
+import PetHomeGrowth from './PetHomeGrowth.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
 import { faceDescription, outfitDye, playerLookFromGear, wornOutfit } from './paperDoll'
 import { dyeColor } from './itemArt'
@@ -188,6 +189,7 @@ function enterRegion() {
           <div><small>{{ catalog.world.regions.find(r => r.id === entry.region)?.name }} · {{ entry.kind === 'battle' ? '遇怪' : '奇遇' }} · {{ formatDateTime(entry.at) }}</small>
             {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
             <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
+            <PetHomeGrowth v-if="entry.rewarded && entry.homeGrowth" :receipt="entry.homeGrowth" />
             <small v-if="entry.reward">{{ rewardItems(entry.region, entry.reward) }}</small></div>
         </li></ol>
       </details>
@@ -196,6 +198,7 @@ function enterRegion() {
           <div><strong>{{ catalog.world.regions.find(r => r.id === battle.region)?.eliteName }} · {{ battle.outcome === 'victory' ? '首领已击败' : '力竭退场' }}</strong>
             <small>{{ formatDateTime(battle.at) }} · {{ battle.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
             <PetBattleHelp v-if="battle.petReport" :report="battle.petReport" :realm="tier(battle.region)" />
+            <PetHomeGrowth v-if="battle.rewarded && battle.homeGrowth" :receipt="battle.homeGrowth" />
           </div>
         </li></ol>
       </details>
@@ -205,6 +208,7 @@ function enterRegion() {
       <details v-if="world.recent.length"><summary>近期历练收获</summary>
         <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
           <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · {{ rewardItems(event.realm, event) }}</small>
+            <PetHomeGrowth v-if="event.homeGrowth" :receipt="event.homeGrowth" />
             <small v-if="event.legacyMain">旧主材 × {{ event.legacyMain }}</small>
           </div>
         </li></ul>

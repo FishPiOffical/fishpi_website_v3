@@ -174,6 +174,12 @@ assert.equal(writes().length, 1)
 assert.deepEqual(Channel.all.at(-1).messages, [{ type: 'changed', owner: 'A' }])
 console.log('PASS 领养成功后只重读聚合状态，重复点击无额外写入，跨标签只传失效元数据')
 
+const beforeReturn = calls.length
+serverState.pet.experience += 3
+await Promise.all([store.ensureLoaded({ refreshState: true }), store.ensureLoaded()])
+assert.equal(calls.length, beforeReturn + 1, '从历练回到家园只重读一次宠物状态')
+assert.equal(store.pet.experience, serverState.pet.experience, '显示家园实际入账后的经验')
+
 let purchase = deferred()
 handler = (path, options) => options?.method ? purchase.promise : success(path, options)
 const purchasing = store.buyFood(1)

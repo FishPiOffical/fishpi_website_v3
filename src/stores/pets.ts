@@ -336,7 +336,7 @@ export const usePetsStore = defineStore('pets', () => {
       }
     } catch { /* 禁用跨页通道时，重新聚焦仍会读取当前状态。 */ }
   }
-  async function ensureLoaded() {
+  async function ensureLoaded({ refreshState = false } = {}) {
     if (!active()) return
     listen()
     if (offline.value) {
@@ -346,7 +346,7 @@ export const usePetsStore = defineStore('pets', () => {
       return
     }
     await Promise.all([
-      !attempted ? loadState() : stateFlight,
+      !attempted || (refreshState && !busy.value) ? loadState() : stateFlight,
       !catalogAttempted ? reloadCatalog() : catalogFlight,
     ])
   }

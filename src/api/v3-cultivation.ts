@@ -109,8 +109,15 @@ const journeyState = fields({ partners: array(fields({ id: string, name: string 
 const encounterOdds = fields({ herbs: natural, ore: natural, healer: natural })
 const petSpecialty = fields({ species: string, speciesName: string, name: string, normal: string, encounter: string, boss: string,
   encounterOdds, combatSkill: optional(string), fieldSkill: optional(string) })
-const petGrowth = fields({ level: natural, combatSkill: string, combatExperience: natural, fieldSkill: string,
+const readPetGrowth = fields({ level: natural, combatSkill: string, combatExperience: natural, fieldSkill: string,
   fieldExperience: natural, combatBonus: natural, fieldBonus: natural, encounterOdds, nextTraining: string })
+function petGrowth(value: unknown): ReturnType<typeof readPetGrowth> & { combatHomeExperience?: number; fieldHomeExperience?: number } {
+  const growth = readPetGrowth(value), row = record(value)
+  if (row.combatHomeExperience === undefined && row.fieldHomeExperience === undefined) return growth
+  const combat = natural(row.combatHomeExperience), field = natural(row.fieldHomeExperience)
+  if (combat > growth.combatExperience || field > growth.fieldExperience) return invalid()
+  return { ...growth, combatHomeExperience: combat, fieldHomeExperience: field }
+}
 export type CultivationPetGrowth = ReturnType<typeof petGrowth>
 const readPetReport = fields({ species: string, name: string, opening: natural, pursuit: natural, armorBreak: natural,
   wave: natural, blocked: natural, convertedBeast: natural, convertedHerb: natural, usedTide: boolean })
@@ -123,6 +130,16 @@ function petReport(value: unknown): ReturnType<typeof readPetReport> & { growthD
   return { ...report, growthDamage: damage, growthBlocked: blocked }
 }
 export type CultivationPetReport = ReturnType<typeof petReport>
+const readHomeGrowth = fields({ petId: string, petName: string, experience: natural, skillExperience: natural,
+  archived: boolean, skillId: optional(string), neededHomeExperience: optional(natural) })
+function homeGrowth(value: unknown) {
+  const receipt = readHomeGrowth(value)
+  if (!receipt.petId || !receipt.petName || (!receipt.skillId && receipt.skillExperience > 0)) return invalid()
+  if (receipt.neededHomeExperience !== undefined
+    && (!receipt.skillId || receipt.skillExperience > 0 || receipt.neededHomeExperience === 0)) return invalid()
+  return receipt
+}
+export type CultivationHomeGrowth = ReturnType<typeof homeGrowth>
 const combatStats = { hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
   won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
 const battleReport = fields(combatStats)
@@ -185,7 +202,8 @@ const trail = oneOf('footprints', 'scent')
 const expedition = fields({
   region: natural, path: trail, companion: homeCompanion, feed: boolean, preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
   battles: natural, encounters: natural, recent: array(fields({
-    at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean, reward: optional(loot), petReport: optional(petReport),
+    at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean,
+    reward: optional(loot), petReport: optional(petReport), homeGrowth: optional(homeGrowth),
   })),
 })
 const groveEntry = fields({ path: oneOf('footprints','scent'), title: string, story: string, at: natural, companion })
@@ -205,14 +223,14 @@ function encounterJournal(value: unknown) {
 const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, paperDoll })),
   bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
-    outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport) }))),
+    outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth) }))),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,
     autoBattle: optional(boolean), petReport: optional(petReport), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
   collection: array(fields({ realm: number, theme: number, name: string })),
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
-    catalysts: array(number), stones: number, at: number })),
+    catalysts: array(number), stones: number, at: number, homeGrowth: optional(homeGrowth) })),
   daily: fields({ date: string, ...quotas }),
   companion: optional(homeCompanion),
   groveJournal: (v: unknown) => v === undefined ? undefined : array(groveEntry)(v),

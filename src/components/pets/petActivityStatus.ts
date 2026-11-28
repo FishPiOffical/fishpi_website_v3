@@ -5,6 +5,8 @@ import { petDuration } from './usePetClock'
 export const petSkillNames: Record<PetSkillId, string> = {
   vitality: '体能', exploration: '探索', knowledge: '知识', expression: '表达', crafting: '手作', kindness: '亲和',
 }
+const skillLabels = new Map(Object.entries(petSkillNames))
+export const petSkillName = (id: string) => skillLabels.get(id) ?? id
 
 export const petJobNames: Record<string, string> = {
   'delivery-assistant': '配送见习', 'trail-assistant': '巡游向导', 'library-assistant': '图书助理',

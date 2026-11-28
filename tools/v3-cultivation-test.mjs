@@ -263,6 +263,35 @@ fixture.world.groveJournal = [firstPage]
 assert.deepEqual((await readCultivation()).world.groveJournal[0].companion, pet, '换宠后旧手记保留同伴')
 fixture.world.companion = { ...pet, id: 'new-pet', name: '阿禾' }
 assert.equal((await readCultivation()).world.companion.name, '阿禾')
+const ordinaryGrowth = { petId: pet.id, petName: pet.name, experience: 1, skillExperience: 0, archived: false }
+const encounterGrowth = { ...ordinaryGrowth, skillId: 'knowledge', skillExperience: 1 }
+const bossGrowth = { ...ordinaryGrowth, experience: 3, archived: true, skillId: 'vitality', neededHomeExperience: 4 }
+const entry = { at: 1000, region: 0, kind: 'battle', message: '青竹谷遇怪', rewarded: true }
+fixture.expedition = { region: 0, path: 'footprints', companion: null, feed: false, startedAt: 1, elapsedMs: 1,
+  battles: 2, encounters: 1, recent: [{ ...entry, homeGrowth: ordinaryGrowth }, { ...entry, kind: 'encounter', homeGrowth: encounterGrowth },
+    { ...entry, at: 1001, rewarded: false }, { ...entry, at: 1002 }] }
+fixture.world.bossReports = [{ at: 1003, region: 0, generation: 1, outcome: 'victory', rewarded: true, homeGrowth: bossGrowth }]
+const lootRow = { event: '竹影狼', realm: 0, herb: 0, beast: 4, legacyMain: 0, food: 0, catalysts: [1, 0, 0, 0], stones: 100, at: 1000 }
+fixture.world.recent = [lootRow, { ...lootRow, homeGrowth: ordinaryGrowth }]
+const settled = await readCultivation()
+assert.equal(settled.expedition.recent[0].homeGrowth.experience, 1)
+assert.equal(settled.expedition.recent[0].homeGrowth.skillId, undefined, '普通遇怪不造技能经验')
+assert.equal(settled.expedition.recent[1].homeGrowth.skillExperience, 1, '奇遇不依赖战斗贡献字段')
+assert.equal(settled.expedition.recent[2].homeGrowth, undefined)
+assert.equal(settled.expedition.recent[3].homeGrowth, undefined, '此前已获奖励的旧记录也不补造经验')
+assert.deepEqual(settled.world.bossReports[0].homeGrowth, bossGrowth)
+assert.equal(settled.world.recent[0].homeGrowth, undefined)
+assert.deepEqual(settled.world.recent[1].homeGrowth, settled.expedition.recent[0].homeGrowth)
+assert.notEqual(settled.world.bossReports[0].homeGrowth.petId, settled.world.companion.id)
+assert.deepEqual((await readCultivation()).expedition.recent, settled.expedition.recent, '重读以服务端原记录替换')
+for (const bad of [{ experience: -1 }, { skillExperience: 0.5 }, { archived: undefined },
+  { skillId: undefined, skillExperience: 1 }, { neededHomeExperience: 0 }, { skillExperience: 1, neededHomeExperience: 1 }]) {
+  fixture.world.bossReports[0].homeGrowth = { ...bossGrowth, ...bad }
+  await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+}
+delete fixture.expedition
+delete fixture.world.bossReports
+fixture.world.recent = []
 assert.equal((await readCultivation()).world.encounterJournal, undefined)
 const grovePage = { ...firstPage, region: 0 }
 const seaPage = { ...firstPage, region: 6, title: '星罗海的回声' }
@@ -339,6 +368,10 @@ globalThis.cultivationTest.request = requestState
 fixture.world.companion = homePet
 fixture.world.groveJournal = []
 assert.deepEqual((await readCultivation()).world.companion.growth, growth)
+fixture.world.companion = { ...homePet, growth: { ...growth, combatHomeExperience: 47, fieldHomeExperience: 46 } }
+assert.equal((await readCultivation()).world.companion.growth.fieldHomeExperience, 46)
+fixture.world.companion.growth.combatHomeExperience = growth.combatExperience + 1
+await assert.rejects(readCultivation, e => e.code === 'invalid_response')
 delete fixture.world.companion
 delete fixture.world.groveJournal
 
