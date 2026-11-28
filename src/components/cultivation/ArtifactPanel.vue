@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type { CultivationArtifact, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill } from '@/api/v3-cultivation'
+import type { CultivationArtifact, CultivationDrawGear, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill } from '@/api/v3-cultivation'
+import { gearArt } from './itemArt'
 import { formatDateTime } from '@/utils/time'
 import BottleConversion from './BottleConversion.vue'
 import ArtifactMirror from './ArtifactMirror.vue'
@@ -10,21 +11,27 @@ const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean; initialArtifact: CultivationArtifact; initialRegion?: number
   tabsHost?: HTMLElement | null; converted?: CultivationRefinedPill | null
 }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; fitting: [id: CultivationDrawGear] }>()
 const target = ref(props.initialArtifact)
 const directory = computed(() => props.catalog.artifacts)
 const state = computed(() => props.player.artifacts)
-const selected = computed(() => directory.value?.items.find(item => item.id === target.value))
-const owned = computed(() => state.value?.owned.includes(target.value))
+const targets = computed(() => [...directory.value?.items ?? [], ...directory.value?.gearTargets ?? []])
+const selected = computed(() => targets.value.find(item => item.id === target.value))
+const gearTarget = computed(() => directory.value?.gearTargets?.find(item => item.id === target.value))
+const piece = computed(() => gearTarget.value && props.catalog.gear.items.find(item => item.id === gearTarget.value!.id))
+const owned = computed(() => gearTarget.value ? props.player.gear.owned.some(item => item.id === target.value)
+  : state.value?.owned.some(id => id === target.value))
+const realmLocked = computed(() => !!gearTarget.value && props.player.realm < gearTarget.value.minRealm)
+const unlockRealm = computed(() => props.catalog.realms.find(realm => realm.id === gearTarget.value?.minRealm)?.name)
 const remaining = computed(() => Math.max(0, (directory.value?.weeklyLimit ?? 0) - (state.value?.weeklyUsed ?? 0)))
 const affordable = computed(() => directory.value ? Math.max(0, Math.floor(props.player.gear.points / directory.value.drawPrice)) : 0)
-const drawCount = computed(() => owned.value ? 0 : Math.min(affordable.value, remaining.value))
+const drawCount = computed(() => owned.value || realmLocked.value ? 0 : Math.min(affordable.value, remaining.value))
 const chance = computed(() => directory.value ? 100 / directory.value.oddsDenominator : 0)
 const cumulative = computed(() => directory.value && drawCount.value ? -Math.expm1(drawCount.value * Math.log1p(-1 / directory.value.oddsDenominator)) * 100 : 0)
 const confirming = ref(false)
 const startButton = ref<HTMLButtonElement>()
 const cancelButton = ref<HTMLButtonElement>()
-watch([target, remaining, () => props.player.gear.points, owned, () => directory.value?.drawPrice, () => directory.value?.oddsDenominator], () => { confirming.value = false }, { flush: 'sync' })
+watch([target, remaining, () => props.player.gear.points, owned, realmLocked, () => directory.value?.drawPrice, () => directory.value?.oddsDenominator], () => { confirming.value = false }, { flush: 'sync' })
 async function confirmPrice() {
   if (props.locked || owned.value || !drawCount.value) return
   confirming.value = true
@@ -44,9 +51,12 @@ function draw() {
 const region = ref(props.initialRegion ?? props.player.expedition?.region ?? props.player.world.region)
 const bottle = computed(() => target.value === 'bottle')
 const mirrorRegion = computed(() => state.value?.mirrorPending?.region ?? region.value)
-const landscape = computed(() => bottle.value ? '/images/cultivation/abode-small.webp' : '/images/cultivation/map-' + mirrorRegion.value + '.webp')
-const sceneLabel = computed(() => bottle.value ? props.player.realmName + ' · 洞府' :
+const landscape = computed(() => gearTarget.value ? '/images/cultivation/wardrobe-pavilion.webp' :
+  bottle.value ? '/images/cultivation/abode-small.webp' : '/images/cultivation/map-' + mirrorRegion.value + '.webp')
+const sceneLabel = computed(() => gearTarget.value ? (gearTarget.value.kind === 'relic' ? '本命法宝' : '整套时装') : bottle.value ? props.player.realmName + ' · 洞府' :
   (props.catalog.world.regions.find(r => r.id === mirrorRegion.value)?.name ?? '') + ' · 镜境')
+const portrait = computed(() => piece.value ? gearArt(piece.value) :
+  !gearTarget.value && selected.value ? '/images/cultivation/artifact-' + selected.value.id + '.webp' : undefined)
 const risen = ref<CultivationRefinedPill | null>(null)
 // 重新打开丹瓶时，旧回执不会再次触发成丹。
 watch(() => props.converted, pill => { risen.value = bottle.value ? pill ?? null : null })
@@ -57,8 +67,8 @@ watch(target, () => { risen.value = null })
   <section v-if="directory && state && selected" class="artifact-room">
     <Teleport :to="tabsHost ?? 'body'" :disabled="!tabsHost">
       <fieldset class="artifact-tabs">
-        <legend class="visually-hidden">选择神器</legend>
-        <label v-for="item in directory.items" :key="item.id">
+        <legend class="visually-hidden">选择定向宝物</legend>
+        <label v-for="item in targets" :key="item.id">
           <input v-model="target" type="radio" name="cult-artifact" :value="item.id">
           <span>{{ item.name }}</span>
         </label>
@@ -69,7 +79,7 @@ watch(target, () => { risen.value = null })
         <div class="artifact-stage" :class="{ 'for-draw': !owned }">
           <img class="artifact-landscape" :src="landscape" alt="">
           <span class="artifact-ring" aria-hidden="true"></span>
-          <img class="artifact-portrait" :src="'/images/cultivation/artifact-' + selected.id + '.webp'" alt="" width="224" height="224">
+          <img v-if="portrait" class="artifact-portrait" :src="portrait" alt="" width="224" height="224">
           <Transition name="artifact-rise">
             <span v-if="risen && bottle" class="risen-pill" aria-hidden="true"><PillIcon :pill="risen.pill" :grade="risen.grade" /></span>
           </Transition>
@@ -85,7 +95,7 @@ watch(target, () => { risen.value = null })
             <div><dt>本周剩余</dt><dd>{{ remaining }} / {{ directory.weeklyLimit }}</dd></div>
             <div><dt>我的积分</dt><dd>{{ player.gear.points.toLocaleString('zh-CN') }}</dd></div>
           </dl>
-          <small>两件神器共用次数，北京时间周一重置。每抽独立，无保底。</small>
+          <small>所有定向宝物共用每周 {{ directory.weeklyLimit }} 抽，北京时间周一重置。每抽独立，无保底。</small>
           <small v-if="drawCount">按当前积分和周额度可抽 {{ drawCount }} 次，至少一次命中约 {{ cumulative.toFixed(2) }}%。</small>
           <p v-if="confirming" role="status">本次定向{{ selected.name }}，抽取后余额 {{ (player.gear.points - directory.drawPrice).toLocaleString('zh-CN') }} 积分。</p>
           <div class="cult-actions">
@@ -94,16 +104,23 @@ watch(target, () => { risen.value = null })
               <button class="cult-primary" type="submit" :disabled="locked || !drawCount">确认花 {{ directory.drawPrice }} 积分抽取</button>
             </template>
             <button v-else ref="startButton" type="button" :disabled="locked || !drawCount" @click="confirmPrice">抽一次 · {{ directory.drawPrice }} 积分</button>
-            <small v-if="!remaining">下次开放 {{ formatDateTime(state.weekResetsAt) }}</small>
+            <small v-if="realmLocked">{{ unlockRealm }}解锁</small>
+            <small v-else-if="!remaining">下次开放 {{ formatDateTime(state.weekResetsAt) }}</small>
             <small v-else-if="!affordable">积分不足</small>
           </div>
         </form>
       </div>
       <div class="artifact-detail">
+        <div v-if="gearTarget" class="draw-piece">
+          <span>{{ unlockRealm }}解锁 · {{ owned ? '已永久持有' : '定向获得' }}</span>
+          <h3>{{ gearTarget.kind === 'outfit' ? '时装试穿' : '法宝战技' }}</h3>
+          <p>{{ gearTarget.description }}</p>
+          <button v-if="piece" type="button" :disabled="realmLocked" @click="emit('fitting', gearTarget.id)">{{ gearTarget.kind === 'outfit' ? '上身试穿' : '去试剑台试打' }}</button>
+        </div>
         <KeepAlive>
           <BottleConversion v-if="bottle" :catalog="catalog" :player="player" :locked="locked"
             @pick="risen = null" @command="emit('command', $event)" />
-          <ArtifactMirror v-else v-model:region="region" :catalog="catalog" :player="player" :locked="locked"
+          <ArtifactMirror v-else-if="target === 'mirror'" v-model:region="region" :catalog="catalog" :player="player" :locked="locked"
             @command="emit('command', $event)" @map="emit('map', $event)" />
         </KeepAlive>
       </div>
@@ -134,6 +151,10 @@ watch(target, () => { risen.value = null })
 .artifact-stage.for-draw .artifact-portrait { left: 42%; top: 3%; width: 52%; height: 91%; }
 .artifact-stage.for-draw .artifact-ring { left: 68%; top: 46%; width: min(43%,9rem); }
 .artifact-detail { min-width: 0; padding: clamp(.85rem,2.2cqw,1.45rem); }
+.draw-piece { display: grid; align-content: center; justify-items: start; gap: .7rem; min-height: 100%; }
+.draw-piece > span { color: var(--cult-reading); font-size: .85rem; }
+.draw-piece h3 { margin: 0; font: 500 1.7rem/1.25 var(--cult-display); }
+.draw-piece p { margin: 0 0 .35rem; line-height: 1.7; }
 .risen-pill { --pill-size: clamp(2.8rem,7cqw,4rem); position: absolute; left: 55%; top: 9%; }
 .artifact-rise-enter-active { transition: transform .65s ease-out, opacity .5s; }
 .artifact-rise-enter-from { transform: translate(-.6rem, 2.3rem) scale(.52); opacity: 0; }

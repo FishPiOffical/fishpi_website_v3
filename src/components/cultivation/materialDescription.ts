@@ -39,6 +39,8 @@ export function materialHintSections(catalog: CultivationCatalog, kind: Material
         pill.variants?.some(variant => (variant.reagents?.[kind] ?? 0) > 0))
       source = area + ' · ' + drop
       if (recipes.length) purpose = '可炼制' + recipes.map(pill => pill.name).join('、') + '。'
+      const marks = catalog.gear?.marks?.filter(mark => mark.realm === realm && mark.cost[kind])
+      if (marks?.length) purpose += '可用于刻' + marks.map(mark => mark.name + '纹').join('、') + '。'
       break
     }
     case 'herb':

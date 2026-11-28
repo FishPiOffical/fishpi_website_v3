@@ -6,10 +6,12 @@ export const wardrobeOutfits = {
   robe: { name: '素色道袍', detail: '交领长袍 · 云纹宽袖', unlock: '' },
   training: { name: '练功短衫', detail: '窄袖短衫 · 束脚长裤', unlock: '' },
   fisher: { name: '烟波钓客', detail: '斗笠蓑衣 · 短褂绑腿 · 鱼篓', unlock: 'fisher' },
+  'bamboo-traveler': { name: '青篁行者', detail: '竹纹披风 · 交领行袍 · 云履', unlock: 'bamboo-traveler' },
 } as const
 export type WardrobeOutfit = keyof typeof wardrobeOutfits
 
-export function wornOutfit(look: CultivationPaperDoll): WardrobeOutfit {
+export function wornOutfit(look: CultivationPaperDoll, equipped?: string): WardrobeOutfit {
+  if ((look.outfit ?? equipped) === 'bamboo-traveler') return 'bamboo-traveler'
   // Early wardrobes could save either half of the fisher outfit.
   if (look.hat || look.basket) return 'fisher'
   return look.robe ? 'robe' : 'training'
@@ -17,13 +19,16 @@ export function wornOutfit(look: CultivationPaperDoll): WardrobeOutfit {
 
 export function wearOutfit(look: CultivationPaperDoll, outfit: WardrobeOutfit): CultivationPaperDoll {
   const fisher = outfit === 'fisher'
-  return { ...look, robe: outfit !== 'training', hat: fisher, basket: fisher }
+  const { outfit: previous, ...layers } = look
+  const named = outfit === 'bamboo-traveler' ? { outfit } : previous !== undefined ? { outfit: '' } : {}
+  return { ...layers, ...named, robe: outfit !== 'training', hat: fisher, basket: fisher }
 }
 
 export function playerLookFromGear(gear: CultivationState['gear']): CultivationPaperDoll {
   const saved = gear.paperDoll
   const look = { robe: true, hat: false, basket: false, sword: false, ...saved, face: saved?.face ?? gear.face ?? defaultCultivationFace }
-  return wearOutfit(look, saved ? wornOutfit(saved) : gear.equipped.outfit === 'fisher' ? 'fisher' : 'robe')
+  const outfit = gear.equipped.outfit
+  return wearOutfit(look, !saved && outfit === 'fisher' ? 'fisher' : wornOutfit(look, outfit))
 }
 
 export function outfitDye(catalog: CultivationCatalog, outfit: WardrobeOutfit, dye: string) {

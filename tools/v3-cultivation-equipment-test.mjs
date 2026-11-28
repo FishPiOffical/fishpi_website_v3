@@ -35,12 +35,13 @@ const api = moduleUrl(`
 const { useCultivationStore } = await import(await moduleFrom('src/stores/cultivation.ts', {
   '@/api/http': api, '@/api/v3-profile': api, '@/api/v3-cultivation': api, './auth': api,
 }))
-const details = await moduleFrom(view('gearDetails.ts'), { './materialDescription': await moduleFrom(view('materialDescription.ts')) })
+const materials = await moduleFrom(view('materialDescription.ts'))
+const details = await moduleFrom(view('gearDetails.ts'), { './materialDescription': materials })
 const mirror = await moduleFrom(view('GearFittingMirror.vue'), {
   './itemArt': await moduleFrom(view('itemArt.ts')), './paperDoll': await moduleFrom(view('paperDoll.ts')),
 })
 const panel = (await import(await moduleFrom(view('EquipmentPanel.vue'), {
-  './gearDetails': details, './GearFittingMirror.vue': mirror,
+  './gearDetails': details, './GearFittingMirror.vue': mirror, './materialDescription': materials,
   './SparPanel.vue': await moduleFrom(view('SparPanel.vue'), { '@/api/v3-cultivation': api, './gearDetails': details }),
 }))).default
 const pinia = createPinia(), game = useCultivationStore(pinia)
@@ -121,6 +122,18 @@ try {
   assert.equal(button('卸下青竹飞剑').disabled, false)
   assert.equal(writes.length, 5)
   assert.equal(new Set(writes.map(row => row.key)).size, 4)
+  catalog.gear.marks = [{ id: 'edge', name: '破锋', slot: 'weapon', description: '每三击追加伤害', realm: 0, cost: { grit: 2, marrow: 1 } }]
+  game.catalog = structuredClone(catalog); await nextTick()
+  assert.ok(button('材料不足').disabled)
+  player.materials[0].reagents = { grit: 2, marrow: 1 }
+  await game.load(); await nextTick()
+  await pressTwice('消耗材料刻纹', { action: 'gear-engrave', item: sword.id, mark: 'edge' })
+  player.gear.owned.find(i => i.id === sword.id).mark = 'edge'
+  await save()
+  assert.equal(button('消耗材料刻纹'), undefined)
+  await click(button('试打刻纹前后'))
+  assert.equal(button('破锋 · 刻纹前后').getAttribute('aria-pressed'), 'true')
+  assert.equal(document.querySelector('[name=target]').value, 'elite')
 } finally {
   app.unmount()
   delete globalThis.equipmentFixture

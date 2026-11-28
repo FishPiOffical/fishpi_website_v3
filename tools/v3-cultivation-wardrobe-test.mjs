@@ -25,9 +25,9 @@ const Wardrobe = (await import(component)).default
 const catalog = reactive({ gear: { items: [{ id: 'fisher', name: '烟波钓客' }, { id: 'tide-sword', name: '潮生剑' }, { id: 'leaf-dye', name: '竹青', requires: 'fisher' }] }, journey: { seeds: [] } })
 const startingGear = { equipped: { outfit: '', dye: '' }, owned: [], paperDoll: null }
 const gear = ref(startingGear), owner = ref('A'), locked = ref(false), commands = []
-const view = ref('outfit')
+const view = ref('outfit'), initialOutfit = ref()
 const app = createApp({ render: () => h(Wardrobe, {
-  key: owner.value, catalog, view: view.value, gear: gear.value, locked: locked.value, onCommand: command => commands.push(command),
+  key: owner.value, catalog, view: view.value, initialOutfit: initialOutfit.value, gear: gear.value, locked: locked.value, onCommand: command => commands.push(command),
 }) })
 app.mount('#app')
 const button = label => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === label)
@@ -180,6 +180,33 @@ try {
   await press('恢复原发色')
   assert.equal(portrait().hairColor, undefined)
   assert.equal(portrait().irisColor, '#ad769e')
+  const traveler = 'bamboo-traveler'
+  assert.equal(document.querySelector('input[value="bamboo-traveler"]'), null, '旧目录不显示寻宝时装')
+  owner.value = 'D'
+  catalog.gear.items.push({ id: traveler, name: '青篁行者', slot: 'outfit' })
+  gear.value = { ...startingGear, face: colored }
+  initialOutfit.value = traveler
+  view.value = 'outfit'
+  await nextTick()
+  assert.deepEqual(worn(), ['青篁行者'], '从寻宝入口直接试穿')
+  assert.equal(button('保存装扮').disabled, true, '免费试穿不能提前保存未获时装')
+  gear.value = { ...gear.value, owned: [{ id: traveler, realm: 0 }] }
+  await nextTick()
+  await press('保存装扮')
+  assert.equal(commands.at(-1).outfit, traveler)
+  assert.equal(commands.at(-1).hat, false)
+  assert.equal(commands.at(-1).basket, false)
+  gear.value = { ...gear.value, equipped: { outfit: traveler, dye: '' }, paperDoll: null }
+  await nextTick()
+  assert.deepEqual(worn(), ['青篁行者'], '固定立绘也能从穿戴槽恢复行者时装')
+  const paperDoll = { robe: true, hat: false, basket: false, sword: false, outfit: traveler, face: colored }
+  gear.value = { ...gear.value, paperDoll }
+  await nextTick()
+  assert.equal(button('保存装扮').disabled, true)
+  await wear('素色道袍')
+  assert.equal(document.querySelector('.mirror-stage canvas').dataset.irisColor, colored.irisColor)
+  await press('保存装扮')
+  assert.equal(commands.at(-1).outfit, '', '换回普通套装时明确清除新衣装')
 } finally {
   app.unmount()
   window.close()

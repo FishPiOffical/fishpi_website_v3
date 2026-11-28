@@ -89,6 +89,63 @@ function fisherLeg(c: Canvas, cloth: Silk, profile: number, direction: number) {
   c.restore()
 }
 
+// The same embroidered sprig is woven into the mantle, the split riding skirt and the boot tops.
+function bambooSprig(c: Canvas, x: number, y: number, scale: number, angle: number) {
+  c.save(); c.translate(x,y); c.rotate(angle); c.scale(scale,scale)
+  stroke(c,'M0 6 Q2 -3 1 -13 M1 -2 L7 -7 M1 -6 L-3 -10',gold,1.15)
+  shape(c,'M2 -8 Q-3 -12 -3 -17 Q2 -15 2 -8 Z M4 -4 Q6 -10 12 -11 Q10 -6 4 -4 Z M0 1 Q-6 -1 -7 -7 Q-2 -5 0 1 Z',paleGold)
+  c.restore()
+}
+
+function bambooBoot(c: Canvas, color: Silk, rear: boolean, profile: number, direction: number) {
+  shape(c,'M-8 -46 Q0 -49 9 -43 L6 -25 L-7 -24 Z', color.dark, ink)
+  boot(c,rear,profile,direction,color)
+  shape(c,'M-8 -34 L0 -31 L7 -35 L6 -15 Q0 -11 -6 -15 Z',
+    wash(c,-8,-29,6,-15,'#283d39','#506257','#2b3c39'),ink,1.1)
+  stroke(c,'M-7 -32 L0 -29 L7 -33 M-6 -16 Q0 -14 5 -17',gold,1.15)
+}
+
+function bambooCoat(c: Canvas, color: Silk, rear: boolean, turn: number, swing: number, seated = false) {
+  if (!seated) {
+    c.save(); c.rotate(swing*.029)
+    shape(c,'M-17 28 Q-23 54 -26 66 Q-16 72 -4 68 L0 53 L5 68 Q19 72 26 65 L18 28 Z',
+      wash(c,-22,40,22,66,'#ded9b9','#fff0d0','#a8b7a3'),ink,1.3)
+    for (const side of [-1,1]) {
+      c.save(); c.scale(side,1)
+      shape(c,'M5 30 L19 28 Q20 47 27 64 L32 74 L20 72 L14 79 Q13 62 9 52 Z',
+        wash(c,5,38,26,73,color.dark,color.base,color.shade),ink,1.25)
+      stroke(c,'M8 34 Q17 62 16 73 L20 69 L28 71',gold,1)
+      bambooSprig(c,20,64,.48,-.40)
+      c.restore()
+    }
+    c.restore()
+  }
+  jacket(c,silk('#dbd8b7',true),rear,turn,true)
+  belt(c,color,rear,turn,swing)
+}
+
+function bambooMantle(c: Canvas, cloth: Silk, rear: boolean, turn: number, swing: number) {
+  c.save(); c.translate(-turn*4,0); c.scale(1-Math.abs(turn)*.18,1); c.rotate(swing*.025)
+  if (rear) {
+    shape(c,'M-10 -9 Q-25 -7 -32 7 L-43 32 L-26 27 Q-14 37 -6 40 L0 49 L7 41 Q19 39 26 29 L42 33 Q36 20 33 8 Q28 -6 10 -10 Z',
+      wash(c,-26,-2,18,41,cloth.soft,cloth.base,cloth.dark),ink,1.45)
+    stroke(c,'M-38 28 L-25 23 Q-12 34 -6 35 L0 43 L7 36 Q19 34 24 25 L37 29',gold,1.55)
+    bambooSprig(c,-3,26,.99,-.33); bambooSprig(c,6,23,.68,.55)
+  } else {
+    for (const side of [-1,1]) {
+      c.save(); c.scale(side,1)
+      shape(c,'M5 -8 Q19 -11 30 -1 Q32 6 36 15 L43 30 L30 25 L29 34 L21 29 L14 41 Q15 25 9 15 L2 3 Z',
+        wash(c,5,-4,31,31,cloth.soft,cloth.base,cloth.dark),ink,1.45)
+      stroke(c,'M7 -5 Q11 6 15 15 Q18 24 16 34 L21 26 L27 30 L28 22 L38 26',gold,1.3)
+      bambooSprig(c,25,15,.54,.38)
+      c.restore()
+    }
+    stroke(c,'M-8 -5 Q0 8 8 -5',gold,1.7)
+    shape(c,'M0 0 L3 4 L0 9 L-3 4 Z','#c4ecd7','#6d8c6c',1)
+  }
+  c.restore()
+}
+
 function fisherTunic(c: Canvas, cloth: Silk, rear: boolean, turn: number, swing: number) {
   c.save(); c.rotate(swing*.017)
   shape(c,'M-10 -9 Q-22 -7 -25 4 Q-25 15 -19 29 Q-16 37 -22 49 L-28 61 Q-20 68 -6 67 L0 61 L4 68 Q18 68 27 60 Q22 53 20 45 Q16 36 20 25 Q25 12 24 2 Q20 -6 10 -9 Z',
@@ -368,8 +425,9 @@ function restingSleeve(c: Canvas, color: Silk, side: number, robe: boolean, fish
 /** Front-facing seated portrait. Torso, accessories and colours match the walking character. */
 export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: string | undefined, drawHead: () => void) {
   const fisher = look.hat && look.basket
-  const robe = look.robe && !fisher
-  const cloth = fisher ? silk(dye ?? '#337971',true) : silk(dye,look.robe)
+  const bamboo = look.outfit === 'bamboo-traveler'
+  const robe = look.robe && !fisher && !bamboo
+  const cloth = silk(dye ?? (bamboo ? '#566c49' : fisher ? '#337971' : undefined), look.robe)
   const skin = illustratedSkinTones[look.face?.skin ?? 'wheat']
   c.save()
   c.lineCap = 'round'
@@ -384,7 +442,8 @@ export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: s
   }
   shape(c,'M-22 31 Q-45 39 -50 54 Q-56 66 -40 68 Q-18 74 -2 69 Q19 75 41 68 Q52 64 49 51 Q38 39 21 31 Z',
     wash(c,0,33,0,71,cloth.base,cloth.dark),ink,1.4)
-  if (fisher) fisherTunic(c,cloth,false,0,0)
+  if (bamboo) bambooCoat(c,cloth,false,0,0,true)
+  else if (fisher) fisherTunic(c,cloth,false,0,0)
   else {
     jacket(c,cloth,false,0,robe)
     belt(c,cloth,false,0,0)
@@ -396,6 +455,9 @@ export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: s
   }
   restingSleeve(c,cloth,1,robe,fisher)
   restingSleeve(c,cloth,-1,robe,fisher)
+  if (bamboo) {
+    c.save(); c.scale(1,.71); bambooMantle(c,cloth,false,0,0); c.restore()
+  }
   const hands = wash(c,-5,23,3,41,skin.light,skin.base)
   shape(c,'M-11 30 Q-8 28 -6 30 L0 33 Q5 33 10 32 Q13 34 9 37 Q5 40 -2 40 Q-7 40 -13 35 Z',hands,skin.line,1.1)
   shape(c,'M11 30 Q6 32 3 31 Q0 30 -3 32 Q-5 34 -1 35 L3 35 Q-3 37 -8 35 Q-10 35 -10 37 Q-5 41 3 39 Q9 38 14 34 Z',hands,skin.line,1.05)
@@ -415,8 +477,9 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
   const swing = phase === null ? 0 : Math.sin(phase)
   const bob = phase === null ? 0 : -2.6 * Math.sin(phase)**2
   const fisher = look.hat && look.basket
-  const longRobe = look.robe && !fisher
-  const cloth = fisher ? silk(dye ?? '#337971',true) : silk(dye,look.robe)
+  const bamboo = look.outfit === 'bamboo-traveler'
+  const longRobe = look.robe && !fisher && !bamboo
+  const cloth = silk(dye ?? (bamboo ? '#566c49' : fisher ? '#337971' : undefined), look.robe)
   const skin = illustratedSkinTones[look.face?.skin ?? 'wheat']
   c.save(); c.lineJoin='round'; c.lineCap='round'
   const sides = lateral < 0 ? [1,-1] : [-1,1]
@@ -448,7 +511,8 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
     c.translate(128 + side*12*depth + lateral*(side===near ? -3 : 3) + step*14*lateral,
       240 + (side===near ? 1 : -1) + step*3*depth - Math.max(0,step)*7)
     c.rotate(-lateral*step*.2)
-    if (fisher) fisherLeg(c,cloth,profile,Math.sign(lateral))
+    if (bamboo) bambooBoot(c,cloth,rear,profile,Math.sign(lateral))
+    else if (fisher) fisherLeg(c,cloth,profile,Math.sign(lateral))
     else boot(c,rear,profile,Math.sign(lateral),cloth)
     c.restore()
   }
@@ -460,12 +524,15 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
   if (look.basket && !rear && !fisher) drawCreel()
   drawArm(far)
   c.save(); c.translate(128,134+bob); c.scale(1-.33*profile,1)
-  if (!fisher) skirt(c,cloth,rear,look.robe,swing)
+  if (!fisher && !bamboo) skirt(c,cloth,rear,look.robe,swing)
   shape(c,'M-7 -13 Q0 -16 7 -13 L7 1 Q6 8 0 12 Q-6 9 -8 1 Z',
     wash(c,-4,-12,3,5,skin.shadow,skin.base), skin.line,1.1)
-  if (fisher) fisherTunic(c,cloth,rear,lateral,swing)
-  else jacket(c,cloth,rear,lateral,look.robe)
-  if (!fisher) belt(c,cloth,rear,lateral,swing)
+  if (bamboo) bambooCoat(c,cloth,rear,lateral,swing)
+  else if (fisher) fisherTunic(c,cloth,rear,lateral,swing)
+  else {
+    jacket(c,cloth,rear,lateral,look.robe)
+    belt(c,cloth,rear,lateral,swing)
+  }
   c.restore()
   if (fisher) {
     c.save(); c.translate(128,134+bob); rushCape(c,rear,lateral,swing); c.restore()
@@ -479,6 +546,9 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
   }
   if (look.basket && (fisher || rear)) drawCreel()
   drawArm(near)
+  if (bamboo) {
+    c.save(); c.translate(128,134+bob); bambooMantle(c,cloth,rear,lateral,swing); c.restore()
+  }
   c.save(); c.translate(lateral*swing*.55,bob); drawHead()
   if (look.hat) hat(c,yaw,rear)
   c.restore(); c.restore()

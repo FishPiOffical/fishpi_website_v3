@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises'
 
 // The browser suites deliberately tolerate missing images. Check the shipped art separately.
 const root = new URL('../public/images/cultivation/', import.meta.url)
-const names = ['wardrobe-pavilion','abode','abode-small','furnace','spirit-array','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask']
+const names = ['wardrobe-pavilion','abode','abode-small','furnace','spirit-array','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask','outfit-bamboo-traveler','outfit-bamboo-traveler-mask']
 const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure','mend','ward','forage']
-const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal']
+const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal','mist-bell']
 names.push(...pills.map(id => 'pill-' + id), ...gear.map(id => 'gear-' + id))
 names.push('materials/stones', 'materials/food', 'materials/legacy', 'materials/dew', 'materials/grit', 'materials/marrow')
 for (let grade = 0; grade < 4; grade++) names.push('grade-' + grade, 'materials/catalyst-' + grade)

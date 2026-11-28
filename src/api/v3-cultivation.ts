@@ -63,7 +63,7 @@ function oneOf<const T extends readonly string[]>(...options: T) {
   return (v: unknown): T[number] => typeof v === 'string' && options.includes(v) ? v : invalid()
 }
 const slot = oneOf('weapon','robe','relic','outfit','dye')
-const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden'), minRealm: natural, price: natural,
+const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden','draw'), minRealm: natural, price: natural,
   revision: natural, requires: string, description: string, technique: string })
 const faceChoices = fields({ shape: oneOf('oval', 'square', 'round', 'heart'), skin: oneOf('wheat', 'fair', 'umber', 'honey', 'rose'),
   hair: oneOf('knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave'), eyes: oneOf('calm', 'keen', 'apricot', 'smile', 'peach') })
@@ -78,16 +78,25 @@ function readFace(value: unknown): CultivationFace {
 }
 // A server can advertise additional art before this build has learned to draw it.
 const faceOptions = fields({ shape: array(string), skin: array(string), hair: array(string), eyes: array(string) })
-const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural,
+const markId = oneOf('edge', 'guard')
+export type CultivationMark = ReturnType<typeof markId>
+const markRecipe = fields({ id: markId, name: string, slot: oneOf('weapon', 'robe'), description: string, realm: natural, cost: reagentCounts })
+const readGearDirectory = fields({ items: array(item), drawItems: optional(array(item)), marks: optional(array(markRecipe)), herb: natural, beast: natural, feeUnits: natural,
   faceOptions: optional(faceOptions), customFaceColors: optional(boolean) })
+function gearDirectory(value: unknown) {
+  const {items, drawItems, ...directory} = readGearDirectory(value)
+  return { ...directory, items: items.concat(drawItems ?? []) }
+}
 const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
 function readLook(value: unknown): CultivationPaperDoll {
-  const layers = lookLayers(value)
-  const face = record(value).face
-  return face === undefined ? layers : { ...layers, face: readFace(face) }
+  const layers: CultivationPaperDoll = lookLayers(value)
+  const { face, outfit } = record(value)
+  if (face !== undefined) layers.face = readFace(face)
+  if (outfit !== undefined) layers.outfit = string(outfit)
+  return layers
 }
 const paperDoll = optional(value => value === null ? null : readLook(value))
-const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural })),
+const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural, mark: optional(string) })),
   equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string, paperDoll,
   face: optional(readFace) })
 function optionalHexColor(value: unknown) {
@@ -155,7 +164,9 @@ function homeGrowth(value: unknown) {
 export type CultivationHomeGrowth = ReturnType<typeof homeGrowth>
 const combatStats = { hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
   won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
-const battleReport = fields(combatStats)
+const battleReport = fields({ ...combatStats, markDamage: optional(natural), markBlocked: optional(natural),
+  markTriggers: optional(natural), edgeTriggers: optional(natural), guardTriggers: optional(natural),
+  techniqueDamage: optional(natural), techniqueBlocked: optional(natural) })
 const sparSpecies = oneOf('solo', 'momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu')
 const sparScenario = oneOf('normal', 'full', 'wounded')
 const sparTarget = { region: natural, scenario: sparScenario, target: oneOf('normal', 'elite'),
@@ -163,13 +174,13 @@ const sparTarget = { region: natural, scenario: sparScenario, target: oneOf('nor
 const petSpar = fields({ ...sparTarget, reports: array(fields({ species: sparSpecies, ...combatStats })) })
 export type CultivationPetSpar = ReturnType<typeof petSpar>
 export type CultivationSparScenario = ReturnType<typeof sparScenario>
-const spar = fields({ itemId: string, region: natural, target: string, monsterName: string, monsterHp: natural,
+const spar = fields({ itemId: string, region: natural, target: string, mark: optional(string), monsterName: string, monsterHp: natural,
   current: battleReport, candidate: battleReport })
 export type CultivationGearSlot = ReturnType<typeof slot>
 type FaceColors<T> = { hairColor?: T; irisColor?: T }
 export type CultivationFace = ReturnType<typeof faceChoices> & FaceColors<string>
-export type CultivationPaperDoll = ReturnType<typeof lookLayers> & { face?: CultivationFace }
-type CultivationLookInput = ReturnType<typeof lookLayers> & { face?: ReturnType<typeof faceChoices> & FaceColors<string | null> }
+export type CultivationPaperDoll = ReturnType<typeof lookLayers> & { outfit?: string; face?: CultivationFace }
+type CultivationLookInput = ReturnType<typeof lookLayers> & { outfit?: string; face?: ReturnType<typeof faceChoices> & FaceColors<string | null> }
 export type CultivationGearItem = ReturnType<typeof item>
 export type CultivationSpar = ReturnType<typeof spar>
 
@@ -187,14 +198,17 @@ const formation = fields({
   next: (value: unknown) => value === null ? null : formationQuote(value),
 })
 const artifactId = oneOf('bottle', 'mirror')
+const drawGearId = oneOf('mist-bell', 'bamboo-traveler')
+export type CultivationDrawGear = ReturnType<typeof drawGearId>
 const mirrorEvent = oneOf('herbs', 'ore', 'healer')
-export type CultivationArtifact = ReturnType<typeof artifactId>
+export type CultivationArtifact = ReturnType<typeof artifactId> | CultivationDrawGear
 export type CultivationMirrorEvent = ReturnType<typeof mirrorEvent>
 const positive = (v: unknown) => natural(v) > 0 ? v as number : invalid()
 const artifactDirectory = fields({
   drawPrice: positive, oddsDenominator: positive, weeklyLimit: positive,
   bottleMaxCharges: positive, bottleChargeHours: positive, bottleFeeUnits: natural,
   items: array(fields({ id: artifactId, name: string, description: string })),
+  gearTargets: optional(array(fields({ id: drawGearId, name: string, description: string, minRealm: natural, kind: oneOf('relic', 'outfit') }))),
 })
 const artifactState = fields({
   owned: array(artifactId), weeklyUsed: natural, weekResetsAt: natural,
@@ -344,6 +358,7 @@ export type CultivationInput =
   | { action: 'gear-equip'; slot: CultivationGearSlot; item: string }
   | ({ action: 'gear-look' } & (CultivationLookInput | { reset: true }))
   | { action: 'gear-attune'; item: string }
+  | { action: 'gear-engrave'; item: string; mark: CultivationMark }
   | { action: 'trip-go'; region: number; route: string }
   | { action: 'trip-invite'; region: number; route: string; peer: string }
   | { action: 'trip-accept' | 'trip-cancel'; ticket: string }
@@ -375,9 +390,13 @@ async function data(path: string, init: RequestInit = {}) {
 }
 export async function readCultivationCatalog() { return catalog(await data('/api/v3/cultivation/catalog')) }
 export async function readCultivation() { return state(await data(base + '?facePalette=2')) }
-export async function readCultivationSpar(itemId: string, target: string, seal: string, signal: AbortSignal) {
+export async function readCultivationSpar(itemId: string, target: string, seal: string, signal: AbortSignal, mark?: CultivationMark) {
   const query = new URLSearchParams({ itemId, target, seal })
+  if (mark) query.set('mark', mark)
   const result = spar(await data(base + '/spar?' + query, { signal }))
+  if (mark && (result.mark !== mark || result.region !== 0 || [result.current, result.candidate].some(
+    side => side.markDamage === undefined || side.markBlocked === undefined ||
+      (mark === 'edge' ? side.edgeTriggers : side.guardTriggers) === undefined))) return invalid()
   return result.itemId === itemId && result.target === target ? result : invalid()
 }
 export async function readCultivationPetSpar(region: number, scenario: CultivationSparScenario, signal: AbortSignal) {

@@ -20,10 +20,10 @@ const fitting = computed(() => {
     available = (!required || !!outfitArtBase(required)) && (item.slot !== 'dye' || !!dyeColor(catalog, item.id))
     if (available) {
       if (required) outfit = required
-      if (doll && required === 'fisher') doll = wearOutfit(doll, 'fisher')
+      if (doll && (required === 'fisher' || required === 'bamboo-traveler')) doll = wearOutfit(doll, required)
       // A map dye fits both long outfits. The training tunic has no dyeable cloth.
       if (doll && item.slot === 'dye' && wornOutfit(doll) === 'training') doll = wearOutfit(doll, 'robe')
-      const style = doll ? wornOutfit(doll) : outfit === 'fisher' ? 'fisher' : 'robe'
+      const style = doll ? wornOutfit(doll) : outfit === 'fisher' || outfit === 'bamboo-traveler' ? outfit : 'robe'
       dye = outfitDye(catalog, style, item.slot === 'dye' ? item.id : dye)
     }
   } else if (item?.slot === 'robe') {

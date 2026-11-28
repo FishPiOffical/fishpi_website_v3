@@ -8,7 +8,7 @@ import { outfitDye, paperDollDescription, wearOutfit, wornOutfit } from './paper
 const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean; marker?: boolean; paperDoll?: CultivationPaperDoll | null; previewCloth?: string }>()
 const name = (id: string) => props.catalog.gear.items.find(item => item.id === id)?.name
 const base = computed(() => outfitArtBase(props.outfit))
-const dressed = computed(() => props.paperDoll ? wearOutfit(props.paperDoll, wornOutfit(props.paperDoll)) : null)
+const dressed = computed(() => props.paperDoll ? wearOutfit(props.paperDoll, wornOutfit(props.paperDoll, props.outfit)) : null)
 const visibleDye = computed(() => dressed.value ? outfitDye(props.catalog, wornOutfit(dressed.value), props.dye) : props.dye)
 const shade = computed(() => props.previewCloth ?? dyeColor(props.catalog, visibleDye.value))
 </script>

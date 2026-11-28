@@ -24,10 +24,13 @@ export function gearItemDescription(catalog: CultivationCatalog, player: Cultiva
     lines.push(player.gear.active === item.id ? '出战战技已激活。' : '装备后可激活此战技。')
   }
   if (item.source === 'points' && !owned) lines.push('首次兑换 · ' + amount(item.price) + ' 社区积分')
+  if (item.source === 'draw' && !owned) lines.push('洞府神器 · 定向抽取')
+  const mark = owned?.mark && catalog.gear.marks?.find(recipe => recipe.id === owned.mark)
+  if (mark) lines.push(mark.name + '纹 · ' + mark.description)
   if (item.requires) lines.push('需要时装 · ' + (catalog.gear.items.find(row => row.id === item.requires)?.name || item.requires))
   if (item.slot !== 'weapon' && item.slot !== 'robe' && item.slot !== 'relic') return lines.join('\n')
 
-  const reforge = !!owned || item.source === 'points'
+  const reforge = !!owned || item.source === 'points' || item.source === 'draw'
   const realm = reforge ? (owned?.realm ?? item.minRealm) + 1 : Math.max(forgeRealm, item.minRealm)
   const cost = craftMaterialCost(catalog, player, realm, catalog.gear)
   if (!cost.tier) {

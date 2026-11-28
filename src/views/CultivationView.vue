@@ -11,7 +11,7 @@ import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
 import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
-import type { CultivationArtifact } from '@/api/v3-cultivation'
+import type { CultivationArtifact, CultivationDrawGear } from '@/api/v3-cultivation'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
@@ -45,6 +45,11 @@ const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const artifactTarget = ref<CultivationArtifact>('bottle')
 const artifactRegion = ref<number>()
+const fittingItem = ref<CultivationDrawGear>()
+function openFitting(item: CultivationDrawGear) {
+  fittingItem.value = item
+  tab.value = '炼器坊'
+}
 function openArtifact(target: CultivationArtifact, region?: number) {
   artifactTarget.value = target
   artifactRegion.value = region
@@ -69,6 +74,7 @@ const stationSection = ref<'journal'>()
 let invoker: HTMLElement | null = null
 let interruptedField: HTMLElement | null = null
 function goHome() {
+  fittingItem.value = undefined
   homeTool.value = undefined
   tab.value = '洞府'
 }
@@ -356,7 +362,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
                 <button type="button" @click="openHomeTool('洞府事务', homeTool === '洞府灵圃' ? 'abode-open-garden' : 'abode-open-pet')">返回洞府事务</button>
               </div>
               <ArtifactPanel v-if="homeTool === '洞府神器'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-artifact="artifactTarget"
-                :initial-region="artifactRegion" :tabs-host="artifactTabsHost" :converted="game.converted" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
+                :initial-region="artifactRegion" :tabs-host="artifactTabsHost" :converted="game.converted" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" @fitting="openFitting" />
               <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
@@ -391,7 +397,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               @artifact="openArtifact('bottle')"
               :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
-            <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+            <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-item="fittingItem" @command="game.submit" @draw="id => openArtifact(id)" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               @artifact="r => openArtifact('mirror', r)"

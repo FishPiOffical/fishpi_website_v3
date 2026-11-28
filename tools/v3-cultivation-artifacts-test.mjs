@@ -14,11 +14,14 @@ const bottle = await moduleFrom(dir + 'BottleConversion.vue', {
 })
 const mirror = await moduleFrom(dir + 'ArtifactMirror.vue')
 const panel = (await import(await moduleFrom(dir + 'ArtifactPanel.vue', {
-  '@/utils/time': time, './BottleConversion.vue': bottle, './ArtifactMirror.vue': mirror, './PillIcon.vue': pillIcon,
+  '@/utils/time': time, './BottleConversion.vue': bottle, './ArtifactMirror.vue': mirror, './PillIcon.vue': pillIcon, './itemArt': await moduleFrom(dir + 'itemArt.ts'),
 }))).default
 const catalog = {
   artifacts: { drawPrice: 256, oddsDenominator: 400, weeklyLimit: 5, bottleMaxCharges: 3, bottleChargeHours: 24, bottleFeeUnits: 2,
-    items: [{ id: 'bottle', name: '凝霞丹瓶', description: '点化' }, { id: 'mirror', name: '山海留影镜', description: '奇遇' }] },
+    items: [{ id: 'bottle', name: '凝霞丹瓶', description: '点化' }, { id: 'mirror', name: '山海留影镜', description: '奇遇' }],
+    gearTargets: [{ id: 'mist-bell', kind: 'relic', name: '听澜铃', minRealm: 2, description: '回响' },
+      { id: 'bamboo-traveler', kind: 'outfit', name: '青篁行者', minRealm: 0, description: '整套时装' }] },
+  gear: { items: [{ id: 'mist-bell' }, { id: 'bamboo-traveler' }] },
   grades: ['下品', '中品', '上品', '极品', '神品'],
   realms: [{ id: 0, name: '炼气', stoneRate: 100 }, { id: 1, name: '筑基', stoneRate: 200 }], pills: [
     { id: 'qi', name: '聚气丹', effectLabels: ['0.25%', '0.5%', '0.75%', '1%', '2%'] },
@@ -27,7 +30,7 @@ const catalog = {
   world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }, { id: 2, name: '赤霞岭' }] },
 }
 const player = reactive({
-  realm: 1, realmName: '筑基', stones: 400, gear: { points: 1024 }, world: { region: 0 },
+  realm: 1, realmName: '筑基', stones: 400, gear: { points: 1024, owned: [] }, world: { region: 0 },
   previews: [{ pill: 'qi', grade: 4, detail: '当前额度可补本境 0.6%' }],
   inventory: [{ realm: 1, pill: 'qi', grade: 2, quantity: 2 }, { realm: 0, pill: 'qi', grade: 3, quantity: 1 },
     { realm: 1, pill: 'spirit', grade: 1, quantity: 4 }, { realm: 1, pill: 'spirit', grade: 2, quantity: 0 }],
@@ -127,6 +130,18 @@ try {
   player.inventory = []
   await nextTick()
   assert.match(document.body.textContent, /还没有上品或极品丹药/)
+  await selectTool('mist-bell')
+  assert.ok(button('抽一次 · 256 积分').disabled, '未达结丹不可抽听澜铃')
+  await selectTool('bamboo-traveler')
+  assert.ok(button('抽一次 · 256 积分').disabled, '抽完神器也会用完时装周次数')
+  player.artifacts.weeklyUsed = 4
+  await nextTick()
+  await click(button('抽一次 · 256 积分'))
+  await click(button('确认花 256 积分抽取'))
+  assert.deepEqual(writes.pop(), { action: 'artifact-draw', artifact: 'bamboo-traveler', price: 256 })
+  player.gear.owned.push({ id: 'bamboo-traveler', realm: 0 })
+  await nextTick()
+  assert.equal(button('抽一次 · 256 积分'), undefined)
   assert.deepEqual(writes, [])
 } finally {
   app.unmount()

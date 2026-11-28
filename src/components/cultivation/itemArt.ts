@@ -1,12 +1,13 @@
 import type { CultivationCatalog, CultivationGearItem } from '@/api/v3-cultivation'
 
 const pills = new Set(['qi', 'spirit', 'barrier', 'entry', 'guard', 'violet', 'recovery', 'heal', 'treasure', 'mend', 'ward', 'forage'])
-const gear = new Set(['bamboo-sword', 'linen-robe', 'wood-seal', 'tide-sword', 'rain-robe', 'tide-seal'])
+const gear = new Set(['bamboo-sword', 'linen-robe', 'wood-seal', 'tide-sword', 'rain-robe', 'tide-seal', 'mist-bell'])
 const shopColors = new Map([['leaf-dye', '#588260'], ['rose-dye', '#aa5156']])
 
 export function outfitArtBase(outfit: string) {
   if (outfit === '') return '/images/cultivation/outfit-robe'
   if (outfit === 'fisher') return '/images/cultivation/outfit-fisher'
+  if (outfit === 'bamboo-traveler') return '/images/cultivation/outfit-bamboo-traveler'
 }
 
 export function pillArt(id: string) {

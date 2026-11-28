@@ -7,8 +7,8 @@ import { dyeColor } from './itemArt'
 import { defaultHairColor, defaultIrisColor } from './faceColors'
 import { defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
 
-const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean; view: 'outfit' | 'face' | 'loadout' }>()
-const emit = defineEmits<{ command: [input: CultivationInput] }>()
+const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean; view: 'outfit' | 'face' | 'loadout'; initialOutfit?: 'bamboo-traveler' }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; drawOutfit: [] }>()
 
 const features = [
   { key: 'shape', name: '脸型', options: faceNames.shape },
@@ -42,6 +42,11 @@ const colorEditor = computed(() => {
 const dye = computed(() => outfitDye(props.catalog, outfit.value, props.gear.equipped.dye))
 const shade = computed(() => dyeColor(props.catalog, dye.value))
 const owns = (item: string) => !item || props.gear.owned.some(owned => owned.id === item)
+const outfits = computed(() => (Object.keys(wardrobeOutfits) as WardrobeOutfit[]).filter(key =>
+  key !== 'bamboo-traveler' || owns(key) || props.catalog.gear.items.some(item => item.id === key)))
+watch(() => props.initialOutfit && outfits.value.includes(props.initialOutfit) ? props.initialOutfit : undefined, initial => {
+  if (initial) draft.value = wearOutfit(current.value, initial)
+}, { immediate: true })
 const itemName = (item: string) => props.catalog.gear.items.find(i => i.id === item)?.name || item
 const missing = computed(() => [wardrobeOutfits[outfit.value].unlock, look.value.sword ? 'tide-sword' : ''].filter(item => !owns(item)).map(itemName))
 const unsupported = computed(() => features.some(({ key }) => !supportsFaceOption(props.catalog.gear.faceOptions, key, face.value[key])))
@@ -105,14 +110,14 @@ function reset() {
       <fieldset v-show="view === 'outfit'" class="outfit-picker">
         <legend>整套时装</legend>
         <div class="outfit-options">
-          <label v-for="(set, key) in wardrobeOutfits" :key="key">
-            <input type="radio" :name="id + '-outfit'" :value="key" :aria-label="set.name" :aria-describedby="id + '-' + key"
+          <label v-for="key in outfits" :key="key">
+            <input type="radio" :name="id + '-outfit'" :value="key" :aria-label="wardrobeOutfits[key].name" :aria-describedby="id + '-' + key"
               :checked="outfit === key" @change="draft = wearOutfit(look, key)">
             <span class="outfit-card">
               <CultivationAvatar :look="outfitSample(key)" :dye="dyeColor(catalog, outfitDye(catalog, key, gear.equipped.dye))" size="small" aria-hidden="true" />
-              <strong>{{ set.name }}</strong>
-              <small :id="id + '-' + key">{{ set.detail }}</small>
-              <small>{{ !set.unlock ? '初始衣装' : owns(set.unlock) ? '已拥有' : '可试穿' }}</small>
+              <strong>{{ wardrobeOutfits[key].name }}</strong>
+              <small :id="id + '-' + key">{{ wardrobeOutfits[key].detail }}</small>
+              <small>{{ !wardrobeOutfits[key].unlock ? '初始衣装' : owns(wardrobeOutfits[key].unlock) ? '已拥有' : '可试穿' }}</small>
             </span>
           </label>
         </div>
@@ -170,6 +175,8 @@ function reset() {
       </p>
       <div class="fitting-actions">
         <button type="button" class="cult-primary" :disabled="!canSave" @click="save">保存装扮</button>
+        <button v-if="outfit === 'bamboo-traveler' && !owns(outfit) && catalog.artifacts?.gearTargets?.some(row => row.id === outfit)"
+          type="button" @click="emit('drawOutfit')">前往定向抽取</button>
         <button type="button" :disabled="!changed" @click="draft = null">撤销试穿</button>
         <button v-if="saved" type="button" :disabled="locked" @click="reset">使用固定立绘</button>
       </div>
@@ -192,7 +199,7 @@ function reset() {
 .fitting-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .outfit-picker { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .outfit-picker legend { padding: 0; margin-bottom: .6rem; font-size: 1.1rem; font-weight: 650; }
-.outfit-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.outfit-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(5.15rem, 100%), 1fr)); gap: .35rem; }
 .outfit-options label { position: relative; display: grid; cursor: pointer; min-width: 0; }
 .outfit-options input { position: absolute; inset: .45rem auto auto .45rem; margin: 0; accent-color: var(--cult-jade); z-index: 1; }
 .outfit-card { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .4rem .22rem; text-align: center; line-height: 1.4; border: 1px solid var(--fp-border); border-radius: .35rem; }

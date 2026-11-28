@@ -26,7 +26,7 @@ const Avatar = defineComponent({
   props: ['direction', 'walking', 'look', 'dye', 'size'],
   setup(props) { return () => h('i', {
     'data-direction': props.direction, 'data-walking': props.walking, 'data-dye': props.dye, 'data-hair': props.look?.face?.hair, 'data-avatar': '',
-    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false',
+    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false', 'data-outfit': props.look.outfit,
   }) },
 })
 globalThis.mapAvatarStub = Avatar
@@ -204,11 +204,12 @@ try {
   assert.deepEqual(listedPeople(), ['望舒', '小葵', '听雪', '晚晴'])
   assert.equal(tileCard().textContent.includes('归舟'), false)
   world.value = { ...world.value, nearby: nearby.map(p => p.name === '小葵'
-    ? { ...p, paperDoll: { ...publicLook, face: { ...publicLook.face, hair: 'braid' } } }
+    ? { ...p, outfit: 'bamboo-traveler', paperDoll: { ...publicLook, basket: false, face: { ...publicLook.face, hair: 'braid' } } }
     : p) }
   await nextTick()
   for (const view of [tile(1,1), tileCard()]) {
     assert.ok(view.querySelector('[data-hair=braid]'), '现有道友换装后，地块与打开的名片都随快照更新')
+    assert.ok(view.querySelector('[data-outfit=bamboo-traveler][data-hair=braid]'), '从穿戴槽恢复整套青篁行者并保留同图道友的脸型')
     assert.equal(view.querySelector('[data-hair=twin]'), null)
   }
   world.value = { ...world.value, nearby: nearby.filter(p => p.y !== 1) }
