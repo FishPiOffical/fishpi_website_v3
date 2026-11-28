@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installWorkspaceDialog, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, moduleFrom, moduleUrl, trialPanelModule } from './helpers/cultivation-ui-fixture.mjs'
 import { mock } from 'node:test'
 import { JSDOM } from 'jsdom'
 
@@ -42,11 +42,13 @@ const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.v
   }),
 })
 const { default: View } = await import(await moduleFrom('src/views/CultivationView.vue', {
+  '@/components/cultivation/paperDoll': await moduleFrom('src/components/cultivation/paperDoll.ts'),
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
   '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': storeModule }),
   '@/stores/cultivation': storeModule, '@/stores/auth': api, '@/composables/usePageSeo': api,
   '@/components/cultivation/JourneyPanel.vue': journeyPanel,
   '@/components/cultivation/AlchemyPanel.vue': alchemyPanel,
+  '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
 }))
 
 const start = 1800000000000
@@ -303,8 +305,14 @@ try {
   assert.equal(calls, previous, '巡猎停止后也停止为丹房读库存')
   await choose('行囊')
   const beforeRecovery = fixtures.read
-  const readyAt = Date.now() + 4_000
-  fixtures.read = async () => ({ ...await beforeRecovery(), trial: { readyAt } })
+  const clockSkew = 900_000
+  let readyAt = Date.now() + clockSkew + 4_000
+  fixtures.read = async () => {
+    const snapshot = await beforeRecovery()
+    return { ...snapshot, xp: snapshot.threshold, serverNow: snapshot.serverNow + clockSkew,
+      trial: { readyAt, opened: true, failures: 1, failBonus: 10, entryBonus: 0, base: 85, chance: 95, guaranteed: false, options: [] },
+      buffs: { spiritMs: 0, treasureMs: 0 }, autoheal: { grade: 0, threshold: 0 } }
+  }
   await game.load()
   await flush()
   previous = calls
@@ -314,6 +322,37 @@ try {
   assert.equal(calls, ++previous, '停猎时行囊也应在调息结束后更新服药资格')
   await advance(60_000)
   assert.equal(calls, previous, '已到期的调息不应增设轮询')
+
+  // 本地经过了调息截止时间，页面仍须等真实玩家状态读回。
+  await choose('洞府')
+  readyAt = Date.now() + clockSkew + 4_000
+  await game.load()
+  await flush()
+  const trialButton = [...document.querySelectorAll('.abode-links button')].find(b => b.textContent.trim() === '渡劫调息')
+  trialButton.click()
+  await flush()
+  const remaining = () => document.querySelector('[aria-label="剩余调息时间"]')?.textContent
+  const confirm = () => [...document.querySelectorAll('dialog button')].find(b => b.textContent.includes('确认渡劫'))
+  assert.equal(remaining(), '00:00:04')
+  previous = calls
+  await advance(2_000)
+  assert.equal(remaining(), '00:00:02', '倒计时随时间变化')
+  assert.equal(calls, previous, '倒计时只刷新显示')
+  gate = Promise.withResolvers()
+  await advance(2_200)
+  assert.equal(calls, ++previous, '即使电脑和服务器时间有偏差，到点也只核对一次')
+  assert.equal(remaining(), '00:00:00')
+  assert.match(document.querySelector('#cultivation-trial').textContent, /等待核对/)
+  assert.ok(!confirm() || confirm().disabled, '服务端尚未答复，不能渡劫')
+  gate.resolve()
+  gate = undefined
+  await flush()
+  assert.equal(remaining(), undefined)
+  document.querySelector('dialog button[data-guard-key=none]').click()
+  await flush()
+  assert.equal(confirm().disabled, false, '服务端确认调息完毕后才能提交')
+  assert.equal(writes, 2, '调息结束和选择无丹都不自动渡劫')
+  await choose('洞府')
   fixtures.read = beforeRecovery
   hunting = true
   await visible(true)
@@ -331,4 +370,4 @@ try {
     delete globalThis.stationTest
   }
 }
-console.log('PASS 驿站来邀与分票答复、首游与重游、换号隔离、丹房自动更新和读错恢复')
+console.log('PASS 驿站邀请、换号隔离、丹房更新、调息倒计时与到期核对')

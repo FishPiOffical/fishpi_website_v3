@@ -431,23 +431,27 @@ assert.equal(furnaceKeys.at(-1), furnaceKeys.at(-2))
 assert.deepEqual(game.refined, product)
 globalThis.cultivationTest.request = requestState
 
-// A lost pill receipt must stay bound to the same realm and quality through an explicit retry.
-const uses = []
-const chosen = { action: 'use', realm: 0, pill: 'qi', grade: 3 }
-globalThis.cultivationTest.request = async (path, init) => {
-  if (path !== '/api/v3/me/cultivation/use') return requestState(path, init)
-  uses.push({ key: init.headers['Idempotency-Key'], input: JSON.parse(init.body) })
-  if (uses.length === 1) throw new ApiError('服药回执未到达', 0, 'offline')
-  return { code: 0, data: { action: 'use', message: '已服用聚气丹' } }
+for (const chosen of [
+  { action: 'use', realm: 0, pill: 'qi', grade: 3 },
+  { action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 },
+]) {
+  const attempts = []
+  const { action, ...expectedBody } = chosen
+  globalThis.cultivationTest.request = async (path, init) => {
+    if (path !== '/api/v3/me/cultivation/' + action) return requestState(path, init)
+    attempts.push({ key: init.headers['Idempotency-Key'], input: JSON.parse(init.body) })
+    if (attempts.length === 1) throw new ApiError('回执未到达', 0, 'offline')
+    return { code: 0, data: { action, message: '已结算' } }
+  }
+  await game.submit(chosen)
+  await game.submit({ ...chosen, grade: 0 })
+  assert.equal(attempts.length, 1, '结果未知时不能改用另一品丹')
+  assert.deepEqual(game.pending.input, chosen)
+  await game.retry()
+  assert.ok(attempts[0].key)
+  assert.deepEqual(attempts, Array(2).fill({ key: attempts[0].key, input: expectedBody }))
+  assert.equal(game.pending, null)
 }
-await game.submit(chosen)
-await game.submit({ ...chosen, grade: 0 })
-assert.equal(uses.length, 1, '结果未知时不能改服另一品丹')
-assert.deepEqual(game.pending.input, chosen)
-await game.retry()
-assert.deepEqual(uses[0], uses[1])
-assert.deepEqual(uses[1].input, { realm: 0, pill: 'qi', grade: 3 })
-assert.equal(game.pending, null)
 globalThis.cultivationTest.request = requestState
 
 delayWrite = Promise.withResolvers()

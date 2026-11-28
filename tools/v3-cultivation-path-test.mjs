@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl, trialPanelModule } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>', { pretendToBeVisual: true })
 installWorkspaceDialog(window)
@@ -38,7 +38,8 @@ function player() {
     inventory: [], previews: [], materials: [{ realm: 0, herb: 12, beast: 6, legacyMain: 0, catalysts: [4,0,0,0] }],
     world: { region: 0, monsters: [], fusion: { pet: false, garage: false } }, gear: { equipped: {}, owned: [] },
     journey: { pages: [], incoming: [], seeds: [], partners: [], plot: null },
-    trial: { opened: false, options: [], readyAt: 0 }, autoheal: { grade: 0, threshold: 0 },
+    trial: { opened: false, options: [], readyAt: 0, base: 100, entryBonus: 0, failBonus: 0, failures: 0, guaranteed: true, chance: 100 },
+    autoheal: { grade: 0, threshold: 0 },
     buffs: { spiritMs: 0, treasureMs: 0 }, recent: [],
   }
 }
@@ -49,6 +50,7 @@ const game = globalThis.pathTest = reactive({
 const stores = moduleUrl(`export const useCultivationStore=()=>globalThis.pathTest;
   export const useAuthStore=()=>({isLoggedIn:true,initialized:true});export const usePageSeo=()=>{};`)
 const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
+  '@/components/cultivation/paperDoll': await moduleFrom(features + 'paperDoll.ts'),
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
   '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': stores }),
   '@/stores/cultivation': stores, '@/stores/auth': stores, '@/composables/usePageSeo': stores,
@@ -56,7 +58,8 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/RealmHistory.vue': await load('RealmHistory', { '@/utils/time': time }),
   '@/components/cultivation/CultivationAtlas.vue': await load('CultivationAtlas'),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
-  '@/components/cultivation/TrialPanel.vue': await load('TrialPanel', { './materialDescription': materialDescription }), '@/components/cultivation/AlchemyPanel.vue': alchemy,
+  '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
+  '@/components/cultivation/AlchemyPanel.vue': alchemy,
   '@/components/cultivation/InventoryPanel.vue': await inventoryPanelModule(),
 }))).default
 const app = createApp(View)
@@ -84,6 +87,21 @@ try {
   await nextTick()
   assert.match(nextStep().textContent, /选择历练地点/)
   assert.equal(writes.length, 0)
+  const homeNav = [...document.querySelectorAll('.cult-nav button')]
+  assert.deepEqual(homeNav.map(button => button.textContent.trim()).sort(),
+    ['丹房', '大地图', '宗门', '山海驿站', '炼器坊', '行囊'].sort())
+  for (const button of homeNav) {
+    await click(button)
+    assert.equal(document.querySelector('dialog[open] #cult-workspace-title').textContent.trim(), button.textContent.trim())
+    await openHome()
+  }
+  assert.equal(writes.length, 0, '从洞府打开各处玩法只导航')
+  await click(document.querySelector('[aria-label="查看完整修行指引"]'))
+  const guide = document.querySelector('dialog[open] [aria-label="修行指引"]')
+  assert.match(guide.textContent, /独行或带灵宠/)
+  await click(guide.querySelector('.cult-primary'))
+  assert.equal(document.querySelector('dialog[open] #cult-workspace-title').textContent, '大地图')
+  await openHome()
   game.busy = true
   await nextTick()
   await click(nextStep())
@@ -166,6 +184,11 @@ try {
   await click(nextStep())
   assert.equal(document.activeElement.id, 'cultivation-stock-0-recovery-1')
   await openHome()
+  await click([...document.querySelectorAll('.abode-links button')].find(b => b.textContent === '渡劫调息'))
+  assert.match(document.querySelector('#cultivation-trial').textContent, /调息中/)
+  await click(document.querySelector('.trial-guards header button'))
+  assert.equal(document.activeElement.id, 'cultivation-stock-0-recovery-1', '调息面板的归元丹入口定位到本境可服用的库存')
+  await openHome()
 
   Object.assign(game.state, { realm: 2, realmHistory: undefined })
   await nextTick()
@@ -229,41 +252,82 @@ try {
 
   // Switch back to an already open ascension trial. Each successful GET replaces the whole snapshot.
   game.catalog.realms = realms
-  game.catalog.pills = [recipe, { id: 'violet', name: '紫霄护劫丹' }]
-  game.state = { ...player(), realm: 8, trial: {
+  game.catalog.pills = [recipe, { ...recipe, id: 'violet', name: '紫霄护劫丹' }]
+  game.state = { ...player(), realm: 8, xp: 4000, trial: {
     opened: true, failures: 0, guaranteed: false, base: 35, entryBonus: 6, failBonus: 0, chance: 41, readyAt: 0,
     options: [{ guard: 'violet', grade: 3, consumes: true, quantity: 1, bonus: 30, chance: 71 }],
   } }
   await openHome()
   await click(nextStep())
-  const panel = document.getElementById('cultivation-trial').parentElement
-  const guard = panel.querySelector('select')
-  function chooseGuard() {
-    guard.value = 'violet3'
-    guard.dispatchEvent(new window.Event('change', { bubbles: true }))
-  }
-  chooseGuard()
-  const healAt = document.querySelector('input[type=number]')
+  const panel = document.querySelector('dialog[open]')
+  const odds = () => panel.querySelector('.trial-odds').textContent
+  const guard = key => panel.querySelector('[aria-label="选择护劫丹"] button[data-guard-key="' + key + '"]')
+  const confirm = () => [...panel.querySelectorAll('button')].find(b => b.textContent.includes('确认渡劫'))
+  const canConfirm = () => !!confirm() && !confirm().disabled
+  assert.equal(canConfirm(), false, '必须先预览本次服丹或无丹的概率')
+  assert.match(odds(), /41%/)
+  await click(guard('violet-3'))
+  assert.equal(writes.length, 0, '选丹只预览')
+  assert.match(odds(), /41%.*71%/s)
+  assert.equal(guard('violet-3').querySelector('.pill-icon img').getAttribute('src'), '/images/cultivation/pill-violet.webp')
+  const healAt = panel.querySelector('.trial-supplies input[type=number]')
   healAt.value = '35'
   healAt.dispatchEvent(new window.Event('input', { bubbles: true }))
   game.load = () => { game.state = JSON.parse(JSON.stringify(game.state)) }
   document.dispatchEvent(new window.Event('visibilitychange'))
   await nextTick()
-  assert.equal(guard.value, 'violet3')
+  assert.equal(guard('violet-3').getAttribute('aria-pressed'), 'true')
   assert.equal(healAt.value, '35', '巡猎重读不会覆盖编辑中的自动服药设置')
-  assert.match(panel.textContent, /本次成功率 71%/)
-  await click(panel.querySelector('button'))
+  assert.ok(canConfirm(), '等价快照保留已预览的选择')
+  game.pending = { input: { action: 'use' } }
+  await nextTick()
+  await click(confirm())
+  assert.equal(writes.length, 0, '另有待核对命令时不能突破')
+  game.pending = null
+  await nextTick()
+  await click(confirm())
   assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 })
+  const issuedTrials = writes.length
+  await click(guard('violet-3'))
   game.state.trial.options[0].quantity = 0
   await nextTick()
-  assert.equal(guard.value, '', '库存用尽后不能提交原护劫丹')
-  assert.match(panel.textContent, /本次成功率 41%/)
+  assert.equal(canConfirm(), false, '库存用尽后不能提交原护劫丹')
+  assert.doesNotMatch(odds(), /71%/)
   game.state.trial.options[0].quantity = 1
   await nextTick()
-  chooseGuard()
+  await click(guard('violet-3'))
   game.state.trial.failures = 1
   await nextTick()
-  assert.equal(guard.value, '', '新一轮渡劫需要重新选择')
+  assert.equal(canConfirm(), false, '新一轮渡劫需要重新选择')
+  Object.assign(game.state.trial, { base: 75, entryBonus: 0, failBonus: 10, chance: 85 })
+  game.state.trial.options[0].chance = 95
+  await nextTick()
+  await click(guard('violet-3'))
+  assert.match(odds(), /85%.*95%/s, '临近上限只显示服务端实际给出的增幅')
+  game.state.trial.chance = 81
+  await nextTick()
+  assert.equal(canConfirm(), false, '概率变化须重新确认')
+  assert.equal(writes.length, issuedTrials)
+
+  for (const [realm, failures] of [[0, 0], [8, 3]]) {
+    Object.assign(game.state, { realm, trial: { ...player().trial, opened: true, failures,
+      options: [{ guard: 'violet', grade: 3, chance: 100, consumes: false, quantity: 1, bonus: 30 }] } })
+    await nextTick()
+    assert.match(odds(), /100%/)
+    assert.ok(canConfirm(), '必成时可以直接确认')
+    assert.equal(guard('violet-3').getAttribute('aria-disabled'), 'true')
+    await click(confirm())
+    assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm }, '首次筑基与第四次保底都保留护劫丹')
+  }
+  const totalTrials = writes.length
+  for (const [xp, opened, ascended] of [[3999, true, false], [4000, false, false], [4000, true, true]]) {
+    Object.assign(game.state, { xp, ascended })
+    game.state.trial.opened = opened
+    await nextTick()
+    if (guard('none')) await click(guard('none'))
+    assert.equal(canConfirm(), false, '未修满、缺引境丹、已飞升都不能突破')
+  }
+  assert.equal(writes.length, totalTrials)
 
   game.state = { ...player(), trial: { ...player().trial, guaranteed: true, chance: 100, failures: 0 } }
   await nextTick()
@@ -346,4 +410,4 @@ try {
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 实际主线指引、九境目标、缺方与未知丹药、焦点导航、旧档及飞升历程')
+console.log('PASS 洞府六个玩法入口、修行指引、选丹与渡劫保底、焦点导航、旧档及飞升历程')

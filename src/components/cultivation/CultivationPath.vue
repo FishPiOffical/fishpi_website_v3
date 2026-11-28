@@ -31,9 +31,9 @@ const step = computed(() => {
       const pill = recovery.value
       return { title: '渡劫后调息', detail: '修为已经保留，调息至 ' + formatDateTime(p.trial.readyAt) + '。', label: pill ? '查看归元丹' : '查看下次渡劫', run: () => pill ? emit('inventory', pill.pill, pill.grade) : emit('trial') }
     }
-    return { title: '准备' + nextRealm.value + '突破', detail: '引境丹的药力已经锁定。查看可用的护劫丹和本次成功率，再决定何时突破。', label: '查看突破', run: () => emit('trial') }
+    return { title: '准备' + nextRealm.value + '突破', detail: '引境丹的药力已经锁定。查看可用的护劫丹和本次成功率，再决定何时突破。', summary: p.trial.guaranteed ? '本关必成，护劫丹全部保留。' : '无护劫丹成功率 ' + p.trial.chance + '%。', label: '查看突破', run: () => emit('trial') }
   }
-  if (remaining.value > 0 && !p.hunting) return { title: '出门历练', detail: '选一张地图，独行或带灵宠出发。修为和物资在历练时累积，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', label: '选择历练地点', run: () => emit('map', p.expedition?.region ?? p.realm) }
+  if (remaining.value > 0 && !p.hunting) return { title: '出门历练', detail: '选一张地图，独行或带灵宠出发。修为和物资在历练时累积，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', summary: '独行或带灵宠，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', label: '选择历练地点', run: () => emit('map', p.expedition?.region ?? p.realm) }
   if (entry.value && !remaining.value) {
     const grade = entry.value.grade
     return { title: '服丹开启' + nextRealm.value + '突破', detail: '本境已修满，行囊里有' + entryName.value + '。可在服用前比较不同品质的实际加成。', label: '前往行囊', run: () => emit('inventory','entry',grade) }
@@ -51,9 +51,8 @@ const step = computed(() => {
 <template>
   <section class="cult-path" :aria-label="expanded ? '修行指引' : '下一步修行'">
     <div>
-      <small v-if="!expanded" class="path-kicker">下一步修行</small>
-      <button v-if="!expanded" type="button" class="path-detail-link" aria-haspopup="dialog" @click="emit('details')">下一步修行 <span aria-hidden="true">ⓘ</span></button>
-      <h2>{{ step.title }}</h2><p>{{ step.detail }}</p>
+      <button v-if="!expanded" type="button" class="path-detail-link" aria-haspopup="dialog" aria-label="查看完整修行指引" @click="emit('details')">下一步修行 <span aria-hidden="true">ⓘ</span></button>
+      <h2>{{ step.title }}</h2><p>{{ expanded ? step.detail : step.summary ?? step.detail }}</p>
     </div>
     <button class="cult-primary" :disabled="locked" @click="step.run()">{{ step.label }} <span aria-hidden="true">→</span></button>
   </section>
