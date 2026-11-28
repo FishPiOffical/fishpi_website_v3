@@ -28,8 +28,10 @@ const storeModule = await moduleFrom('src/stores/cultivation.ts', {
   './auth': api, '@/api/http': api, '@/api/v3-cultivation': api, '@/api/v3-profile': api,
 })
 const { useCultivationStore } = await import(storeModule)
+const time = new URL('../src/utils/time.ts', import.meta.url).href
 const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
-  '@/utils/time': new URL('../src/utils/time.ts', import.meta.url).href,
+  '@/utils/time': time,
+  './JourneyInvitations.vue': await moduleFrom('src/components/cultivation/JourneyInvitations.vue', { '@/utils/time': time }),
 })
 const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.vue', {
   './alchemyPreparation': new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href,
@@ -107,6 +109,8 @@ try {
   await advance(2000)
   assert.equal(calls, ++previous)
   assert.equal(game.state.journey.incoming.length, 1, '已有页面无需操作即可发现新邀请')
+  assert.match(document.querySelector('[aria-label="收到的同行邀请"]').textContent, /林舟/)
+  assert.ok(document.querySelector('.travel-plan'), '留在出游画面也能直接看见新邀请')
 
   await advance(2500)
   assert.equal(calls, ++previous, '靠近到期时优先按到期时间读取')
@@ -190,11 +194,25 @@ try {
   assert.match(stationStatus(), /望潮接受了你的同行邀请/, '重进驿站仍能看见上次应邀')
 
   const nextInvite = { ...invitation, ticket: 'revisit-2' }
-  await pollTrip(nextInvite, null)
-  assert.equal(stationStatus(), '', '新邀请替换上次答复')
+  await pollTrip(nextInvite, { ...response, status: 'accepted' })
+  assert.doesNotMatch(stationStatus(), /接受了|婉拒了/, '新邀请待回应时不能沿用上一张票的答复')
+  const waiting = document.querySelector('[aria-label="已发邀请"]')
+  assert.match(waiting.textContent, /望潮/)
+  assert.match(waiting.textContent, /等待|待.*答复/)
   await pollTrip(null, { ...response, ticket: nextInvite.ticket, status: 'declined' })
   assert.match(stationStatus(), /望潮婉拒了你的同行邀请（云栖山 · 古道步行）/)
   assert.doesNotMatch(stationStatus(), /接受了|新画页|已结束/)
+
+  const oldReply = { ...response, ticket: nextInvite.ticket, status: 'declined' }
+  await pollTrip({ ...invitation, ticket: 'expired-after-revisit', toName: '溪云' }, oldReply)
+  await pollTrip(null, oldReply)
+  assert.match(stationStatus(), /溪云.*已结束/, '新票撤回或到期后，回复仍指向此前的旧票')
+  assert.doesNotMatch(stationStatus(), /溪云.*接受了|溪云.*婉拒了|望潮婉拒了/)
+
+  await pollTrip({ ...invitation, ticket: 'older-tab' }, oldReply)
+  await pollTrip(null, { ...response, ticket: 'newer-tab', toName: '叶青', status: 'accepted' })
+  assert.match(stationStatus(), /叶青接受了你的同行邀请/, '两次轮询之间从另一窗口发出的邀请，以最新的实际答复为准')
+  assert.doesNotMatch(stationStatus(), /已结束/)
 
   await pollTrip({ ...invitation, ticket: 'legacy' }, undefined)
   await pollTrip(null, undefined)
@@ -204,6 +222,27 @@ try {
   await pollTrip({ ...invitation, ...newRoute }, null)
   await pollTrip(null, { ...response, ...newRoute, status: 'accepted' }, [firstPage, { ...firstPage, route: 'cart', story: '驿车初游' }])
   assert.match(stationStatus(), /接受了你的同行邀请.*已收录新画页/s, '首次应邀也提示新画页')
+
+  const previousAccountRead = Promise.withResolvers()
+  const readCurrent = fixtures.read
+  fixtures.read = async () => {
+    const actor = fixtures.auth.account.oId
+    const snapshot = await readCurrent()
+    if (actor === 'traveler') await previousAccountRead.promise
+    return snapshot
+  }
+  const late = game.load({ background: true })
+  trip = { outgoing: null, outgoingResult: null, pages: [] }
+  fixtures.auth.account = { oId: 'another-traveler' }
+  await flush()
+  await choose('山海驿站')
+  previousAccountRead.resolve()
+  await late
+  await flush()
+  assert.doesNotMatch(document.querySelector('.station-workspace').textContent, /望潮|最初的见闻|驿车初游/,
+    '换人后，上一位的迟到读取也不能恢复邀请答复或收藏')
+  assert.equal(game.state.journey.pages.length, 0)
+  fixtures.read = readCurrent
 
   // 带上真实的丹房和用料组件，开炉资格必须由读回的材料变化驱动。
   const hour = 3_600_000
@@ -277,4 +316,4 @@ try {
     delete globalThis.stationTest
   }
 }
-console.log('PASS 驿站邀请与重游答复、巡猎修为与丹房自动更新、读错恢复和生命周期清理')
+console.log('PASS 驿站来邀与分票答复、首游与重游、换号隔离、丹房自动更新和读错恢复')

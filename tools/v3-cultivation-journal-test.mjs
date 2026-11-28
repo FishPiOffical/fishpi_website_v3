@@ -4,8 +4,8 @@ import { JSDOM } from 'jsdom'
 import ts from 'typescript'
 import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
 
-const { window } = new JSDOM('<main id="app"></main>')
-for (const key of ['window', 'document', 'history', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
+const { window } = new JSDOM('<dialog open><main id="app"></main><div id="station-hints"></div></dialog>', { pretendToBeVisual: true })
+for (const key of ['window', 'document', 'history', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController', 'innerWidth', 'innerHeight']) globalThis[key] = window[key]
 const { createApp, h, nextTick, ref } = await import('vue')
 const { parse, compileScript } = await import('@vue/compiler-sfc')
 async function component(name) {
@@ -88,7 +88,7 @@ try {
 console.log('PASS 洞府手记九图缺页、预览地图和新旧目录兼容')
 
 const CultivationAtlas = await component('CultivationAtlas')
-const stationRoutes = ['foot', 'pet', 'cart'].map(id => ({ id, name: id + '路线' }))
+const stationRoutes = ['foot', 'pet', 'cart'].map(id => ({ id, name: id + '路线', description: '路线说明-' + id }))
 const atlasCatalog = {
   world: { regions }, realms: catalog.value.realms,
   journey: { routes: stationRoutes, seeds: regions.map(({ id }) => ({ region: id, dye: '染方' + id, name: '种子' + id })) },
@@ -129,9 +129,12 @@ try {
   atlasApp.unmount()
 }
 
+const time = await moduleFrom('src/utils/time.ts')
 const JourneyPanel = (await import(await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
-  '@/utils/time': await moduleFrom('src/utils/time.ts'),
+  '@/utils/time': time,
+  './JourneyInvitations.vue': await moduleFrom('src/components/cultivation/JourneyInvitations.vue', { '@/utils/time': time }),
 }))).default
+const Hint = (await import(await moduleFrom('src/components/cultivation/CultivationItemHint.vue'))).default
 const stationTarget = ref({ initialRegion: 8, initialRoute: 'cart', initialSection: 'journal' })
 const commands = []
 const stationApp = createApp({ render: () => h(JourneyPanel, {
@@ -139,13 +142,16 @@ const stationApp = createApp({ render: () => h(JourneyPanel, {
   onCommand: command => commands.push(command), onShowRegion: region => navigation.push(['map', region]),
 }) })
 stationApp.component('RouterLink', { render: () => null })
-Object.assign(atlasPlayer.value.world, { fusion: { pet: true, garage: true } })
-Object.assign(atlasPlayer.value.journey, { incoming: [], partners: [], outgoing: null })
+Object.assign(atlasPlayer.value.world, { fusion: { pet: true, garage: true }, companion: pet })
+Object.assign(atlasPlayer.value.journey, { incoming: [], partners: [{ id: 'guest', name: '海棠' }], outgoing: null })
 stationApp.mount('#app')
+const hintApp = createApp(() => h(Hint, { host: document.querySelector('#app') }))
+hintApp.mount('#station-hints')
 try {
   const selectedSection = () => document.querySelector('[aria-label="驿站玩法"] [aria-pressed=true]').textContent
   assert.equal(selectedSection(), '同行手记')
-  assert.equal(document.querySelector('.station-journal select').value, 'cart')
+  const pageSelect = [...document.querySelectorAll('.station-journal label')].find(label => label.textContent.includes('旅行画页')).querySelector('select')
+  assert.equal(pageSelect.value, 'cart')
   const button = name => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name)
   button('重游这条路线').click()
   await nextTick()
@@ -163,7 +169,89 @@ try {
   button('查看地图7采种地').click()
   assert.deepEqual(navigation.at(-1), ['map', 7])
   assert.deepEqual(commands, [], '直达或切换路线和种子不自动结算出行、装裱或种植')
+
+  stationTarget.value = { initialRegion: 8, initialRoute: 'foot' }
+  await nextTick()
+  const plan = document.querySelector('form[aria-label="选择驿站路线"]')
+  const route = id => plan.querySelector('input[name=route][value="' + id + '"]')
+  const submit = () => plan.querySelector('button[type=submit]').click()
+  const peer = plan.querySelector('select[name=peer]')
+  assert.ok(peer, '发起同行邀请可以直接在出游表单选择搭子')
+  const routeDetail = async (id, keyboard) => {
+    const input = route(id)
+    const item = input.closest('[data-item-name]')
+    // jsdom 无排版，为页面中实际挂载的路线锚点提供几何信息。
+    item.getClientRects = () => item.isConnected ? [item.getBoundingClientRect()] : []
+    if (keyboard) {
+      const trigger = input.disabled ? item : input
+      trigger.focus()
+      assert.equal(document.activeElement, trigger)
+    } else {
+      input.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+      await new Promise(resolve => setTimeout(resolve, 220))
+    }
+    await nextTick()
+    const tip = document.querySelector('[role=tooltip]')
+    assert.notEqual(tip.style.display, 'none')
+    return tip.textContent
+  }
+  const cartDetail = await routeDetail('cart', false)
+  assert.match(cartDetail, /路线说明-cart/)
+  assert.match(cartDetail, /已收录|重游/)
+  assert.match(cartDetail, /画页/)
+  assert.match(document.querySelector('[role=tooltip] img').getAttribute('src'), /page-8-cart\.webp$/)
+  assert.doesNotMatch(plan.textContent, /路线说明-cart/, '详细路线说明只在提示中显示')
+  route('cart').click()
+  await nextTick()
+  assert.equal(route('cart').checked, true)
+  atlasPlayer.value.world.fusion.pet = false
+  await nextTick()
+  assert.match(await routeDetail('pet', true), /路线条件[^\n]*拥有灵宠/)
+  route('pet').click()
+  await nextTick()
+  assert.equal(route('pet').checked, true)
+  assert.equal(plan.querySelector('button[type=submit]').disabled, true, '可预览未解锁路线但不能据此出发')
+  route('cart').click()
+  await nextTick()
+  assert.deepEqual(commands, [], '查看画页与锁定条件、选择路线都不会发邀请或出发')
+
+  peer.value = 'guest'
+  peer.dispatchEvent(new window.Event('change'))
+  await nextTick()
+  atlasPlayer.value = { ...atlasPlayer.value, journey: { ...atlasPlayer.value.journey } }
+  await nextTick()
+  assert.equal(peer.value, 'guest', '后台刷新保留正在规划的搭子')
+  assert.equal(route('cart').checked, true)
+  submit()
+  assert.deepEqual(commands.pop(), { action: 'trip-invite', region: 8, route: 'cart', peer: 'guest' })
+  const partner = atlasPlayer.value.journey.partners.pop()
+  await nextTick()
+  assert.ok(plan.querySelector('button[type=submit]').disabled, '当前搭子离开名单后，原邀请不能悄悄变成独自出发')
+  submit()
+  assert.deepEqual(commands, [])
+  atlasPlayer.value.journey.partners.push(partner)
+  peer.value = ''
+  peer.dispatchEvent(new window.Event('change'))
+  await nextTick()
+  submit()
+  assert.deepEqual(commands, [{ action: 'trip-go', region: 8, route: 'cart' }], '独自出游只按明确选择的目的地和路线提交')
+
+  const invitation = { fromName: '云舟', toName: '海棠', region: 0, route: 'pet', ticket: 't1', expiresAt: Date.now() + 10_000 }
+  atlasPlayer.value.journey.incoming = [invitation, { ...invitation, fromName: '山客', region: 8, ticket: 't2' }]
+  await nextTick()
+  const inbox = () => document.querySelector('[aria-label="收到的同行邀请"]')
+  assert.equal(inbox().children.length, 1, '首屏优先显示一条待邀，更多邀请按需打开')
+  button('接受同行').click()
+  assert.deepEqual(commands.at(-1), { action: 'trip-accept', ticket: 't1' }, '接受使用对方来邀的票，不受自己的携宠条件影响')
+  await nextTick()
+  atlasPlayer.value.realm = 0
+  atlasPlayer.value.journey.incoming.shift()
+  await nextTick()
+  assert.ok(button('接受同行').disabled, '尚未解锁受邀目的地时不能接受')
+  button('婉拒邀请').click()
+  assert.deepEqual(commands.at(-1), { action: 'trip-cancel', ticket: 't2' }, '仍可在出游页婉拒未解锁目的地的邀请')
 } finally {
+  hintApp.unmount()
   stationApp.unmount()
 }
 
@@ -189,4 +277,4 @@ try {
   returnApp.unmount()
   window.close()
 }
-console.log('PASS 地图见闻定位奇遇、驿站与灵圃，旧游戏返回保留有效目的地')
+console.log('PASS 地图见闻定位、驿站画页悬停与路线选择、同行资格和仅显式出发')

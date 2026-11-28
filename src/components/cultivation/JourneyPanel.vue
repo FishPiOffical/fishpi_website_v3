@@ -2,6 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { formatDateTime } from '@/utils/time'
 import JourneyPage from './JourneyPage.vue'
+import JourneyInvitations from './JourneyInvitations.vue'
+import StationRouteIcon from './StationRouteIcon.vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
@@ -33,6 +35,7 @@ const atlas = computed(() => props.catalog.world.regions.map(map => {
   return { ...map, routes, collected: routes.filter(r => r.page).length }
 }))
 const selectedMap = computed(() => atlas.value.find(map => map.id === region.value))
+const selectedPeer = computed(() => journal.value.partners.find(p => p.id === peer.value))
 const journalEntry = computed(() => selectedMap.value?.routes.find(r => r.id === journalRoute.value)
   ?? selectedMap.value?.routes.find(r => r.page) ?? selectedMap.value?.routes[0])
 const gardenSeed = computed(() => guide.value.seeds.find(s => s.region === (gardenRegion.value ?? journal.value.plot?.region))
@@ -49,30 +52,35 @@ watch([() => props.initialRegion, () => props.initialRoute, () => props.initialS
   journalRoute.value = target === 'journal' ? route.value : ''
   section.value = target === 'journal' ? '同行手记' : '出游'
 }, { immediate: true })
-const inviteUpdate = ref('')
-const reply = computed(() => journal.value.outgoingResult)
-watch(journal, (current, previous) => {
-  if (props.garden) return
-  const result = current.outgoingResult
-  if (current.outgoing || result?.ticket !== previous.outgoingResult?.ticket) inviteUpdate.value = ''
-  const invite = previous.outgoing
-  if (!invite || current.outgoing || (result && (result.ticket !== invite.ticket || result.status === 'declined'))) return
-  const onRoute = (page: CultivationState['journey']['pages'][number]) => page.region === invite.region && page.route === invite.route
-  const newPage = current.pages.some(onRoute) && !previous.pages.some(onRoute)
-  if (newPage) inviteUpdate.value = `已收录新画页「${routeLabel(invite.region, invite.route)}」。`
-  else if (!result) inviteUpdate.value = `与${invite.toName}的同行邀请已结束。`
-})
+const knownRoute = (id: string) => id === 'foot' || id === 'pet' || id === 'cart'
+function pageArt(id: string) {
+  if (selectedMap.value && region.value >= 0 && region.value < 9 && knownRoute(id)) return '/images/cultivation/page-' + region.value + '-' + id + '.webp'
+}
 function requirement(id: string) {
-  if (region.value > props.player.realm) return '需达到' + realmName(region.value)
+  if (region.value > props.player.realm) return realmName(region.value) ? '需达到' + realmName(region.value) : '目的地境界尚未解锁'
   if (id === 'pet' && !props.player.world.fusion.pet) return '需拥有灵宠'
   if (id === 'cart' && !props.player.world.fusion.garage) return '需拥有车库'
-  return ['foot', 'pet', 'cart'].includes(id) ? '' : '暂未开放'
+  return knownRoute(id) ? '' : '暂未开放'
 }
-const canDepart = computed(() => !props.locked && !!selectedMap.value?.routes.some(r => r.id === route.value) && !requirement(route.value))
-function depart(invite: boolean) {
-  if (!canDepart.value) return
-  if (invite) {
-    if (journal.value.outgoing || !journal.value.partners.some(p => p.id === peer.value)) return
+function routeDetail(r: typeof atlas.value[number]['routes'][number]) {
+  const tier = realmName(region.value)
+  const needs = [tier && (tier + '境及以上'), r.id === 'pet' && '拥有灵宠', r.id === 'cart' && '拥有车库'].filter(Boolean)
+  const title = '《' + routeLabel(region.value, r.id) + '》'
+  return [r.description, needs.length && '路线条件 · ' + needs.join('，'),
+    knownRoute(r.id) ? (r.page ? '已收录' + title + '，重游保留首游画页。' : '首次走完可收录画页' + title + '。') : '当前版本暂未开放这条路线。',
+  ].filter(Boolean).join('\n')
+}
+const blockedReason = computed(() => {
+  if (!selectedMap.value?.routes.some(r => r.id === route.value)) return '暂无可用路线'
+  if (requirement(route.value)) return requirement(route.value)
+  if (peer.value && !selectedPeer.value) return '该搭子已不可邀请，请重新选择同行人'
+  if (peer.value && journal.value.outgoing) return '已有一封邀请等待答复'
+  return ''
+})
+const departureLabel = computed(() => peer.value ? '邀请同行' : route.value === 'pet' ? '带灵宠出发' : route.value === 'cart' ? '乘驿车出发' : '独自出游')
+function depart() {
+  if (props.locked || blockedReason.value) return
+  if (peer.value) {
     emit('command', { action: 'trip-invite', region: region.value, route: route.value, peer: peer.value })
   } else {
     emit('command', { action: 'trip-go', region: region.value, route: route.value })
@@ -86,11 +94,6 @@ async function goToSection(next: typeof sections[number]) {
 function planRoute(id: string) {
   route.value = id
   void goToSection('出游')
-}
-function accept(invite: CultivationState['journey']['incoming'][number]) {
-  if (props.locked || invite.region > props.player.realm) return
-  region.value = invite.region
-  emit('command', { action: 'trip-accept', ticket: invite.ticket })
 }
 </script>
 <template>
@@ -122,51 +125,50 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
     <div ref="sectionControls" class="cult-tools" role="group" aria-label="驿站玩法">
       <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}<template v-if="item === '同行邀请' && journal.incoming.length">（{{ journal.incoming.length }}）</template></button>
     </div>
-    <div role="status" aria-label="驿站邀请答复"><p v-if="reply || inviteUpdate" class="station-update">
-      <template v-if="reply">{{ reply.toName }}{{ reply.status === 'accepted' ? '接受了' : '婉拒了' }}你的同行邀请（{{ routeLabel(reply.region, reply.route) }}）。</template>{{ inviteUpdate }}
-    </p></div>
-    <p v-if="section !== '同行邀请' && journal.incoming.length" class="station-update">
-      <span role="status">{{ journal.incoming[0]?.fromName }}邀你同行<template v-if="journal.incoming.length > 1">，共 {{ journal.incoming.length }} 条邀请</template></span>
-      <button type="button" @click="goToSection('同行邀请')">查看邀请</button>
-    </p>
-    <label v-if="section !== '同行邀请'" class="station-field">目的地<select v-model="region" name="region">
-      <option v-for="map in atlas" :key="map.id" :value="map.id">{{ map.name }} · {{ map.collected }}/{{ map.routes.length }}{{ map.id > player.realm ? '（未解锁）' : '' }}</option>
-    </select></label>
-    <form v-if="section === '出游'" class="travel-plan" aria-label="选择驿站路线" @submit.prevent="depart(false)">
-      <img v-if="selectedMap && region >= 0 && region < 9 && ['foot','pet','cart'].includes(route)" class="route-landscape"
-        :src="'/images/cultivation/page-' + region + '-' + route + '.webp'" width="600" height="300" alt="">
+    <form v-if="section === '出游'" class="travel-plan" aria-label="选择驿站路线" @submit.prevent="depart">
+      <div class="destination-scene">
+        <img v-if="selectedMap && region >= 0 && region < 9" :src="'/images/cultivation/map-' + region + '.webp'" width="640" height="640" alt="">
+        <label class="destination-picker">目的地
+          <select v-model="region" name="region">
+            <option v-for="map in atlas" :key="map.id" :value="map.id">{{ map.name }}{{ realmName(map.id) ? ' · ' + realmName(map.id) : '' }}{{ map.id > player.realm ? '（未解锁）' : '' }}</option>
+          </select>
+        </label>
+      </div>
       <div class="travel-options">
-        <fieldset class="cult-choices journey-routes"><legend>同行路线</legend>
-          <div v-for="r in selectedMap?.routes" :key="r.id" class="route-option" :class="{ 'route-selected': route === r.id }">
-            <label :data-item-name="r.name" :data-item-detail="r.description"
-              :tabindex="requirement(r.id) && r.description ? 0 : undefined" :aria-description="requirement(r.id) ? r.description : undefined">
-              <input v-model="route" type="radio" name="route" :value="r.id" :disabled="!!requirement(r.id)" :aria-description="r.description">
-              <span><strong>{{ r.name }}</strong><small>{{ r.page ? '已收录' : '未收录' }} · {{ requirement(r.id) || '可出发' }}</small></span>
+        <fieldset class="journey-routes" data-hint-group><legend>出游路线</legend>
+          <div class="route-picker">
+            <label v-for="r in selectedMap?.routes" :key="r.id" class="route-option" :class="{ 'route-selected': route === r.id }"
+              :data-item-name="r.name" :data-item-detail="routeDetail(r)" :data-item-image="pageArt(r.id)" data-dismiss-hint>
+              <input v-model="route" type="radio" name="route" :value="r.id"
+                :aria-label="r.name" :aria-description="routeDetail(r)">
+              <StationRouteIcon :route="r.id" />
+              <strong>{{ r.name }}</strong>
+              <small v-if="requirement(r.id)">未解锁</small>
             </label>
-            <RouterLink v-if="r.id === 'pet' && !player.world.fusion.pet" :to="{ path: '/pets', query: { region, route: r.id } }">去家园</RouterLink>
-            <RouterLink v-if="r.id === 'cart' && !player.world.fusion.garage" :to="{ path: '/parking', query: { region, route: r.id } }">去车库</RouterLink>
           </div>
         </fieldset>
-        <div class="cult-actions"><button type="submit" class="cult-primary" :disabled="!canDepart">独自出游</button>
-          <button type="button" @click="goToSection('同行邀请')">邀请搭子</button></div>
+        <div class="party-picker">
+          <label for="station-peer">同行搭子</label>
+          <select id="station-peer" v-model="peer" name="peer">
+            <option value="">不邀请搭子</option>
+            <option v-if="peer && !selectedPeer" :value="peer" disabled>原搭子已不可邀请</option>
+            <option v-for="p in journal.partners" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <small v-if="route === 'pet' && player.world.fusion.pet && player.world.companion?.name">{{ player.world.companion.name }}为你引路</small>
+        </div>
+        <div class="dispatch">
+          <button type="submit" class="cult-primary" :disabled="locked || !!blockedReason">{{ departureLabel }}</button>
+          <small v-if="blockedReason">{{ blockedReason }}</small>
+          <RouterLink v-if="route === 'pet' && !player.world.fusion.pet" :to="{ path: '/pets', query: { region, route } }">去家园</RouterLink>
+          <RouterLink v-else-if="route === 'cart' && !player.world.fusion.garage" :to="{ path: '/parking', query: { region, route } }">去车库</RouterLink>
+          <RouterLink v-else-if="!journal.partners.length" :to="{ path: '/partners', query: { region, route } }">去看搭子</RouterLink>
+        </div>
       </div>
     </form>
-    <div v-else-if="section === '同行邀请'" class="station-invites">
-      <ul v-if="journal.incoming.length" class="cult-list"><li v-for="invite in journal.incoming" :key="invite.ticket">
-        <span>{{ invite.fromName }}邀你前往{{ routeLabel(invite.region, invite.route) }}<small>有效至 {{ formatDateTime(invite.expiresAt) }}</small></span>
-        <div class="cult-actions"><button type="button" class="cult-primary" :disabled="locked || invite.region>player.realm" @click="accept(invite)">接受同行</button>
-          <button type="button" :disabled="locked" @click="emit('command',{action:'trip-cancel',ticket:invite.ticket})">婉拒邀请</button></div>
-      </li></ul>
-      <p v-if="journal.outgoing">已邀{{ journal.outgoing.toName }}，{{ routeLabel(journal.outgoing.region, journal.outgoing.route) }}。
-        <button type="button" :disabled="locked" @click="emit('command',{action:'trip-cancel',ticket:journal.outgoing.ticket})">撤回邀请</button></p>
-      <form v-else-if="journal.partners.length" aria-label="邀请搭子同行" @submit.prevent="depart(true)">
-        <p class="station-invite-route"><strong>{{ routeLabel(region, route) }}</strong><button type="button" @click="goToSection('出游')">更改路线</button></p>
-        <label class="station-field">同行搭子<select v-model="peer" name="peer" required><option value="">请选择搭子</option><option v-for="p in journal.partners" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
-        <button type="submit" class="cult-primary" :disabled="!canDepart || !peer">邀请同行</button>
-        <small v-if="requirement(route)">{{ requirement(route) }}</small>
-      </form><p v-else>有经营中的搭子时，可邀请对方结伴出游。<RouterLink :to="{ path: '/partners', query: { region, route } }">去看搭子</RouterLink></p>
-    </div>
-    <div v-else-if="selectedMap && journalEntry" class="station-journal">
+    <div v-else-if="section === '同行手记' && selectedMap && journalEntry" class="station-journal">
+      <label class="station-field">目的地<select v-model="region" name="region">
+        <option v-for="map in atlas" :key="map.id" :value="map.id">{{ map.name }} · {{ map.collected }}/{{ map.routes.length }}{{ map.id > player.realm ? '（未解锁）' : '' }}</option>
+      </select></label>
       <label class="station-field">旅行画页<select :value="journalEntry.id" @change="journalRoute = ($event.target as HTMLSelectElement).value">
         <option v-for="r in selectedMap.routes" :key="r.id" :value="r.id">{{ r.name }} · {{ r.page ? '已收录' : '未收录' }}</option>
       </select></label>
@@ -178,36 +180,55 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
         <button type="button" @click="planRoute(journalEntry.id)">{{ journalEntry.page ? '重游这条路线' : '查看这条路线' }}</button>
       </div>
     </div>
+    <JourneyInvitations :itinerary="routeLabel" :player="player" :locked="locked" :expanded="section === '同行邀请'"
+      @command="emit('command', $event)" @show-invites="goToSection('同行邀请')" />
+    <button v-if="section === '同行邀请'" type="button" class="arrange-trip" @click="goToSection('出游')">安排出游</button>
   </section>
 </template>
 
 <style scoped>
-.station-workspace { min-width: 0; }
-.station-workspace .station-update { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; padding: .45rem .75rem; background: var(--fp-primary-soft); border-inline-start: 2px solid var(--fp-primary); }
+.station-workspace { min-width: 0; container-type: inline-size; }
+.station-workspace > .cult-tools { width: fit-content; margin: 0 0 .8rem; gap: .15rem; padding: .15rem; border: 1px solid var(--cult-line); border-radius: .45rem; }
+.station-workspace > .cult-tools button { min-height: 2.15rem; padding: .3rem .7rem; border: 1px solid transparent; background: transparent; }
+.station-workspace > .cult-tools button[aria-pressed=true] { background: var(--fp-primary-soft); }
 .station-field { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; margin-block: .75rem; }
 .station-field select { min-width: 0; }
-.travel-plan { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(.75rem, 3vw, 1.75rem); align-items: start; }
-.route-landscape { display: block; width: 100%; height: clamp(11rem, 24vh, 16rem); object-fit: cover; border-radius: .45rem; }
-.travel-options { min-width: 0; }
-.garden-entry, .station-invite-route { display: flex; align-items: center; gap: .75rem; }
+.travel-plan { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: stretch; gap: clamp(.8rem, 2cqi, 1.4rem); }
+.destination-scene { display: grid; position: relative; overflow: hidden; min-height: clamp(12rem, 34dvh, 21rem); border-radius: .5rem; background: #304c41; }
+.destination-scene > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.destination-scene .destination-picker { position: relative; align-self: end; align-content: end; justify-items: start; gap: .25rem; padding: 2.6rem 1rem .85rem; margin: 0; color: #f5f3dc; font-size: .85rem; background: linear-gradient(transparent, #183a31ed); }
+.destination-picker select { max-width: 100%; color: #fcf7de; background: #244237; border: 1px solid #92a693; font: 600 1.24rem/1.3 var(--cult-display); padding: .35rem .5rem; }
+.destination-picker select option { color: var(--fp-text); background: var(--cult-paper); }
+.travel-options { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .75rem; }
+.journey-routes { padding: 0; margin: 0; border: 0; min-width: 0; }
+.journey-routes legend, .party-picker label { margin: 0 0 .35rem; padding: 0; color: var(--cult-ink); font: 650 1.06rem/1.4 var(--cult-display); }
+.route-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.route-picker .route-option { position: relative; min-width: 0; margin: 0; display: grid; justify-items: center; align-content: center; gap: .25rem; min-height: 4.8rem; padding: .5rem .1rem; box-sizing: border-box; cursor: pointer; border: 1px solid var(--cult-line); border-radius: .4rem; background: var(--fp-surface-subtle); color: var(--cult-reading); text-align: center; }
+.route-option input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.route-picker .route-option:focus-within { outline: 2px solid var(--cult-jade); outline-offset: 1px; }
+.route-picker .route-option:hover { border-color: var(--cult-jade); }
+.route-picker .route-selected { color: var(--cult-ink); border-color: var(--cult-jade); background: var(--fp-primary-soft); box-shadow: inset 0 0 0 1px var(--cult-jade); }
+.route-option strong { font-size: .95rem; }
+.route-option small { margin: 0; font-size: .75rem; }
+.party-picker { min-width: 0; }
+.party-picker select { width: 100%; min-width: 0; }
+.dispatch { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; border-top: 1px solid var(--cult-line); padding-top: .65rem; }
+.dispatch .cult-primary { min-width: 7em; color: var(--cult-paper); background: var(--cult-jade); }
+.dispatch small { margin: 0; }
+.dispatch a { font-size: .85rem; }
+.garden-entry, .planting-now { display: flex; align-items: center; gap: .75rem; }
 .garden-entry { margin: .75rem 0; }
-.planting-now { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; }
+.planting-now { flex-wrap: wrap; gap: .35rem .65rem; }
 .planting-now img { object-fit: contain; }
 .garden-entry img { flex: none; object-fit: contain; }
-.cult-choices.journey-routes { border: 0; padding: 0; margin: 0; min-width: 0; }
-.journey-routes legend { font-weight: 650; padding: 0; margin-bottom: .35rem; }
-.route-option { display: flex; gap: .5rem; align-items: center; justify-content: space-between; border-block-end: 1px solid var(--fp-border); }
-.route-option label { flex: 1; min-width: 0; padding: .3rem .5rem; margin: 0; align-items: center; min-height: 2.75rem; box-sizing: border-box; }
-.route-option label input { margin: 0 .3rem 0 0; }
-.route-option label small { margin: 0; }
-.route-option.route-selected { background: var(--fp-primary-soft); border-inline-start: 2px solid var(--fp-primary); }
-.route-option a { padding: .5rem; }
-.travel-options .cult-actions, .station-journal .cult-actions { margin-top: .65rem; }
+.arrange-trip, .station-journal .cult-actions { margin-top: .65rem; }
 .station-journal :deep(.page-art) { max-height: 11rem; }
-@media (max-width: 600px) {
-  .travel-plan { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
-  .route-landscape { height: clamp(4rem, 12vh, 7rem); }
-  .station-field { margin-block: .5rem; }
-  .route-option label span { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; }
+@container (max-width: 47rem) {
+  .travel-plan { grid-template-columns: minmax(0, .94fr) minmax(0, 1fr); }
+  .travel-options { gap: .6rem; }
+}
+@container (max-width: 34rem) {
+  .travel-plan { grid-template-columns: minmax(0, 1fr); }
+  .destination-scene { min-height: 7rem; }
 }
 </style>

@@ -39,6 +39,9 @@ const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const mounted = ref(false)
 const workspace = computed(() => tab.value === '洞府' ? homeTool.value : tab.value)
+const hintInstructions: Partial<Record<typeof tab.value, string>> = {
+  大地图: '悬停魔兽看掉落', 炼器坊: '悬停装备看属性和用料', 山海驿站: '悬停路线看条件和画页',
+}
 const toolGroup = computed(() => homeTools.some(tool => tool === homeTool.value) ? homeTools : journals)
 const workspaceTitle = computed(() => {
   if (tab.value !== '洞府') return tab.value
@@ -295,7 +298,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <template v-if="workspace">
           <header class="workspace-head">
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspaceTitle }}</h2>
-            <small class="item-hint-instruction" aria-hidden="true">{{ workspace === '大地图' ? '悬停魔兽看掉落' : workspace === '炼器坊' ? '悬停装备看属性和用料' : '悬停物品看详情' }}</small>
+            <small class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[tab] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
           <CultivationFeedback @refresh="refresh" />

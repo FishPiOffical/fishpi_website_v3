@@ -7,7 +7,10 @@ defineEmits<{ refresh: [] }>()
 <template>
   <div v-if="game.readError || game.message || (game.pending && !game.busy)" class="cult-feedback">
     <p v-if="game.readError" role="alert">{{ game.readError }} <button type="button" :disabled="game.loading" @click="$emit('refresh')">重新读取</button></p>
-    <p v-if="game.message" role="status" class="cult-notice" :class="{ 'refine-notice': game.refinedNotice }">{{ game.message }}</p>
+    <p v-if="game.message" role="status" class="cult-notice" :class="{
+      'refine-notice': game.noticeAction === 'refine' && game.refined,
+      'invite-sent-notice': game.noticeAction === 'trip-invite',
+    }">{{ game.message }}</p>
     <button v-if="game.pending && !game.busy" type="button" @click="game.retry()">核对原操作</button>
   </div>
 </template>

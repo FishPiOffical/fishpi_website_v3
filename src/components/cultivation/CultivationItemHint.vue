@@ -3,7 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 
 const props = defineProps<{ host: HTMLElement | null }>()
 const card = ref<HTMLElement | null>(null)
-const info = ref<{ name: string; detail: string } | null>(null)
+const info = ref<{ name: string; detail: string; image?: string } | null>(null)
 
 function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   let anchor: HTMLElement | null = null
@@ -28,8 +28,15 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     const bounds = box.getBoundingClientRect()
     const above = trigger.top - gap - bounds.height
     const below = trigger.bottom + gap
-    const y = below + bounds.height > innerHeight - gap && above >= gap ? above : below
-    box.style.left = Math.max(gap, Math.min(trigger.left, innerWidth - bounds.width - gap)) + 'px'
+    let x = trigger.left
+    let y = below + bounds.height > innerHeight - gap && above >= gap ? above : below
+    // Place the illustrated preview beside the entire route picker so the next route stays clickable.
+    const group = info.value?.image && anchor.closest('[data-hint-group]')?.getBoundingClientRect()
+    if (group && group.left >= bounds.width + 2 * gap) {
+      x = group.left - gap - bounds.width
+      y = group.top
+    }
+    box.style.left = Math.max(gap, Math.min(x, innerWidth - bounds.width - gap)) + 'px'
     box.style.top = Math.max(gap, Math.min(y, innerHeight - bounds.height - gap)) + 'px'
   }
   async function show(el: HTMLElement) {
@@ -39,9 +46,9 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
       || el.querySelector('[aria-description]')?.getAttribute('aria-description')
     if (!name || !detail) { dismiss(); return }
     anchor = el
-    info.value = { name, detail }
+    info.value = { name, detail, image: el.dataset.itemImage }
     changes.observe(host, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ['data-item-name', 'data-item-detail', 'aria-description', 'hidden', 'open', 'style'] })
+      attributeFilter: ['data-item-name', 'data-item-detail', 'data-item-image', 'aria-description', 'hidden', 'open', 'style'] })
     await nextTick()
     if (anchor !== el || !dialog.open) return
     if (box.showPopover && !box.matches(':popover-open')) box.showPopover()
@@ -111,7 +118,11 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
 
 <template>
   <div ref="card" v-show="info" popover="hint" role="tooltip" class="cult-item-hint">
-    <template v-if="info"><strong>{{ info.name }}</strong><span>{{ info.detail }}</span></template>
+    <template v-if="info">
+      <strong>{{ info.name }}</strong>
+      <img v-if="info.image" :src="info.image" alt="" width="320" height="160">
+      <span>{{ info.detail }}</span>
+    </template>
   </div>
 </template>
 
@@ -124,5 +135,6 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
   text-align: left; font: 400 .9rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere;
 }
 .cult-item-hint strong { display: block; color: #f3dc9a; font: 650 1.02rem/1.45 var(--cult-display, serif); }
+.cult-item-hint img { display: block; width: min(16rem, 100%); height: auto; aspect-ratio: 2; object-fit: cover; margin-block: .35rem; border-radius: .25rem; }
 .cult-item-hint span { display: block; margin-top: .2rem; white-space: pre-line; }
 </style>
