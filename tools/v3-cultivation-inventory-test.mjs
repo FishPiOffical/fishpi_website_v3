@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { JSDOM } from 'jsdom'
+import { inventoryPanelModule, moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+
+const { window } = new JSDOM('<dialog open><main></main><aside></aside></dialog>', { pretendToBeVisual: true })
+for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController', 'innerWidth', 'innerHeight']) globalThis[key] = window[key]
+const { createApp, h, nextTick, ref } = await import('vue')
+const Panel = (await import(await inventoryPanelModule())).default
+const Hint = (await import(await moduleFrom('src/components/cultivation/CultivationItemHint.vue'))).default
+const grades = ['下品', '中品', '上品', '极品']
+const realm = (id, name, herbName, beastName, entryName) => ({ id, name, herbName, beastName, entryName, threshold: 1600000 })
+const recipe = (id, name, description) => ({ id, name, description, effectLabels: grades.map(() => description) })
+const catalog = {
+  realms: [realm(0, '炼气', '青节竹髓', '青狼牙', '筑基丹'), realm(1, '筑基', '卧云芝', '云纹灵骨', '结金丹')],
+  pills: [recipe('qi', '聚气丹', '立即补充本境修为'), recipe('guard', '护劫丹', '渡劫时提高成功率'), recipe('entry', '引境丹', '开启本关大突破')],
+  grades, catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'], odds: [[80,18,2,0],[0,82,16,2],[0,0,85,15],[0,0,0,100]],
+  world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }] },
+}
+const stack = (realm, pill, grade, quantity) => ({ realm, pill, grade, quantity })
+const preview = { pill: 'qi', grade: 3, usable: true, reason: '', actual: 1920, unit: '修为', detail: '立即增加修为（占本境门槛 0.12%）' }
+const player = ref({
+  realm: 1, threshold: 1600000, stones: 456, food: 7, ascended: false,
+  inventory: [stack(1,'qi',0,5), stack(1,'qi',3,11), stack(1,'guard',1,2), stack(0,'qi',3,6), stack(1,'entry',2,0)],
+  previews: [preview], trial: { opened: true, chance: 92, options: [{ guard: 'guard', grade: 1, bonus: 10, chance: 95, consumes: true, quantity: 2 }] },
+  materials: [{ realm: 0, herb: 16, beast: 0, legacyMain: 0, catalysts: [0,0,0,0] },
+    { realm: 1, herb: 0, beast: 27, legacyMain: 5, catalysts: [0,9,0,0] }],
+})
+const writes = [], locked = ref(false)
+let visits = 0
+const main = document.querySelector('main')
+const app = createApp(() => h(Panel, { catalog, player: player.value, locked: locked.value, onCommand: input => writes.push(input), onTrial: () => visits++ }))
+app.mount(main)
+const hints = createApp(() => h(Hint, { host: main }))
+hints.mount('aside')
+const pill = key => main.querySelector('button[data-stock-key="' + key + '"]')
+const selected = () => main.querySelector('article[id^="cultivation-stock-"]')
+const button = (name, scope = main) => [...scope.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+const confirm = () => button('确认服用')
+async function click(el) {
+  assert.ok(el, '操作目标在 DOM 中')
+  el.click()
+  await nextTick()
+}
+async function chooseRealm(value) {
+  const select = main.querySelector('select[name=realm]')
+  select.value = value
+  select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
+}
+
+try {
+  await nextTick()
+  assert.equal(selected(), null, '打开行囊只浏览，默认没有待服用的药')
+  assert.equal(confirm(), undefined)
+  assert.ok(main.querySelector('[aria-label="丹药库存"]') && main.querySelector('[aria-label="材料库存"]'))
+  assert.equal(pill('1-entry-2'), null, '不把数量为零的堆叠当成现有丹药')
+  assert.match(pill('1-qi-3').textContent, /11/)
+  const icon = key => pill(key).querySelector('.pill-icon')
+  assert.equal(icon('1-qi-0').querySelector('img').src, icon('1-qi-3').querySelector('img').src)
+  assert.equal(icon('1-qi-0').dataset.grade, '0')
+  assert.equal(icon('1-qi-3').dataset.grade, '3')
+  assert.match(main.textContent, /456/)
+  const materials = () => [...main.querySelectorAll('[aria-label="材料库存"] li[data-item-name]')]
+  const bone = materials().find(el => el.textContent.includes('云纹灵骨'))
+  assert.match(bone.textContent, /27/)
+  assert.ok(materials().some(el => el.textContent.includes('精制药引') && el.textContent.includes('9')))
+  assert.ok(materials().some(el => el.textContent.includes('旧主材') && el.textContent.includes('5')))
+  bone.getClientRects = () => bone.isConnected ? [bone.getBoundingClientRect()] : []
+  bone.focus()
+  await nextTick()
+  assert.match(document.querySelector('[role=tooltip]').textContent, /炼丹/)
+  assert.equal(selected(), null)
+  await click(pill('1-qi-3'))
+  assert.match(selected().textContent, /0\.12%/, '确认区使用当前药效快照，不用丹方标称上限')
+  assert.deepEqual(writes, [])
+  locked.value = true
+  await nextTick()
+  assert.ok(!confirm() || confirm().disabled, '有待核对命令时不能继续消费')
+  locked.value = false
+  await nextTick()
+  const old = confirm()
+  assert.ok(old)
+  player.value.previews = [{ ...preview, actual: 480, detail: '立即增加修为（占本境门槛 0.03%）' }]
+  await nextTick()
+  await click(old)
+  assert.deepEqual(writes, [], '结算预览变化后旧确认失效')
+  await click(pill('1-qi-3'))
+  assert.match(selected().textContent, /0\.03%/)
+  await click(confirm())
+  assert.deepEqual(writes, [{ action: 'use', realm: 1, pill: 'qi', grade: 3 }])
+  assert.match(pill('1-qi-3').textContent, /11/, '页面自己不扣库存，等待服务端读回')
+  await click(pill('1-qi-0'))
+  assert.ok(!confirm() || confirm().disabled, '同种已知丹药缺该品级预览，不能借另一品的药效')
+  await click(pill('1-guard-1'))
+  assert.match(selected().textContent, /95%/)
+  await click(button('前往渡劫调息'))
+  assert.equal(visits, 1)
+  assert.equal(writes.length, 1, '护劫丹仅去渡劫选择，在行囊中不消费')
+  await chooseRealm('0')
+  assert.equal(pill('1-qi-3'), null)
+  assert.ok(materials().every(el => !el.textContent.includes('云纹灵骨')))
+  await click(pill('0-qi-3'))
+  assert.ok(!confirm() || confirm().disabled, '旧境的同品丹不能套用本境预览')
+  await chooseRealm('1')
+  await click(pill('1-qi-3'))
+  const beforeEmpty = confirm()
+  assert.ok(beforeEmpty)
+  player.value.inventory = []
+  await nextTick()
+  await click(beforeEmpty)
+  assert.equal(writes.length, 1)
+  assert.equal(selected(), null, '全部用完后不把选中的旧药换成其他堆叠')
+  assert.ok(materials().length > 0, '没有丹药时，仍能查看实际拥有的材料')
+
+  // 第一次筑基的收益是开启大突破，额外成功率为零也能服用。
+  await chooseRealm('0')
+  player.value.realm = 0
+  player.value.inventory = [stack(0,'entry',0,1)]
+  player.value.previews = [{ pill: 'entry', grade: 0, actual: 0, unit: '百分点', usable: true, reason: '', detail: '开启筑基，首次成功率固定为 100%。' }]
+  await nextTick()
+  await click(pill('0-entry-0'))
+  assert.match(selected().textContent, /100%/)
+  await click(confirm())
+  assert.deepEqual(writes.at(-1), { action: 'use', realm: 0, pill: 'entry', grade: 0 })
+
+  player.value.realm = 1
+  player.value.inventory = catalog.realms.flatMap(r => catalog.pills.flatMap(p => grades.map((_, i) => stack(r.id, p.id, i, i + 1))))
+  player.value.materials = catalog.realms.map(r => ({ realm: r.id, herb: 1, beast: 2, legacyMain: 3, catalysts: [4,5,6,7] }))
+  await chooseRealm('all')
+  const stockKeys = () => [...main.querySelectorAll('button[data-stock-key]')].map(el => el.dataset.stockKey)
+  const first = stockKeys()
+  const pillsPager = main.querySelector('[aria-label="丹药翻页"]')
+  await click(button('下一页', pillsPager))
+  assert.ok(stockKeys().every(key => !first.includes(key)), '各个丹药堆叠在对应分页可达')
+  const second = stockKeys()
+  const materialsPager = main.querySelector('[aria-label="材料翻页"]')
+  await click(button('下一页', materialsPager))
+  assert.deepEqual(stockKeys(), second, '翻动材料页保持丹药页码')
+  assert.equal(writes.length, 2)
+} finally {
+  hints.unmount()
+  app.unmount()
+  window.close()
+}
+console.log('PASS 行囊库存与品级、材料用途、当次药效确认、过期选择及护劫丹引导')

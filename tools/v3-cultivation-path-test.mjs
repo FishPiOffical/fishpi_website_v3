@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { installWorkspaceDialog, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>', { pretendToBeVisual: true })
 installWorkspaceDialog(window)
@@ -16,6 +16,7 @@ const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
 const alchemy = await load('AlchemyPanel', {
   './alchemyPreparation': alchemyPreparation, './materialDescription': materialDescription,
+  './inventoryPill': await moduleFrom(features + 'inventoryPill.ts'),
   './MaterialCost.vue': await load('MaterialCost', { './materialDescription': materialDescription }),
   './PillIcon.vue': pillIcon,
 })
@@ -56,6 +57,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/CultivationAtlas.vue': await load('CultivationAtlas'),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
   '@/components/cultivation/TrialPanel.vue': await load('TrialPanel', { './materialDescription': materialDescription }), '@/components/cultivation/AlchemyPanel.vue': alchemy,
+  '@/components/cultivation/InventoryPanel.vue': await inventoryPanelModule(),
 }))).default
 const app = createApp(View)
 const { siteDialogCountKey } = await import('../src/composables/useDialog.ts')
@@ -124,18 +126,20 @@ try {
   await nextTick()
   await click(nextStep())
   assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-1', '聚焦有库存的本境最低可用品质')
-  assert.equal(document.querySelector('.inventory-shelf :checked').value, '0-entry-1')
+  const selectedStock = () => document.querySelector('[data-stock-key][aria-pressed=true]')?.dataset.stockKey
+  assert.equal(selectedStock(), '0-entry-1')
   for (const grade of [1, 3]) {
-    await click(document.querySelector(`.inventory-shelf input[value="0-entry-${grade}"]`))
+    await click(document.querySelector(`button[data-stock-key="0-entry-${grade}"]`))
     const icon = document.getElementById('cultivation-stock-0-entry-' + grade).querySelector('.pill-icon')
     assert.equal(icon.dataset.grade, String(grade), '库存详情使用所选丹药的品质')
     assert.equal(icon.querySelector('img').getAttribute('src'), '/images/cultivation/pill-entry.webp')
   }
-  await click(document.querySelector('.inventory-shelf input[value="0-foreign-pill-3"]'))
+  await click(document.querySelector('button[data-stock-key="0-foreign-pill-3"]'))
   const unknown = document.getElementById('cultivation-stock-0-foreign-pill-3')
   assert.match(unknown.textContent, /foreign-pill/)
   assert.equal(unknown.querySelector('img'), null)
-  assert.equal(unknown.querySelector('button').disabled, true)
+  const useUnknown = [...unknown.querySelectorAll('button')].find(b => b.textContent.includes('服用'))
+  assert.ok(!useUnknown || useUnknown.disabled, '未知丹药不能据已有药名猜测药效或服用')
   assert.doesNotMatch(unknown.textContent, /增加|恢复|成功率/)
   await openHome()
 
@@ -314,7 +318,7 @@ try {
   assert.equal(result.querySelector('.pill-icon').dataset.grade, '3')
   assert.equal(result.querySelector('img').getAttribute('src'), '/images/cultivation/pill-entry.webp')
   await click(result.querySelector('button'))
-  assert.equal(document.querySelector('.inventory-shelf :checked').value, '0-entry-3', '行囊定位到实际炼成的境阶、丹方和品质')
+  assert.equal(selectedStock(), '0-entry-3', '行囊定位到实际炼成的境阶、丹方和品质')
   assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-3')
   assert.equal(writes.length, issued, '查看结果不能再次开炉或服药')
   await openHome()
@@ -326,6 +330,17 @@ try {
   assert.equal(document.querySelector('[aria-label="最近一炉"] button'), null, '消耗过的成品保持历史回执，不能指向已空库存')
   await click(document.querySelector('.refine-action button'))
   assert.deepEqual(writes.at(-1), { action: 'refine', realm: 1, pill: 'qi', grade: 0 })
+  await openHome()
+  const pack = () => [...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '行囊')
+  await click(pack())
+  await click(document.querySelector('button[data-stock-key="1-entry-3"]'))
+  assert.ok(document.querySelector('#cultivation-stock-1-entry-3'))
+  game.owner = 'testB'
+  game.state = { ...player(), inventory: [row('entry', 3)] }
+  await nextTick()
+  await click(pack())
+  assert.equal(document.querySelector('article[id^="cultivation-stock-"]'), null, '新账号打开行囊不沿用旧账号的选药或服用确认')
+  assert.ok(!document.querySelector('[data-stock-key="1-entry-3"]'))
 } finally {
   app.unmount()
   window.close()

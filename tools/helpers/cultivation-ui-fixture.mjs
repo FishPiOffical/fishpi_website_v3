@@ -19,6 +19,17 @@ export async function moduleFrom(file, aliases = {}) {
   ))
 }
 
+export async function inventoryPanelModule() {
+  const dir = 'src/components/cultivation/'
+  return moduleFrom(dir + 'InventoryPanel.vue', {
+    '@/components/FpPagination.vue': await moduleFrom('src/components/FpPagination.vue'),
+    './PillIcon.vue': await moduleFrom(dir + 'PillIcon.vue', { './itemArt': await moduleFrom(dir + 'itemArt.ts') }),
+    './MaterialIcon.vue': await moduleFrom(dir + 'MaterialIcon.vue'),
+    './materialDescription': await moduleFrom(dir + 'materialDescription.ts'),
+    './inventoryPill': await moduleFrom(dir + 'inventoryPill.ts'),
+  })
+}
+
 // jsdom does not implement opening and closing a native modal.
 export function installWorkspaceDialog(window) {
   const prototype = window.HTMLDialogElement.prototype

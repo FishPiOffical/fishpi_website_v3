@@ -8,6 +8,7 @@ import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vu
 import CultivationPath from '@/components/cultivation/CultivationPath.vue'
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
+import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
@@ -41,7 +42,7 @@ const mounted = ref(false)
 const workspace = computed(() => tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<typeof tab.value, string>> = {
   大地图: '悬停魔兽看掉落', 炼器坊: '悬停装备看属性和用料', 山海驿站: '悬停路线看条件和画页',
-  宗门: '悬停丹方和收藏看用途与获取条件',
+  行囊: '悬停看用途，点丹药看本次药效', 宗门: '悬停丹方和收藏看用途与获取条件',
 }
 const toolGroup = computed(() => homeTools.some(tool => tool === homeTool.value) ? homeTools : journals)
 const workspaceTitle = computed(() => {
@@ -198,7 +199,8 @@ function schedule() {
   if (backgroundInterval.value) deadlines.push(state.serverNow + backgroundInterval.value)
   if (tab.value === '大地图' && boss.value?.autoBattle) deadlines.push(state.world.nextAttackAt)
   if (boss.value?.respawnAt && (game.state?.hunting || tab.value === '大地图')) deadlines.push(boss.value.respawnAt)
-  if (tab.value === '洞府') deadlines.push(state.trial.readyAt, state.journey.plot?.readyAt ?? 0)
+  if (tab.value === '洞府' || tab.value === '行囊') deadlines.push(state.trial.readyAt)
+  if (tab.value === '洞府') deadlines.push(state.journey.plot?.readyAt ?? 0)
   if (tab.value === '山海驿站') deadlines.push(...state.journey.incoming.map(i => i.expiresAt), state.journey.outgoing?.expiresAt ?? 0)
   const next = Math.min(...deadlines.filter(t => t > state.serverNow))
   const estimatedNow = state.serverNow + Math.max(0, Date.now() - game.receivedAt)
@@ -338,9 +340,11 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
                 </li></ol>
               </section>
             </template>
-            <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
-              :stock-realm="stockRealm" :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => guideAlchemy(true, pill, grade, r)"
-              :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
+            <InventoryPanel v-else-if="tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked"
+              :stock-realm="stockRealm" :pill="alchemyPill" :grade="alchemyGrade" @command="game.submit" @trial="pathActions.trial" @alchemy="tab = '丹房'" />
+            <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
+              :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => guideAlchemy(true, pill, grade, r)"
+              :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"

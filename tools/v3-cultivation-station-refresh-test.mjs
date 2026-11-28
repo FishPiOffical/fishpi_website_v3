@@ -35,6 +35,7 @@ const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.v
 })
 const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.vue', {
   './alchemyPreparation': new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href,
+  './inventoryPill': await moduleFrom('src/components/cultivation/inventoryPill.ts'),
   './materialDescription': new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href,
   './MaterialCost.vue': await moduleFrom('src/components/cultivation/MaterialCost.vue', {
     './materialDescription': new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href,
@@ -300,6 +301,20 @@ try {
   assert.equal(calls, ++previous)
   await advance(hour)
   assert.equal(calls, previous, '巡猎停止后也停止为丹房读库存')
+  await choose('行囊')
+  const beforeRecovery = fixtures.read
+  const readyAt = Date.now() + 4_000
+  fixtures.read = async () => ({ ...await beforeRecovery(), trial: { readyAt } })
+  await game.load()
+  await flush()
+  previous = calls
+  await advance(3_900)
+  assert.equal(calls, previous)
+  await advance(300)
+  assert.equal(calls, ++previous, '停猎时行囊也应在调息结束后更新服药资格')
+  await advance(60_000)
+  assert.equal(calls, previous, '已到期的调息不应增设轮询')
+  fixtures.read = beforeRecovery
   hunting = true
   await visible(true)
   assert.equal(calls, ++previous)

@@ -431,6 +431,25 @@ assert.equal(furnaceKeys.at(-1), furnaceKeys.at(-2))
 assert.deepEqual(game.refined, product)
 globalThis.cultivationTest.request = requestState
 
+// A lost pill receipt must stay bound to the same realm and quality through an explicit retry.
+const uses = []
+const chosen = { action: 'use', realm: 0, pill: 'qi', grade: 3 }
+globalThis.cultivationTest.request = async (path, init) => {
+  if (path !== '/api/v3/me/cultivation/use') return requestState(path, init)
+  uses.push({ key: init.headers['Idempotency-Key'], input: JSON.parse(init.body) })
+  if (uses.length === 1) throw new ApiError('服药回执未到达', 0, 'offline')
+  return { code: 0, data: { action: 'use', message: '已服用聚气丹' } }
+}
+await game.submit(chosen)
+await game.submit({ ...chosen, grade: 0 })
+assert.equal(uses.length, 1, '结果未知时不能改服另一品丹')
+assert.deepEqual(game.pending.input, chosen)
+await game.retry()
+assert.deepEqual(uses[0], uses[1])
+assert.deepEqual(uses[1].input, { realm: 0, pill: 'qi', grade: 3 })
+assert.equal(game.pending, null)
+globalThis.cultivationTest.request = requestState
+
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })
 auth.account = { oId: 'second' }

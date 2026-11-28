@@ -1,43 +1,30 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
+import { cultivationPillName, inventoryPillName } from './inventoryPill'
 import { planAlchemyPreparation } from './alchemyPreparation'
 import { materialDescription } from './materialDescription'
 
 type Stack = CultivationState['inventory'][number]
 type Recipe = CultivationCatalog['pills'][number]
 const props = defineProps<{
-  catalog: CultivationCatalog; player: CultivationState; locked: boolean; mode: '丹房' | '行囊'
-  refined?: Stack | null; refining?: boolean; stockRealm?: number
+  catalog: CultivationCatalog; player: CultivationState; locked: boolean
+  refined?: Stack | null; refining?: boolean
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number]; 'show-stock': [realm: number, pill: string, grade: number] }>()
 const selected = defineModel<string>('pill', { required: true })
 const grade = defineModel<number>('grade', { required: true })
-const recipeGroup = useId(), stockGroup = useId()
+const recipeGroup = useId()
 const cost = ref<InstanceType<typeof MaterialCost> | null>(null)
 const room = ref<'furnace' | 'supplies'>('furnace')
-const selectedStock = ref('')
-function stockKey(stack: Stack) {
-  return [stack.realm, stack.pill, stack.grade].join('-')
-}
-const stack = computed(() => {
-  const inventory = props.player.inventory
-  return inventory.find(item => stockKey(item) === selectedStock.value)
-    ?? inventory.find(item => item.realm === (props.stockRealm ?? props.player.realm) && item.pill === selected.value && item.grade === grade.value)
-    ?? inventory[0]
-})
-watch([() => props.mode, () => props.stockRealm, selected, grade], () => {
-  selectedStock.value = ''
-  if (props.mode === '丹房') room.value = 'furnace'
-})
 const recipe = computed(() => props.catalog.pills.find(row => row.id === selected.value))
 const guaranteedFoundation = computed(() => props.player.realm === 0 && props.player.trial.guaranteed)
 const refinedStock = computed(() => {
   const result = props.refined
-  return result && props.player.inventory.find(item => stockKey(item) === stockKey(result) && item.quantity > 0)
+  return result && props.player.inventory.find(item => item.realm === result.realm && item.pill === result.pill && item.grade === result.grade && item.quantity > 0)
 })
 const refinedDetail = computed(() => {
   const result = props.refined
@@ -50,12 +37,8 @@ const region = computed(() => props.catalog.world.regions.find(row => row.id ===
 const preparation = computed(() => recipe.value && planAlchemyPreparation(props.catalog, props.player, recipe.value, grade.value))
 const chances = computed(() => props.catalog.odds[grade.value] ?? [])
 const realmAt = (index: number) => props.catalog.realms.find(row => row.id === index)
-function pillName(pill: string, realm: number) {
-  return (pill === 'entry' && realmAt(realm)?.entryName) || props.catalog.pills.find(row => row.id === pill)?.name || pill
-}
-function stockName(item: Stack) {
-  return (realmAt(item.realm)?.name ?? item.realm) + '阶 · ' + props.catalog.grades[item.grade] + pillName(item.pill, item.realm)
-}
+const pillName = (pill: string, realm: number) => cultivationPillName(props.catalog, pill, realm)
+const stockName = (item: Stack) => inventoryPillName(props.catalog, item)
 function recipeDetail(item: Recipe) {
   return item.id === 'entry' && guaranteedFoundation.value ? '首次筑基只需一枚筑基丹，下品即可开启。四种品质的成功率相同。' : item.description
 }
@@ -63,29 +46,10 @@ function qualityDetail(item: Recipe, quality: number) {
   return item.id === 'entry' && guaranteedFoundation.value ? '开启筑基，成功率 ' + props.player.trial.chance + '%' : item.effectLabels[quality]
 }
 function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
-function effect(pill: string, grade: number) {
-  return props.player.previews.find(row => row.pill === pill && row.grade === grade)
-}
-function protectionDetail(pill: string, grade: number) {
-  const { trial } = props.player
-  const option = trial.options.find(o => o.guard === pill && o.grade === grade)
-  if (props.player.ascended) return '已飞升。'
-  if (!option) return '本关护劫效果暂不可用。'
-  if (!option.consumes) return '本关必成，保留这枚丹药。'
-  return `本关成功率 ${trial.chance}% → ${option.chance}%，实际增加 ${option.chance - trial.chance} 个百分点。`
-}
-function inventoryDetail(item: Stack) {
-  const definition = props.catalog.pills.find(row => row.id === item.pill)
-  if (item.realm !== props.player.realm) return [definition?.effectLabels[item.grade], '适用于' + (realmAt(item.realm)?.name ?? item.realm) + '境'].filter(Boolean).join('。')
-  if (['guard', 'violet'].includes(item.pill)) return [definition?.effectLabels[item.grade], protectionDetail(item.pill, item.grade), '在洞府渡劫时选择。'].filter(Boolean).join(' ')
-  const preview = effect(item.pill, item.grade)
-  return [preview?.detail, !preview?.usable && (preview?.reason || '当前未提供服用条件。')].filter(Boolean).join(' ')
-}
-function use(pill: string, realm: number, grade: number) { emit('command', { action: 'use', pill, realm, grade }) }
 </script>
 
 <template>
-  <div v-if="mode === '丹房'" class="alchemy">
+  <div class="alchemy">
     <nav class="cult-tools" aria-label="丹房操作">
       <button type="button" :aria-pressed="room === 'furnace'" @click="room = 'furnace'">炼丹</button>
       <button type="button" :aria-pressed="room === 'supplies'" @click="room = 'supplies'">药材与合成</button>
@@ -169,36 +133,10 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
       </li></ul>
     </section>
   </div>
-  <section v-else class="cult-panel pack">
-    <header class="pack-head"><h2 id="cultivation-inventory" tabindex="-1">丹药行囊</h2>
-      <span class="pack-food" tabindex="0" data-item-name="灵宠兽粮" :aria-description="materialDescription(catalog, 'food', player.realm)"><MaterialIcon kind="food" /> 灵宠兽粮 × <strong>{{ player.food }}</strong></span></header>
-    <p v-if="!player.inventory.length">行囊里还没有丹药。可以去丹房选一张丹方开炉。</p>
-    <div v-else-if="stack" class="pack-layout">
-      <fieldset class="pill-shelf inventory-shelf"><legend>选择丹药</legend>
-        <div class="pill-grid">
-          <label v-for="item in player.inventory" :key="stockKey(item)" class="pill-tile" :data-item-name="stockName(item)">
-            <input type="radio" :name="stockGroup" :value="stockKey(item)" :checked="stockKey(item) === stockKey(stack)"
-              :aria-description="inventoryDetail(item)" @change="selectedStock = stockKey(item)">
-            <PillIcon :pill="item.pill" :grade="item.grade" />
-            <span class="tile-name">{{ pillName(item.pill, item.realm) }}</span>
-            <span class="tile-meta">{{ realmAt(item.realm)?.name ?? item.realm }}阶 · {{ catalog.grades[item.grade] }}</span>
-            <span class="tile-quantity">×{{ item.quantity }}</span>
-          </label>
-        </div>
-      </fieldset>
-      <article class="stock" :id="'cultivation-stock-' + stockKey(stack)" tabindex="-1">
-        <PillIcon :pill="stack.pill" :grade="stack.grade" />
-        <div><h3>{{ stockName(stack) }}</h3><small>持有 {{ stack.quantity }} 枚</small>
-          <p>{{ inventoryDetail(stack) }}</p>
-        </div>
-        <button v-if="!['guard', 'violet'].includes(stack.pill)" :disabled="locked || stack.quantity <= 0 || stack.realm !== player.realm || !effect(stack.pill, stack.grade)?.usable" @click="use(stack.pill, stack.realm, stack.grade)">{{ stack.pill === 'entry' ? '开启突破' : '服用' }}</button>
-      </article>
-    </div>
-  </section>
 </template>
 <style scoped>
-.alchemy .furnace, .pack { container-type: inline-size; }
-.furnace-layout, .pack-layout { display: grid; gap: .85rem; align-items: start; }
+.alchemy .furnace { container-type: inline-size; }
+.furnace-layout { display: grid; gap: .85rem; align-items: start; }
 .kiln {
   position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-self: stretch;
   min-width: 0; border-radius: .6rem; color: #f3eacb; background:
@@ -236,10 +174,6 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
 .pill-tile:has(:checked)::after { content: '✓'; position: absolute; pointer-events: none; inset: .12rem .2rem auto auto; font: bold .75rem/1 system-ui; color: var(--cult-jade); }
 .pill-tile:has(:focus-visible) { outline: 2px solid var(--cult-jade); outline-offset: 1px; }
 .tile-name { font-size: .88rem; line-height: 1.25; overflow-wrap: anywhere; }
-.tile-meta, .tile-quantity { font-size: .74rem; color: var(--cult-reading); line-height: 1.2; }
-.tile-quantity { font-variant-numeric: tabular-nums; font-weight: 650; }
-.inventory-shelf .pill-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.7rem), 1fr)); max-block-size: min(42vh, 20rem); overflow: auto; overscroll-behavior: contain; padding: .15rem; }
-.inventory-shelf .pill-tile { min-height: 44px; }
 .recipe-work { min-width: 0; }
 .recipe-work h3 { margin: 0 0 .45rem; font-size: 1.25rem; }
 .recipe-work h4 { font-size: .88rem; font-weight: 650; margin: .6rem 0 .2rem; }
@@ -256,15 +190,6 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
 .prep-detail summary { padding-block: .25rem; }
 .supply-stocks { display: flex; flex-wrap: wrap; gap: .7rem; padding-block: .55rem; --material-size: 2.3rem; }
 .supplies .cult-list { --material-size: 2rem; }
-.pack-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; padding-bottom: .65rem; margin-bottom: .75rem; border-bottom: 1px solid var(--cult-line); }
-.pack-head h2 { margin: 0; }
-.pack-food { --material-size: 1.85rem; font-size: .86rem; }
-.stock { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem .85rem; border: 1px solid var(--cult-line); border-radius: .5rem; padding: .8rem; background: var(--fp-surface-subtle); --pill-size: 4rem; }
-.stock > div { grid-column: 2; }
-.stock h3, .stock p { margin: 0; }
-.stock p { line-height: 1.45; font-size: .9rem; }
-.stock button { grid-column: 2; justify-self: start; }
-.stock:focus-visible { outline: 2px solid var(--fp-primary); outline-offset: 2px; }
 @container (min-width: 44rem) {
   .furnace-layout { grid-template-columns: minmax(0, .9fr) minmax(0, 1.04fr) minmax(0, 1.25fr); gap: clamp(.85rem, 1.8cqi, 1.2rem); }
 }
@@ -274,9 +199,6 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
   .recipe-shelf .pill-grid { grid-template-columns: repeat(9,minmax(0,1fr)); }
   .recipe-shelf .pill-tile { --pill-size: 2.1rem; }
   .recipe-shelf .tile-name { font-size: .76rem; }
-}
-@container (min-width: 38rem) {
-  .pack-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
 }
 @container (max-width: 33.999rem) {
   .furnace-layout { gap: .55rem; }
@@ -300,13 +222,10 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
   .furnace-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; }
   .refine-action { flex: none; justify-content: space-between; }
 }
-@media (max-width: 420px) and (max-height: 740px) {
-  .inventory-shelf .pill-grid { max-block-size: 34vh; }
-}
 @media (forced-colors: active) {
   .pill-tile:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 @media (pointer: coarse) {
-  .alchemy :deep(button), .alchemy select, .pack :is(button, select) { min-block-size: 44px; }
+  .alchemy :deep(button), .alchemy select { min-block-size: 44px; }
 }
 </style>
