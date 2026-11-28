@@ -28,8 +28,6 @@
 .cultivation .cult-cost td { font-variant-numeric: tabular-nums; }
 .cultivation .cult-choices { border: 1px solid var(--fp-border); padding: .5rem .75rem; margin: .7rem 0; }
 .cultivation .cult-choices label, .cultivation .cult-check { display: flex; align-items: baseline; gap: .5rem; margin: .4rem 0; }
-.cultivation .cult-drops dt { margin-top: .65rem; font-weight: 600; }
-.cultivation .cult-drops dd { margin: .15rem 0; }
 .cultivation table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .cultivation caption { text-align: start; margin: .45rem 0; font-weight: 650; }
 .cultivation :is(th, td) { padding: .5rem .25rem; text-align: start; border-bottom: 1px solid var(--fp-border); }

@@ -49,7 +49,6 @@ const boss = computed(() => world.value.monsters.find(m => m.target === 'elite')
 const resting = computed(() => props.player.hp <= 0 || props.player.serverNow < world.value.nextAttackAt)
 const canFeedBoss = computed(() => props.player.expedition?.path === 'scent'
   && !!world.value.companion && props.player.expedition.companion?.id === world.value.companion.id)
-const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === world.value.region))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const guildName = ref(''), themeId = ref(0), joinId = ref('')
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
@@ -58,6 +57,12 @@ const regionPicker = ref<HTMLSelectElement | null>(null)
 const mapTools = [['terrain', '地形'], ['explore', '历练'], ['boss', '首领'], ['resources', '物产'], ['reports', '战报']] as const
 type MapSection = typeof mapTools[number][0]
 const section = ref<MapSection>('terrain')
+const resourcesHeading = ref<HTMLElement | null>(null)
+async function showResources() {
+  section.value = 'resources'
+  await nextTick()
+  resourcesHeading.value?.focus()
+}
 const guildSection = ref<'home' | 'create' | 'collection'>('home')
 watch(() => world.value.guild?.id, () => { guildSection.value = 'home' })
 
@@ -115,7 +120,7 @@ watch([() => props.practiceVisit, () => props.locked, () => props.mode], async (
 }, { immediate: true, flush: 'post' })
 const previewSeed = computed(() => props.catalog.journey.seeds.find(s => s.region === destination.value))
 const gatherStatus = computed(() => {
-  const flower = seed.value
+  const flower = previewSeed.value
   if (!flower) return ''
   if (props.player.gear.owned.some(i => i.id === flower.dye)) return '已掌握染方'
   if (props.player.journey.plot?.region === flower.region) return '已在洞府种下'
@@ -190,7 +195,11 @@ function enterRegion() {
       <section class="world-tool">
         <template v-if="section === 'terrain'">
           <h2>{{ previewRegion?.name }}</h2>
-          <p>{{ previewRegion?.source }}</p>
+          <div v-if="tier(destination)" class="local-materials">
+            <span><MaterialIcon kind="herb" :realm="destination" /> {{ tier(destination)?.herbName }}</span>
+            <span><MaterialIcon kind="beast" :realm="destination" /> {{ tier(destination)?.beastName }}</span>
+            <button type="button" @click="showResources">查看掉落</button>
+          </div>
           <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
           <template v-if="destination === world.region">
             <section v-if="inspecting && selectedTile" class="tile-visitors" aria-label="地块道友">
@@ -217,22 +226,24 @@ function enterRegion() {
             <p v-if="practiceVisit?.source === 'encounter' && world.daily.explore >= catalog.world.limits.explore">今日奇遇奖励已领满，明天的有奖奇遇可以继续练习。</p>
             <button v-if="practiceVisit?.source === 'boss' && boss" type="button" @click="openBoss">查看{{ boss.name }}</button>
           </template>
-        </div>
-        <template v-if="section === 'resources'">
-          <h2>{{ previewRegion?.name }}物产</h2>
-          <p>{{ previewRegion?.source }}</p>
-          <template v-if="destination === world.region">
-            <div v-if="seed" class="seed-gather"><img :src="'/images/cultivation/seed-' + seed.region + '.webp'" width="56" height="56" loading="lazy" alt=""><p>{{ seed.name }} · 染方「{{ itemName(seed.dye) || seed.dye }}」<span v-if="gatherStatus"> · {{ gatherStatus }}</span></p>
-              <button :disabled="locked || !!gatherStatus" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
-            </div>
-          </template>
-          <p v-else-if="previewSeed">{{ previewSeed.name }}可培育「{{ itemName(previewSeed.dye) || previewSeed.dye }}」。</p>
-          <RegionDrops :catalog="catalog" :region-id="destination" />
           <details><summary>游园助力</summary>
             <ul class="cult-list"><li><RouterLink :to="{ path: '/pets', query: { region: destination } }">洞府灵宠</RouterLink><span>{{ world.companion ? '携宠历练时攻击提高 10%' : '独行也可历练' }}</span></li>
               <li><RouterLink :to="{ path: '/parking', query: { region: destination } }">车库</RouterLink><span>{{ world.fusion.garage ? '探索间隔缩至 15 分钟' : '尚无出行加成' }}</span></li>
               <li><RouterLink :to="{ path: '/partners', query: { region: destination } }">经营搭子</RouterLink><span><MaterialIcon v-if="world.fusion.partners" kind="herb" :realm="destination" />{{ world.fusion.partners ? '每次有奖探索多得 1 份灵植' : '尚无采集加成' }}</span></li></ul>
           </details>
+        </div>
+        <template v-if="section === 'resources'">
+          <h2 ref="resourcesHeading" tabindex="-1">{{ previewRegion?.name }}物产</h2>
+          <RegionDrops :catalog="catalog" :region-id="destination" />
+          <div v-if="previewSeed" class="seed-gather">
+            <img v-if="destination >= 0 && destination < 9" :src="'/images/cultivation/seed-' + destination + '.webp'" width="36" height="36" loading="lazy" alt="">
+            <div><strong>{{ previewSeed.name }}</strong><small>染方 · {{ itemName(previewSeed.dye) || previewSeed.dye }}</small></div>
+            <template v-if="destination === world.region">
+              <small v-if="gatherStatus">{{ gatherStatus }}</small>
+              <button v-else type="button" :disabled="locked" :aria-label="'采集' + previewSeed.name + '染种'"
+                @click="emit('command', { action: 'garden-gather', region: destination })">采染种</button>
+            </template>
+          </div>
         </template>
         <template v-if="section === 'boss'">
           <p v-if="destination !== world.region">进入{{ previewRegion?.name }}后可查看当地首领。</p>
@@ -376,8 +387,17 @@ function enterRegion() {
 .visitor-cards :deep(.cult-avatar) { height: 96px; }
 .visitor-cards :deep(.dress-name), .visitor-cards small { font-size: .8rem; line-height: 1.45; }
 .seed-gather, .guild-recipe, .guild-item, .encounter-enemy, .map-preview { display: flex; gap: .8rem; align-items: center; }
-.seed-gather { flex-wrap: wrap; margin-block: .75rem; }
-.seed-gather p { flex: 1 1 11rem; margin: 0; }
+.local-materials { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .8rem; margin: .5rem 0 .8rem; }
+.local-materials > span { display: inline-flex; align-items: center; gap: .2rem; }
+.local-materials button { color: var(--cult-jade); background: transparent; border: 0; text-decoration: underline; text-underline-offset: .2em; }
+.seed-gather { gap: .45rem; padding-block: .6rem; border-block-start: 1px solid var(--cult-line); }
+.seed-gather > div { flex: 1; min-width: 0; }
+.seed-gather small { margin: 0; color: var(--cult-reading); }
+.seed-gather > small { max-width: 10em; text-align: end; }
+.seed-gather button { flex: none; }
+@media (pointer: coarse) {
+  .seed-gather button, .local-materials button { min-height: 44px; }
+}
 .guild-recipe, .encounter-enemy { padding-block: .75rem; }
 .guild-recipe img, .guild-item img, .encounter-enemy img, .seed-gather img { object-fit: contain; flex: none; }
 .map-preview { position: relative; }

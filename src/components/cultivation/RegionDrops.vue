@@ -1,34 +1,88 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
+
 const props = defineProps<{ catalog: CultivationCatalog; regionId: number }>()
+const sources = [['normal', '普通魔兽'], ['elite', '区域首领'], ['encounter', '奇遇']] as const
+const source = ref<typeof sources[number][0]>('normal')
 const area = computed(() => props.catalog.world.regions.find(r => r.id === props.regionId))
 const tier = computed(() => props.catalog.realms.find(r => r.id === props.regionId))
-const monsters = computed(() => area.value ? [
-  { type: 'normal', name: area.value.ordinaryName, loot: area.value.ordinaryLoot },
-  { type: 'elite', name: area.value.eliteName, loot: area.value.eliteLoot },
-] : [])
 </script>
+
 <template>
-  <details v-if="area && tier"><summary>{{ area.name }}掉落一览</summary>
-    <dl class="cult-drops">
-      <template v-for="{ type, name, loot } in monsters" :key="type">
-        <dt class="bestiary-name"><img :src="'/images/cultivation/monster-' + area.id + '-' + type + '.webp'" width="46" height="46" loading="lazy" alt="">{{ name }} · {{ type === 'elite' ? '首领公共掉落' : '随机遇怪掉落' }}</dt>
-        <dd><RegionLoot :catalog="catalog" :region-id="regionId" :reward="loot" /></dd>
-      </template>
-      <template v-for="row in catalog.world.exploration" :key="row.event">
-        <dt>{{ row.event }} · 探索 {{ row.chance }}%</dt><dd><RegionLoot :catalog="catalog" :region-id="regionId"
-          :reward="{ herb: row.herb, beast: row.beast, catalysts: [row.common], stones: row.stoneUnits * tier.stoneRate, food: row.food }" /></dd>
-      </template>
-    </dl>
-    <p>普通魔兽有 {{ catalog.world.normalFoodChance }}% 概率掉一份<MaterialIcon kind="food" />兽粮。寻珍丹可额外获得 {{ catalog.world.treasureBeast }} 份<MaterialIcon kind="beast" :realm="regionId" />{{ tier.beastName }}。</p>
-    <p>首领全队另抽一次药引：<span v-for="(chance, i) in catalog.world.eliteCatalystOdds" :key="i"><template v-if="i">、<MaterialIcon kind="catalyst" :grade="i" />{{ catalog.catalysts[i] }}</template><template v-else>无额外药引</template> {{ chance }}%</span>。</p>
-    <small>首领战利品按有效伤害分配，单件兽粮和高品药引按伤害占比抽取归属。</small>
-  </details>
+  <div v-if="area && tier" class="drop-guide">
+    <div class="drop-picker" role="group" aria-label="掉落来源">
+      <button v-for="[id, label] in sources" :key="id" type="button" :aria-pressed="source === id" @click="source = id">{{ label }}</button>
+    </div>
+
+    <div v-if="source !== 'encounter'" :key="regionId + source" class="monster-drops">
+      <header class="drop-enemy">
+        <img v-if="regionId >= 0 && regionId < 9" :src="'/images/cultivation/monster-' + regionId + '-' + source + '.webp'"
+          width="54" height="54" loading="lazy" alt="">
+        <div><h3>{{ source === 'normal' ? area.ordinaryName : area.eliteName }}</h3>
+          <small>{{ source === 'normal' ? '击败后可领取的基础掉落' : '全队奖池 · 按有效伤害分配' }}</small></div>
+      </header>
+      <RegionLoot ledger :catalog="catalog" :region-id="regionId" :reward="source === 'normal' ? area.ordinaryLoot : area.eliteLoot" />
+
+      <details v-if="source === 'normal'" class="drop-rules">
+        <summary>额外掉落</summary>
+        <p><MaterialIcon kind="food" /> 灵宠兽粮 ×1 · {{ catalog.world.normalFoodChance }}% 概率</p>
+        <p><MaterialIcon kind="beast" :realm="regionId" /> {{ tier.beastName }} ×{{ catalog.world.treasureBeast }} · 寻珍丹触发时追加</p>
+      </details>
+      <details v-else class="drop-rules">
+        <summary>高品药引概率与分配</summary>
+        <p>全队另抽一次，抽中的药引和单份兽粮各按伤害占比抽给一人。</p>
+        <ul class="draw-odds">
+          <li v-for="(chance, i) in catalog.world.eliteCatalystOdds" :key="i">
+            <span><MaterialIcon v-if="i" kind="catalyst" :grade="i" />{{ i ? catalog.catalysts[i] ?? '药引' : '无额外药引' }}</span>
+            <strong>{{ chance }}%</strong>
+          </li>
+        </ul>
+      </details>
+    </div>
+
+    <div v-else-if="catalog.world.exploration.length" :key="regionId" class="encounter-drops">
+      <p>独行遇到奇遇后，各事件的基础概率</p>
+      <details v-for="row in catalog.world.exploration" :key="row.event">
+        <summary>{{ row.event }} <strong>{{ row.chance }}%</strong></summary>
+        <RegionLoot ledger :catalog="catalog" :region-id="regionId"
+          :reward="{ herb: row.herb, beast: row.beast, catalysts: [row.common], stones: row.stoneUnits * tier.stoneRate, food: row.food }" />
+      </details>
+    </div>
+    <p v-else>暂无奇遇掉落资料。</p>
+  </div>
+  <p v-else>该区域的掉落资料暂不可用。</p>
 </template>
+
 <style scoped>
-.bestiary-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
-.bestiary-name img { object-fit: contain; }
+.drop-picker { display: flex; padding: .2rem; border-radius: .45rem; background: var(--fp-surface-subtle); }
+.drop-picker button {
+  flex: 1; min-width: 0; min-height: 2.55rem; padding: .3rem .15rem; border: 1px solid transparent;
+  color: var(--cult-reading); background: transparent; font-size: .9rem;
+}
+.drop-picker button[aria-pressed=true] { background: var(--fp-card); color: var(--cult-ink); border-color: var(--cult-line); font-weight: 650; }
+.drop-enemy { display: flex; align-items: center; gap: .65rem; margin-block: .65rem .45rem; }
+.drop-enemy img { object-fit: contain; flex: none; }
+.drop-enemy h3 { margin: 0; font-size: 1.15rem; }
+.drop-enemy small, .encounter-drops > p { margin: .15rem 0 0; color: var(--cult-reading); font-size: .85rem; }
+.drop-guide details { margin: 0; }
+.drop-guide summary { padding: .55rem 0; line-height: 1.4; }
+.drop-rules { font-size: .88rem; }
+.drop-rules p { margin: .3rem 0 .4rem; }
+.draw-odds { margin: .2rem 0; padding: 0; list-style: none; }
+.draw-odds li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .2rem 0; }
+.draw-odds img { margin-inline-end: .25rem; }
+.draw-odds strong, .encounter-drops strong { font-variant-numeric: tabular-nums; }
+.encounter-drops > p { margin-block: .8rem .3rem; }
+.encounter-drops details + details { border-block-start: 1px solid var(--cult-line); }
+.encounter-drops summary strong { float: right; color: var(--cult-jade); }
+@media (pointer: coarse) {
+  .drop-picker button, .drop-guide summary { box-sizing: border-box; min-height: 44px; }
+}
+@media (max-width: 420px) and (max-height: 640px) {
+  .drop-enemy { margin-block: .35rem .25rem; }
+  .drop-enemy img { width: 42px; height: 42px; }
+}
 </style>

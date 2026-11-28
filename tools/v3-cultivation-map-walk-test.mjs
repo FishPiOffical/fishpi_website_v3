@@ -47,12 +47,19 @@ const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
   '@/utils/time': await moduleFrom(new URL('../src/utils/time.ts', import.meta.url).pathname),
 }))).default
 const regions = ['青竹谷', '云栖山', '赤霞岭', '碧落泽', '流光原', '太虚境', '星罗海', '九霄台', '天门墟'].map((name, id) => ({ id, name, width: 5, height: 5 }))
-const bambooLoot = { herb: 1, beast: 2, catalysts: [0, 0, 0, 0], stones: 30, food: 0 }
-for (const area of regions) Object.assign(area, { ordinaryLoot: bambooLoot, eliteLoot: bambooLoot })
+const normalLoot = { herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0 }
+const eliteLoot = { herb: 4, beast: 12, catalysts: [3, 0, 0, 0], stones: 300, food: 1 }
+Object.assign(regions[0], { ordinaryName: '竹影狼', eliteName: '碧鬃狼王', ordinaryLoot: normalLoot, eliteLoot })
+Object.assign(regions[1], { ordinaryName: '云纹鹿', eliteName: '云顶金猿', ordinaryLoot: { ...normalLoot, stones: 200 }, eliteLoot: { ...eliteLoot, stones: 600 } })
+const exploration = [
+  { event: '遇见灵草药脉', chance: 45, herb: 8, beast: 0, common: 1, stoneUnits: 0, food: 0 },
+  { event: '发现灵石矿脉', chance: 35, herb: 2, beast: 0, common: 0, stoneUnits: 2, food: 0 },
+  { event: '帮助山间药师', chance: 20, herb: 4, beast: 2, common: 1, stoneUnits: 1, food: 1 },
+]
 const catalog = {
-  world: { regions, themes: [], exploration: [], eliteCatalystOdds: [70, 20, 10, 0], limits: { normal: 6, elite: 2, explore: 3 } },
+  world: { regions, themes: [], exploration, normalFoodChance: 20, treasureBeast: 3, eliteCatalystOdds: [70, 20, 10, 0], limits: { normal: 6, elite: 2, explore: 3 } },
   catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'],
-  realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙' }, { id: 1, herbName: '卧云芝', beastName: '云纹灵骨' }],
+  realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙', stoneRate: 100 }, { id: 1, herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 }],
   gear: { items: [{ id: 'fisher', name: '烟波钓客' }] },
   journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
 }
@@ -320,13 +327,47 @@ try {
   assert.match(lootHistory.textContent, /阿团 · 家园经验 \+1，知识经验 \+1。/)
 
   assert.deepEqual(materials(lootHistory), ['herb-0.webp'])
+  const beforeResources = writes.length
   await choose(0)
   modeButton('物产').click(); await nextTick()
-  const drops = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('掉落一览'))
-  assert.deepEqual(materials(drops.querySelector('dd')), ['herb-0.webp', 'beast-0.webp', 'stones.webp'])
-  assert.match(drops.textContent, /无额外药引 70%/)
-  assert.match(drops.textContent, /极品药引 0%/, '零概率仍有明示')
+  const sourceGroup = document.querySelector('[role="group"][aria-label="掉落来源"]')
+  assert.deepEqual([...sourceGroup.querySelectorAll('button')].map(button => button.textContent.trim()), ['普通魔兽', '区域首领', '奇遇'])
+  assert.equal(modeButton('普通魔兽').getAttribute('aria-pressed'), 'true')
+  const lootList = (root = document) => root.querySelector('[role="list"][aria-label="物品"]')
+  assert.equal(lootList().closest('details:not([open])'), null, '进入物产就能看到普通魔兽的掉落')
+  assert.deepEqual(materials(lootList()), ['beast-0.webp', 'catalyst-0.webp', 'stones.webp'])
+  assert.match(lootList().textContent, /青狼牙\s*×\s*4/)
+
+  modeButton('区域首领').click(); await nextTick()
+  assert.match(document.body.textContent, /全队|公共/)
+  assert.deepEqual(materials(lootList()), ['herb-0.webp', 'beast-0.webp', 'catalyst-0.webp', 'stones.webp', 'food.webp'])
+  assert.match(lootList().textContent, /普通药引\s*×\s*3/, '基础奖池和额外药引分别展示')
+  const odds = [...document.querySelectorAll('details')].find(el => el.textContent.includes('无额外药引'))
+  assert.equal(odds.open, false)
+  odds.querySelector('summary').click()
+  assert.equal(odds.open, true)
+  assert.match(odds.textContent, /无额外药引\s*70%/)
+  assert.match(odds.textContent, /极品药引\s*0%/, '零概率仍有明示')
+
+  modeButton('奇遇').click(); await nextTick()
+  const eventDetails = event => [...document.querySelectorAll('details')].find(d => d.querySelector('summary')?.textContent.includes(event))
+  for (const event of exploration) {
+    const detail = eventDetails(event.event)
+    assert.ok(detail, event.event + ' 具有独立明细')
+    assert.ok(detail.textContent.includes(event.chance + '%'), '使用目录中的独行基础占比')
+  }
+  const ore = eventDetails('发现灵石矿脉')
+  ore.open = true
+  assert.deepEqual(materials(lootList(ore)), ['herb-0.webp', 'stones.webp'])
+  assert.match(lootList(ore).textContent, /灵石\s*×\s*200/)
   await choose(1)
+  assert.equal(modeButton('奇遇').getAttribute('aria-pressed'), 'true', '换图继续看同一来源')
+  assert.ok([...document.querySelectorAll('h2, h3')].some(heading => heading.textContent.includes('云栖山物产')))
+  const cloudOre = lootList(eventDetails('发现灵石矿脉'))
+  assert.deepEqual(materials(cloudOre), ['herb-1.webp', 'stones.webp'])
+  assert.match(cloudOre.textContent, /卧云芝\s*×\s*2/)
+  assert.match(cloudOre.textContent, /灵石\s*×\s*400/, '同一次矿脉按所查看地图的灵石基数计算')
+  assert.equal(writes.length, beforeResources, '查看物产、展开说明和切换地图不能自动移动或领奖')
   const beforeVisit = writes.length
   world.value = { ...world.value, monsters: [boss] }
   trip.value = { ...trip.value, startedAt: 1 }
