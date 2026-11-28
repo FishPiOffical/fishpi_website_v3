@@ -347,6 +347,12 @@ try {
   await nextTick()
   assert.match(supplies.textContent, /8 个有效巡猎小时最多补本境修为 1\.8%.*还需巡猎 240 分钟/s)
   assert.doesNotMatch(supplies.textContent, /修炼速度/)
+  Object.assign(game.state.buffs, { spiritRealmPercent: 3, spiritDurationMs: 6 * 3_600_000 })
+  await nextTick()
+  assert.match(supplies.textContent, /6 个有效巡猎小时最多补本境修为 3%.*还需巡猎 240 分钟/s)
+  game.state.buffs.spiritDurationMs = 8 * 3_600_000
+  await nextTick()
+  assert.match(supplies.textContent, /8 个有效巡猎小时最多补本境修为 3%/, '已服下的旧神品沿用原时长')
   for (const legacy of [{ spiritRealmPercent: 0 }, {}]) {
     game.state.buffs = { ...legacy, spiritPct: 30, spiritMs: 60000, treasurePct: 0, treasureMs: 0 }
     await nextTick()

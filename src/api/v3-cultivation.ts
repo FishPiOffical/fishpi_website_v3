@@ -316,7 +316,7 @@ const readState = fields({
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
   inventory: array(inventory), materials: array(materials), food: number, rubbings: array(fields({ realm: number, plain: number, color: number })),
   previews: array(preview), trial,
-  buffs: fields({ spiritMs: number, spiritRealmPercent: optional(number), spiritPct: number, treasureMs: number, treasurePct: number,
+  buffs: fields({ spiritMs: number, spiritDurationMs: optional(natural), spiritRealmPercent: optional(number), spiritPct: number, treasureMs: number, treasurePct: number,
     wardPercent: optional(number), forageHerb: optional(natural) }),
   autoheal: fields({ grade: number, threshold: number }),
   serverNow: number, world, expedition: optional(expedition), recent: array(log),

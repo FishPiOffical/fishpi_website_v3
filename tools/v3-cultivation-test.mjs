@@ -221,8 +221,14 @@ assert.deepEqual(afterForaging.materials[0].reagents, { dew: 2, grit: 1 })
 assert.equal(afterForaging.buffs.wardPercent, 30)
 assert.equal(afterForaging.buffs.forageHerb, 4)
 assert.equal((await readCultivation()).buffs.spiritRealmPercent, undefined, '旧服务只返回修炼速度')
+assert.equal((await readCultivation()).buffs.spiritDurationMs, undefined)
 fixture.buffs.spiritRealmPercent = 0.6
 assert.equal((await readCultivation()).buffs.spiritRealmPercent, 0.6, '保留聚灵丹的本境百分数')
+for (const hours of [6, 8]) {
+  fixture.buffs.spiritDurationMs = hours * 3_600_000
+  assert.equal((await readCultivation()).buffs.spiritDurationMs, hours * 3_600_000)
+}
+delete fixture.buffs.spiritDurationMs
 delete fixture.buffs.spiritRealmPercent
 assert.equal(legacyCatalog.gear.faceOptions, undefined)
 assert.equal(legacyCatalog.gear.customFaceColors, undefined)

@@ -11,6 +11,8 @@ type Guard = CultivationState['trial']['options'][number]
 const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; receivedAt: number; locked: boolean }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; inventory: [pill: string, grade: number] }>()
 const trial = computed(() => props.player.trial)
+// 旧服务端的聚灵丹均为八小时。新存档按本次服用时的总时长显示。
+const spiritHours = computed(() => (props.player.buffs.spiritDurationMs ?? 8 * 3_600_000) / 3_600_000)
 const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
 const target = computed(() => props.catalog.realms.find(r => r.id === props.player.realm + 1)?.name ?? (props.player.realm === 8 ? '飞升' : '下个境界'))
 const full = computed(() => props.player.threshold > 0 && props.player.xp === props.player.threshold)
@@ -176,7 +178,7 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
         </template>
         <button @click="emit('map', player.expedition?.region ?? player.realm)">查看历练安排</button>
         <p v-if="player.buffs.spiritMs > 0"><PillIcon pill="spirit" />
-          <template v-if="player.buffs.spiritRealmPercent">聚灵丹 · 8 个有效巡猎小时最多补本境修为 {{ player.buffs.spiritRealmPercent }}%</template>
+          <template v-if="player.buffs.spiritRealmPercent">聚灵丹 · {{ spiritHours }} 个有效巡猎小时最多补本境修为 {{ player.buffs.spiritRealmPercent }}%</template>
           <template v-else>聚灵丹 · 修炼速度 +{{ player.buffs.spiritPct }}%</template>
           · 还需巡猎 {{ Math.ceil(player.buffs.spiritMs / 60000) }} 分钟
         </p>
