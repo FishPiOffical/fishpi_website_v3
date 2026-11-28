@@ -442,9 +442,13 @@ try {
   const qualityTiles = () => [...document.querySelectorAll('.quality-result')]
   assert.ok(document.querySelector('.alchemy [aria-label="本炉用料"]'))
   assert.doesNotMatch(document.querySelector('.alchemy').textContent, /备料进度|估算备齐时间/)
-  assert.deepEqual(qualityTiles().map(tile => tile.getAttribute('aria-description')), Array(4).fill('开启筑基，成功率 100%'))
+  const selectedRecipeHint = () => document.querySelector('.recipe-shelf :checked').getAttribute('aria-description')
+  for (const hint of [selectedRecipeHint(), ...qualityTiles().map(tile => tile.getAttribute('aria-description'))]) {
+    assert.match(hint, /筑基/)
+    assert.match(hint, /100%/)
+    assert.doesNotMatch(hint, /\+[246]\b/, '首次筑基的四品介绍不应显示后续境界的加成')
+  }
   assert.ok(qualityTiles().every(tile => tile.tabIndex === 0 && tile.dataset.itemName))
-  assert.match(document.querySelector('.recipe-shelf :checked').getAttribute('aria-description'), /下品即可开启/)
   assert.match(document.querySelector('.alchemy').textContent, /下品即可开启/)
   const chooseCatalyst = async index => {
     const select = document.querySelector('.catalyst-pick select')
@@ -462,7 +466,8 @@ try {
   const qiEffects = [0.25, 0.5, 0.75, 1].map(p => '立即补本境修为 ' + p + '%')
   const spiritEffects = [0.6, 1.2, 1.8, 2.4].map(p => '8 个有效巡猎小时共补本境修为 ' + p + '%')
   Object.assign(game.catalog.pills[0], { name: '聚气丹', effectLabels: qiEffects })
-  Object.assign(game.catalog.pills[1], { name: '聚灵丹', effectLabels: spiritEffects })
+  const spiritDescription = '随巡猎逐步补充本境修为。'
+  Object.assign(game.catalog.pills[1], { name: '聚灵丹', description: spiritDescription, effectLabels: spiritEffects })
   await nextTick()
   for (const id of pillIds) {
     await click(document.querySelector(`.recipe-shelf input[value="${id}"]`))
@@ -470,8 +475,16 @@ try {
     assert.deepEqual(icons.map(icon => icon.dataset.grade), ['0', '1', '2', '3'])
     assert.deepEqual(icons.map(icon => icon.querySelector('img').getAttribute('src')),
       Array(4).fill('/images/cultivation/pill-' + id + '.webp'), id + ' 的四品应使用同一张丹丸原画')
-    if (id === 'spirit') assert.deepEqual(qualityTiles().map(tile => tile.getAttribute('aria-description')),
-      spiritEffects.map((effect, grade) => effect + '\n同品聚气丹 · ' + qiEffects[grade]), '每种品质比较目录中同品两种丹药')
+    if (id === 'spirit') {
+      const hint = selectedRecipeHint()
+      assert.ok(hint.includes(spiritDescription))
+      assert.ok(spiritEffects.every(effect => hint.includes(effect)), '丹方介绍列出目录里的四品药效')
+      for (const [grade, tile] of qualityTiles().entries()) {
+        const detail = tile.getAttribute('aria-description')
+        assert.ok(detail.includes(spiritEffects[grade]) && detail.includes(qiEffects[grade]), '同品聚灵丹和聚气丹使用目录中的药效')
+        assert.ok(!spiritEffects.some((effect, other) => other !== grade && detail.includes(effect)), '品级药效不会混入其他档')
+      }
+    }
   }
   const kiln = () => document.querySelector('.kiln-stage')
   const emergingPill = () => kiln().querySelector('.rising-pill .pill-icon')

@@ -148,7 +148,8 @@ function confirmUse() {
         <header><h2 id="cultivation-inventory" tabindex="-1">丹药</h2><small>{{ pills.length }} 组</small></header>
         <div v-if="pills.length" class="pack-pills" data-hint-group>
           <button v-for="{ item, key, info } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
-            :data-stock-key="key" :data-item-name="info.fullName" :aria-description="info.purpose" data-dismiss-hint
+            :data-stock-key="key" :data-item-name="info.fullName"
+            :aria-description="[info.purpose, info.benefit && '本次药效 · ' + info.benefit, info.reason].filter(Boolean).join('\n')" data-dismiss-hint
             :aria-pressed="key === picked?.key" @click="inspect(item)">
             <span class="pill-figure"><PillIcon :pill="item.pill" :grade="item.grade" /></span>
             <b class="stock-count">×{{ item.quantity.toLocaleString('zh-CN') }}</b>

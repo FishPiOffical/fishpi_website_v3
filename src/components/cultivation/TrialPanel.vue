@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
-import { cultivationPillName } from './inventoryPill'
+import { cultivationPillName, protectionRule } from './inventoryPill'
 import { materialDescription } from './materialDescription'
 
 type Guard = CultivationState['trial']['options'][number]
@@ -98,7 +98,7 @@ const chanceDetail = computed(() => {
 })
 function guardDetail(o: Guard) {
   if (!o.consumes || trial.value.guaranteed) return guaranteedReason.value + '这枚丹药会保留在行囊中。'
-  return '药力 +' + o.bonus + ' 个百分点，本次 ' + trial.value.chance + '% → ' + o.chance + '%。确认渡劫时消耗一枚。'
+  return '药力 +' + o.bonus + ' 个百分点，本次 ' + trial.value.chance + '% → ' + o.chance + '%。确认渡劫时消耗一枚。\n' + protectionRule
 }
 const healGrade = ref(0), healThreshold = ref(0)
 watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold], ([grade, threshold]) => {

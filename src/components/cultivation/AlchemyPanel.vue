@@ -5,11 +5,10 @@ import AlchemyKiln from './AlchemyKiln.vue'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
-import { cultivationPillName, inventoryPillName } from './inventoryPill'
+import { cultivationPillDescription, cultivationPillName, inventoryPillName } from './inventoryPill'
 import { materialDescription, reagentKinds } from './materialDescription'
 
 type Stack = CultivationState['inventory'][number]
-type Recipe = CultivationCatalog['pills'][number]
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
   refined?: Stack | null; refining?: boolean
@@ -31,30 +30,12 @@ const refinedStock = computed(() => {
   const result = props.refined
   return result && props.player.inventory.find(item => item.realm === result.realm && item.pill === result.pill && item.grade === result.grade && item.quantity > 0)
 })
-const refinedDetail = computed(() => {
-  const result = props.refined
-  if (!result) return ''
-  if (result.pill === 'entry' && result.realm === 0) return '用于首次筑基，四种品质的成功率相同。'
-  return props.catalog.pills.find(row => row.id === result.pill)?.effectLabels[result.grade] || '本炉实际炼成 ' + result.quantity + ' 枚。'
-})
 const supplies = computed(() => props.player.materials.find(row => row.realm === props.player.realm))
 const region = computed(() => props.catalog.world.regions.find(row => row.id === props.player.realm))
 const chances = computed(() => props.catalog.odds[grade.value] ?? [])
 const realmAt = (index: number) => props.catalog.realms.find(row => row.id === index)
 const pillName = (pill: string, realm: number) => cultivationPillName(props.catalog, pill, realm)
 const stockName = (item: Stack) => inventoryPillName(props.catalog, item)
-function recipeDetail(item: Recipe) {
-  return item.id === 'entry' && guaranteedFoundation.value ? '首次筑基只需一枚筑基丹，下品即可开启。四种品质的成功率相同。' : item.description
-}
-function qualityDetail(item: Recipe, quality: number) {
-  if (item.id === 'entry' && guaranteedFoundation.value) return '开启筑基，成功率 ' + props.player.trial.chance + '%'
-  const effect = item.effectLabels[quality]
-  if (item.id === 'spirit' && effect) {
-    const qi = props.catalog.pills.find(row => row.id === 'qi')
-    if (qi?.effectLabels[quality]) return effect + '\n同品' + qi.name + ' · ' + qi.effectLabels[quality]
-  }
-  return effect
-}
 function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
 function refine() {
   if (props.locked || props.refining || !cost.value?.affordable || !recipe.value || (formulaId.value && !variant.value)) return
@@ -77,7 +58,7 @@ function refine() {
             <div class="pill-grid">
               <label v-for="item in catalog.pills" :key="item.id" class="pill-tile" :data-item-name="pillName(item.id, player.realm)">
                 <input v-model="selected" :id="item.id === selected ? 'cultivation-recipe' : undefined"
-                  type="radio" :name="recipeGroup" :value="item.id" :aria-description="recipeDetail(item)">
+                  type="radio" :name="recipeGroup" :value="item.id" :aria-description="cultivationPillDescription(catalog, item.id, player.realm)">
                 <PillIcon :pill="item.id" />
                 <span class="tile-name">{{ pillName(item.id, player.realm) }}</span>
               </label>
@@ -88,7 +69,8 @@ function refine() {
             <div class="kiln-hearth"><AlchemyKiln :refining="refining" :refined="refined" /></div>
             <div class="kiln-yield" :class="{ 'has-yield': refined }" :role="refined ? 'group' : undefined" :aria-label="refined ? '最近一炉' : undefined">
               <div class="yield-status" role="status" aria-atomic="true">
-                <div v-if="refined" class="yield-item" tabindex="0" :data-item-name="stockName(refined)" :aria-description="refinedDetail">
+                <div v-if="refined" class="yield-item" tabindex="0" :data-item-name="stockName(refined)"
+                  :aria-description="cultivationPillDescription(catalog, refined.pill, refined.realm, refined.grade)">
                   <PillIcon :pill="refined.pill" :grade="refined.grade" />
                   <div><small>最近一炉</small><strong>{{ stockName(refined) }} ×{{ refined.quantity }}</strong></div>
                 </div>
@@ -107,7 +89,7 @@ function refine() {
             <h4>成丹概率</h4>
             <div class="quality-strip" role="group" aria-label="本炉成丹概率">
               <div v-for="(chance, i) in chances" :key="i" class="quality-result" tabindex="0"
-                :data-item-name="catalog.grades[i] + pillName(recipe.id, player.realm)" :aria-description="qualityDetail(recipe, i)">
+                :data-item-name="catalog.grades[i] + pillName(recipe.id, player.realm)" :aria-description="cultivationPillDescription(catalog, recipe.id, player.realm, i)">
                 <PillIcon :pill="recipe.id" :grade="i" /><span>{{ catalog.grades[i] }}</span><strong>{{ chance }}%</strong>
               </div>
             </div>
