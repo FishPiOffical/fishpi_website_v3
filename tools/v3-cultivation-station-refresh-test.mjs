@@ -34,7 +34,6 @@ const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.v
   './JourneyInvitations.vue': await moduleFrom('src/components/cultivation/JourneyInvitations.vue', { '@/utils/time': time }),
 })
 const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.vue', {
-  './alchemyPreparation': new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href,
   './inventoryPill': await moduleFrom('src/components/cultivation/inventoryPill.ts'),
   './materialDescription': new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href,
   './MaterialCost.vue': await moduleFrom('src/components/cultivation/MaterialCost.vue', {

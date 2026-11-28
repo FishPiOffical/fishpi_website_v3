@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { mock } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl, trialPanelModule } from './helpers/cultivation-ui-fixture.mjs'
 
@@ -27,8 +28,9 @@ const meditationDais = await load('MeditationDais', {
 const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
 const alchemy = await load('AlchemyPanel', {
-  './alchemyPreparation': alchemyPreparation, './materialDescription': materialDescription,
+  './materialDescription': materialDescription,
   './inventoryPill': await moduleFrom(features + 'inventoryPill.ts'),
+  './AlchemyKiln.vue': await load('AlchemyKiln', { './PillIcon.vue': pillIcon }),
   './MaterialCost.vue': await load('MaterialCost', { './materialDescription': materialDescription }),
   './PillIcon.vue': pillIcon,
 })
@@ -438,6 +440,8 @@ try {
   await click(document.querySelector('.recipe-shelf input[value=entry]'))
   assert.equal(document.querySelector('.recipe-shelf :checked').value, 'entry')
   const qualityTiles = () => [...document.querySelectorAll('.quality-result')]
+  assert.ok(document.querySelector('.alchemy [aria-label="本炉用料"]'))
+  assert.doesNotMatch(document.querySelector('.alchemy').textContent, /备料进度|估算备齐时间/)
   assert.deepEqual(qualityTiles().map(tile => tile.getAttribute('aria-description')), Array(4).fill('开启筑基，成功率 100%'))
   assert.ok(qualityTiles().every(tile => tile.tabIndex === 0 && tile.dataset.itemName))
   assert.match(document.querySelector('.recipe-shelf :checked').getAttribute('aria-description'), /下品即可开启/)
@@ -468,6 +472,52 @@ try {
       Array(4).fill('/images/cultivation/pill-' + id + '.webp'), id + ' 的四品应使用同一张丹丸原画')
     if (id === 'spirit') assert.deepEqual(qualityTiles().map(tile => tile.getAttribute('aria-description')),
       spiritEffects.map((effect, grade) => effect + '\n同品聚气丹 · ' + qiEffects[grade]), '每种品质比较目录中同品两种丹药')
+  }
+  const kiln = () => document.querySelector('.kiln-stage')
+  const emergingPill = () => kiln().querySelector('.rising-pill .pill-icon')
+  const advanceKiln = async ms => { mock.timers.tick(ms); await nextTick() }
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  try {
+    for (const grade of [0, 1, 2, 3]) {
+      game.refined = null
+      game.refining = true
+      await nextTick()
+      assert.ok(kiln().classList.contains('heating'))
+      assert.equal(emergingPill(), null, '开新炉应收起上一炉的丹药')
+      await advanceKiln(20)
+      game.refining = false
+      game.refined = row('qi', grade)
+      await nextTick()
+      assert.equal(document.querySelector('.yield-item .pill-icon').dataset.grade, String(grade), '回执立即显示实际品级')
+      assert.ok(kiln().classList.contains('heating'), '快回执也保留起火过程')
+      assert.equal(emergingPill(), null)
+      await advanceKiln(1000)
+      assert.equal(emergingPill().dataset.grade, String(grade))
+      assert.equal(emergingPill().querySelector('img').getAttribute('src'), '/images/cultivation/pill-qi.webp',
+        '出丹使用回执的丹种，同丹四品共用一张原画')
+    }
+    // 玩家切到药材再回来，保留最近一炉的文字，不重播历史成丹。
+    const roomButtons = document.querySelectorAll('.alchemy > nav button')
+    await click(roomButtons[1])
+    await click(roomButtons[0])
+    await advanceKiln(1000)
+    assert.ok(!kiln().classList.contains('heating'))
+    assert.equal(emergingPill(), null)
+    assert.equal(document.querySelector('.yield-item .pill-icon').dataset.grade, '3')
+
+    game.refined = null
+    game.refining = true
+    await nextTick()
+    await advanceKiln(5000)
+    assert.ok(kiln().classList.contains('heating'), '慢回执不能按经过时间预判成丹')
+    assert.equal(emergingPill(), null)
+    game.refining = false
+    await nextTick()
+    await advanceKiln(3000)
+    assert.ok(!kiln().classList.contains('heating'), '未获得成丹回执时熄火')
+    assert.equal(emergingPill(), null)
+  } finally {
+    mock.timers.reset()
   }
   // 修为已突破，上炉是旧境丹；行囊里两境恰好都有同品丹。
   const kilnStatus = document.querySelector('.kiln [role=status]')

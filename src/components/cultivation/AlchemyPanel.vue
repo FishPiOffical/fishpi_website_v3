@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import AlchemyKiln from './AlchemyKiln.vue'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
 import { cultivationPillName, inventoryPillName } from './inventoryPill'
-import { planAlchemyPreparation } from './alchemyPreparation'
 import { materialDescription, reagentKinds } from './materialDescription'
 
 type Stack = CultivationState['inventory'][number]
@@ -39,7 +39,6 @@ const refinedDetail = computed(() => {
 })
 const supplies = computed(() => props.player.materials.find(row => row.realm === props.player.realm))
 const region = computed(() => props.catalog.world.regions.find(row => row.id === props.player.realm))
-const preparation = computed(() => formula.value && planAlchemyPreparation(props.catalog, props.player, formula.value, grade.value))
 const chances = computed(() => props.catalog.odds[grade.value] ?? [])
 const realmAt = (index: number) => props.catalog.realms.find(row => row.id === index)
 const pillName = (pill: string, realm: number) => cultivationPillName(props.catalog, pill, realm)
@@ -84,9 +83,9 @@ function refine() {
               </label>
             </div>
           </fieldset>
-          <section class="kiln" :class="{ 'kiln-active': refining }" aria-labelledby="cultivation-kiln">
+          <section class="kiln" aria-labelledby="cultivation-kiln">
             <header class="kiln-head"><h2 id="cultivation-kiln">个人丹炉</h2><span v-if="realmAt(player.realm)">{{ realmAt(player.realm)?.name }}阶</span></header>
-            <div class="kiln-hearth"><img src="/images/cultivation/furnace.webp" alt="" width="560" height="560" decoding="async"></div>
+            <div class="kiln-hearth"><AlchemyKiln :refining="refining" :refined="refined" /></div>
             <div class="kiln-yield" :class="{ 'has-yield': refined }" :role="refined ? 'group' : undefined" :aria-label="refined ? '最近一炉' : undefined">
               <div class="yield-status" role="status" aria-atomic="true">
                 <div v-if="refined" class="yield-item" tabindex="0" :data-item-name="stockName(refined)" :aria-description="refinedDetail">
@@ -114,20 +113,8 @@ function refine() {
             </div>
             <small v-if="chances.some(n => n > 0)">每炉一枚，保底{{ catalog.grades[chances.findIndex(n => n > 0)] }}。</small>
             <small v-if="recipe.id === 'entry' && guaranteedFoundation">首次筑基，下品即可开启。</small>
-            <MaterialCost ref="cost" compact :catalog="catalog" :player="player" :realm="player.realm" :herb="formula.herb" :beast="formula.beast" :fee-units="formula.feeUnits" :reagents="formula.reagents" :grade="grade" :catalysts="1">
-              <details v-if="preparation" class="prep-detail"><summary>查看备料进度</summary>
-                <p v-if="preparation.highestQuality !== null">计入可合成的药引，现有材料最高可保底<strong>{{ catalog.grades[preparation.highestQuality] }}</strong>。</p>
-                <p v-if="preparation.hours === 0">{{ preparation.steps.length ? '原料已齐，合成所选药引后即可开炉。' : '所选药引已备好，可以直接开炉。' }}</p>
-                <p v-else-if="preparation.hours !== null">最多再巡猎 <strong>{{ preparation.hours }} 个有效小时</strong>，就能备齐这一炉。</p>
-                <p v-else>仅靠本境巡猎的保底掉落，暂时无法估算备齐时间。</p>
-                <template v-if="preparation.hours || preparation.commonNeeded || preparation.steps.length">
-                  <p v-if="preparation.commonNeeded">备齐所选药引还需{{ catalog.catalysts[0] }} {{ preparation.commonNeeded }} 份。</p>
-                  <ol v-if="preparation.steps.length"><li v-for="step in preparation.steps" :key="step.fromGrade">{{ catalog.catalysts[step.fromGrade] }} → {{ catalog.catalysts[step.fromGrade + 1] }}，合成 {{ step.count }} 次</li></ol>
-                  <small v-if="preparation.hours">按在本境地图持续巡猎的保底产出估算。单次离线最多累计 {{ catalog.offlineHours }} 小时。{{ player.hunting ? '' : '历练已暂停，可去大地图选择地点出发。' }}</small>
-                </template>
-              </details>
-              <small v-else-if="supplies">本炉的备料时间暂时无法估算。</small>
-            </MaterialCost>
+            <MaterialCost ref="cost" compact :catalog="catalog" :player="player" :realm="player.realm"
+              :herb="formula.herb" :beast="formula.beast" :fee-units="formula.feeUnits" :reagents="formula.reagents" :grade="grade" :catalysts="1" />
           </div>
         </div>
       </div>
@@ -174,8 +161,7 @@ function refine() {
   border-radius: 50%; box-shadow: 0 0 0 .4rem #d8c58a0a, inset 0 0 0 .65rem #d8c58a0b; z-index: -1;
 }
 .kiln-hearth::after { content: ''; position: absolute; width: 70%; height: 17%; bottom: 6%; z-index: -1; background: radial-gradient(ellipse, #110f08a6, transparent 69%); }
-.kiln-hearth img { width: min(86%, 13rem); height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 .5rem .45rem #111c1b7a); }
-.kiln-active .kiln-hearth { background: radial-gradient(ellipse at 50% 79%, #f3b14d66, transparent 57%); }
+.kiln-hearth > .kiln-stage { width: min(86%, 13rem); filter: drop-shadow(0 .5rem .45rem #111c1b7a); }
 .kiln-yield { position: relative; --pill-size: 2.6rem; }
 .kiln-yield.has-yield { background: #162822bb; border-top: 1px solid #d8c58a55; padding: .55rem .8rem; }
 .yield-item { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: .5rem; }
@@ -211,9 +197,11 @@ function refine() {
 .refine-action > span { display: inline-flex; align-items: center; gap: .24rem; font-size: .85rem; }
 .refine-action small { display: inline; }
 .refine-action .cult-primary { min-width: 7rem; }
-.prep-detail summary { padding-block: .25rem; }
 .supply-stocks { display: flex; flex-wrap: wrap; gap: .7rem; padding-block: .55rem; --material-size: 2.3rem; }
 .supplies .cult-list { --material-size: 2rem; }
+@container (min-width: 34rem) {
+  .kiln-yield { box-sizing: border-box; min-height: 5.25rem; }
+}
 @container (min-width: 44rem) {
   .furnace-layout { grid-template-columns: minmax(0, .9fr) minmax(0, 1.04fr) minmax(0, 1.25fr); gap: clamp(.85rem, 1.8cqi, 1.2rem); }
 }
@@ -229,7 +217,7 @@ function refine() {
   .kiln { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .kiln-head { justify-content: start; gap: .5rem; padding: .5rem .75rem; }
   .kiln-hearth { grid-row: 1 / span 2; grid-column: 2; min-height: 0; padding: .15rem .65rem; }
-  .kiln-hearth img { width: 3.8rem; }
+  .kiln-hearth > .kiln-stage { width: 3.8rem; }
   .kiln-yield { grid-column: 1; --pill-size: 1.9rem; }
   .kiln-yield.has-yield { padding: .3rem .6rem; }
   .kiln-yield button { min-height: 2rem; }
@@ -237,7 +225,6 @@ function refine() {
   .recipe-shelf .pill-tile { --pill-size: 2.15rem; min-height: 44px; padding: .22rem .05rem; }
   .recipe-shelf .tile-name { font-size: .74rem; }
   .quality-result { --pill-size: 2.15rem; }
-  .recipe-work details { margin-block: .3rem; }
 }
 @media (max-width: 700px) {
   .alchemy:has(.furnace) { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
