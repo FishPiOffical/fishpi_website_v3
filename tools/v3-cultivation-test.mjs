@@ -252,6 +252,8 @@ for (const invalid of [{ completedAt: -1 }, { travelers: { hostName: '阿青' } 
 }
 fixture.journey.pages = []
 const oldWorld = (await readCultivation()).world
+assert.equal(legacyCatalog.petSpecialties, undefined, '旧目录未开放灵宠特长')
+assert.equal(oldWorld.bossReports, undefined, '旧存档仍可读取，不伪造首领战报')
 assert.equal(oldWorld.groveJournal, undefined, '旧版未返回奇遇时继续使用普通探索')
 const pet = { id: 'pet-9', name: '小团', species: 'yubingmiao' }
 const firstPage = { path: 'scent', title: '竹林深处', story: '足印通向清泉。', at: 1000, companion: { ...pet } }
@@ -279,6 +281,32 @@ for (const badPages of [[grovePage, grovePage], [{ ...seaPage, region: 9 }], [fi
 delete fixture.world.encounterJournal
 delete fixture.world.groveJournal
 delete fixture.world.companion
+
+const { readCultivationPetSpar } = await import(api)
+const soloStats = { hits: 5, counters: 4, remainingHp: 320000, monsterRemainingHp: 0,
+  won: true, totalDamage: 120, damageTaken: 180000 }
+const petResult = { species: 'yubingmiao', name: '鱼饼喵', opening: 7, pursuit: 0, armorBreak: 0,
+  wave: 0, blocked: 0, convertedBeast: 0, convertedHerb: 0, usedTide: false }
+const sparRows = ['solo', 'momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu'].map(species => ({
+  ...soloStats, species, ...(species === 'yubingmiao' ? { petReport: petResult } : {}),
+}))
+const wounded = { region: 0, scenario: 'wounded', target: 'elite', monsterName: '碧鬃狼王',
+  monsterHp: 120, monsterMaxHp: 480, reports: sparRows }
+let sparData = wounded
+globalThis.cultivationTest.request = (path, init) => {
+  assert.equal(path, '/api/v3/me/cultivation/spar?region=0&scenario=wounded')
+  assert.equal(init.method, undefined, '使用只读试打接口')
+  return { code: 0, data: sparData }
+}
+const compare = () => readCultivationPetSpar(0, 'wounded', new AbortController().signal)
+assert.deepEqual((await compare()).reports[3].petReport, petResult)
+for (const change of [{ scenario: 'full' }, { region: 1 }, { target: 'normal' }, { reports: sparRows.slice(1) },
+  { reports: [...sparRows.slice(0, 4), sparRows[2]] },
+  { reports: sparRows.map(r => r.species === 'momota' ? { ...r, petReport: petResult } : r) }]) {
+  sparData = { ...wounded, ...change }
+  await assert.rejects(compare, e => e.code === 'invalid_response', '不能展示其他地图、场景或物种的对练结果')
+}
+globalThis.cultivationTest.request = requestState
 
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })

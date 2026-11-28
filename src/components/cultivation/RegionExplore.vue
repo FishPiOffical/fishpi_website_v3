@@ -4,6 +4,7 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 
 const props = defineProps<{
   area: CultivationCatalog['world']['regions'][number]
+  specialties?: CultivationCatalog['petSpecialties']
   player: CultivationState
   locked: boolean
   initialPath?: 'footprints' | 'scent'
@@ -18,18 +19,24 @@ function savedPath() {
 }
 const path = ref<'footprints' | 'scent'>(props.initialPath ?? savedPath())
 const feed = ref(trip.value?.feed ?? false)
+const preferHerbs = ref(trip.value?.preferHerbs ?? false)
+const specialty = computed(() => props.specialties?.find(s => s.species === pet.value?.species))
+const canSort = computed(() => specialty.value?.species === 'momota' && path.value === 'scent' && trip.value?.preferHerbs !== undefined)
 watch([() => trip.value?.path, () => trip.value?.companion?.id, () => trip.value?.region,
-  () => trip.value?.feed, () => trip.value?.startedAt], () => {
+  () => trip.value?.feed, () => trip.value?.preferHerbs, () => trip.value?.startedAt], () => {
   path.value = savedPath()
   feed.value = trip.value?.feed ?? false
+  preferHerbs.value = trip.value?.preferHerbs ?? false
 })
 watch(() => pet.value?.id, () => {
   path.value = 'footprints'
   feed.value = false
+  preferHerbs.value = false
 })
 watch(() => props.initialPath, route => { if (route) path.value = route })
 const unchanged = computed(() => props.player.hunting && trip.value?.region === props.area.id && trip.value.path === path.value
-  && (path.value === 'footprints' || (trip.value.companion?.id === pet.value?.id && trip.value.feed === feed.value)))
+  && (path.value === 'footprints' || (trip.value.companion?.id === pet.value?.id && trip.value.feed === feed.value
+    && (!canSort.value || trip.value.preferHerbs === preferHerbs.value))))
 const canStart = computed(() => !!trip.value && !props.locked && props.area.id <= props.player.realm && !unchanged.value
   && (path.value === 'footprints' || !!pet.value))
 const pages = computed(() => props.player.world.encounterJournal?.filter(p => p.region === props.area.id)
@@ -40,7 +47,8 @@ function status(route: 'footprints' | 'scent') {
 function depart() {
   if (!canStart.value) return
   if (path.value === 'scent' && pet.value) {
-    emit('command', { action: 'hunt', active: true, region: props.area.id, path: 'scent', petId: pet.value.id, feed: feed.value })
+    emit('command', { action: 'hunt', active: true, region: props.area.id, path: 'scent', petId: pet.value.id, feed: feed.value,
+      ...(canSort.value ? { preferHerbs: preferHerbs.value } : {}) })
   } else if (path.value === 'footprints') {
     emit('command', { action: 'hunt', active: true, region: props.area.id, path: 'footprints' })
   }
@@ -54,6 +62,16 @@ function depart() {
       <label><input v-model="path" type="radio" :name="legendId" value="scent" :disabled="!pet">
         {{ pet ? '携' + pet.name + '同行' : '需领养灵宠' }}<span v-if="area.encounter"> · {{ area.encounter.scent }}{{ status('scent') }}</span></label>
     </fieldset>
+    <section v-if="path === 'scent' && pet && specialty" aria-label="同行灵宠特长">
+      <h3>{{ pet.name }} · {{ specialty.speciesName }}的{{ specialty.name }}</h3>
+      <dl class="pet-specialty">
+        <dt>遇怪</dt><dd>{{ specialty.normal }}</dd>
+        <dt>奇遇</dt><dd>{{ specialty.encounter }}<small>药脉 {{ specialty.encounterOdds.herbs }}% · 矿脉 {{ specialty.encounterOdds.ore }}% · 药师 {{ specialty.encounterOdds.healer }}%</small></dd>
+        <dt>首领</dt><dd>{{ specialty.boss }}</dd>
+      </dl>
+      <p v-if="specialty.species === 'paixiaoyu' && trip?.tideReady && trip.companion?.id === pet.id">已存一层水势，将带入下一场战斗。</p>
+      <label v-if="canSort" class="cult-check"><input v-model="preferHerbs" type="checkbox">优先收集灵植</label>
+    </section>
     <label v-if="path === 'scent' && pet" class="cult-check"><input v-model="feed" type="checkbox">
       普通战也可用兽粮护主（默认留给首领）</label>
     <p>途中自动遭遇{{ area.ordinaryName }}和当地奇遇。离开地图后，历练继续。</p>
@@ -65,3 +83,9 @@ function depart() {
     </div>
   </form>
 </template>
+<style scoped>
+.pet-specialty { display: grid; grid-template-columns: max-content 1fr; column-gap: .85rem; row-gap: .45rem; margin-block: .5rem; }
+.pet-specialty dt { font-weight: 600; }
+.pet-specialty dd { margin: 0; }
+.pet-specialty small { display: block; }
+</style>

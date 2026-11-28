@@ -106,8 +106,21 @@ const journeyState = fields({ partners: array(fields({ id: string, name: string 
   outgoingResult: optional(v => v === null ? null : invitationResult(v)),
   pages: array(journeyPage),
   framed: string, seeds: array(natural), plot: (v: unknown) => v === null ? null : plot(v) })
-const battleReport = fields({ hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
-  won: boolean, totalDamage: natural, damageTaken: natural })
+const petSpecialty = fields({ species: string, speciesName: string, name: string, normal: string, encounter: string, boss: string,
+  encounterOdds: fields({ herbs: natural, ore: natural, healer: natural }) })
+const petReport = fields({ species: string, name: string, opening: natural, pursuit: natural, armorBreak: natural,
+  wave: natural, blocked: natural, convertedBeast: natural, convertedHerb: natural, usedTide: boolean })
+export type CultivationPetReport = ReturnType<typeof petReport>
+const combatStats = { hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
+  won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
+const battleReport = fields(combatStats)
+const sparSpecies = oneOf('solo', 'momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu')
+const sparScenario = oneOf('normal', 'full', 'wounded')
+const petSpar = fields({ region: natural, scenario: sparScenario, target: oneOf('normal', 'elite'),
+  monsterName: string, monsterHp: natural, monsterMaxHp: natural,
+  reports: array(fields({ species: sparSpecies, ...combatStats })) })
+export type CultivationPetSpar = ReturnType<typeof petSpar>
+export type CultivationSparScenario = ReturnType<typeof sparScenario>
 const spar = fields({ itemId: string, region: natural, target: string, monsterName: string, monsterHp: natural,
   current: battleReport, candidate: battleReport })
 export type CultivationGearSlot = ReturnType<typeof slot>
@@ -126,7 +139,7 @@ function catalogInteger(minimum: number, legacyValue: number): Reader<number> {
   }
 }
 const catalog = fields({
-  gear: gearDirectory, journey: journeyDirectory,
+  gear: gearDirectory, journey: journeyDirectory, petSpecialties: optional(array(petSpecialty)),
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
   synthesisRatio: catalogInteger(2, 4), offlineHours: catalogInteger(1, 24),
   rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
@@ -152,9 +165,9 @@ const readCompanion = fields({ id: string, name: string, species: string })
 const companion = (v: unknown) => v === null ? null : readCompanion(v)
 const trail = oneOf('footprints', 'scent')
 const expedition = fields({
-  region: natural, path: trail, companion, feed: boolean, startedAt: natural, elapsedMs: natural,
+  region: natural, path: trail, companion, feed: boolean, preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
   battles: natural, encounters: natural, recent: array(fields({
-    at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean, reward: optional(loot),
+    at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean, reward: optional(loot), petReport: optional(petReport),
   })),
 })
 const groveEntry = fields({ path: oneOf('footprints','scent'), title: string, story: string, at: natural, companion })
@@ -173,9 +186,11 @@ function encounterJournal(value: unknown) {
 }
 const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, paperDoll })),
+  bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
+    outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport) }))),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,
-    autoBattle: optional(boolean), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
+    autoBattle: optional(boolean), petReport: optional(petReport), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
   collection: array(fields({ realm: number, theme: number, name: string })),
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
@@ -250,7 +265,7 @@ export type CultivationInput =
   | { action: 'garden-harvest' }
   | { action: 'hunt'; active: boolean }
   | { action: 'hunt'; active: true; region: number; path: 'footprints' }
-  | { action: 'hunt'; active: true; region: number; path: 'scent'; petId: string; feed: boolean }
+  | { action: 'hunt'; active: true; region: number; path: 'scent'; petId: string; feed: boolean; preferHerbs?: boolean }
   | { action: 'breakthrough'; realm: number; guard?: string; grade?: number }
   | { action: 'autoheal'; threshold: number; grade: number }
   | { action: 'travel'; region: number; x: number; y: number }
@@ -277,6 +292,14 @@ export async function readCultivationSpar(itemId: string, target: string, seal: 
   const query = new URLSearchParams({ itemId, target, seal })
   const result = spar(await data(base + '/spar?' + query, { signal }))
   return result.itemId === itemId && result.target === target ? result : invalid()
+}
+export async function readCultivationPetSpar(region: number, scenario: CultivationSparScenario, signal: AbortSignal) {
+  const query = new URLSearchParams({ region: String(region), scenario })
+  const result = petSpar(await data(base + '/spar?' + query, { signal }))
+  if (result.region !== region || result.scenario !== scenario || result.target !== (scenario === 'normal' ? 'normal' : 'elite')
+    || result.reports.length !== 5 || new Set(result.reports.map(row => row.species)).size !== 5
+    || result.reports.some(row => row.petReport && (row.species === 'solo' || row.species !== row.petReport.species))) return invalid()
+  return result
 }
 export async function writeCultivation(input: CultivationInput, key: string) {
   const { action, ...body } = input

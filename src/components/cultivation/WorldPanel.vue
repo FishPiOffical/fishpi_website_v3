@@ -5,6 +5,7 @@ import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
+import PetBattleHelp from './PetBattleHelp.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
 import { faceDescription, outfitDye, playerLookFromGear, wornOutfit } from './paperDoll'
 import { dyeColor } from './itemArt'
@@ -110,7 +111,7 @@ function enterRegion() {
         <img :src="'/images/cultivation/map-' + destination + '.webp'" width="256" height="256" alt="">
         <div><strong>{{ previewRegion.name }}</strong><small>{{ tier(destination)?.name }}解锁 · 区域预览</small></div>
       </div>
-      <RegionExplore v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked"
+      <RegionExplore v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked" :specialties="catalog.petSpecialties"
         :initial-path="initialRegion === destination ? initialPath : undefined" @command="emit('command', $event)" />
       <RegionDrops :catalog="catalog" :region-id="destination" />
       <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
@@ -152,6 +153,7 @@ function enterRegion() {
               <small v-else>再次现身于 {{ formatDateTime(boss.respawnAt) }}</small>
               <progress :value="boss.hp" :max="boss.maxHp" :aria-label="boss.name + '气血'"></progress></div>
           </div>
+          <PetBattleHelp v-if="boss.petReport" :report="boss.petReport" :realm="tier(region.id)" />
           <template v-if="boss.hp > 0 && boss.autoBattle !== undefined">
             <p v-if="boss.mode">本场已选{{ boss.mode === 'reward' ? '领奖' : '帮道友打' }}。</p>
             <fieldset v-else class="cult-choices"><legend>本场首领奖励</legend>
@@ -185,7 +187,16 @@ function enterRegion() {
         <ol v-else class="cult-list"><li v-for="entry in [...player.expedition.recent].reverse()" :key="entry.at + '/' + entry.kind">
           <div><small>{{ catalog.world.regions.find(r => r.id === entry.region)?.name }} · {{ entry.kind === 'battle' ? '遇怪' : '奇遇' }} · {{ formatDateTime(entry.at) }}</small>
             {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+            <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
             <small v-if="entry.reward">{{ rewardItems(entry.region, entry.reward) }}</small></div>
+        </li></ol>
+      </details>
+      <details v-if="world.bossReports?.length"><summary>近期首领战报</summary>
+        <ol class="cult-list"><li v-for="battle in [...world.bossReports].reverse()" :key="battle.region + '/' + battle.generation">
+          <div><strong>{{ catalog.world.regions.find(r => r.id === battle.region)?.eliteName }} · {{ battle.outcome === 'victory' ? '首领已击败' : '力竭退场' }}</strong>
+            <small>{{ formatDateTime(battle.at) }} · {{ battle.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+            <PetBattleHelp v-if="battle.petReport" :report="battle.petReport" :realm="tier(battle.region)" />
+          </div>
         </li></ol>
       </details>
       <h2>{{ region.name }}道友</h2>

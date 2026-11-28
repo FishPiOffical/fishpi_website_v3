@@ -6,6 +6,7 @@ import GearIcon from './GearIcon.vue'
 import MaterialCost from './MaterialCost.vue'
 import PaperDollWardrobe from './PaperDollWardrobe.vue'
 import SparPanel from './SparPanel.vue'
+import PetSparPanel from './PetSparPanel.vue'
 import { playerLookFromGear, wearOutfit } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
@@ -113,7 +114,10 @@ function equip(i: CultivationGearItem) {
       </div>
     </li></ul>
   </section>
-  <SparPanel v-else :catalog="catalog" :player="player" :initial="tryItem" />
+  <template v-else>
+    <SparPanel :catalog="catalog" :player="player" :initial="tryItem" />
+    <PetSparPanel v-if="catalog.petSpecialties?.length" :catalog="catalog" :player="player" />
+  </template>
 </template>
 <style scoped>
 .market { container: market / inline-size; }

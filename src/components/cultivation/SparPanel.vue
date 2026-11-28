@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
+import PetBattleHelp from './PetBattleHelp.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string }>()
 const items = computed(() => props.catalog.gear.items.filter(i => ['weapon','robe','relic'].includes(i.slot) && i.minRealm <= props.player.realm))
@@ -60,6 +61,9 @@ async function compare() {
           <tr><th scope="row">累计承伤</th><td>{{ result.current.damageTaken }}</td><td>{{ result.candidate.damageTaken }}</td></tr>
           <tr><th scope="row">剩余气血</th><td>{{ result.current.remainingHp }}</td><td>{{ result.candidate.remainingHp }}</td></tr>
           <tr><th scope="row">魔兽余血</th><td>{{ result.current.monsterRemainingHp }}</td><td>{{ result.candidate.monsterRemainingHp }}</td></tr>
+          <tr v-if="result.current.petReport || result.candidate.petReport"><th scope="row">灵宠特长</th>
+            <td><PetBattleHelp v-if="result.current.petReport" :report="result.current.petReport" /></td>
+            <td><PetBattleHelp v-if="result.candidate.petReport" :report="result.candidate.petReport" /></td></tr>
         </tbody>
       </table>
     </div></div>
