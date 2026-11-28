@@ -12,6 +12,15 @@ const alchemyPreparation = new URL('../src/components/cultivation/alchemyPrepara
 const features = 'src/components/cultivation/'
 const load = (name, aliases) => moduleFrom(features + name + '.vue', aliases)
 const art = new URL('../src/components/cultivation/itemArt.ts', import.meta.url).href
+const paperDoll = await moduleFrom(features + 'paperDoll.ts')
+const avatar = await load('CultivationAvatar', {
+  './paperDoll': paperDoll,
+  './qAvatar': moduleUrl(`export const walkFrames = 12
+    export function paintAvatar(canvas, look, dye) { canvas.dataset.appearance = JSON.stringify({ look, dye }) }`),
+})
+const meditationDais = await load('MeditationDais', {
+  './CultivationAvatar.vue': avatar, './paperDoll': paperDoll, './itemArt': art,
+})
 const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
 const alchemy = await load('AlchemyPanel', {
@@ -66,7 +75,8 @@ const game = globalThis.pathTest = reactive({
 const stores = moduleUrl(`export const useCultivationStore=()=>globalThis.pathTest;
   export const useAuthStore=()=>({isLoggedIn:true,initialized:true});export const usePageSeo=()=>{};`)
 const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
-  '@/components/cultivation/paperDoll': await moduleFrom(features + 'paperDoll.ts'),
+  '@/components/cultivation/paperDoll': paperDoll,
+  '@/components/cultivation/MeditationDais.vue': meditationDais,
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
   '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': stores }),
   '@/stores/cultivation': stores, '@/stores/auth': stores, '@/composables/usePageSeo': stores,
@@ -80,7 +90,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
       render() { return h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/')) } }
   `),
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
-  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel'),
+  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais }),
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
@@ -650,19 +660,32 @@ try {
   assert.deepEqual(writes.at(-1), { action: 'formation-upgrade', level: 1, cost: 1300, realm: 0 })
   await click(action('开始打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
+  const seated = () => [...document.querySelectorAll('.meditation-dais [data-pose="meditate"]')]
+  assert.equal(seated().length, 0, '发出打坐指令后，先等待服务端确认角色状态')
+  const savedFace = { shape: 'heart', skin: 'rose', hair: 'braid', eyes: 'smile', hairColor: '#784c41' }
+  game.state.gear.paperDoll = { robe: true, hat: true, basket: true, sword: true, face: savedFace }
+  game.state.gear.equipped.dye = 'rose-dye'
   game.state.formation = { level: 1, mode: 'meditate', remainingMs: 4800000, percent: 3,
     next: { level: 2, realm: 1, percent: 5, cost: 4800, dailyGain: 83, unlocked: false } }
   game.state.expedition = { region: 0, path: 'footprints' }
   await nextTick()
+  assert.equal(seated().length, 2, '洞府及打开的阵盘都应展示正在打坐的角色')
+  for (const figure of seated()) {
+    assert.equal(figure.dataset.walking, 'false')
+    assert.deepEqual(JSON.parse(figure.querySelector('canvas').dataset.appearance),
+      { look: game.state.gear.paperDoll, dye: '#aa5156' }, '使用玩家保存的佩剑、发色和衣色')
+  }
   assert.match(document.querySelector('.formation-entry').textContent, /一重聚灵阵今日余 1 小时 20 分钟/)
   assert.match(dialog().textContent, /修到筑基解锁/)
   assert.ok(action('升级阵法').disabled)
   await click(action('暂停打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: false })
+  assert.equal(seated().length, 2, '暂停回执未确认前维持原坐姿')
   await click(action('继续上次巡猎'))
   assert.deepEqual(writes.at(-1), { action: 'hunt', active: true })
   game.state.formation.mode = 'hunt'
   await nextTick()
+  assert.equal(seated().length, 0, '服务端确认转入巡猎后两处同步离开阵盘')
   await click(action('转为打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
   game.state.formation.next = null

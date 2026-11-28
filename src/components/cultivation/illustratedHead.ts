@@ -139,9 +139,14 @@ const lids = {
   smile: 'M-14 -3Q-11 -2 -8 -4Q1 -11 9 -3L11 0Q4 -5 -2 -3Q-8 -2 -10 1Q-13 0 -14 -3Z',
   peach: 'M-16 -9Q-11 -7 -7 -7Q6 -11 12 1Q5 -6 -1 -4Q-10 -1 -16 -9Z',
 }
-function eye(c: Brush, face: CultivationFace, x: number, y: number, sx: number, sy: number, gaze: number, lightSide: number) {
+function eye(c: Brush, face: CultivationFace, x: number, y: number, sx: number, sy: number, gaze: number, lightSide: number, closed = false) {
   const variant = face.eyes
   c.save(); c.translate(x, y); c.scale(sx, sy)
+  if (closed) {
+    shape(c, 'M-13 -1Q-10 1 -8 1C-2 4 6 4 11 0C9 5 2 7 -6 5Q-11 4 -13 -1Z', '#533d40')
+    shape(c, 'M-10 0Q-4 -3 3 -2', undefined, illustratedSkinTones[face.skin].line, .8)
+    c.restore(); return
+  }
   if (variant === 'smile') {
     shape(c, 'M-13 0Q-11 1 -9 -2C-3 -8 5 -8 11 0Q12 1 10 1Q1 -4 -7 1Q-11 5 -13 0Z', '#533d40')
     shape(c, 'M-9 3Q-4 5 -1.5 3.5', undefined, '#bc8179', 1.02)
@@ -172,7 +177,7 @@ const brows = {
 function brow(c: Brush, face: CultivationFace, x: number, y: number, sx: number, p: HairPaint) {
   c.save(); c.translate(x, y); c.scale(sx, 1); shape(c, brows[face.eyes], p.line); c.restore()
 }
-function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean, lightSide: number) {
+function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean, lightSide: number, eyesClosed: boolean) {
   const skin = illustratedSkinTones[face.skin]
   c.save(); c.translate(turn * 4, 0)
   const jaw = profile ? profileJaws[face.shape] : jaws[face.shape]
@@ -182,10 +187,10 @@ function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean
   shape(c, jaw, wash(c, -19, -8, 17, 54, skin.shadow, skin.light, skin.base), skin.line, 1.65)
   c.restore()
   const eyebrow = hairPaint(face.hair)
-  const smiling = face.eyes === 'smile'
+  const smiling = face.eyes === 'smile' && !eyesClosed
   if (profile) {
     blush(c, 19, 25, 11, skin.blush)
-    eye(c, face, 28, 12, .71, 1.01, 1.8, lightSide)
+    eye(c, face, 28, 12, .71, 1.01, 1.8, lightSide, eyesClosed)
     brow(c, face, 28, .5, .71, eyebrow)
     shape(c, 'M45 25Q43 26 42 25.4', undefined, skin.line, .95)
     shape(c, smiling ? 'M31 31.3Q36 33 41.4 30.4Q39 36 36 36Q33 35 31 31.3Z' : 'M32 31.8Q36 33.5 41 30.8',
@@ -197,8 +202,8 @@ function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean
     const gaze = turn * 2.8
     const eyeY = 13.6
     blush(c, near - 6, 26, 11.5, skin.blush); blush(c, far + 4, 25 - turn * 1.8, 11 - turn * 5, skin.blush)
-    eye(c, face, near, eyeY, 1.07, 1.1, gaze, lightSide)
-    eye(c, face, far, eyeY - turn * 2.8, -1.07 * farWidth, 1.1 - turn * .24, -gaze, -lightSide)
+    eye(c, face, near, eyeY, 1.07, 1.1, gaze, lightSide, eyesClosed)
+    eye(c, face, far, eyeY - turn * 2.8, -1.07 * farWidth, 1.1 - turn * .24, -gaze, -lightSide, eyesClosed)
     brow(c, face, near, .7, .98, eyebrow); brow(c, face, far, .7 - turn * 1.8, -farWidth, eyebrow)
     c.save(); c.translate(turn * 26, 0)
     shape(c, 'M-.4 23Q-1.4 25 1.8 24.8', undefined, skin.line, 1.12)
@@ -278,7 +283,7 @@ function flower(c: Brush, x: number, y: number) {
   oval(c, 0, 0, 1.8, 1.8, '#d6aa5e'); c.restore()
 }
 
-export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: AvatarDirection, hat: boolean) {
+export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: AvatarDirection, hat: boolean, eyesClosed = false) {
   c.save(); c.translate(128, 82); c.lineCap = 'round'; c.lineJoin = 'round'
   const mirrored = direction === 'sw' || direction === 'w' || direction === 'nw'
   if (mirrored) c.scale(-1, 1)
@@ -298,7 +303,7 @@ export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: 
     crown(c, face.hair, p, turn, true)
   } else {
     if (!profile) ear(c, 42 + turn * 2, 16, -.8, illustratedSkinTones[face.skin])
-    faceArt(c, face, turn, profile, mirrored ? 1 : -1)
+    faceArt(c, face, turn, profile, mirrored ? 1 : -1, eyesClosed)
     if (!profile) ear(c, -40 + turn * 7, 16, .85, illustratedSkinTones[face.skin])
     crown(c, face.hair, p, turn, false)
     if (profile) ear(c, -8, 15, .74, illustratedSkinTones[face.skin])

@@ -15,6 +15,7 @@ import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
 import FormationPanel from '@/components/cultivation/FormationPanel.vue'
+import MeditationDais from '@/components/cultivation/MeditationDais.vue'
 import CultivationLook from '@/components/cultivation/CultivationLook.vue'
 import { playerLookFromGear } from '@/components/cultivation/paperDoll'
 import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
@@ -296,7 +297,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               <span v-else-if="game.state.world.companion === null">独自修行</span>
             </div>
             <div class="abode-character" aria-hidden="true">
-              <CultivationLook marker :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" />
+              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" :catalog="game.catalog" :gear="game.state.gear" />
+              <CultivationLook v-else marker :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" />
             </div>
             <div class="abode-vitals">
               <span><MaterialIcon kind="stones" /> 灵石 <b>{{ game.state.stones.toLocaleString() }}</b></span>

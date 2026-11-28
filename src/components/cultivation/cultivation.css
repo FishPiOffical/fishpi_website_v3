@@ -109,6 +109,7 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
 .abode-scene-copy span { font-size: .9rem; overflow-wrap: anywhere; }
 .abode-character { grid-area: 1 / 2 / 3; align-self: end; justify-self: center; width: min(100%, 7.7rem); aspect-ratio: 1; }
 .abode-scene:has(.formation-entry) .abode-character { grid-row: 2 / span 2; }
+.abode-scene .abode-character:has(.meditation-dais) { grid-row: 1 / 4; width: min(100%, 10rem); }
 .abode-vitals { --material-size: 1.2rem; grid-column: 1; display: flex; align-items: center; flex-wrap: wrap; gap: .15rem 1rem; font-size: .82rem; }
 .abode-vitals b, .cultivation .cult-xp b { margin-left: .15rem; font-variant-numeric: tabular-nums; font-weight: 600; }
 .cultivation .cult-xp { grid-column: 1 / -1; width: 100%; font-size: .8rem; }

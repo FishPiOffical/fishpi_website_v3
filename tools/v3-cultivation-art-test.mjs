@@ -32,7 +32,14 @@ const { defaultCultivationFace } = await import(description)
 const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleFrom(source('qAvatar.ts'), {
   './paperDoll': description,
   './illustratedHead': moduleUrl('export const drawIllustratedHead = (ctx, ...args) => ctx.heads.push(args)'),
-  './illustratedBody': moduleUrl('export const drawIllustratedBody = (ctx, look, dye, dir, phase, head) => { ctx.bodies.push({look,dye,dir,phase}); head() }'),
+  './illustratedBody': moduleUrl(`
+    export function drawIllustratedBody(ctx, look, dye, dir, phase, head) {
+      ctx.bodies.push({look, dye, dir, phase}); head()
+    }
+    export function drawMeditatingBody(ctx, look, dye, head) {
+      ctx.bodies.push({look, dye, pose: 'meditate'}); head()
+    }
+  `),
 }))
 function surface() {
   const ctx = { heads: [], bodies: [], save() {}, restore() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, scale() {} }
@@ -49,6 +56,11 @@ for (const eyes of ['calm', 'keen', 'apricot', 'smile', 'peach']) {
 }
 const face = { shape: 'heart', skin: 'rose', hair: 'twin', eyes: 'peach', hairColor: '#249bd0', irisColor: '#bc732e' }
 const look = { robe: true, hat: true, sword: true, basket: true, face }
+const seated = surface()
+paintAvatar(seated, look, '#aa5156', 'nw', 'large', true, 2, 'meditate')
+assert.equal(seated.width, seated.height, '打坐只画一帧')
+assert.deepEqual(seated.ctx.bodies, [{look, dye: '#aa5156', pose: 'meditate'}])
+assert.deepEqual(seated.ctx.heads, [[face, 's', true, true]], '打坐时沿用自己的脸和斗笠，正面闭目')
 for (const dir of avatarDirections) {
   const map = surface()
   paintAvatar(map, look, '#aa5156', dir, 'map', true, 3)

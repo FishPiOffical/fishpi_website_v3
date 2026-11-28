@@ -2,15 +2,16 @@
 import { computed, onMounted, ref, watchPostEffect } from 'vue'
 import type { CultivationPaperDoll } from '@/api/v3-cultivation'
 import { defaultCultivationFace, faceDescription, paperDollDescription } from './paperDoll'
-import { paintAvatar, walkFrames, type AvatarDirection, type AvatarSize } from './qAvatar'
+import { paintAvatar, walkFrames, type AvatarDirection, type AvatarPose, type AvatarSize } from './qAvatar'
 
 const props = withDefaults(defineProps<{
   look: CultivationPaperDoll
   direction?: AvatarDirection
+  pose?: AvatarPose
   walking?: boolean
   dye?: string
   size?: AvatarSize
-}>(), { direction: 'se', size: 'small' })
+}>(), { direction: 'se', size: 'small', pose: 'standing' })
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const mounted = ref(false)
@@ -18,16 +19,18 @@ const revision = ref(0)
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 const face = computed(() => props.look.face ?? defaultCultivationFace)
 const portrait = computed(() => props.size === 'portrait' || props.size === 'swatch')
+const meditating = computed(() => props.pose === 'meditate' && !portrait.value)
+const facing = computed(() => meditating.value ? 's' : props.direction)
 const label = computed(() => portrait.value ? faceDescription(face.value)
-  : paperDollDescription(props.look) + '，' + faceDescription(face.value))
-const walk = computed(() => !!props.walking && !portrait.value)
+  : (meditating.value ? '盘腿打坐，' : '') + paperDollDescription(props.look) + '，' + faceDescription(face.value))
+const walk = computed(() => !!props.walking && !portrait.value && !meditating.value)
 
 onMounted(() => { mounted.value = true })
 watchPostEffect(() => {
   if (!mounted.value || !canvas.value) return
   void revision.value
   try {
-    paintAvatar(canvas.value, props.look, props.dye, props.direction, props.size, walk.value, window.devicePixelRatio || 1)
+    paintAvatar(canvas.value, props.look, props.dye, facing.value, props.size, walk.value, window.devicePixelRatio || 1, props.pose)
     state.value = 'ready'
   } catch {
     state.value = 'error'
@@ -35,7 +38,7 @@ watchPostEffect(() => {
 })
 </script>
 <template>
-  <span class="cult-avatar" :class="'avatar-' + size" :data-state="state" :data-direction="direction"
+  <span class="cult-avatar" :class="'avatar-' + size" :data-state="state" :data-direction="facing" :data-pose="pose"
     :data-walking="String(walk)" :style="{ '--frames': walkFrames, '--columns': walkFrames + 1 }">
     <span class="avatar-crop" role="img" :aria-label="label">
       <canvas ref="canvas" aria-hidden="true"></canvas>

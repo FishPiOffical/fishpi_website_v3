@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import MeditationDais from './MeditationDais.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; compact?: boolean }>()
 const emit = defineEmits<{ open: []; map: [region: number]; command: [input: CultivationInput] }>()
@@ -62,7 +63,8 @@ function upgrade() {
     </button>
     <div v-else class="formation-room">
       <section class="formation-dais" aria-label="当前阵法">
-        <img src="/images/cultivation/spirit-array.webp" width="300" height="300" alt="">
+        <MeditationDais v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" />
+        <img v-else class="formation-art" src="/images/cultivation/spirit-array.webp" width="400" height="320" alt="">
         <h3>{{ formation.level ? tierName(formation.level) + '聚灵阵' : '尚未布阵' }}</h3>
         <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level"> · 加速 {{ formation.percent }}%</template></p>
       </section>
@@ -114,7 +116,7 @@ function upgrade() {
 .cultivation .formation-entry small { margin: 0; color: #e4dbc2; font-size: .75rem; }
 .formation-room { display: grid; grid-template-columns: minmax(12rem,.85fr) minmax(17rem,1.15fr); gap: clamp(.8rem,2.4vw,1.75rem); }
 .formation-dais { display: grid; align-content: center; justify-items: center; padding: 1rem; text-align: center; border-radius: .6rem; background: radial-gradient(ellipse at center,#526c58,#233e36 72%); }
-.formation-dais img { width: min(92%,17rem); height: auto; aspect-ratio: 1; object-fit: contain; }
+.formation-dais > .formation-art { width: min(92%,17rem); height: auto; aspect-ratio: 1; object-fit: contain; }
 .cultivation .formation-dais h3 { margin: .2rem 0; color: #fff1c9; font: 650 1.45rem/1.3 var(--cult-display); }
 .cultivation .formation-dais p { color: #f4e9cd; margin: .15rem 0; }
 .formation-work { align-self: center; min-width: 0; }
@@ -130,7 +132,7 @@ function upgrade() {
 .cultivation .reserve-note { color: var(--cult-ink); }
 @media (max-width: 620px) {
   .formation-room { grid-template-columns: 1fr; }
-  .formation-dais { grid-template-columns: 3.5rem auto; justify-content: start; column-gap: .75rem; justify-items: start; padding: .6rem; }
-  .formation-dais img { width: 3.5rem; grid-row: 1 / span 2; }
+  .formation-dais { grid-template-columns: 4.5rem auto; justify-content: start; column-gap: .75rem; justify-items: start; padding: .6rem; }
+  .formation-dais > .formation-art { width: 100%; grid-row: 1 / span 2; }
 }
 </style>

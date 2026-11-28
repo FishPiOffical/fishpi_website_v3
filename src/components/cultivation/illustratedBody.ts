@@ -333,6 +333,79 @@ function hat(c: Canvas, yaw: number, rear: boolean) {
   c.restore()
 }
 
+// Each knee points outwards; its shin crosses the lap and ends in a shoe on the opposite side.
+function foldedLeg(c: Canvas, cloth: Silk, side: number, robe: boolean, fisher: boolean) {
+  c.save()
+  c.scale(side, 1)
+  const knee = 'M-12 33 Q-28 29 -42 35 C-54 39 -61 49 -55 58 Q-52 66 -37 68 C-21 70 4 61 19 53 L14 44 Q-6 49 -24 48 Q-14 43 -12 33 Z'
+  shape(c, knee, wash(c, -39,33,-28,67,cloth.light,cloth.base,cloth.shade), ink, 1.55)
+  stroke(c, 'M-48 40 Q-39 35 -30 38 M-48 49 Q-44 53 -29 53 Q-14 53 -4 50', cloth.soft, 1.65)
+  stroke(c, 'M-52 57 Q-47 63 -35 63 Q-17 62 5 55', robe ? gold : cloth.dark, 1.35)
+  if (robe) cloud(c, -39,58,.48,cloth.light)
+  const shoe = fisher ? '#927451' : '#43545b'
+  const binding = fisher ? '#edd29b' : '#acc0ae'
+  shape(c, 'M7 47 Q12 46 16 43 Q20 41 22 37 Q23 34 25 36 Q29 42 25 48 Q21 53 12 56 L6 52 Z',
+    wash(c,12,42,22,53,binding,shoe), ink, 1.15)
+  stroke(c, 'M11 47 L16 52 M15 45 L20 50 M18 44 Q22 43 24 39', binding, 1)
+  c.restore()
+}
+
+function restingSleeve(c: Canvas, color: Silk, side: number, robe: boolean, fisher: boolean) {
+  c.save()
+  c.scale(side, 1)
+  const sleeve = robe
+    ? 'M-17 0 Q-26 -1 -29 8 L-37 24 Q-41 32 -35 39 Q-28 46 -16 42 L-7 34 L-14 24 Q-21 25 -23 25 L-16 14 Z'
+    : 'M-17 1 Q-26 -1 -29 8 L-33 22 Q-36 29 -30 33 L-17 38 L-9 29 L-22 23 L-16 13 Z'
+  shape(c, sleeve, wash(c,-28,2,-18,41,
+    robe || fisher ? color.light : '#fff0d4', robe || fisher ? color.base : '#e6dfc9', robe || fisher ? color.shade : '#b9c5b8'), ink,1.3)
+  stroke(c, 'M-27 15 Q-29 24 -27 28 Q-24 30 -21 30',color.soft,1.2)
+  shape(c, robe ? 'M-18 27 Q-15 24 -12 24 L-3 34 Q-8 38 -13 39 Z' : 'M-18 29 L-13 25 L-7 29 L-13 37 L-18 36 Z',
+    robe ? '#eadfc0' : color.shade,color.dark,1)
+  stroke(c, robe ? 'M-15 27 L-7 35' : 'M-15 29 L-12 32',robe ? gold : color.light,1.2)
+  c.restore()
+}
+
+/** Front-facing seated portrait. Torso, accessories and colours match the walking character. */
+export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: string | undefined, drawHead: () => void) {
+  const fisher = look.hat && look.basket
+  const robe = look.robe && !fisher
+  const cloth = fisher ? silk(dye ?? '#337971',true) : silk(dye,look.robe)
+  const skin = illustratedSkinTones[look.face?.skin ?? 'wheat']
+  c.save()
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.translate(128,158)
+  oval(c,0,68,49,4.4,'rgba(37,52,48,.18)')
+  if (look.sword) {
+    c.save(); c.translate(-42,63); c.rotate(1.33); sword(c,0,0); c.restore()
+  }
+  if (look.basket) {
+    c.save(); c.translate(45,35); c.rotate(.14); basket(c,false,0); c.restore()
+  }
+  shape(c,'M-22 31 Q-45 39 -50 54 Q-56 66 -40 68 Q-18 74 -2 69 Q19 75 41 68 Q52 64 49 51 Q38 39 21 31 Z',
+    wash(c,0,33,0,71,cloth.base,cloth.dark),ink,1.4)
+  if (fisher) fisherTunic(c,cloth,false,0,0)
+  else {
+    jacket(c,cloth,false,0,robe)
+    belt(c,cloth,false,0,0)
+  }
+  foldedLeg(c,cloth,1,robe,fisher)
+  c.save(); c.translate(0,3); foldedLeg(c,cloth,-1,robe,fisher); c.restore()
+  if (fisher) {
+    c.save(); c.scale(1,.70); rushCape(c,false,0,0); c.restore()
+  }
+  restingSleeve(c,cloth,1,robe,fisher)
+  restingSleeve(c,cloth,-1,robe,fisher)
+  const hands = wash(c,-5,23,3,41,skin.light,skin.base)
+  shape(c,'M-11 30 Q-8 28 -6 30 L0 33 Q5 33 10 32 Q13 34 9 37 Q5 40 -2 40 Q-7 40 -13 35 Z',hands,skin.line,1.1)
+  shape(c,'M11 30 Q6 32 3 31 Q0 30 -3 32 Q-5 34 -1 35 L3 35 Q-3 37 -8 35 Q-10 35 -10 37 Q-5 41 3 39 Q9 38 14 34 Z',hands,skin.line,1.05)
+  stroke(c,'M-4 35 Q0 37 4 35',skin.shadow,.8)
+  c.translate(-128,-134)
+  drawHead()
+  if (look.hat) hat(c,0,false)
+  c.restore()
+}
+
 /** Draw in a 256×256 design space. Shoulder-local accessories follow their hand through a full turn. */
 export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: string | undefined,
   direction: AvatarDirection, phase: number | null, drawHead: () => void) {
