@@ -4,6 +4,7 @@ import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
 import { materialDescription } from './materialDescription'
+import { monsterDropDescription } from './monsterDrops'
 
 const props = defineProps<{ catalog: CultivationCatalog; regionId: number }>()
 const sources = [['normal', '普通魔兽'], ['elite', '区域首领'], ['encounter', '奇遇']] as const
@@ -13,9 +14,7 @@ const tier = computed(() => props.catalog.realms.find(r => r.id === props.region
 const monsterSource = computed(() => area.value && (source.value === 'elite'
   ? area.value.name + ' · ' + area.value.eliteName + '全队奖池，按有效伤害分配。'
   : area.value.name + ' · ' + area.value.ordinaryName + '的基础掉落。'))
-const monsterDetail = computed(() => source.value === 'elite'
-  ? '基础战利品按有效伤害分配。全队另抽一次药引，抽中的药引和单份兽粮各按伤害占比抽给一人。'
-  : '在此地历练时随机遇到。除基础掉落外，有 ' + props.catalog.world.normalFoodChance + '% 概率额外掉落一份灵宠兽粮。')
+const monsterLoot = computed(() => source.value === 'elite' ? area.value?.eliteLoot : area.value?.ordinaryLoot)
 </script>
 
 <template>
@@ -24,14 +23,14 @@ const monsterDetail = computed(() => source.value === 'elite'
       <button v-for="[id, label] in sources" :key="id" type="button" :aria-pressed="source === id" @click="source = id">{{ label }}</button>
     </div>
 
-    <div v-if="source !== 'encounter'" :key="regionId + source" class="monster-drops">
-      <header class="drop-enemy" tabindex="0" :data-item-name="source === 'normal' ? area.ordinaryName : area.eliteName" :aria-description="monsterDetail">
+    <div v-if="source !== 'encounter' && monsterLoot" :key="regionId + source" class="monster-drops">
+      <header class="drop-enemy" tabindex="0" :data-item-name="source === 'normal' ? area.ordinaryName : area.eliteName" :aria-description="monsterDropDescription(catalog, regionId, source)">
         <img v-if="regionId >= 0 && regionId < 9" :src="'/images/cultivation/monster-' + regionId + '-' + source + '.webp'"
           width="54" height="54" loading="lazy" alt="">
         <div><h3>{{ source === 'normal' ? area.ordinaryName : area.eliteName }}</h3>
           <small>{{ source === 'normal' ? '击败后可领取的基础掉落' : '全队奖池 · 按有效伤害分配' }}</small></div>
       </header>
-      <RegionLoot ledger :catalog="catalog" :region-id="regionId" :source="monsterSource" :reward="source === 'normal' ? area.ordinaryLoot : area.eliteLoot" />
+      <RegionLoot ledger :catalog="catalog" :region-id="regionId" :source="monsterSource" :reward="monsterLoot" />
 
       <details v-if="source === 'normal'" class="drop-rules">
         <summary>额外掉落</summary>
@@ -52,6 +51,7 @@ const monsterDetail = computed(() => source.value === 'elite'
       </details>
     </div>
 
+    <p v-else-if="source !== 'encounter'">该区域的掉落资料暂不可用。</p>
     <div v-else-if="catalog.world.exploration.length" :key="regionId" class="encounter-drops">
       <p>独行遇到奇遇后，各事件的基础概率</p>
       <details v-for="row in catalog.world.exploration" :key="row.event">

@@ -14,13 +14,15 @@ const props = defineProps<{
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const legendId = useId()
 const scentRadio = ref<HTMLInputElement | null>(null)
+const routeHeading = ref<HTMLElement | null>(null)
+function focusRoute() { routeHeading.value?.focus({ preventScroll: true }) }
 function focusCompanion() {
   if (!pet.value || !scentRadio.value) return
   path.value = 'scent'
   scentRadio.value.focus({ preventScroll: true })
   scentRadio.value.scrollIntoView?.({ block: 'center' })
 }
-defineExpose({ focusCompanion })
+defineExpose({ focusCompanion, focusRoute })
 const pet = computed(() => props.player.world.companion)
 const trip = computed(() => props.player.expedition)
 function savedPath() {
@@ -67,7 +69,7 @@ function depart() {
 </script>
 <template>
   <form :aria-labelledby="legendId" @submit.prevent="depart">
-    <fieldset class="cult-choices"><legend :id="legendId">{{ area.name }}历练</legend>
+    <fieldset class="cult-choices"><legend ref="routeHeading" :id="legendId" tabindex="-1">{{ area.name }}历练</legend>
       <label><input v-model="path" type="radio" :name="legendId" value="footprints">
         独行<span v-if="area.encounter"> · {{ area.encounter.footprints }}{{ status('footprints') }}</span></label>
       <label><input ref="scentRadio" v-model="path" type="radio" :name="legendId" value="scent" :disabled="!pet">

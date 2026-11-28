@@ -15,6 +15,7 @@ const props = defineProps<{
   locked: boolean
   inspect?: boolean
   roaming?: boolean
+  bossDetail: string
   selectedTile?: { x: number; y: number } | null
 }>()
 const emit = defineEmits<{ move: [x: number, y: number]; inspect: [x: number, y: number] }>()
@@ -29,7 +30,7 @@ const tiles = computed(() => {
     return { x, y, here, monster, others, visitors }
   })
 })
-const sharesPlayerTile = computed(() => tiles.value.some(t => t.here && t.visitors.length))
+const sharesPlayerTile = computed(() => tiles.value.some(t => t.here && (t.monster || t.visitors.length)))
 
 const compass: readonly AvatarDirection[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne']
 const marker = ref<HTMLElement | null>(null)
@@ -119,7 +120,9 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
         :class="{ current: tile.here, occupied: tile.monster, visited: tile.visitors.length }"
         :aria-label="[tile.x + 1, tile.y + 1, tile.here ? '我在这里' : '', tile.monster?.name, tile.others.length ? tile.others.length + ' 位道友' : '', ...tile.others.map(p => p.name)].filter(Boolean).join('，')"
         :aria-pressed="inspect && tile.others.length ? selectedTile?.x === tile.x && selectedTile.y === tile.y : undefined"
-        :disabled="inspect ? !tile.others.length : locked || tile.here" @click="choose(tile)">
+        :data-item-name="tile.monster?.name" :aria-description="tile.monster ? bossDetail : undefined"
+        :aria-disabled="tile.monster && (inspect ? !tile.others.length : locked || tile.here) ? true : undefined"
+        :disabled="!tile.monster && (inspect ? !tile.others.length : locked || tile.here)" @click="choose(tile)">
         <img v-if="tile.monster" class="terrain-marker"
           :src="'/images/cultivation/monster-' + region.id + '-' + tile.monster.target + '.webp'" width="52" height="52" alt="">
         <span v-if="tile.visitors.length" class="visitors" :class="{ pair: tile.visitors.length > 1 }" aria-hidden="true">
@@ -172,5 +175,6 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
   pointer-events: none;
 }
 .terrain .cult-map button.current .terrain-marker { inset: 2% 0 auto auto; width: 49%; height: 57%; }
+.terrain .cult-map button.current.occupied:not(.visited) .beast-label { inset: auto 2% 13% auto; transform: none; }
 .terrain-player.shared .cult-avatar { justify-self: start; align-self: end; width: 68%; height: auto; aspect-ratio: 1; }
 </style>

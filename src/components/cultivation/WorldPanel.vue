@@ -8,6 +8,7 @@ import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
+import { monsterDropDescription } from './monsterDrops'
 import { materialDescription } from './materialDescription'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
@@ -54,16 +55,19 @@ const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)
 const guildName = ref(''), themeId = ref(0), joinId = ref('')
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
 const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
+const onMap = computed(() => destination.value === world.value.region)
+const inspectingTile = computed(() => onMap.value && inspecting.value && selectedTile.value !== null)
+const mapBoss = computed(() => onMap.value ? boss.value : undefined)
+const bossName = computed(() => mapBoss.value?.name || previewRegion.value?.eliteName)
+const bossDetail = computed(() => monsterDropDescription(props.catalog, destination.value, 'elite'))
+const ordinaryDetail = computed(() => monsterDropDescription(props.catalog, destination.value, 'normal'))
+const huntingHere = computed(() => props.player.hunting && props.player.expedition?.region === destination.value)
 const regionPicker = ref<HTMLSelectElement | null>(null)
 const mapTools = [['terrain', '地形'], ['explore', '历练'], ['boss', '首领'], ['resources', '物产'], ['reports', '战报']] as const
 type MapSection = typeof mapTools[number][0]
 const section = ref<MapSection>('terrain')
-const resourcesHeading = ref<HTMLElement | null>(null)
-async function showResources() {
-  section.value = 'resources'
-  await nextTick()
-  resourcesHeading.value?.focus()
-}
+const toolPane = ref<HTMLElement | null>(null)
+watch(section, () => { if (toolPane.value) toolPane.value.scrollTop = 0 })
 const guildSection = ref<'home' | 'create' | 'collection'>('home')
 watch(() => world.value.guild?.id, () => { guildSection.value = 'home' })
 
@@ -92,6 +96,11 @@ async function focusCompanion() {
   section.value = 'explore'
   await nextTick()
   exploreForm.value?.focusCompanion()
+}
+async function openRoute() {
+  section.value = 'explore'
+  await nextTick()
+  exploreForm.value?.focusRoute()
 }
 async function openBoss() {
   section.value = 'boss'
@@ -160,48 +169,69 @@ function enterRegion() {
 </script>
 <template>
   <div v-if="mode === '大地图' && region" class="world-workspace">
-    <form class="cult-inline region-picker" @submit.prevent="enterRegion">
-      <label>历练区域
-        <select ref="regionPicker" v-model="destination">
-          <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id">{{ r.name }} · {{ tier(r.id)?.name }}{{ r.id > player.realm ? '（未解锁）' : '' }}</option>
-        </select>
-      </label>
-      <button :disabled="locked || destination === region.id || destination > player.realm">进入区域</button>
-    </form>
-    <div class="cult-tools" role="group" aria-label="地图工具">
-      <button v-for="[key, label] in mapTools" :key="key" type="button" :aria-pressed="section === key" @click="section = key">{{ label }}</button>
+    <div class="atlas-bar">
+      <form class="cult-inline region-picker" @submit.prevent="enterRegion">
+        <label>历练区域
+          <select ref="regionPicker" v-model="destination">
+            <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id">{{ r.name }} · {{ tier(r.id)?.name }}{{ r.id > player.realm ? '（未解锁）' : '' }}</option>
+          </select>
+        </label>
+        <button v-if="!onMap" :disabled="locked || destination > player.realm">进入区域</button>
+      </form>
+      <div class="cult-tools" role="group" aria-label="地图工具">
+        <button v-for="[key, label] in mapTools" :key="key" type="button" :aria-pressed="section === key" @click="section = key">{{ label }}</button>
+      </div>
     </div>
     <p v-if="practiceVisit && !visitMatches" ref="visitNotice" tabindex="-1">当前同行灵宠已变更。<RouterLink to="/pets#pet-activities">返回家园查看技能</RouterLink></p>
 
     <div class="world-columns" :class="{ 'show-terrain': section === 'terrain' }">
       <div class="world-terrain">
-        <template v-if="destination === world.region">
+        <template v-if="onMap">
+          <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
+            :inspect="inspecting" :selected-tile="selectedTile" :roaming="huntingHere || boss?.autoBattle" @inspect="inspectTile"
+            :boss-detail="bossDetail" :look="playerLook" :dye="playerDye" @move="travel" />
           <div class="map-toolbar">
-            <span>当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}）</span>
+            <span>我在（{{ world.x + 1 }}，{{ world.y + 1 }}）</span>
             <div class="map-modes" role="group" aria-label="地图操作">
               <button type="button" :aria-pressed="!inspecting" @click="setInspection(false)">地块移动</button>
               <button type="button" :aria-pressed="inspecting" @click="setInspection(true)">查看道友</button>
             </div>
           </div>
-          <p class="map-hint">{{ !inspecting ? '点选地块移动。' : world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
-          <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
-            :inspect="inspecting" :selected-tile="selectedTile" :roaming="player.hunting && player.expedition?.region === region.id || boss?.autoBattle" @inspect="inspectTile"
-            :look="playerLook" :dye="playerDye" @move="travel" />
+          <p v-if="inspecting" class="map-hint">{{ world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
         </template>
         <div v-else-if="previewRegion" class="map-preview">
           <img :src="'/images/cultivation/map-' + destination + '.webp'" width="512" height="512" alt="">
           <strong>{{ previewRegion.name }} · 区域预览</strong>
         </div>
       </div>
-      <section class="world-tool">
-        <template v-if="section === 'terrain'">
-          <h2>{{ previewRegion?.name }}</h2>
-          <div v-if="tier(destination)" class="local-materials">
-            <span><MaterialIcon kind="herb" :realm="destination" /> {{ tier(destination)?.herbName }}</span>
-            <span><MaterialIcon kind="beast" :realm="destination" /> {{ tier(destination)?.beastName }}</span>
-            <button type="button" @click="showResources">查看掉落</button>
+      <section ref="toolPane" class="world-tool">
+        <div v-if="(section === 'terrain' && !inspectingTile) || (section === 'boss' && mapBoss)" class="map-bestiary">
+          <div class="boss-profile">
+            <span v-if="bossName" class="boss-art" role="img" tabindex="0" :aria-label="bossName" :data-item-name="bossName" :aria-description="bossDetail">
+              <img :src="'/images/cultivation/monster-' + destination + '-elite.webp'" width="90" height="90" alt="">
+            </span>
+            <div>
+              <small>{{ onMap ? '区域首领' : '首领图鉴' }}</small>
+              <h3 ref="bossHeading" id="cultivation-boss" tabindex="-1">{{ bossName || '本图首领' }}</h3>
+              <template v-if="mapBoss && mapBoss.hp > 0">
+                <span class="boss-location">{{ mapBoss.autoBattle ? '交战中' : '已现身' }} · 地块（{{ mapBoss.x + 1 }}，{{ mapBoss.y + 1 }}）</span>
+                <progress :value="mapBoss.hp" :max="mapBoss.maxHp" :aria-label="mapBoss.name + '气血'"></progress>
+                <small>气血 {{ mapBoss.hp }} / {{ mapBoss.maxHp }}</small>
+              </template>
+              <small v-else-if="mapBoss">已击败 · {{ mapBoss.respawnAt > 0 ? formatDateTime(mapBoss.respawnAt) + ' 再次现身' : '等待再次现身' }}</small>
+              <small v-else>{{ onMap ? '本图暂无首领可迎战。' : '进入区域后可查看首领踪迹。' }}</small>
+            </div>
           </div>
-          <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
+          <button v-if="section === 'terrain' && mapBoss && mapBoss.hp > 0 && mapBoss.autoBattle !== undefined" type="button" class="cult-primary" @click="openBoss">{{ mapBoss.autoBattle ? '查看战况' : '准备迎战' }}</button>
+        </div>
+        <template v-if="section === 'terrain'">
+          <div v-if="previewRegion && !inspectingTile" class="map-encounters">
+            <div class="quarry-profile" tabindex="0" :data-item-name="previewRegion.ordinaryName" :aria-description="ordinaryDetail">
+              <img :src="'/images/cultivation/monster-' + destination + '-normal.webp'" width="58" height="58" alt="">
+              <div><small>历练途中随机遇到</small><strong>{{ previewRegion.ordinaryName }}</strong></div>
+            </div>
+            <button type="button" @click="openRoute">{{ huntingHere ? '当前路线' : '选择路线' }}</button>
+          </div>
           <template v-if="destination === world.region">
             <section v-if="inspecting && selectedTile" class="tile-visitors" aria-label="地块道友">
               <h3 aria-live="polite">地块（{{ selectedTile.x + 1 }}，{{ selectedTile.y + 1 }}） · {{ visitorsAtTile.length }} 位道友</h3>
@@ -214,11 +244,12 @@ function enterRegion() {
                 </li>
               </ul>
             </section>
-            <details><summary>同图道友（{{ world.nearby.length }}）</summary>
+            <details v-if="inspecting"><summary>同图道友（{{ world.nearby.length }}）</summary>
               <p v-if="!world.nearby.length">附近暂时没有其他道友。</p>
               <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" /></details></li></ul>
             </details>
           </template>
+          <button class="station-link" type="button" @click="emit('show-trip', destination, 'foot')">{{ previewRegion?.name }}驿站路线 ›</button>
         </template>
         <div v-show="section === 'explore'">
           <RegionExplore ref="exploreForm" v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked" :specialties="catalog.petSpecialties"
@@ -234,7 +265,7 @@ function enterRegion() {
           </details>
         </div>
         <template v-if="section === 'resources'">
-          <h2 ref="resourcesHeading" tabindex="-1">{{ previewRegion?.name }}物产</h2>
+          <h2>{{ previewRegion?.name }}物产</h2>
           <RegionDrops :catalog="catalog" :region-id="destination" />
           <div v-if="previewSeed" class="seed-gather">
             <div class="seed-info" tabindex="0" :data-item-name="previewSeed.name" :aria-description="(previewRegion ? '在' + previewRegion.name : '到产地') + '采种，回洞府灵圃培育 ' + catalog.journey.growHours + ' 小时可收取染方。'">
@@ -251,19 +282,11 @@ function enterRegion() {
         <template v-if="section === 'boss'">
           <p v-if="destination !== world.region">进入{{ previewRegion?.name }}后可查看当地首领。</p>
           <section v-else-if="boss" aria-labelledby="cultivation-boss">
-            <div class="encounter-enemy">
-              <img :src="'/images/cultivation/monster-' + region.id + '-elite.webp'" width="84" height="84" loading="lazy" alt="">
-              <div><h3 ref="bossHeading" id="cultivation-boss" tabindex="-1">{{ boss.name }}</h3>
-                <small v-if="boss.hp">区域首领 · 地块（{{ boss.x + 1 }}，{{ boss.y + 1 }}） · 气血 {{ boss.hp }} / {{ boss.maxHp }}</small>
-                <small v-else>再次现身于 {{ formatDateTime(boss.respawnAt) }}</small>
-                <progress :value="boss.hp" :max="boss.maxHp" :aria-label="boss.name + '气血'"></progress></div>
-            </div>
             <template v-if="visitMatches && practiceVisit?.source === 'boss' && boss.hp > 0">
               <p v-if="boss.hits">本场按首次出手时的同行灵宠结算。</p>
               <p v-else-if="bossNeedsPet">{{ player.expedition?.path === 'footprints' ? '当前路线是独行。' : '当前路线携带的是另一只灵宠。' }}先确认携宠路线，再按贡献领奖，{{ world.companion?.name }}就能随你练习。
                 <button type="button" @click="focusCompanion">设置携宠历练</button></p>
             </template>
-            <PetBattleHelp v-if="boss.petReport" :report="boss.petReport" :realm="tier(region.id)" />
             <template v-if="boss.hp > 0 && boss.autoBattle !== undefined">
               <p v-if="boss.mode">本场已选{{ boss.mode === 'reward' ? '领奖' : '帮道友打' }}。</p>
               <fieldset v-else class="cult-choices"><legend>本场首领奖励</legend>
@@ -288,6 +311,10 @@ function enterRegion() {
                 <button type="button" class="cult-primary" :disabled="locked || resting || bossNeedsPet" @click="joinBoss">前往迎战</button>
               </template>
             </template>
+            <p v-else-if="boss.hp > 0">当前服务尚未开放自动迎战。</p>
+            <details v-if="boss.petReport"><summary>{{ boss.petReport.name }}的助战表现</summary>
+              <PetBattleHelp :report="boss.petReport" :realm="tier(region.id)" omit-name />
+            </details>
           </section>
           <p v-else ref="noBossNotice" tabindex="-1">本图暂无首领可迎战。</p>
         </template>
@@ -364,21 +391,30 @@ function enterRegion() {
   </div>
 </template>
 <style scoped>
-.world-columns { display: grid; grid-template-columns: minmax(14rem, .95fr) minmax(0, 1fr); gap: clamp(.85rem, 2.4vw, 1.7rem); align-items: start; }
-.world-terrain { width: min(100%, 44dvh, 28rem); justify-self: center; }
+.world-workspace { container-type: inline-size; }
+.atlas-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; padding-bottom: .8rem; }
+.world-columns {
+  display: grid; grid-template-columns: minmax(0, min(56%, 37rem, max(16rem, calc(100dvh - 15rem)))) minmax(0, 1fr);
+  align-items: start; gap: clamp(.8rem, 2.3%, 1.5rem);
+}
+.world-terrain { min-width: 0; }
+.world-tool { max-height: max(18rem, calc(100dvh - 14rem)); overflow: auto; overscroll-behavior: contain; padding: .2rem; }
 .world-tool, .guild-pane { min-width: 0; overflow-wrap: anywhere; }
 .world-tool h2, .guild-pane h2 { margin-block: .25rem .5rem; }
 .world-tool :deep(.cult-choices) { margin-top: 0; }
-.world-workspace .region-picker { margin-block: 0 .6rem; }
+.world-workspace .region-picker { margin: 0; gap: .4rem; }
 .world-workspace .region-picker label, .guild-pane .cult-inline label { display: flex; gap: .55rem; align-items: center; margin: 0; }
 .world-workspace .region-picker select { min-width: 0; }
-.world-workspace .cult-tools, .guild-workspace .cult-tools { margin-block-end: 1rem; }
+.world-workspace .cult-tools { margin: 0; gap: .15rem; padding: .15rem; border: 1px solid var(--cult-line); border-radius: .45rem; }
+.world-workspace .cult-tools button { min-height: 2.15rem; padding: .3rem .6rem; border-color: transparent; background: transparent; }
+.world-workspace .cult-tools button[aria-pressed=true] { color: var(--cult-ink); background: var(--fp-primary-soft); }
+.guild-workspace .cult-tools { margin-block-end: 1rem; }
 .guild-pane { max-width: 42rem; }
 .guild-pane .cult-inline { justify-content: flex-start; }
-.map-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .65rem; }
+.map-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .65rem; padding: .5rem .1rem 0; }
 .map-toolbar > span { font-size: .87rem; }
 .map-modes { display: inline-flex; align-items: stretch; border: 1px solid var(--cult-jade); border-radius: .35rem; overflow: hidden; }
-.map-modes button { min-height: 44px; margin: 0; padding: .4rem .75rem; border: 0; border-radius: 0; background: var(--fp-card); color: var(--fp-text); }
+.map-modes button { min-height: 2.15rem; margin: 0; padding: .3rem .6rem; border: 0; border-radius: 0; background: var(--fp-card); color: var(--fp-text); }
 .map-modes button[aria-pressed=true] { background: var(--cult-jade); color: var(--cult-paper); font-weight: 700; }
 .map-modes button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .world-terrain .map-hint { margin: .3rem 0 .5rem; font-size: .85rem; }
@@ -389,27 +425,47 @@ function enterRegion() {
 .visitor-cards :deep(.dress-art), .visitor-cards :deep(.cult-avatar) { width: 96px; }
 .visitor-cards :deep(.cult-avatar) { height: 96px; }
 .visitor-cards :deep(.dress-name), .visitor-cards small { font-size: .8rem; line-height: 1.45; }
-.seed-gather, .guild-recipe, .guild-item, .encounter-enemy, .map-preview { display: flex; gap: .8rem; align-items: center; }
-.local-materials { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .8rem; margin: .5rem 0 .8rem; }
-.local-materials > span { display: inline-flex; align-items: center; gap: .2rem; }
-.local-materials button { color: var(--cult-jade); background: transparent; border: 0; text-decoration: underline; text-underline-offset: .2em; }
+.seed-gather, .guild-recipe, .guild-item, .map-preview { display: flex; gap: .8rem; align-items: center; }
+.map-bestiary { background: #243f36; color: #fbf4de; padding: 1rem; border-radius: .5rem; }
+.boss-profile, .quarry-profile, .map-encounters { display: flex; align-items: center; gap: .75rem; }
+.boss-profile > div { flex: 1; min-width: 0; }
+.boss-profile h3 { color: inherit; margin: .12rem 0; font-size: 1.35rem; }
+.boss-profile small, .boss-location { display: block; margin: .13rem 0; font-size: .85rem; color: #e0e7dc; }
+.boss-profile progress { display: block; margin: .4rem 0 .15rem; height: .45rem; accent-color: #bbd8a5; }
+.boss-art { flex: none; border: 1px solid #738875; border-radius: 50%; background: #435e4e; }
+.boss-art img { display: block; width: clamp(4.4rem, 10cqi, 7rem); height: auto; aspect-ratio: 1; object-fit: contain; }
+.world-workspace .boss-art:hover, .world-workspace .boss-art:focus-visible { background: #536e59; outline-color: #ead8a2; }
+.world-tool .map-bestiary button { margin-top: .8rem; width: 100%; color: #203a2f; background: #dfe8cf; border-color: #dfe8cf; }
+.map-encounters { justify-content: space-between; padding: .8rem 0; gap: .4rem; border-bottom: 1px solid var(--cult-line); }
+.map-encounters button { flex: none; }
+.quarry-profile { min-width: 0; gap: .55rem; border-radius: .35rem; }
+.quarry-profile img { width: 3.5rem; height: auto; }
+.quarry-profile small { margin: 0; }
+.quarry-profile strong { font: 650 1.1rem/1.5 var(--cult-display); color: var(--cult-ink); }
+.world-tool .station-link { color: var(--cult-jade); border: 0; padding: .55rem .1rem; background: transparent; }
 .seed-gather { gap: .45rem; padding-block: .6rem; border-block-start: 1px solid var(--cult-line); }
 .seed-info { display: flex; align-items: center; gap: .45rem; flex: 1; min-width: 0; }
 .seed-gather small { margin: 0; color: var(--cult-reading); }
 .seed-gather > small { max-width: 10em; text-align: end; }
 .seed-gather button { flex: none; }
 @media (pointer: coarse) {
-  .seed-gather button, .local-materials button { min-height: 44px; }
+  .seed-gather button, .map-modes button { min-height: 44px; }
 }
-.guild-recipe, .encounter-enemy { padding-block: .75rem; }
-.guild-recipe img, .guild-item img, .encounter-enemy img, .seed-gather img { object-fit: contain; flex: none; }
+.guild-recipe { padding-block: .75rem; }
+.guild-recipe img, .guild-item img, .seed-gather img { object-fit: contain; flex: none; }
 .map-preview { position: relative; }
 .map-preview img { width: 100%; height: auto; border-radius: .45rem; }
 .map-preview strong { position: absolute; bottom: .6rem; left: .6rem; background: var(--cult-paper); color: var(--cult-ink); border-radius: .3rem; padding: .25rem .5rem; }
-@media (max-width: 700px) {
+@container (max-width: 48rem) {
+  .world-columns { grid-template-columns: minmax(0, min(52%, max(16rem, calc(100dvh - 15rem)))) minmax(0, 1fr); }
+  .map-bestiary { padding: .7rem; }
+  .map-encounters { flex-wrap: wrap; }
+}
+@container (max-width: 35rem) {
   .world-columns { display: block; }
   .world-columns:not(.show-terrain) > .world-terrain { display: none; }
   .world-terrain { width: min(100%, max(14rem, 42dvh)); margin-inline: auto; }
+  .world-tool { margin-top: .5rem; max-height: none; overflow: visible; }
   .world-workspace .region-picker { flex-wrap: nowrap; }
   .world-workspace .region-picker label { flex: 1; min-width: 0; font-size: .88rem; }
   .world-workspace .region-picker button { flex: none; }

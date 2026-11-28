@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import { materialDescription } from './materialDescription'
+import { regionLootItems } from './monsterDrops'
 
 const props = defineProps<{
   catalog: CultivationCatalog
@@ -11,23 +12,10 @@ const props = defineProps<{
   ledger?: boolean
   source?: string
 }>()
-const items = computed(() => {
-  const tier = props.catalog.realms.find(row => row.id === props.regionId)
-  const { herb, beast, catalysts, stones, food } = props.reward
-  const rows = [
-    { kind: 'herb', name: tier?.herbName ?? '灵植', count: herb },
-    { kind: 'beast', name: tier?.beastName ?? '兽材', count: beast },
-    ...catalysts.map((count, grade) => ({
-      kind: 'catalyst' as const, grade, name: props.catalog.catalysts[grade] ?? '药引', count,
-    })),
-    { kind: 'stones', name: '灵石', count: stones },
-    { kind: 'food', name: '灵宠兽粮', count: food },
-  ] as const
-  return rows.filter(row => row.count > 0).map(row => ({
-    ...row,
-    detail: [props.source, materialDescription(props.catalog, row.kind, props.regionId, row.kind === 'catalyst' ? row.grade : undefined)].filter(Boolean).join('\n'),
-  }))
-})
+const items = computed(() => regionLootItems(props.catalog, props.regionId, props.reward).map(row => ({
+  ...row,
+  detail: [props.source, materialDescription(props.catalog, row.kind, props.regionId, row.kind === 'catalyst' ? row.grade : undefined)].filter(Boolean).join('\n'),
+})))
 </script>
 
 <template>

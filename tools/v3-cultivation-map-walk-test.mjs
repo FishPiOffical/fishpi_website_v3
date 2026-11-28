@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
-const { window } = new JSDOM('<main id="app"></main>', { pretendToBeVisual: true })
-for (const name of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[name] = window[name]
+const { window } = new JSDOM('<dialog open><main id="app"></main><div id="item-hints"></div></dialog>', { pretendToBeVisual: true })
+for (const name of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController', 'innerWidth', 'innerHeight']) {
+  globalThis[name] = window[name]
+}
 const { createApp, defineComponent, h, nextTick, ref } = await import('vue')
 let motionAllowed = true
 const listeners = new Set()
@@ -39,6 +41,7 @@ const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './
 const material = {
   './MaterialIcon.vue': await moduleFrom(source('MaterialIcon.vue')),
   './materialDescription': await moduleFrom(source('materialDescription.ts')),
+  './monsterDrops': await moduleFrom(source('monsterDrops.ts')),
 }
 const rewards = { ...material, './RegionLoot.vue': await moduleFrom(source('RegionLoot.vue'), material) }
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
@@ -49,6 +52,7 @@ const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
   './RegionExplore.vue': await moduleFrom(source('RegionExplore.vue'), material),
   '@/utils/time': await moduleFrom(new URL('../src/utils/time.ts', import.meta.url).pathname),
 }))).default
+const ItemHint = (await import(await moduleFrom(source('CultivationItemHint.vue')))).default
 const regions = ['青竹谷', '云栖山', '赤霞岭', '碧落泽', '流光原', '太虚境', '星罗海', '九霄台', '天门墟'].map((name, id) => ({ id, name, width: 5, height: 5 }))
 const normalLoot = { herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0 }
 const eliteLoot = { herb: 4, beast: 12, catalysts: [3, 0, 0, 0], stones: 300, food: 1 }
@@ -80,6 +84,8 @@ const app = createApp({ render: () => h(WorldPanel, {
 }) })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
 app.mount('#app')
+const hintApp = createApp(() => h(ItemHint, { host: document.getElementById('app') }))
+hintApp.mount('#item-hints')
 const tile = (x,y) => document.querySelectorAll('.cult-map button')[y*5+x]
 const avatar = () => document.querySelector('.terrain-player i')
 const marker = () => document.querySelector('.terrain-player')
@@ -87,6 +93,28 @@ const walking = () => avatar().dataset.walking === 'true'
 const modeButton = name => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === name)
 const tileCard = () => document.querySelector('[aria-label="地块道友"]')
 function update(x, y) { world.value = { ...world.value, x, y }; locked.value = false; return nextTick() }
+async function choose(id) {
+  const picker = document.querySelector('.region-picker select')
+  picker.value = String(id)
+  picker.dispatchEvent(new window.Event('change'))
+  await nextTick()
+}
+const tooltip = () => document.querySelector('[role="tooltip"]')
+async function showMonsterHint(element, keyboard = false) {
+  assert.ok(element, '首屏提供魔兽掉落提示点')
+  // jsdom 不做排版，只为实际挂载的触发点提供坐标。
+  element.getClientRects = () => element.isConnected ? [element.getBoundingClientRect()] : []
+  if (keyboard) {
+    element.focus()
+    assert.equal(document.activeElement, element, '可用键盘聚焦魔兽')
+  } else {
+    element.dispatchEvent(new window.PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, 220))
+  }
+  await nextTick()
+  assert.notEqual(tooltip().style.display, 'none')
+  return tooltip().textContent
+}
 
 try {
   assert.equal(walking(), false)
@@ -125,6 +153,35 @@ try {
   assert.ok(tile(1,1).querySelector('img[src$="outfit-fisher.webp"]'), '旧整套时装也有地图立绘')
   assert.equal(painted(0,1).length, 0, '未知服装不借用其他人的画稿')
   assert.match(tile(0,1).getAttribute('aria-label'), /青禾/)
+
+  assert.equal(tooltip().style.display, 'none')
+  assert.equal(document.querySelector('.drop-guide'), null, '打开大地图不会直接铺开物产表')
+  const normalHint = name => document.querySelector('[data-item-name="' + name + '"]')
+  const wolfHint = await showMonsterHint(normalHint('竹影狼'))
+  assert.match(wolfHint, /青狼牙\s*[×x]\s*4/)
+  assert.match(wolfHint, /100/)
+  assert.match(wolfHint, /20%/, '普通怪的额外掉落机会来自目录')
+  assert.equal(tile(2,2).getAttribute('aria-disabled'), 'true', '首领与本人同格时仍可聚焦查掉落')
+  const kingHint = await showMonsterHint(tile(2,2), true)
+  assert.match(kingHint, /碧鬃狼王/)
+  assert.match(kingHint, /青狼牙\s*[×x]\s*12/)
+  assert.match(kingHint, /全队|公共/)
+  tile(2,2).click()
+  assert.deepEqual(writes, [], '查看首领资料、点击不能移动的本人格均不触发参战或移动')
+
+  await choose(1)
+  assert.ok(document.querySelector('.map-preview'))
+  assert.equal(document.querySelector('.terrain-player,.cult-map .terrain-marker'), null, '预览未进入的地图不会搬用当前人物和首领的位置')
+  assert.equal(document.querySelector('.boss-profile progress'), null, '预览图鉴不展示实际地图的首领血量')
+  assert.equal(normalHint('碧鬃狼王'), null)
+  assert.equal(tooltip().textContent, '', '切换目的地收起已离开区域的提示')
+  assert.equal(modeButton('准备迎战'), undefined)
+  const localPreview = await showMonsterHint(normalHint('云纹鹿'), true)
+  assert.match(localPreview, /云纹灵骨\s*[×x]\s*4/)
+  assert.doesNotMatch(localPreview, /青狼牙/)
+  assert.ok(modeButton('进入区域').disabled, '仅预览时未解锁区域仍不能进入')
+  await choose(0)
+  assert.deepEqual(writes, [], '浏览其他地图的魔兽图鉴不改变玩家实际位置')
 
   modeButton('查看道友').click()
   await nextTick()
@@ -169,7 +226,7 @@ try {
   tile(2,2).click(); await nextTick()
   modeButton('地块移动').click(); await nextTick()
   assert.equal(tileCard(), null)
-  assert.equal(tile(2,2).disabled, true, '回到移动时本人格恢复禁用')
+  assert.equal(tile(2,2).getAttribute('aria-disabled'), 'true', '回到移动后，同格首领可以继续查看但不能原地移动')
   world.value = { ...world.value, region: 0, nearby: [], monsters: [] }
   await nextTick()
 
@@ -249,7 +306,11 @@ try {
 
   assert.equal(modeButton('地形').getAttribute('aria-pressed'), 'true')
   assert.equal(modeButton('前往迎战'), undefined)
-  modeButton('历练').click(); await nextTick()
+  const beforeRoute = writes.length
+  modeButton('选择路线').click(); await new Promise(resolve => setImmediate(resolve))
+  assert.equal(modeButton('历练').getAttribute('aria-pressed'), 'true')
+  assert.equal(document.activeElement, document.querySelector('.cult-choices legend'), '从地图打开路线后，焦点落在当前地区的历练选项')
+  assert.equal(writes.length, beforeRoute, '选择路线只显示选项，确认出发才开始后台历练')
   const depart = () => document.querySelector('.cult-choices').closest('form').querySelector('[type=submit]')
   assert.equal(depart().disabled, true, '旧服务无历练能力时不可发新命令')
   const pet = { id: '65', name: '阿团', species: 'yubingmiao' }
@@ -258,8 +319,6 @@ try {
   trip.value = { region: 1, path: 'footprints', companion: null, feed: false, startedAt: 0,
     battles: 0, encounters: 0, elapsedMs: 0, recent: [] }
   world.value = { ...world.value, companion: pet, monsters: [boss] }
-  const pick = document.querySelector('.cult-inline select')
-  const choose = async id => { pick.value = String(id); pick.dispatchEvent(new window.Event('change')); await nextTick() }
   await choose(8)
   assert.equal(depart().disabled, true, '未解锁目的地只可浏览')
   realm.value = 8
@@ -281,6 +340,17 @@ try {
   assert.deepEqual(writes.at(-1), { action: 'hunt', active: false })
   locked.value=false; await choose(1)
   const beforeBoss = writes.length
+  modeButton('地形').click(); await nextTick()
+  world.value = { ...world.value, monsters: [{ ...boss, hp: 0, respawnAt: 40000 }] }
+  await nextTick()
+  assert.equal(document.querySelector('.cult-map .terrain-marker'), null, '已击败的首领不占地图格')
+  assert.equal(modeButton('准备迎战'), undefined, '等待刷新期间不能发起挑战')
+  world.value = { ...world.value, monsters: [boss] }
+  await nextTick()
+  modeButton('准备迎战').click(); await new Promise(resolve => setImmediate(resolve))
+  assert.equal(document.activeElement.id, 'cultivation-boss', '首屏入口进入首领备战，尚未确认不会直接参战')
+  assert.equal(writes.length, beforeBoss)
+  modeButton('地形').click(); await nextTick()
   initialSection.value = 'boss'; await new Promise(resolve => setImmediate(resolve))
   assert.equal(document.activeElement.id, 'cultivation-boss', '洞府首领入口直接打开迎战面板')
   assert.ok(tile(boss.x, boss.y).getAttribute('aria-label').includes(boss.name))
@@ -416,8 +486,9 @@ try {
   assert.equal(document.querySelector('input[minlength]').value, '云水', '切换收藏后保留建宗草稿')
   assert.equal(writes.length, beforeVisit)
 } finally {
+  hintApp.unmount()
   app.unmount()
   window.close()
 }
 assert.equal(listeners.size,0)
-console.log('PASS 九境出行、随机首领、实际掉落、同图道友、八方向移动与换号')
+console.log('PASS 九境出行、预览隔离、悬停与键盘查看掉落、同格首领、同图道友、八方向移动与换号')
