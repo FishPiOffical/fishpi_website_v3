@@ -1,10 +1,10 @@
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
+import type { ItemHintSection } from './itemHint'
 
 type Stack = CultivationState['inventory'][number]
 interface InventoryPillView {
   name: string
   fullName: string
-  purpose: string
   benefit: string
   reason: string
   usable: boolean
@@ -38,29 +38,31 @@ const pillNotes: Record<string, string | undefined> = {
   forage: '奇遇只记手记、没有领到奖励时会保留药效。药效尚在时不能叠服。',
 }
 
-export function cultivationPillDescription(catalog: CultivationCatalog, pill: string, realm: number, grade?: number) {
+export function cultivationPillSections(catalog: CultivationCatalog, pill: string, realm: number, grade?: number): ItemHintSection[] {
   const recipe = catalog.pills.find(row => row.id === pill)
-  if (!recipe) return '当前目录未提供这颗丹药的用途。'
+  if (!recipe) return [{ title: '用途', rows: [{ text: '当前目录未提供这颗丹药的用途。' }] }]
   if (pill === 'entry' && realm === 0) {
-    return '炼气大圆满后，在行囊服用一枚筑基丹即可开启突破。\n首次筑基固定成功，四品都是 100%，下品即可开启。'
+    return [
+      { title: '用途', rows: [{ text: '炼气大圆满后，在行囊服用一枚筑基丹即可开启突破。' }] },
+      { title: '品级药效', rows: [{ label: grade === undefined ? undefined : catalog.grades[grade], grade,
+        text: '首次筑基固定成功，四品都是 100%，下品即可开启。' }] },
+    ]
   }
   const description = pill === 'entry' ? '本境大圆满后，在行囊服用一枚即可开启大突破。' : recipe.description
-  const lines = [description]
-  if (grade === undefined) {
-    catalog.grades.forEach((name, i) => {
-      if (recipe.effectLabels[i]) lines.push(name + ' · ' + recipe.effectLabels[i])
-    })
-  } else {
-    const effect = recipe.effectLabels[grade]
-    if (effect) lines.push(effect)
-    if (pill === 'spirit' && effect) {
-      const qi = catalog.pills.find(row => row.id === 'qi')
-      if (qi?.effectLabels[grade]) lines.push('同品' + qi.name + ' · ' + qi.effectLabels[grade])
-    }
+  const sections: ItemHintSection[] = []
+  if (description) sections.push({ title: '用途', rows: [{ text: description }] })
+  const effects = catalog.grades.flatMap((label, i) => {
+    const text = recipe.effectLabels[i]
+    return text && (grade === undefined || i === grade) ? [{ label, grade: i, text }] : []
+  })
+  if (effects.length) sections.push({ title: '品级药效', rows: effects })
+  if (grade !== undefined && effects.length && pill === 'spirit') {
+    const qi = catalog.pills.find(row => row.id === 'qi')
+    if (qi?.effectLabels[grade]) sections.push({ title: '同品对照', rows: [{ text: qi.name + ' · ' + qi.effectLabels[grade] }] })
   }
   const note = Object.hasOwn(pillNotes, pill) && pillNotes[pill]
-  if (note) lines.push(note)
-  return lines.filter(Boolean).join('\n')
+  if (note) sections.push({ title: '使用条件', rows: [{ text: note }] })
+  return sections
 }
 
 export function inventoryPill(catalog: CultivationCatalog, player: CultivationState, stack: Stack): InventoryPillView {
@@ -68,7 +70,6 @@ export function inventoryPill(catalog: CultivationCatalog, player: CultivationSt
   const result = {
     name: cultivationPillName(catalog, stack.pill, stack.realm),
     fullName: inventoryPillName(catalog, stack),
-    purpose: cultivationPillDescription(catalog, stack.pill, stack.realm, stack.grade),
     benefit: '', reason: '', usable: false,
   }
   if (!recipe || !catalog.grades[stack.grade]) return { ...result, reason: '当前目录未提供这颗丹药的服用资料。' }

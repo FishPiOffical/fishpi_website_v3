@@ -4,7 +4,9 @@ import ts from 'typescript'
 
 export const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 const components = moduleUrl('export default { inheritAttrs: false, render: () => null }')
+const itemHint = new URL('../../src/components/cultivation/itemHint.ts', import.meta.url).href
 export async function moduleFrom(file, aliases = {}) {
+  const imports = { './itemHint': itemHint, ...aliases }
   let source = await readFile(file, 'utf8')
   if (file.endsWith('.vue')) {
     const { descriptor } = parse(source, { filename: file })
@@ -15,7 +17,7 @@ export async function moduleFrom(file, aliases = {}) {
   })
   return moduleUrl(outputText.replaceAll('import.meta.env.SSR', 'false').replace(
     /from (['"])([^'"]+)\1/g, (_, quote, path) => 'from ' + quote
-      + (aliases[path] ?? (path.endsWith('.vue') ? components : import.meta.resolve(path))) + quote,
+      + (imports[path] ?? (path.endsWith('.vue') ? components : import.meta.resolve(path))) + quote,
   ))
 }
 

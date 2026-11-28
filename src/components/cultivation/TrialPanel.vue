@@ -4,6 +4,7 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
 import { cultivationPillName, protectionRule } from './inventoryPill'
+import { itemHintAttributes, type ItemHintSection } from './itemHint'
 import { materialDescription } from './materialDescription'
 
 type Guard = CultivationState['trial']['options'][number]
@@ -96,9 +97,15 @@ const chanceDetail = computed(() => {
   const protection = option.value ? fullName(option.value) + '实际 +' + (option.value.chance - chance) + ' 个百分点。' : ''
   return detail + protection + '本次成功率 ' + (option.value?.chance ?? chance) + '%。前三次最高 95%，第四次必成。'
 })
-function guardDetail(o: Guard) {
-  if (!o.consumes || trial.value.guaranteed) return guaranteedReason.value + '这枚丹药会保留在行囊中。'
-  return '药力 +' + o.bonus + ' 个百分点，本次 ' + trial.value.chance + '% → ' + o.chance + '%。确认渡劫时消耗一枚。\n' + protectionRule
+function guardHint(o: Guard) {
+  const sections: ItemHintSection[] = [{ title: '品级药效', rows: [{
+    label: props.catalog.grades[o.grade], grade: o.grade, text: '渡劫成功率最多增加 ' + o.bonus + ' 个百分点。',
+  }] }]
+  const result = !o.consumes || trial.value.guaranteed
+    ? guaranteedReason.value + '这枚丹药会保留在行囊中。'
+    : '成功率 ' + trial.value.chance + '% → ' + o.chance + '%。确认渡劫时消耗一枚。'
+  sections.push({ title: '本次渡劫', rows: [{ text: result }] }, { title: '使用条件', rows: [{ text: protectionRule }] })
+  return itemHintAttributes(sections)
 }
 const healGrade = ref(0), healThreshold = ref(0)
 watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold], ([grade, threshold]) => {
@@ -136,7 +143,7 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
           <span class="empty-guard" aria-hidden="true">无</span><span>不用护劫丹</span>
         </button>
         <button v-for="o in options" :key="keyOf(o)" type="button" :data-guard-key="keyOf(o)" :data-item-name="fullName(o)"
-          :aria-label="fullName(o) + '，库存 ' + o.quantity + ' 枚'" :aria-description="guardDetail(o)"
+          :aria-label="fullName(o) + '，库存 ' + o.quantity + ' 枚'" v-bind="guardHint(o)"
           :aria-disabled="locked || trial.guaranteed || !o.consumes" :aria-pressed="pick?.key === keyOf(o)" data-dismiss-hint @click="choose(keyOf(o))">
           <span class="guard-stock">×{{ o.quantity }}</span>
           <PillIcon :pill="o.guard" :grade="o.grade" /><span>{{ pillName(o.guard) }}</span><small>{{ catalog.grades[o.grade] }}</small>

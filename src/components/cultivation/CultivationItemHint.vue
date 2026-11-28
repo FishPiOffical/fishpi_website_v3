@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import { readItemHintSections, type ItemHintSection } from './itemHint'
 
 const props = defineProps<{ host: HTMLElement | null }>()
 const card = ref<HTMLElement | null>(null)
-const info = ref<{ name: string; detail: string; image?: string } | null>(null)
+const info = ref<{ name: string; detail: string; sections?: ItemHintSection[]; image?: string } | null>(null)
 
 function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   let anchor: HTMLElement | null = null
@@ -45,13 +46,14 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   async function show(el: HTMLElement) {
     if (!dialog.open || !host.contains(el) || !el.getClientRects().length) { dismiss(); return }
     const name = el.dataset.itemName
-    const detail = el.dataset.itemDetail || el.getAttribute('aria-description')
-      || el.querySelector('[aria-description]')?.getAttribute('aria-description')
+    const control = el.hasAttribute('aria-description') ? el : el.querySelector<HTMLElement>('[aria-description]')
+    const detail = el.dataset.itemDetail || control?.getAttribute('aria-description')
     if (!name || !detail) { dismiss(); return }
     anchor = el
-    info.value = { name, detail, image: el.dataset.itemImage }
+    info.value = { name, detail, image: el.dataset.itemImage,
+      sections: readItemHintSections(el.dataset.itemSections ?? control?.dataset.itemSections) }
     changes.observe(host, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ['data-item-name', 'data-item-detail', 'data-item-image', 'aria-description', 'hidden', 'open', 'style'] })
+      attributeFilter: ['data-item-name', 'data-item-detail', 'data-item-sections', 'data-item-image', 'aria-description', 'hidden', 'open', 'style'] })
     await nextTick()
     if (anchor !== el || !dialog.open) return
     if (box.showPopover && !box.matches(':popover-open')) box.showPopover()
@@ -120,11 +122,20 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
 </script>
 
 <template>
-  <div ref="card" v-show="info" popover="hint" role="tooltip" class="cult-item-hint">
+  <div ref="card" v-show="info" popover="hint" role="tooltip" class="cult-item-hint" :class="{ 'grouped-hint': info?.sections }">
     <template v-if="info">
-      <strong>{{ info.name }}</strong>
+      <strong class="hint-name">{{ info.name }}</strong>
       <img v-if="info.image" :src="info.image" alt="" width="320" height="160">
-      <span>{{ info.detail }}</span>
+      <div v-if="info.sections" class="hint-groups">
+        <div v-for="section in info.sections" :key="section.title" class="hint-section">
+          <div class="hint-section-title">{{ section.title }}</div>
+          <div v-for="(row, i) in section.rows" :key="i" class="hint-row">
+            <span v-if="row.label" class="hint-label" :data-grade="row.grade">{{ row.label }}</span>
+            <span class="hint-value">{{ row.text }}</span>
+          </div>
+        </div>
+      </div>
+      <span v-else class="hint-detail">{{ info.detail }}</span>
     </template>
   </div>
 </template>
@@ -137,7 +148,19 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
   background: #20382f; color: #faf6e9; box-shadow: 0 .3rem 1.2rem #14291e38;
   text-align: left; font: 400 .9rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere;
 }
-.cult-item-hint strong { display: block; color: #f3dc9a; font: 650 1.02rem/1.45 var(--cult-display, serif); }
+.cult-item-hint .hint-name { display: block; color: #f3dc9a; font: 650 1.02rem/1.45 var(--cult-display, serif); }
 .cult-item-hint img { display: block; width: min(16rem, 100%); height: auto; aspect-ratio: 2; object-fit: cover; margin-block: .35rem; border-radius: .25rem; }
-.cult-item-hint span { display: block; margin-top: .2rem; white-space: pre-line; }
+.hint-detail { display: block; margin-top: .2rem; white-space: pre-line; }
+.grouped-hint { max-width: min(24rem, calc(100vw - 1rem)); }
+.hint-section { margin-top: .48rem; padding-top: .4rem; border-top: 1px solid #b5c6ab42; }
+.hint-section-title { color: #c0d2bd; font-size: .77rem; font-weight: 640; margin-bottom: .15rem; }
+.hint-row { display: flex; align-items: baseline; gap: .5rem; }
+.hint-row + .hint-row { margin-top: .17rem; }
+.hint-value { min-width: 0; white-space: pre-line; }
+.hint-label { flex: none; color: #e1e7da; font-size: .8rem; }
+.hint-label[data-grade] { padding: 0 .35rem; border: 1px solid currentColor; border-radius: .26rem; font-weight: 650; line-height: 1.35; }
+.hint-label[data-grade="0"] { color: #cbd9e8; }
+.hint-label[data-grade="1"] { color: #92e5bc; }
+.hint-label[data-grade="2"] { color: #ddbafa; }
+.hint-label[data-grade="3"] { color: #ffce77; }
 </style>

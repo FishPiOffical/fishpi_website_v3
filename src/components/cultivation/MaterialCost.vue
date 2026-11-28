@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MaterialIcon from './MaterialIcon.vue'
-import { craftMaterialCost, materialDescription } from './materialDescription'
+import { craftMaterialCost, materialHintSections } from './materialDescription'
+import { itemHintAttributes } from './itemHint'
 import type { CultivationCatalog, CultivationReagents, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
@@ -22,17 +23,23 @@ const ingredients = computed(() => {
     { kind: 'catalyst' as const, name: props.catalog.catalysts[props.grade ?? 0], amount: props.grade === undefined ? 0 : props.catalysts ?? 0, held: catalystStock.value },
     { kind: 'stones' as const, name: '灵石', amount: fee.value, held: props.player.stones },
   ]
-  return rows.filter(row => row.amount || row.kind === 'stones').map(row => ({
-    ...row, detail: materialDescription(props.catalog, row.kind, props.realm, props.grade) + '\n本次需要 ' +
-      row.amount.toLocaleString('zh-CN') + '，现有 ' + row.held.toLocaleString('zh-CN') + '。'
-  }))
+  return rows.filter(row => row.amount || row.kind === 'stones').map(row => {
+    const hint = itemHintAttributes([
+      ...materialHintSections(props.catalog, row.kind, props.realm, props.grade),
+      { title: props.compact ? '本炉用量' : '本次用量', rows: [
+        { label: '需要', text: row.amount.toLocaleString('zh-CN') },
+        { label: '持有', text: row.held.toLocaleString('zh-CN') },
+      ] },
+    ])
+    return { ...row, hint }
+  })
 })
 defineExpose({ affordable, fee })
 </script>
 <template>
   <div v-if="cost.tier && cost.stock" class="material-cost">
     <ul v-if="compact" class="ingredient-tray" aria-label="本炉用料">
-      <li v-for="row in ingredients" :key="row.kind" tabindex="0" :data-item-name="row.name" :aria-description="row.detail">
+      <li v-for="row in ingredients" :key="row.kind" tabindex="0" :data-item-name="row.name" v-bind="row.hint">
         <MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span><b>×{{ row.amount.toLocaleString('zh-CN') }}</b>
       </li>
     </ul>
@@ -40,7 +47,7 @@ defineExpose({ affordable, fee })
       <caption>本次用料</caption>
       <thead><tr><th scope="col">物品</th><th scope="col">消耗</th><th scope="col">持有</th></tr></thead>
       <tbody><tr v-for="row in ingredients" :key="row.kind">
-        <th scope="row"><span tabindex="0" :data-item-name="row.name" :aria-description="row.detail"><MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /> {{ row.name }}</span></th><td>{{ row.amount.toLocaleString('zh-CN') }}</td><td>{{ row.held.toLocaleString('zh-CN') }}</td>
+        <th scope="row"><span tabindex="0" :data-item-name="row.name" v-bind="row.hint"><MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /> {{ row.name }}</span></th><td>{{ row.amount.toLocaleString('zh-CN') }}</td><td>{{ row.held.toLocaleString('zh-CN') }}</td>
       </tr></tbody>
     </table>
   </div>
@@ -58,8 +65,12 @@ defineExpose({ affordable, fee })
 </template>
 <style scoped>
 .ingredient-tray { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; margin: .5rem 0; padding: 0; }
-.ingredient-tray li { position: relative; display: grid; place-items: center; min-width: 3.1rem; min-height: 3.3rem; padding: .2rem .35rem .65rem; border-radius: .35rem; border: 1px solid var(--cult-line); background: var(--fp-surface-subtle); --material-size: 2.25rem; }
-.ingredient-tray b { position: absolute; right: .2rem; bottom: .08rem; font-size: .74rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.ingredient-tray li {
+  position: relative; display: grid; flex: none; place-items: center; align-content: center; row-gap: .28rem;
+  min-inline-size: 2.8rem; padding: .22rem .4rem .28rem; box-sizing: border-box;
+  border-radius: .35rem; border: 1px solid var(--cult-line); background: var(--fp-surface-subtle); --material-size: 1.95rem;
+}
+.ingredient-tray b { white-space: nowrap; font-size: .78rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ingredient-name { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .cult-cost caption { color: var(--fp-title); font-weight: 650; }
 .cult-cost :is(td, thead th):not(:first-child) { text-align: end; }

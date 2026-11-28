@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mock } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+import { itemHintAttributes } from '../src/components/cultivation/itemHint.ts'
 
 const { window } = new JSDOM('<dialog open><section></section><div id="mount"></div></dialog>', { pretendToBeVisual: true })
 for (const name of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController']) {
@@ -84,6 +85,17 @@ try {
   first.radio.setAttribute('aria-description', '成丹保底上品')
   await flush()
   assert.ok(tip().textContent.includes('成丹保底上品'), '刷新目录后更新当前悬停项')
+  const grades = ['下品', '中品', '上品', '极品']
+  const groups = [{ title: '品级药效', rows: grades.map((label, grade) => ({ label, grade, text: (grade + 1) * 0.25 + '%' })) }]
+  for (const [attribute, value] of Object.entries(itemHintAttributes(groups))) first.radio.setAttribute(attribute, value)
+  await flush()
+  assert.equal(tip().querySelector('.hint-section-title').textContent, '品级药效')
+  assert.deepEqual([...tip().querySelectorAll('[data-grade]')].map(el => [el.textContent, el.dataset.grade]),
+    grades.map((grade, i) => [grade, String(i)]))
+  assert.match(first.radio.getAttribute('aria-description'), /极品 · 1%/)
+  first.radio.removeAttribute('data-item-sections')
+  await flush()
+  assert.match(tip().querySelector('.hint-detail').textContent, /极品 · 1%/, '纯文本提示仍可用')
   first.radio.parentElement.remove()
   await flush()
   hidden()

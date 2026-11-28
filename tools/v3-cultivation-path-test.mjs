@@ -457,6 +457,9 @@ try {
       const hint = selectedRecipeHint()
       assert.ok(hint.includes(spiritDescription))
       assert.ok(spiritEffects.every(effect => hint.includes(effect)), '丹方介绍列出目录里的四品药效')
+      const sections = JSON.parse(document.querySelector('.recipe-shelf :checked').dataset.itemSections)
+      assert.deepEqual(sections.find(section => section.title === '品级药效').rows,
+        spiritEffects.map((text, grade) => ({ label: game.catalog.grades[grade], grade, text })))
       for (const [grade, tile] of qualityTiles().entries()) {
         const detail = tile.getAttribute('aria-description')
         assert.ok(detail.includes(spiritEffects[grade]) && detail.includes(qiEffects[grade]), '同品聚灵丹和聚气丹使用目录中的药效')
@@ -559,7 +562,10 @@ try {
   const refine = () => document.querySelector('.refine-action button')
   assert.match(document.querySelector('.refine-action').textContent, /炉费 100/)
   assert.match(document.querySelector('.cost-shortfall').textContent, /卧云露 1 份/)
-  assert.match(document.querySelector('.ingredient-tray [data-item-name="卧云露"]').getAttribute('aria-description'), /区域1.*2 个有效巡猎小时[\s\S]*本次需要 2，现有 1/)
+  const dew = document.querySelector('.ingredient-tray [data-item-name="卧云露"]')
+  assert.match(dew.getAttribute('aria-description'), /区域1.*2 个有效巡猎小时/)
+  assert.deepEqual(JSON.parse(dew.dataset.itemSections).find(section => section.title === '本炉用量').rows,
+    [{ label: '需要', text: '2' }, { label: '持有', text: '1' }])
   assert.ok(refine().disabled, '旧主材不能代替灵露')
   assert.ok(!document.querySelector('.ingredient-tray [data-item-name="猿髓"]'), '本炉只显示实际耗用的配料')
   localStock.reagents.dew++

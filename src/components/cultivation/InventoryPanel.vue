@@ -4,8 +4,9 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
-import { inventoryPill } from './inventoryPill'
-import { materialDescription, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
+import { cultivationPillSections, inventoryPill } from './inventoryPill'
+import { itemHintAttributes } from './itemHint'
+import { materialHintSections, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
@@ -57,7 +58,13 @@ const materialPages = computed(() => Math.ceil(materials.value.length / material
 watch(pillPages, count => { pillPage.value = Math.max(1, Math.min(pillPage.value, count)) })
 watch(materialPages, count => { materialPage.value = Math.max(1, Math.min(materialPage.value, count)) })
 const visiblePills = computed(() => pills.value.slice((pillPage.value - 1) * pillsPerPage, pillPage.value * pillsPerPage)
-  .map(item => ({ item, info: inventoryPill(props.catalog, props.player, item), key: keyOf(item) })))
+  .map(item => {
+    const info = inventoryPill(props.catalog, props.player, item)
+    const sections = cultivationPillSections(props.catalog, item.pill, item.realm, item.grade)
+    if (info.benefit) sections.push({ title: '本次药效', rows: [{ text: info.benefit }] })
+    if (info.reason) sections.push({ title: info.benefit ? '服用方式' : '当前状态', rows: [{ text: info.reason }] })
+    return { item, info, key: keyOf(item), hint: itemHintAttributes(sections) }
+  }))
 const visibleMaterials = computed(() => materials.value.slice((materialPage.value - 1) * materialsPerPage, materialPage.value * materialsPerPage))
 
 const picked = ref<{ key: string; preview: PillInfo }>()
@@ -135,10 +142,10 @@ function confirmUse() {
         </select>
       </label>
       <div class="pack-wallet">
-        <span tabindex="0" data-item-name="灵石" :aria-description="materialDescription(catalog, 'stones', player.realm)">
+        <span tabindex="0" data-item-name="灵石" v-bind="itemHintAttributes(materialHintSections(catalog, 'stones', player.realm, undefined, player.stones))">
           <MaterialIcon kind="stones" />灵石 <b>{{ player.stones.toLocaleString('zh-CN') }}</b>
         </span>
-        <span tabindex="0" data-item-name="灵宠兽粮" :aria-description="materialDescription(catalog, 'food', player.realm)">
+        <span tabindex="0" data-item-name="灵宠兽粮" v-bind="itemHintAttributes(materialHintSections(catalog, 'food', player.realm, undefined, player.food))">
           <MaterialIcon kind="food" />兽粮 <b>{{ player.food.toLocaleString('zh-CN') }}</b>
         </span>
       </div>
@@ -147,9 +154,9 @@ function confirmUse() {
       <section aria-label="丹药库存" class="inventory-shelf">
         <header><h2 id="cultivation-inventory" tabindex="-1">丹药</h2><small>{{ pills.length }} 组</small></header>
         <div v-if="pills.length" class="pack-pills" data-hint-group>
-          <button v-for="{ item, key, info } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
+          <button v-for="{ item, key, info, hint } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
             :data-stock-key="key" :data-item-name="info.fullName"
-            :aria-description="[info.purpose, info.benefit && '本次药效 · ' + info.benefit, info.reason].filter(Boolean).join('\n')" data-dismiss-hint
+            v-bind="hint" data-dismiss-hint
             :aria-pressed="key === picked?.key" @click="inspect(item)">
             <span class="pill-figure"><PillIcon :pill="item.pill" :grade="item.grade" /></span>
             <b class="stock-count">×{{ item.quantity.toLocaleString('zh-CN') }}</b>
@@ -163,7 +170,7 @@ function confirmUse() {
         <header><h2>材料</h2><small>{{ materials.length }} 组</small></header>
         <ul v-if="materials.length" class="pack-materials" data-hint-group>
           <li v-for="row in visibleMaterials" :key="[row.realm, row.kind, row.grade].join('-')" tabindex="0"
-            :data-item-name="row.name" :aria-description="materialDescription(catalog, row.kind, row.realm, row.grade)">
+            :data-item-name="row.name" v-bind="itemHintAttributes(materialHintSections(catalog, row.kind, row.realm, row.grade, row.quantity))">
             <MaterialIcon :kind="row.kind" :realm="row.realm" :grade="row.grade" />
             <span><strong>{{ row.name }}</strong><small>{{ realmName(row.realm) }}阶</small></span>
             <b>×{{ row.quantity.toLocaleString('zh-CN') }}</b>

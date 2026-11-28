@@ -5,8 +5,9 @@ import AlchemyKiln from './AlchemyKiln.vue'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
-import { cultivationPillDescription, cultivationPillName, inventoryPillName } from './inventoryPill'
-import { materialDescription, reagentKinds } from './materialDescription'
+import { cultivationPillSections, cultivationPillName, inventoryPillName } from './inventoryPill'
+import { itemHintAttributes } from './itemHint'
+import { materialHintSections, reagentKinds, type MaterialKind } from './materialDescription'
 
 type Stack = CultivationState['inventory'][number]
 const props = defineProps<{
@@ -36,7 +37,13 @@ const chances = computed(() => props.catalog.odds[grade.value] ?? [])
 const realmAt = (index: number) => props.catalog.realms.find(row => row.id === index)
 const pillName = (pill: string, realm: number) => cultivationPillName(props.catalog, pill, realm)
 const stockName = (item: Stack) => inventoryPillName(props.catalog, item)
+function pillHint(pill: string, realm: number, grade?: number) {
+  return itemHintAttributes(cultivationPillSections(props.catalog, pill, realm, grade))
+}
 function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
+function supplyHint(kind: MaterialKind, held?: number, grade?: number) {
+  return itemHintAttributes(materialHintSections(props.catalog, kind, props.player.realm, grade, held))
+}
 function refine() {
   if (props.locked || props.refining || !cost.value?.affordable || !recipe.value || (formulaId.value && !variant.value)) return
   emit('command', { action: 'refine', realm: props.player.realm, pill: recipe.value.id, grade: grade.value,
@@ -58,7 +65,7 @@ function refine() {
             <div class="pill-grid">
               <label v-for="item in catalog.pills" :key="item.id" class="pill-tile" :data-item-name="pillName(item.id, player.realm)">
                 <input v-model="selected"
-                  type="radio" :name="recipeGroup" :value="item.id" :aria-description="cultivationPillDescription(catalog, item.id, player.realm)">
+                  type="radio" :name="recipeGroup" :value="item.id" v-bind="pillHint(item.id, player.realm)">
                 <PillIcon :pill="item.id" />
                 <span class="tile-name">{{ pillName(item.id, player.realm) }}</span>
               </label>
@@ -70,7 +77,7 @@ function refine() {
             <div class="kiln-yield" :class="{ 'has-yield': refined }" :role="refined ? 'group' : undefined" :aria-label="refined ? '最近一炉' : undefined">
               <div class="yield-status" role="status" aria-atomic="true">
                 <div v-if="refined" class="yield-item" tabindex="0" :data-item-name="stockName(refined)"
-                  :aria-description="cultivationPillDescription(catalog, refined.pill, refined.realm, refined.grade)">
+                  v-bind="pillHint(refined.pill, refined.realm, refined.grade)">
                   <PillIcon :pill="refined.pill" :grade="refined.grade" />
                   <div><small>最近一炉</small><strong>{{ stockName(refined) }} ×{{ refined.quantity }}</strong></div>
                 </div>
@@ -89,7 +96,7 @@ function refine() {
             <h4>成丹概率</h4>
             <div class="quality-strip" role="group" aria-label="本炉成丹概率">
               <div v-for="(chance, i) in chances" :key="i" class="quality-result" tabindex="0"
-                :data-item-name="catalog.grades[i] + pillName(recipe.id, player.realm)" :aria-description="cultivationPillDescription(catalog, recipe.id, player.realm, i)">
+                :data-item-name="catalog.grades[i] + pillName(recipe.id, player.realm)" v-bind="pillHint(recipe.id, player.realm, i)">
                 <PillIcon :pill="recipe.id" :grade="i" /><span>{{ catalog.grades[i] }}</span><strong>{{ chance }}%</strong>
               </div>
             </div>
@@ -111,15 +118,15 @@ function refine() {
       <p v-if="region">{{ region.source }}</p>
       <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
       <div v-if="supplies" class="supply-stocks">
-        <span tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" :aria-description="materialDescription(catalog, 'herb', player.realm)"><MaterialIcon kind="herb" :realm="player.realm" /> {{ realmAt(player.realm)?.herbName }} × {{ supplies.herb }}</span>
-        <span tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" :aria-description="materialDescription(catalog, 'beast', player.realm)"><MaterialIcon kind="beast" :realm="player.realm" /> {{ realmAt(player.realm)?.beastName }} × {{ supplies.beast }}</span>
+        <span tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" v-bind="supplyHint('herb', supplies.herb)"><MaterialIcon kind="herb" :realm="player.realm" /> {{ realmAt(player.realm)?.herbName }} × {{ supplies.herb }}</span>
+        <span tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" v-bind="supplyHint('beast', supplies.beast)"><MaterialIcon kind="beast" :realm="player.realm" /> {{ realmAt(player.realm)?.beastName }} × {{ supplies.beast }}</span>
         <template v-for="kind in reagentKinds" :key="kind"><span v-if="realmAt(player.realm)?.reagents?.[kind] && supplies.reagents" tabindex="0"
-          :data-item-name="realmAt(player.realm)?.reagents?.[kind]" :aria-description="materialDescription(catalog, kind, player.realm)">
+          :data-item-name="realmAt(player.realm)?.reagents?.[kind]" v-bind="supplyHint(kind, supplies.reagents[kind] ?? 0)">
           <MaterialIcon :kind="kind" :realm="player.realm" /> {{ realmAt(player.realm)?.reagents?.[kind] }} × {{ supplies.reagents[kind] ?? 0 }}</span></template>
-        <span v-if="supplies.legacyMain" tabindex="0" data-item-name="旧主材" :aria-description="materialDescription(catalog, 'legacy', player.realm)"><MaterialIcon kind="legacy" /> 旧主材 × {{ supplies.legacyMain }}</span>
+        <span v-if="supplies.legacyMain" tabindex="0" data-item-name="旧主材" v-bind="supplyHint('legacy', supplies.legacyMain)"><MaterialIcon kind="legacy" /> 旧主材 × {{ supplies.legacyMain }}</span>
       </div>
       <ul class="cult-list"><li v-for="(name, i) in catalog.catalysts" :key="name">
-        <span tabindex="0" :data-item-name="name" :aria-description="materialDescription(catalog, 'catalyst', player.realm, i)"><MaterialIcon kind="catalyst" :grade="i" /> {{ name }} · {{ stock(i) }} 份</span>
+        <span tabindex="0" :data-item-name="name" v-bind="supplyHint('catalyst', supplies?.catalysts[i], i)"><MaterialIcon kind="catalyst" :grade="i" /> {{ name }} · {{ stock(i) }} 份</span>
         <button v-if="i + 1 < catalog.catalysts.length" :disabled="locked || stock(i) < catalog.synthesisRatio" @click="emit('command', { action: 'synthesize', realm: player.realm, grade: i })">{{ catalog.synthesisRatio }} 合 1 · {{ catalog.catalysts[i + 1] }}</button>
       </li></ul>
     </section>
