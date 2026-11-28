@@ -34,7 +34,8 @@ const encounters = computed<CollectionItem[]>(() => {
     const mode = path === 'footprints' ? '独行' : '携宠'
     const detail = page
       ? [page.story, page.companion ? '同行灵宠 · ' + page.companion.name : path === 'footprints' ? '独行' : '同行灵宠未记录', formatDateTime(page.at)]
-      : [unlock.value, '在' + region.value?.name + '选择' + mode + '历练，首次遇到该路线的有奖奇遇时收录。']
+      : [unlock.value, '在' + region.value?.name + '选择' + mode + '历练。', props.player.expedition?.suppliesOnlyWhenRewarded === undefined
+          ? '首次遇到该路线的有奖奇遇时收录。' : '首次遇见就会收录，当天奇遇奖励领满也能补页。']
     return [{ key: path, name, icon: path === 'footprints' ? 'foot' : 'pet', collected: !!page,
       status: page ? '已收录' : '未收录', detail: detail.filter(Boolean).join('\n'),
       action: '查看' + mode + '路线', visit: () => emit('show-region', id, path) }]

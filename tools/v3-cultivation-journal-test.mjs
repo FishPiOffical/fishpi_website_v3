@@ -171,8 +171,10 @@ try {
   assert.match(await readHint(tile('scent'), true), /旧见闻3scent/)
   assert.match(tile('scent').getAttribute('aria-description'), /旧灵宠/)
   atlasPlayer.value.world.region = 4
+  atlasPlayer.value.expedition = { suppliesOnlyWhenRewarded: false }
   await nextTick()
   assert.equal(tile('scent').dataset.collected, 'false', '当前地图随世界位置刷新，不能继续显示上张地图的收录状态')
+  assert.match(tile('scent').getAttribute('aria-description'), /当天奇遇奖励领满也能补页/, '补页条件与个人补给开关的取值无关')
   tile('footprints').click()
   assert.deepEqual(navigation.at(-1), ['map', 4, 'footprints'])
   atlasPlayer.value.world.encounterJournal = pages.filter(page => page.region === 4)

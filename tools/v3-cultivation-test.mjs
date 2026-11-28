@@ -274,6 +274,14 @@ fixture.world.bossReports = [{ at: 1003, region: 0, generation: 1, outcome: 'vic
 const lootRow = { event: '竹影狼', realm: 0, herb: 0, beast: 4, legacyMain: 0, food: 0, catalysts: [1, 0, 0, 0], stones: 100, at: 1000 }
 fixture.world.recent = [lootRow, { ...lootRow, homeGrowth: ordinaryGrowth }]
 const settled = await readCultivation()
+assert.equal(settled.expedition.suppliesOnlyWhenRewarded, undefined)
+for (const enabled of [true, false]) {
+  fixture.expedition.suppliesOnlyWhenRewarded = enabled
+  assert.equal((await readCultivation()).expedition.suppliesOnlyWhenRewarded, enabled)
+}
+fixture.expedition.suppliesOnlyWhenRewarded = 'false'
+await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+delete fixture.expedition.suppliesOnlyWhenRewarded
 assert.equal(settled.expedition.recent[0].homeGrowth.experience, 1)
 assert.equal(settled.expedition.recent[0].homeGrowth.skillId, undefined, '普通遇怪不造技能经验')
 assert.equal(settled.expedition.recent[1].homeGrowth.skillExperience, 1, '奇遇不依赖战斗贡献字段')

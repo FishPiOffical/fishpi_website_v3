@@ -73,15 +73,15 @@ const catalog = {
 }
 const trip = ref(undefined), hunting = ref(false), realm = ref(0)
 const practiceVisit = ref(), initialSection = ref()
-const actor = ref('A'), locked = ref(false), writes = []
+const actor = ref('A'), mounted = ref(true), locked = ref(false), writes = []
 const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, fusion: {}, collection: [], recent: [] })
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
-const app = createApp({ render: () => h(WorldPanel, {
+const app = createApp({ render: () => mounted.value ? h(WorldPanel, {
   key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
   player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
   onCommand(input) { locked.value = true; writes.push(input) },
-}) })
+}) : null })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
 app.mount('#app')
 const hintApp = createApp(() => h(ItemHint, { host: document.getElementById('app') }))
@@ -319,6 +319,15 @@ try {
   trip.value = { region: 1, path: 'footprints', companion: null, feed: false, startedAt: 0,
     battles: 0, encounters: 0, elapsedMs: 0, recent: [] }
   world.value = { ...world.value, companion: pet, monsters: [boss] }
+  realm.value = 1
+  const supplies = () => [...document.querySelectorAll('.cult-check')].find(label => label.textContent.includes('普通怪有奖时才用补给'))
+  await nextTick()
+  assert.equal(supplies(), undefined, '旧服务未提供补给保护时不展示未生效的选项')
+  document.querySelector('input[value=footprints]').click(); await nextTick()
+  depart().click(); await nextTick()
+  assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: 1, path: 'footprints' }, '旧服务沿用原命令')
+  locked.value = false
+  trip.value.suppliesOnlyWhenRewarded = true
   await choose(8)
   assert.equal(depart().disabled, true, '未解锁目的地只可浏览')
   realm.value = 8
@@ -327,14 +336,33 @@ try {
     await choose(area.id)
     const solo = document.querySelector('input[value=footprints]')
     solo.click(); await nextTick()
+    assert.equal(supplies().control.checked, true, area.name + '默认保护补给')
     depart().click(); await nextTick()
-    assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: area.id, path: 'footprints' })
+    assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: area.id, path: 'footprints', suppliesOnlyWhenRewarded: true })
     locked.value = false; await nextTick()
   }
   document.querySelector('input[value=scent]').click(); await nextTick()
   depart().click(); await nextTick()
-  assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: 8, path: 'scent', petId: '65', feed: false })
-  locked.value=false; hunting.value=true
+  assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: 8, path: 'scent', petId: '65', feed: false, suppliesOnlyWhenRewarded: true })
+  locked.value = false; hunting.value = true
+  for (const path of ['footprints', 'scent']) {
+    trip.value = { ...trip.value, region: 8, path, companion: path === 'scent' ? pet : null, startedAt: 100, suppliesOnlyWhenRewarded: true }
+    await nextTick()
+    assert.equal(depart().disabled, true, '当前路线沿用已保存的补给选项')
+    supplies().click(); await nextTick()
+    assert.equal(depart().disabled, false, '同路线只改补给也可确认')
+    assert.equal(supplies().control.checked, false)
+    depart().click(); await nextTick()
+    assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: 8, path, suppliesOnlyWhenRewarded: false,
+      ...(path === 'scent' ? { petId: pet.id, feed: false } : {}) })
+    trip.value.suppliesOnlyWhenRewarded = false; locked.value = false
+    mounted.value = false; await nextTick()
+    mounted.value = true; await nextTick()
+    await choose(8)
+    modeButton('历练').click(); await nextTick()
+    assert.equal(supplies().control.checked, false, '重新打开读取已保存的关闭状态')
+    assert.equal(depart().disabled, true)
+  }
   await nextTick()
   modeButton('暂停历练').click(); await nextTick()
   assert.deepEqual(writes.at(-1), { action: 'hunt', active: false })
@@ -449,7 +477,7 @@ try {
   assert.equal(writes.length, beforeResources, '查看物产、展开说明和切换地图不能自动移动或领奖')
   const beforeVisit = writes.length
   world.value = { ...world.value, monsters: [boss] }
-  trip.value = { ...trip.value, startedAt: 1 }
+  trip.value = { ...trip.value, path: 'footprints', companion: null, startedAt: 1 }
   practiceVisit.value = { petId: pet.id, source: 'encounter' }
   await nextTick()
   locked.value = false

@@ -202,7 +202,8 @@ const myPetSpar = fields({ ...sparTarget, comparison: oneOf('mine'), companion: 
 export type CultivationMyPetSpar = ReturnType<typeof myPetSpar>
 const trail = oneOf('footprints', 'scent')
 const expedition = fields({
-  region: natural, path: trail, companion: homeCompanion, feed: boolean, preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
+  region: natural, path: trail, companion: homeCompanion, feed: boolean, suppliesOnlyWhenRewarded: optional(boolean),
+  preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
   battles: natural, encounters: natural, recent: array(fields({
     at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean,
     reward: optional(loot), petReport: optional(petReport), homeGrowth: optional(homeGrowth),
@@ -302,8 +303,8 @@ export type CultivationInput =
   | { action: 'garden-gather' | 'garden-plant'; region: number }
   | { action: 'garden-harvest' }
   | { action: 'hunt'; active: boolean }
-  | { action: 'hunt'; active: true; region: number; path: 'footprints' }
-  | { action: 'hunt'; active: true; region: number; path: 'scent'; petId: string; feed: boolean; preferHerbs?: boolean }
+  | { action: 'hunt'; active: true; region: number; path: 'footprints'; suppliesOnlyWhenRewarded?: boolean }
+  | { action: 'hunt'; active: true; region: number; path: 'scent'; petId: string; feed: boolean; preferHerbs?: boolean; suppliesOnlyWhenRewarded?: boolean }
   | { action: 'breakthrough'; realm: number; guard?: string; grade?: number }
   | { action: 'autoheal'; threshold: number; grade: number }
   | { action: 'travel'; region: number; x: number; y: number }
