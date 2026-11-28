@@ -24,8 +24,12 @@ const petArt = {
   '@/components/pets/animations': await moduleFrom('src/components/pets/animations.ts'),
   '@/components/pets/species': await moduleFrom('src/components/pets/species.ts'),
 }
+const pageDisplay = await moduleFrom(features + 'journeyPageDisplay.ts', { ...petArt, '@/utils/time': time })
 const journeyPage = await load('JourneyPage', {
-  ...petArt, '@/utils/time': time, '@/utils/mounts': await moduleFrom('src/utils/mounts.ts'),
+  ...petArt, './journeyPageDisplay': pageDisplay, '@/utils/time': time, '@/utils/mounts': await moduleFrom('src/utils/mounts.ts'),
+})
+const atlas = await load('CultivationAtlas', {
+  './StationRouteIcon.vue': await load('StationRouteIcon'), './journeyPageDisplay': pageDisplay, '@/utils/time': time,
 })
 const abode = await load('AbodeAffairsPanel', {
   ...petArt, '@/utils/time': time,
@@ -68,7 +72,13 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/stores/cultivation': stores, '@/stores/auth': stores, '@/composables/usePageSeo': stores,
   '@/components/cultivation/CultivationPath.vue': await load('CultivationPath', { './alchemyPreparation': alchemyPreparation, '@/utils/time': time }),
   '@/components/cultivation/RealmHistory.vue': await load('RealmHistory', { '@/utils/time': time }),
-  '@/components/cultivation/CultivationAtlas.vue': await load('CultivationAtlas'),
+  '@/components/cultivation/CultivationAtlas.vue': atlas,
+  '@/components/cultivation/CultivationJournal.vue': await load('CultivationJournal', { '@/utils/time': time }),
+  '@/components/cultivation/WorldPanel.vue': moduleUrl(`
+    import { h } from '${import.meta.resolve('vue')}'
+    export default { inheritAttrs: false, props: ['initialRegion', 'initialSection', 'initialPath'],
+      render() { return h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/')) } }
+  `),
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
@@ -204,15 +214,61 @@ try {
   assert.equal(document.activeElement.id, 'cultivation-stock-0-recovery-1', '调息面板的归元丹入口定位到本境可服用的库存')
   await openHome()
 
-  Object.assign(game.state, { realm: 2, realmHistory: undefined })
+  Object.assign(game.state, {
+    realm: 2, realmName: '结丹', stageName: '结丹中期一重', realmHistory: undefined,
+    recent: [
+      { at: start - 5000, action: 'use', result: { message: '服用下品聚气丹' } },
+      { at: start - 3000, action: 'refine', result: { message: '炼成引境丹' } },
+      { at: start - 1000, action: 'garden-harvest', result: { message: '收获竹青染方' } },
+      { at: start - 2000, action: 'trip-go', result: { message: '独行赤霞岭' } },
+    ],
+  })
+  game.state.world.region = 1
+  game.state.world.groveJournal = []
+  game.state.world.encounterJournal = []
+  game.catalog.world.regions[1].encounter = { footprints: '石间足迹', scent: '山间香' }
   await nextTick()
-  await click([...document.querySelectorAll('.abode-links button')].find(b => b.textContent === '修行手记'))
-  await click([...document.querySelectorAll('.cult-tools button')].find(b => b.textContent === '九境历程'))
+  const journalButton = name => [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === name)
+  const enterJournal = () => click([...document.querySelectorAll('.abode-links button')].find(b => b.textContent === '修行手记'))
+  await enterJournal()
+  const recentLog = document.querySelector('.cult-journal [aria-label="最近修行"]').textContent
+  assert.match(recentLog, /收获竹青染方.*独行赤霞岭.*炼成引境丹/s)
+  assert.doesNotMatch(recentLog, /服用下品聚气丹/)
+  const currentRealm = document.querySelector('.cult-journal [aria-label="当前境界"]').textContent
+  assert.match(currentRealm, /结丹中期一重/)
+  assert.match(currentRealm, /时间未记录/)
+  const tile = key => document.querySelector(`.region-atlas [data-collection-key="${key}"]`)
+  assert.match(document.querySelector('.cult-journal .region-atlas').textContent, /区域1/, '收藏看角色所在地图，不看个人境界编号')
+  await click(journalButton('全部记录'))
+  assert.match(document.querySelector('dialog[open]').textContent, /收获竹青染方.*独行赤霞岭.*炼成引境丹.*服用下品聚气丹/s)
+  await click(journalButton('返回修行手记'))
+  assert.equal(document.activeElement, journalButton('全部记录'))
+  for (const name of ['九境见闻', '图录拓印', '境界总览']) {
+    await click(journalButton(name))
+    assert.equal(document.querySelector('#cult-workspace-title').textContent, name)
+    await click(journalButton('返回修行手记'))
+    assert.equal(document.activeElement, journalButton(name))
+  }
+  await click(tile('cart'))
+  assert.equal(document.querySelector('select[name=region]').value, '1')
+  assert.equal(document.querySelector('input[name=route]:checked').value, 'cart')
+  assert.equal(writes.length, 0, '缺画直达正确的驿站路线，不能出发')
+  await openHome()
+  await enterJournal()
+  await click(tile('scent'))
+  assert.equal(document.querySelector('#cult-workspace-title').textContent, '大地图')
+  assert.equal(document.querySelector('#map-destination').textContent, '1/explore/scent')
+  assert.equal(writes.length, 0, '寻找缺的奇遇不能改变进行中的历练')
+  await openHome()
+  await enterJournal()
+  await click(journalButton('九境历程'))
   assert.equal(historyRows().length, 10)
   assert.deepEqual(historyRows().map(li => li.querySelector('small').textContent), [
     ...Array(3).fill('时间未记录'), ...Array(7).fill('尚未到达'),
   ])
   await openHome()
+  game.state.world.region = 0
+  delete game.state.world.encounterJournal
   game.state.realm = 8
   game.state.ascended = true
   game.state.realmHistory = names.map((_, realm) => ({ realm, reachedAt: realm === 9 ? start : null }))
@@ -236,14 +292,14 @@ try {
   assert.doesNotMatch(collection.textContent, /青竹谷奇遇/)
   await click(collection.querySelector('button'))
   assert.equal(document.activeElement.id, 'cultivation-collection-region')
-  assert.match(document.querySelector('.region-atlas').textContent, /旧谷脚印/)
+  assert.match(tile('footprints').getAttribute('data-item-name'), /旧谷脚印/)
   game.catalog.journey.seeds.push({ region: 7, name: '云兰', dye: 'cloud-dye' })
   game.state.journey.seeds.push(7)
   const collectionRegion = document.getElementById('cultivation-collection-region')
   collectionRegion.value = '7'
   collectionRegion.dispatchEvent(new window.Event('change', { bubbles: true }))
   await nextTick()
-  await click([...document.querySelectorAll('.region-atlas button')].find(b => b.textContent === '查看灵圃'))
+  await click(tile('dye'))
   assert.equal(document.querySelector('#cultivation-garden select').value, '7', '从收藏找染方时应定位对应地图的种子')
 
   await openHome()
@@ -524,4 +580,4 @@ try {
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府玩法入口与事务、换画和收获、修行指引、选丹与渡劫保底、焦点导航、旧档及飞升历程')
+console.log('PASS 洞府事务、修行手记与缺项直达、换画和收获、修行指引、选丹与渡劫保底、焦点导航、旧档及飞升历程')

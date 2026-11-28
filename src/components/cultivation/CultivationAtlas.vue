@@ -1,104 +1,159 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
+import { formatDateTime } from '@/utils/time'
+import { journeyPageArt, journeyPageDisplay, journeyPageRoutes } from './journeyPageDisplay'
+import StationRouteIcon from './StationRouteIcon.vue'
 
-const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState }>()
+const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; current?: boolean }>()
 const emit = defineEmits<{
   'show-region': [region: number, path?: 'footprints' | 'scent']
   'show-trip': [region: number, route: string, collected?: boolean]
   'show-garden': [region: number]
 }>()
 const selected = ref(props.player.world.region)
-const region = computed(() => props.catalog.world.regions.find(r => r.id === selected.value))
-const hasMapArt = computed(() => selected.value >= 0 && selected.value < 9)
-const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === selected.value))
-const dyeName = computed(() => props.catalog.gear.items.find(item => item.id === seed.value?.dye)?.name ?? seed.value?.dye)
-const dyeOwned = computed(() => props.player.gear.owned.some(item => item.id === seed.value?.dye))
-const inGarden = computed(() => props.player.journey.seeds.includes(selected.value) || props.player.journey.plot?.region === selected.value)
-const routes = computed(() => props.catalog.journey.routes.map(route => ({
-  ...route, page: props.player.journey.pages.find(page => page.region === selected.value && page.route === route.id),
-})))
+const mapId = computed(() => props.current ? props.player.world.region : selected.value)
+const region = computed(() => props.catalog.world.regions.find(r => r.id === mapId.value))
+const hasMapArt = computed(() => !!region.value && Number.isInteger(mapId.value) && mapId.value >= 0 && mapId.value < 9)
+const realm = computed(() => props.catalog.realms.find(r => r.id === mapId.value)?.name)
+const unlock = computed(() => mapId.value > props.player.realm ? (realm.value ? '达到' + realm.value + '后解锁。' : '目的地尚未解锁。') : '')
+type CollectionItem = {
+  key: string; name: string; collected: boolean; status: string; detail: string; action: string; visit?: () => void
+  art?: string; icon?: string
+}
 const paths = ['footprints', 'scent'] as const
-const encounters = computed(() => {
-  const world = props.player.world
-  const pages = world.encounterJournal?.filter(page => page.region === selected.value)
-    ?? (selected.value === 0 ? world.groveJournal : undefined)
+const groveTitles = { footprints: '竹泥里的足印', scent: '竹风捎来的气味' }
+const encounters = computed<CollectionItem[]>(() => {
+  const id = mapId.value, world = props.player.world
+  const pages = world.encounterJournal?.filter(p => p.region === id) ?? (id === 0 ? world.groveJournal : undefined)
   if (!pages) return []
   return paths.flatMap(path => {
-    const page = pages.find(entry => entry.path === path)
-    const title = page?.title ?? region.value?.encounter?.[path]
-      ?? (selected.value === 0 ? (path === 'footprints' ? '竹泥里的足印' : '竹风捎来的气味') : undefined)
-    return title ? [{ path, title, page }] : []
+    const page = pages.find(p => p.path === path)
+    const name = page?.title ?? region.value?.encounter?.[path] ?? (id === 0 ? groveTitles[path] : undefined)
+    if (!name) return []
+    const mode = path === 'footprints' ? '独行' : '携宠'
+    const detail = page
+      ? [page.story, page.companion ? '同行灵宠 · ' + page.companion.name : path === 'footprints' ? '独行' : '同行灵宠未记录', formatDateTime(page.at)]
+      : [unlock.value, '在' + region.value?.name + '选择' + mode + '历练，首次遇到该路线的有奖奇遇时收录。']
+    return [{ key: path, name, icon: path === 'footprints' ? 'foot' : 'pet', collected: !!page,
+      status: page ? '已收录' : '未收录', detail: detail.filter(Boolean).join('\n'),
+      action: '查看' + mode + '路线', visit: () => emit('show-region', id, path) }]
   })
+})
+const journeys = computed<CollectionItem[]>(() => {
+  const id = mapId.value
+  return props.catalog.journey.routes.map(route => {
+    const page = props.player.journey.pages.find(p => p.region === id && p.route === route.id)
+    if (!page && !journeyPageRoutes.some(key => key === route.id)) {
+      return { key: route.id, name: route.name, collected: false, status: '路线未开放', detail: route.description,
+        action: '当前版本尚未支持这条路线。' }
+    }
+    const needs = route.id === 'pet' ? '需拥有灵宠。' : route.id === 'cart' ? '需拥有车库。' : ''
+    const detail = page ? journeyPageDisplay(page).detail
+      : [unlock.value, needs, route.description, '在山海驿站首次走完这条路线，即可收录画页。'].filter(Boolean).join('\n')
+    return { key: route.id, name: route.name, art: journeyPageArt(id, route.id), collected: !!page,
+      status: page ? '已收录' : '未收录', detail, action: page ? '查看同行手记' : '前往驿站选路线',
+      visit: () => emit('show-trip', id, route.id, !!page) }
+  })
+})
+const dyes = computed<CollectionItem[]>(() => {
+  const id = mapId.value, seed = props.catalog.journey.seeds.find(s => s.region === id)
+  if (!seed) return []
+  const owned = props.player.gear.owned.some(item => item.id === seed.dye)
+  const plot = props.player.journey.plot?.region === id ? props.player.journey.plot : null
+  const ripe = !!plot && props.player.serverNow >= plot.readyAt
+  const hasSeed = props.player.journey.seeds.includes(id)
+  const garden = owned || !!plot || hasSeed
+  const status = owned ? '已掌握' : ripe ? '可收获' : plot ? '已栽种' : hasSeed ? '已取得染种' : '尚未采种'
+  const detail = owned ? '染方已掌握，可在衣橱给衣服换色。'
+    : plot ? '成熟时间 · ' + formatDateTime(plot.readyAt) + '。回洞府收获后获得染方。'
+    : hasSeed ? '已取得染种，到洞府灵圃种植，成熟后收获染方。'
+    : unlock.value + '到当地采集染种，回洞府培育并收获。'
+  return [{ key: 'dye', name: props.catalog.gear.items.find(i => i.id === seed.dye)?.name ?? seed.dye,
+    art: hasMapArt.value ? '/images/cultivation/' + (owned || ripe ? 'flower-' : 'seed-') + id + '.webp' : undefined,
+    collected: owned, status, detail: seed.name + ' · ' + status + '\n' + detail,
+    action: garden ? '查看灵圃' : '查看采种地',
+    visit: () => garden ? emit('show-garden', id) : emit('show-region', id) }]
+})
+const groups = computed(() => [
+  { kind: 'encounter', name: '历练奇遇', items: encounters.value, empty: '奇遇收录情况未知' },
+  { kind: 'page', name: '驿站画页', items: journeys.value, empty: '暂无路线资料' },
+  { kind: 'dye', name: '灵圃染方', items: dyes.value, empty: '暂无染方资料' },
+])
+const summary = computed(() => {
+  const items = groups.value.flatMap(group => group.items)
+  const missing = items.filter(item => !item.collected && item.visit).length
+  const hasRoutes = journeyPageRoutes.every(route => journeys.value.some(entry => entry.key === route))
+  const partial = encounters.value.length !== paths.length || !hasRoutes || !dyes.value.length || items.some(item => !item.visit)
+  if (missing) return (partial ? '已知缺 ' : '还缺 ') + missing + ' 项'
+  return partial ? '收藏资料不全' : '本图已集齐'
 })
 </script>
 
 <template>
-  <section v-if="region" class="cult-panel region-atlas" aria-label="九境见闻">
-    <header><h2>九境见闻</h2>
-      <label>收藏地图<select id="cultivation-collection-region" v-model="selected">
+  <section class="cult-panel region-atlas" :aria-label="current ? '当前地图收藏' : '九境见闻'">
+    <header class="atlas-header">
+      <img v-if="hasMapArt" class="atlas-medallion" :src="'/images/cultivation/map-' + mapId + '.webp'" alt="" width="48" height="48">
+      <div class="atlas-heading">
+        <small>{{ current ? '当前地图收藏' : '九境见闻' }}<template v-if="!current && region"> · {{ realm }}{{ realm ? ' · ' : '' }}{{ mapId > player.realm ? '未解锁' : '已解锁' }}</template></small>
+        <h2>{{ region?.name ?? '地图资料未知' }}</h2>
+      </div>
+      <strong v-if="region" class="atlas-count">{{ summary }}</strong>
+      <label v-if="!current">收藏地图<select id="cultivation-collection-region" v-model="selected">
         <option v-for="area in catalog.world.regions" :key="area.id" :value="area.id">{{ area.name }}</option>
       </select></label>
     </header>
-    <div class="atlas-spread">
-      <div class="atlas-map">
-        <img v-if="hasMapArt" :src="'/images/cultivation/map-' + region.id + '.webp'" width="384" height="384" alt="" loading="lazy">
-        <div><h3>{{ region.name }}</h3>
-          <span>{{ catalog.realms.find(r => r.id === selected)?.name }} · {{ selected <= player.realm ? '已解锁' : '未解锁' }}</span>
-        </div>
-      </div>
-      <div class="atlas-notes">
-        <template v-if="encounters.length"><h3>历练奇遇</h3>
-          <ul><li v-for="entry in encounters" :key="entry.path">
-            <div><strong>{{ entry.title }}</strong>
-              <small>{{ entry.path === 'footprints' ? '独行' : '携宠' }} · {{ entry.page ? '已收录' : '未收录' }}<template v-if="entry.page?.companion"> · {{ entry.page.companion.name }}</template></small>
-            </div>
-            <button type="button" @click="emit('show-region', selected, entry.path)">查看地图</button>
-          </li></ul>
-        </template>
-        <h3>驿站画页</h3>
-        <ul><li v-for="trip in routes" :key="trip.id">
-          <div class="atlas-item">
-            <img v-if="trip.page && hasMapArt && ['foot','pet','cart'].includes(trip.id)" class="page-thumb"
-              :src="'/images/cultivation/page-' + selected + '-' + trip.id + '.webp'" width="48" height="32" alt="" loading="lazy">
-            <div><strong>{{ trip.name }}</strong><small>{{ trip.page ? '已收录' : '未收录' }}
-              <template v-if="trip.page?.travelers"> · {{ trip.page.travelers.hostName }}与{{ trip.page.travelers.guestName }}</template></small></div>
-          </div>
-          <button type="button" @click="emit('show-trip', selected, trip.id, !!trip.page)">{{ trip.page ? '查看手记' : '查看路线' }}</button>
-        </li></ul>
-        <template v-if="seed"><h3>灵圃染方</h3><ul><li>
-          <div class="atlas-item">
-            <img v-if="hasMapArt" :src="'/images/cultivation/' + (dyeOwned || (player.journey.plot?.region === selected && player.serverNow >= player.journey.plot.readyAt) ? 'flower-' : 'seed-') + selected + '.webp'"
-              width="36" height="36" loading="lazy" alt="">
-            <div><strong class="cult-look"><i v-if="seed.swatch" :style="{ backgroundColor: seed.swatch }" aria-hidden="true"></i>{{ dyeName }}</strong><small>{{ seed.name }} · {{ dyeOwned ? '已掌握' : player.journey.plot?.region === selected ? '已栽种' : inGarden ? '已取得染种' : '尚未采种' }}</small></div>
-          </div>
-          <button v-if="dyeOwned || inGarden" type="button" @click="emit('show-garden', selected)">查看灵圃</button>
-          <button v-else type="button" @click="emit('show-region', selected)">查看采种地</button>
-        </li></ul></template>
-      </div>
+    <div v-if="region" class="atlas-shelves">
+      <section v-for="group in groups" :key="group.kind" :aria-label="group.name" :class="'shelf-' + group.kind">
+        <h3>{{ group.name }}</h3>
+        <ul v-if="group.items.length" data-hint-group>
+          <li v-for="item in group.items" :key="item.key">
+            <button type="button" :data-collection-key="item.key" :data-collected="item.collected"
+              :data-item-name="item.name" :aria-description="[region.name + ' · ' + item.status, item.detail, item.action].join('\n')"
+              :aria-label="[item.name, item.status, item.action].join('，')" :aria-disabled="!item.visit || undefined" data-dismiss-hint @click="item.visit?.()">
+              <span class="collection-art">
+                <img v-if="item.art" :src="item.art" width="68" height="48" alt="">
+                <StationRouteIcon v-else-if="item.icon" :route="item.icon" />
+                <span v-else aria-hidden="true">{{ group.name.slice(-1) }}</span>
+              </span>
+              <strong>{{ item.name }}</strong><small>{{ item.status }}</small>
+            </button>
+          </li>
+        </ul>
+        <p v-else class="atlas-unknown">{{ group.empty }}</p>
+      </section>
     </div>
   </section>
 </template>
+
 <style scoped>
-.region-atlas header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
-.region-atlas header label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
-.region-atlas header h2 { margin: 0; }
-.atlas-spread { display: grid; grid-template-columns: minmax(10rem, 2fr) minmax(0, 3fr); align-items: start; gap: clamp(1rem, 3.5vw, 2.5rem); margin-top: 1.15rem; }
-.atlas-map { position: relative; border-radius: .5rem; overflow: hidden; background: #d8e5cd; }
-.atlas-map img { width: 100%; height: auto; aspect-ratio: 1; display: block; object-fit: cover; }
-.atlas-map div { position: absolute; inset: auto 0 0; padding: 2.5rem 1rem 1rem; background: linear-gradient(transparent, rgb(24 49 42 / 92%)); color: #fffdf0; }
-.atlas-map h3 { font-family: "Songti SC", "Noto Serif CJK SC", serif; color: inherit; font-size: 1.55rem; margin: 0 0 .15rem; }
-.atlas-notes h3 { margin: 1.15rem 0 .3rem; }
-.atlas-notes h3:first-child { margin-top: 0; }
-.atlas-notes ul { list-style: none; margin: 0; padding: 0; }
-.atlas-notes li { padding-block: .48rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .6rem; border-bottom: 1px solid var(--fp-border); }
-.atlas-item { display: flex; align-items: center; gap: .5rem; }
-.atlas-item img { flex: none; object-fit: contain; }
-.atlas-item img.page-thumb { object-fit: cover; border-radius: .2rem; }
-.atlas-notes strong { font-weight: 540; }
-.atlas-notes button { flex: none; }
-@media (max-width: 42rem) {
-  .atlas-spread { grid-template-columns: 1fr; }
-  .atlas-map img { height: 8rem; aspect-ratio: auto; }
+.region-atlas.cult-panel { container: atlas / inline-size; min-width: 0; padding: .75rem .9rem; margin: 0; }
+.atlas-header { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; padding-bottom: .55rem; border-bottom: 1px solid var(--cult-line); }
+.atlas-medallion { width: 2.7rem; height: 2.7rem; object-fit: cover; border: 1px solid var(--cult-line); border-radius: 50%; }
+.atlas-heading h2, .atlas-heading small { margin: 0; }
+.atlas-heading h2 { font: 650 1.25rem/1.3 var(--cult-display); }
+.atlas-count { margin-inline-start: auto; font-size: .91rem; color: var(--cult-jade); }
+.atlas-header label { display: inline-flex; align-items: center; gap: .35rem; margin: 0; font-size: .86rem; }
+.atlas-header select { padding: .25rem .45rem; }
+.atlas-shelves { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 1fr); gap: .75rem; }
+.atlas-shelves > section { min-width: 0; }
+.atlas-shelves h3 { margin: .5rem 0 .3rem; font: 600 .9rem/1.4 var(--cult-display); }
+.atlas-shelves ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .28rem; list-style: none; margin: 0; padding: 0; }
+.atlas-shelves li { min-width: 0; }
+.atlas-shelves button { display: grid; align-content: start; justify-items: center; gap: .16rem; width: 100%; height: 100%;
+  padding: .38rem .16rem; color: var(--cult-ink); background: var(--fp-card); border: 1px dashed var(--cult-line); }
+.atlas-shelves button[data-collected=true] { border-style: solid; background: var(--fp-surface-subtle); }
+.atlas-shelves button:hover { border-color: var(--cult-jade); }
+.collection-art { display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); width: 100%; height: 2.8rem; }
+.collection-art img { display: block; width: 100%; max-width: 4.65rem; height: 2.8rem; object-fit: contain; }
+.shelf-dye .collection-art img { width: 2.8rem; }
+.shelf-page .collection-art img { border-radius: .22rem; object-fit: cover; }
+.shelf-encounter .collection-art { width: 2.8rem; border-radius: 50%; background: var(--fp-primary-soft); color: var(--cult-jade); }
+.atlas-shelves strong { align-self: start; font-size: .86rem; line-height: 1.3; overflow-wrap: anywhere; }
+.atlas-shelves small, .atlas-shelves .atlas-unknown { margin: 0; font-size: .77rem; line-height: 1.35; color: var(--cult-reading); }
+.atlas-shelves button[data-collected=true] small { color: var(--cult-jade); }
+@container atlas (max-width: 32rem) {
+  .atlas-shelves { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .35rem .65rem; }
+  .shelf-page { grid-row: 2; grid-column: 1 / -1; }
 }
 </style>

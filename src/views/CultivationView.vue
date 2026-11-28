@@ -7,6 +7,7 @@ import CultivationFeedback from '@/components/cultivation/CultivationFeedback.vu
 import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vue'
 import CultivationPath from '@/components/cultivation/CultivationPath.vue'
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
+import CultivationJournal from '@/components/cultivation/CultivationJournal.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
 import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
@@ -35,7 +36,8 @@ const destinations = [
   { name: '宗门', art: 'guild-0', hint: '查看宗门丹方与收藏' },
 ] as const
 const journals = ['修行记录', '九境历程', '九境见闻', '图录拓印', '境界总览'] as const
-type HomeTool = typeof journals[number] | '修行指引' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息'
+type JournalSection = typeof journals[number]
+type HomeTool = JournalSection | '修行手记' | '修行指引' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息'
 const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const mounted = ref(false)
@@ -44,9 +46,9 @@ const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, stri
   大地图: '悬停魔兽看掉落', 炼器坊: '悬停装备看属性和用料', 山海驿站: '悬停路线看条件和画页',
   行囊: '悬停看用途，点丹药看本次药效', 宗门: '悬停丹方和收藏看用途与获取条件',
   渡劫调息: '悬停看药效，点选试算成功率', 洞府事务: '悬停画页、灵宠或染植看详情',
+  修行手记: '悬停图标看详情，点缺项去收集', 九境见闻: '悬停图标看详情，点缺项去收集',
 }
-const isJournal = computed(() => journals.some(tool => tool === workspace.value))
-const workspaceTitle = computed(() => isJournal.value ? '修行手记' : workspace.value)
+const journalSection = computed(() => journals.find(tool => tool === workspace.value))
 const dialog = ref<HTMLDialogElement | null>(null)
 const workspaceBody = ref<HTMLElement | null>(null)
 const workspaceHeading = ref<HTMLElement | null>(null)
@@ -60,7 +62,7 @@ function goHome() {
   tab.value = '洞府'
 }
 function openHomeTool(tool: HomeTool, focusId?: string) {
-  if ((tool === '渡劫调息' || tool === '洞府事务' || tool === '洞府灵圃') && tab.value === '洞府' && game.state
+  if ((tool === '渡劫调息' || tool === '洞府事务' || tool === '洞府灵圃' || tool === '修行手记') && tab.value === '洞府' && game.state
     && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
   gardenRegion.value = undefined
   tab.value = '洞府'
@@ -70,6 +72,11 @@ function openHomeTool(tool: HomeTool, focusId?: string) {
 function showGarden(region: number) {
   openHomeTool('洞府灵圃', 'cultivation-garden')
   gardenRegion.value = region
+}
+function openJournalSection(section: JournalSection) {
+  const focusId = section === '九境历程' ? 'cultivation-history'
+    : section === '九境见闻' ? 'cultivation-collection-region' : 'cult-workspace-title'
+  openHomeTool(section, focusId)
 }
 const siteDialogs = inject(siteDialogCountKey, ref(0))
 const interrupted = computed(() => siteDialogs.value > 0)
@@ -122,6 +129,11 @@ function openTrip(region: number | undefined, path: string, collected = false) {
   stationRoute.value = path
   tab.value = '山海驿站'
 }
+const collectionActions = {
+  'show-region': (region: number, path?: 'footprints' | 'scent') => openMap(region, path, path ? 'explore' : 'resources'),
+  'show-trip': openTrip,
+  'show-garden': showGarden,
+}
 function routeTarget() {
   const query = route?.query
   practiceVisit.value = undefined
@@ -160,7 +172,7 @@ const pathActions = {
   inventory: (pill: string, grade: number) => guideAlchemy(true, pill, grade),
   trial: () => openHomeTool('渡劫调息', 'cultivation-trial'),
   map: (region: number) => openMap(region, undefined, 'explore'),
-  history: () => openHomeTool('九境历程', 'cultivation-history'),
+  history: () => openJournalSection('九境历程'),
   details: () => openHomeTool('修行指引'),
 }
 const playerLook = computed(() => game.state && playerLookFromGear(game.state.gear))
@@ -250,7 +262,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <nav v-if="mounted && game.state && game.catalog" class="abode-links" aria-label="洞府">
         <button type="button" aria-haspopup="dialog" @click="openHomeTool('渡劫调息')"><img src="/images/cultivation/pill-guard.webp" width="26" height="26" alt="">渡劫调息</button>
         <button type="button" aria-haspopup="dialog" title="挂画、灵宠与灵圃" @click="openHomeTool('洞府事务')">洞府事务</button>
-        <button type="button" aria-haspopup="dialog" title="修行记录、九境历程与收藏" @click="openHomeTool('修行记录')">修行手记</button>
+        <button type="button" aria-haspopup="dialog" title="修行记录、九境历程与收藏" @click="openHomeTool('修行手记')">修行手记</button>
       </nav>
       <button v-if="mounted && auth.isLoggedIn" class="abode-refresh" :disabled="game.loading || game.busy" @click="refresh">刷新洞府</button>
     </header>
@@ -305,7 +317,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <dialog ref="dialog" class="cult-workspace" aria-labelledby="cult-workspace-title" @cancel.prevent="goHome">
         <template v-if="workspace">
           <header class="workspace-head">
-            <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspaceTitle }}</h2>
+            <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspace }}</h2>
             <small class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
@@ -313,8 +325,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           <div ref="workspaceBody" class="workspace-body" :key="game.owner">
             <CultivationPath v-if="workspace === '修行指引'" expanded :catalog="game.catalog" :player="game.state" :locked="locked" v-on="pathActions" />
             <template v-else-if="tab === '洞府'">
-              <div v-if="isJournal" class="cult-tools" role="group" aria-label="洞府工具"><button v-for="tool in journals"
-                :key="tool" type="button" :aria-pressed="homeTool === tool" @click="openHomeTool(tool)">{{ tool }}</button></div>
+              <div v-if="journalSection" class="affairs-back">
+                <button type="button" @click="openHomeTool('修行手记', 'journal-link-' + journalSection)">返回修行手记</button>
+              </div>
               <div v-else-if="homeTool === '洞府灵宠' || homeTool === '洞府灵圃'" class="affairs-back">
                 <button type="button" @click="openHomeTool('洞府事务', homeTool === '洞府灵圃' ? 'abode-open-garden' : 'abode-open-pet')">返回洞府事务</button>
               </div>
@@ -328,8 +341,12 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
                 <p v-else>当前服务未提供洞府灵宠手记。</p>
               </template>
               <JourneyPanel v-else-if="homeTool === '洞府灵圃'" :initial-region="gardenRegion" garden @show-region="r => openMap(r, undefined, 'resources')" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-              <RealmHistory v-else-if="homeTool === '九境历程'" open :catalog="game.catalog" :player="game.state" @collections="openHomeTool('九境见闻', 'cultivation-collection-region')" />
-              <CultivationAtlas v-else-if="homeTool === '九境见闻'" :catalog="game.catalog" :player="game.state" @show-region="(r, path) => openMap(r, path, path ? 'explore' : 'resources')" @show-trip="openTrip" @show-garden="showGarden" />
+              <CultivationJournal v-else-if="homeTool === '修行手记' || homeTool === '修行记录'" :catalog="game.catalog" :player="game.state"
+                :records="homeTool === '修行记录'" @open="openJournalSection">
+                <CultivationAtlas current :catalog="game.catalog" :player="game.state" v-on="collectionActions" />
+              </CultivationJournal>
+              <RealmHistory v-else-if="homeTool === '九境历程'" open :catalog="game.catalog" :player="game.state" @collections="openJournalSection('九境见闻')" />
+              <CultivationAtlas v-else-if="homeTool === '九境见闻'" :catalog="game.catalog" :player="game.state" v-on="collectionActions" />
               <RubbingPanel v-else-if="homeTool === '图录拓印'" open :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
               <section v-else-if="homeTool === '境界总览'" class="cult-panel">
                 <h3>九境修行表</h3><p>每日自然修为 {{ game.state.daily.toLocaleString() }} · 丹药加成已用 {{ realmPercent(game.state.bonusUsed, game.state.threshold) }}（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</p>
@@ -337,13 +354,6 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
                   <thead><tr><th scope="col">境界</th><th scope="col">层数</th><th scope="col">修满所需修为</th><th scope="col">基础突破率</th></tr></thead>
                   <tbody><tr v-for="r in game.catalog.realms" :key="r.id"><th scope="row">{{ r.name }}</th><td>{{ r.stages }}</td><td>{{ r.threshold.toLocaleString() }}</td><td>{{ r.base }}%</td></tr></tbody>
                 </table></div>
-              </section>
-              <section v-else class="cult-panel"><h2>近期修行记录</h2>
-                <p v-if="!game.state.recent.length">还没有修行记录。</p>
-                <ol v-else class="cult-list"><li v-for="(entry, index) in game.state.recent" :key="entry.at + '-' + index">
-                  <span>{{ typeof entry.result.message === 'string' ? entry.result.message : entry.action }}</span>
-                  <time :datetime="new Date(entry.at).toISOString()">{{ new Date(entry.at).toLocaleString('zh-CN') }}</time>
-                </li></ol>
               </section>
             </template>
             <InventoryPanel v-else-if="tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked"

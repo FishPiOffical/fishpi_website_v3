@@ -6,7 +6,7 @@ import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<dialog open><main id="app"></main><div id="station-hints"></div></dialog>', { pretendToBeVisual: true })
 for (const key of ['window', 'document', 'history', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController', 'innerWidth', 'innerHeight']) globalThis[key] = window[key]
-const { createApp, h, nextTick, ref } = await import('vue')
+const { createApp, h, nextTick, reactive, ref } = await import('vue')
 const { parse, compileScript } = await import('@vue/compiler-sfc')
 async function component(name) {
   const file = new URL('../src/components/cultivation/' + name + '.vue', import.meta.url)
@@ -87,54 +87,118 @@ try {
 }
 console.log('PASS 洞府手记九图缺页、预览地图和新旧目录兼容')
 
-const CultivationAtlas = await component('CultivationAtlas')
+const time = await moduleFrom('src/utils/time.ts')
+const feature = 'src/components/cultivation/'
+const pageDisplay = await moduleFrom(feature + 'journeyPageDisplay.ts', {
+  '@/components/pets/species': await moduleFrom('src/components/pets/species.ts'), '@/utils/time': time,
+})
+const CultivationAtlas = (await import(await moduleFrom(feature + 'CultivationAtlas.vue', {
+  './StationRouteIcon.vue': await moduleFrom(feature + 'StationRouteIcon.vue'),
+  './journeyPageDisplay': pageDisplay, '@/utils/time': time,
+}))).default
+const Hint = (await import(await moduleFrom(feature + 'CultivationItemHint.vue'))).default
 const stationRoutes = ['foot', 'pet', 'cart'].map(id => ({ id, name: id + '路线', description: '路线说明-' + id }))
-const atlasCatalog = {
+const atlasCatalog = reactive({
   world: { regions }, realms: catalog.value.realms,
   journey: { routes: stationRoutes, seeds: regions.map(({ id }) => ({ region: id, dye: '染方' + id, name: '种子' + id })) },
   gear: { items: [] },
-}
+})
+const fusion = { pet: false, garage: false }
 const atlasPlayer = ref({
-  realm: 0, world: { region: 0, encounterJournal: [], groveJournal: [] }, gear: { owned: [] },
-  journey: { pages: [{ region: 8, route: 'cart', travelers: { hostName: '首游甲', guestName: '首游乙' } }], seeds: [], plot: null },
+  realm: 0, world: { region: 0, fusion, encounterJournal: [], groveJournal: [] }, gear: { owned: [] },
+  journey: { pages: [{ region: 8, route: 'cart', story: '云海归途', pet: '', mount: '', travelers: { hostName: '首游甲', guestName: '首游乙' } }], seeds: [], plot: null },
 })
 const navigation = []
+const currentMapOnly = ref(false)
 const atlasApp = createApp({ render: () => h(CultivationAtlas, {
-  catalog: atlasCatalog, player: atlasPlayer.value,
+  catalog: atlasCatalog, player: atlasPlayer.value, current: currentMapOnly.value,
   onShowRegion: (...args) => navigation.push(['map', ...args]), onShowTrip: (...args) => navigation.push(['trip', ...args]),
   onShowGarden: region => navigation.push(['garden', region]),
 }) })
 atlasApp.mount('#app')
+const atlasHint = createApp(() => h(Hint, { host: document.querySelector('#app') }))
+atlasHint.mount('#station-hints')
+async function readHint(trigger, keyboard) {
+  const item = trigger.closest('[data-item-name]')
+  // jsdom 无排版，为实际挂载的收藏或路线图标提供可见几何信息。
+  item.getClientRects = () => item.isConnected ? [item.getBoundingClientRect()] : []
+  if (keyboard) {
+    const focusTarget = trigger.disabled ? item : trigger
+    focusTarget.focus()
+    assert.equal(document.activeElement, focusTarget)
+  } else {
+    trigger.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise(resolve => setTimeout(resolve, 220))
+  }
+  await nextTick()
+  const tip = document.querySelector('[role=tooltip]')
+  assert.notEqual(tip.style.display, 'none')
+  return tip.textContent
+}
 try {
   const selector = document.querySelector('select')
   selector.value = '8'
   selector.dispatchEvent(new window.Event('change'))
   await nextTick()
   assert.deepEqual(navigation, [], '预览未解锁地图只切换图鉴')
-  const row = text => [...document.querySelectorAll('li')].find(li => li.textContent.includes(text))
-  assert.match(row('cart路线').textContent, /已收录.*首游甲与首游乙/)
-  row('气味8').querySelector('button').click()
-  row('cart路线').querySelector('button').click()
-  row('pet路线').querySelector('button').click()
-  row('染方8').querySelector('button').click()
+  const tile = key => document.querySelector(`button[data-collection-key="${key}"]`)
+  assert.equal(tile('cart').dataset.collected, 'true')
+  const firstJourney = await readHint(tile('cart'), false)
+  assert.match(firstJourney, /首游甲.*首游乙/)
+  assert.match(firstJourney, /云海归途/)
+  assert.doesNotMatch(tile('cart').textContent, /首游乙|云海归途/)
+  assert.equal(tile('scent').dataset.collected, 'false')
+  assert.match(await readHint(tile('scent'), true), /气味8/)
+  assert.deepEqual(navigation, [], '悬停和键盘聚焦只查看详情')
+  tile('scent').click()
+  tile('cart').click()
+  tile('pet').click()
+  tile('dye').click()
   assert.deepEqual(navigation, [['map', 8, 'scent'], ['trip', 8, 'cart', true], ['trip', 8, 'pet', false], ['map', 8]])
   atlasPlayer.value.journey.seeds.push(8)
   await nextTick()
-  row('染方8').querySelector('button').click()
+  tile('dye').click()
   assert.deepEqual(navigation.at(-1), ['garden', 8])
-  atlasPlayer.value.world = { region: 0, groveJournal: [] }
+  atlasPlayer.value.world = { region: 0, fusion, groveJournal: [] }
   await nextTick()
-  assert.equal(row('气味8'), undefined, '旧快照缺少九境奇遇时不伪造未知的收集情况')
+  assert.equal(tile('scent'), null, '旧快照缺少九境奇遇时不伪造未知的收集情况')
+  assert.match(document.querySelector('.region-atlas').textContent, /未知/)
+  currentMapOnly.value = true
+  atlasPlayer.value.world = { region: 3, fusion, encounterJournal: [pages.find(p => p.path === 'scent' && p.region === 3)] }
+  await nextTick()
+  assert.equal(document.getElementById('cultivation-collection-region'), null)
+  assert.equal(tile('scent').dataset.collected, 'true')
+  assert.match(await readHint(tile('scent'), true), /旧见闻3scent/)
+  assert.match(tile('scent').getAttribute('aria-description'), /旧灵宠/)
+  atlasPlayer.value.world.region = 4
+  await nextTick()
+  assert.equal(tile('scent').dataset.collected, 'false', '当前地图随世界位置刷新，不能继续显示上张地图的收录状态')
+  tile('footprints').click()
+  assert.deepEqual(navigation.at(-1), ['map', 4, 'footprints'])
+  atlasPlayer.value.world.encounterJournal = pages.filter(page => page.region === 4)
+  atlasPlayer.value.journey.pages.push(...stationRoutes.map(route => ({ region: 4, route: route.id, story: '沿途', pet: '', mount: '' })))
+  atlasPlayer.value.gear.owned.push({ id: '染方4' })
+  await nextTick()
+  assert.match(document.querySelector('.atlas-count').textContent, /已集齐/)
+  atlasCatalog.journey.routes = stationRoutes.filter(r => r.id !== 'cart')
+  await nextTick()
+  assert.doesNotMatch(document.querySelector('.atlas-count').textContent, /已集齐/, '路线目录不全不能将下发的部分收藏当作全部收齐')
+  const lastVisitCount = navigation.length
+  atlasCatalog.journey.routes.push({ id: 'future', name: '新路线', description: '' })
+  await nextTick()
+  assert.equal(tile('future').getAttribute('aria-disabled'), 'true')
+  tile('future').click()
+  assert.equal(navigation.length, lastVisitCount, '未知路线不应落到驿站默认步行')
+  atlasCatalog.journey.routes = stationRoutes
 } finally {
+  atlasHint.unmount()
   atlasApp.unmount()
 }
 
-const time = await moduleFrom('src/utils/time.ts')
 const JourneyPanel = (await import(await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
   '@/utils/time': time,
   './JourneyInvitations.vue': await moduleFrom('src/components/cultivation/JourneyInvitations.vue', { '@/utils/time': time }),
 }))).default
-const Hint = (await import(await moduleFrom('src/components/cultivation/CultivationItemHint.vue'))).default
 const stationTarget = ref({ initialRegion: 8, initialRoute: 'cart', initialSection: 'journal' })
 const commands = []
 const stationApp = createApp({ render: () => h(JourneyPanel, {
@@ -177,24 +241,7 @@ try {
   const submit = () => plan.querySelector('button[type=submit]').click()
   const peer = plan.querySelector('select[name=peer]')
   assert.ok(peer, '发起同行邀请可以直接在出游表单选择搭子')
-  const routeDetail = async (id, keyboard) => {
-    const input = route(id)
-    const item = input.closest('[data-item-name]')
-    // jsdom 无排版，为页面中实际挂载的路线锚点提供几何信息。
-    item.getClientRects = () => item.isConnected ? [item.getBoundingClientRect()] : []
-    if (keyboard) {
-      const trigger = input.disabled ? item : input
-      trigger.focus()
-      assert.equal(document.activeElement, trigger)
-    } else {
-      input.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
-      await new Promise(resolve => setTimeout(resolve, 220))
-    }
-    await nextTick()
-    const tip = document.querySelector('[role=tooltip]')
-    assert.notEqual(tip.style.display, 'none')
-    return tip.textContent
-  }
+  const routeDetail = (id, keyboard) => readHint(route(id), keyboard)
   const cartDetail = await routeDetail('cart', false)
   assert.match(cartDetail, /路线说明-cart/)
   assert.match(cartDetail, /已收录|重游/)
