@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MeditationDais from './MeditationDais.vue'
+import FormationStone from './FormationStone.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; compact?: boolean }>()
 const emit = defineEmits<{ open: []; map: [region: number]; command: [input: CultivationInput] }>()
@@ -58,13 +59,13 @@ function upgrade() {
 <template>
   <template v-if="formation && catalog.formation">
     <button v-if="compact" type="button" class="formation-entry" aria-haspopup="dialog" @click="emit('open')">
-      <img src="/images/cultivation/spirit-array.webp" width="48" height="48" alt="">
+      <FormationStone class="formation-icon" :level="formation.level" />
       <span><strong>{{ formation.level ? tierName(formation.level) : '' }}聚灵阵</strong><small>{{ remaining }}</small></span>
     </button>
     <div v-else class="formation-room">
       <section class="formation-dais" aria-label="当前阵法">
-        <MeditationDais v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" />
-        <img v-else class="formation-art" src="/images/cultivation/spirit-array.webp" width="400" height="320" alt="">
+        <MeditationDais v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" :level="formation.level" />
+        <FormationStone v-else class="formation-art" :level="formation.level" />
         <h3>{{ formation.level ? tierName(formation.level) + '聚灵阵' : '尚未布阵' }}</h3>
         <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level"> · 加速 {{ formation.percent }}%</template></p>
       </section>
@@ -111,7 +112,7 @@ function upgrade() {
 
 <style scoped>
 .cultivation .formation-entry { display: inline-flex; align-items: center; gap: .45rem; justify-self: start; grid-column: 1; text-align: start; padding: .12rem .65rem .12rem .2rem; background: #16342ee8; color: #fff7df; border-color: #ccb77d9c; }
-.formation-entry img { width: 2.45rem; height: 2.45rem; object-fit: contain; }
+.formation-entry .formation-icon { flex: none; width: 2.45rem; height: 2.45rem; }
 .formation-entry strong, .formation-entry small { display: block; }
 .cultivation .formation-entry small { margin: 0; color: #e4dbc2; font-size: .75rem; }
 .formation-room { display: grid; grid-template-columns: minmax(12rem,.85fr) minmax(17rem,1.15fr); gap: clamp(.8rem,2.4vw,1.75rem); }

@@ -12,6 +12,8 @@ const alchemyPreparation = new URL('../src/components/cultivation/alchemyPrepara
 const features = 'src/components/cultivation/'
 const load = (name, aliases) => moduleFrom(features + name + '.vue', aliases)
 const art = new URL('../src/components/cultivation/itemArt.ts', import.meta.url).href
+const formationLevel = new URL('../src/components/cultivation/formationArt.ts', import.meta.url).href
+const stone = await load('FormationStone', { './formationArt': formationLevel })
 const paperDoll = await moduleFrom(features + 'paperDoll.ts')
 const avatar = await load('CultivationAvatar', {
   './paperDoll': paperDoll,
@@ -20,6 +22,7 @@ const avatar = await load('CultivationAvatar', {
 })
 const meditationDais = await load('MeditationDais', {
   './CultivationAvatar.vue': avatar, './paperDoll': paperDoll, './itemArt': art,
+  './FormationStone.vue': stone, './formationArt': formationLevel,
 })
 const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
@@ -90,7 +93,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
       render() { return h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/')) } }
   `),
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
-  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais }),
+  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais, './FormationStone.vue': stone }),
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
@@ -658,6 +661,7 @@ try {
   await click(action('布置阵法'))
   await click(action('确认花费 1,300 灵石'))
   assert.deepEqual(writes.at(-1), { action: 'formation-upgrade', level: 1, cost: 1300, realm: 0 })
+  assert.ok([...document.querySelectorAll('.formation-stone')].every(el => el.dataset.level === '0'), '待回读时不能先点亮下一重')
   await click(action('开始打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
   const seated = () => [...document.querySelectorAll('.meditation-dais [data-pose="meditate"]')]
@@ -673,6 +677,21 @@ try {
   await nextTick()
   assert.equal(seated().length, 2, '洞府及打开的阵盘都应展示正在打坐的角色')
   assert.equal(auras().length, 2, '洞府与阵盘弹窗跟随同一个已确认的打坐状态聚气')
+  for (let level = 1; level <= 9; level++) {
+    game.state.formation.level = level
+    await nextTick()
+    const stones = [...document.querySelectorAll('.formation-stone')]
+    assert.equal(stones.length, 3, '入口、洞府人物脚下与面板均有阵盘')
+    for (const el of stones) {
+      assert.equal(el.dataset.level, String(level))
+      assert.equal(el.querySelector('img').getAttribute('src'), '/images/cultivation/spirit-array.webp')
+      assert.deepEqual([...el.querySelectorAll('[data-unlock]')].map(g => Number(g.dataset.unlock)),
+        Array.from({length: level}, (_, i) => i + 1), '升级保留先前所有阵纹')
+    }
+    assert.ok(auras().every(el => el.querySelectorAll('.qi-stream').length === (level >= 7 ? 5 : level >= 4 ? 4 : 3)))
+  }
+  game.state.formation.level = 1
+  await nextTick()
   for (const figure of seated()) {
     assert.equal(figure.dataset.walking, 'false')
     assert.deepEqual(JSON.parse(figure.querySelector('canvas').dataset.appearance),

@@ -297,7 +297,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               <span v-else-if="game.state.world.companion === null">独自修行</span>
             </div>
             <div class="abode-character" aria-hidden="true">
-              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" :catalog="game.catalog" :gear="game.state.gear" />
+              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" :catalog="game.catalog" :gear="game.state.gear" :level="game.state.formation.level" />
               <CultivationLook v-else marker :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" />
             </div>
             <div class="abode-vitals">
