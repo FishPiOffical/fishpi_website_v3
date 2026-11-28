@@ -348,6 +348,17 @@ try {
   assert.match(odds(), /41%.*71%/s)
   assert.equal(guard('violet-3').querySelector('.pill-icon img').getAttribute('src'), '/images/cultivation/pill-violet.webp')
   const healAt = panel.querySelector('.trial-supplies input[type=number]')
+  const supplies = panel.querySelector('.trial-supplies')
+  Object.assign(game.state.buffs, { spiritMs: 4 * 3600000, spiritRealmPercent: 1.8, spiritPct: 0 })
+  await nextTick()
+  assert.match(supplies.textContent, /8 个有效巡猎小时最多补本境修为 1\.8%.*还需巡猎 240 分钟/s)
+  assert.doesNotMatch(supplies.textContent, /修炼速度/)
+  for (const legacy of [{ spiritRealmPercent: 0 }, {}]) {
+    game.state.buffs = { ...legacy, spiritPct: 30, spiritMs: 60000, treasurePct: 0, treasureMs: 0 }
+    await nextTick()
+    assert.match(supplies.textContent, /修炼速度 \+30%.*还需巡猎 1 分钟/s)
+    assert.doesNotMatch(supplies.textContent, /最多补本境修为/)
+  }
   healAt.value = '35'
   healAt.dispatchEvent(new window.Event('input', { bubbles: true }))
   game.load = () => { game.state = JSON.parse(JSON.stringify(game.state)) }
@@ -430,6 +441,10 @@ try {
 
   const pillIds = ['qi', 'spirit', 'barrier', 'entry', 'guard', 'violet', 'recovery', 'heal', 'treasure']
   game.catalog.pills = pillIds.map(id => ({ ...recipe, id }))
+  const qiEffects = [0.25, 0.5, 0.75, 1].map(p => '立即补本境修为 ' + p + '%')
+  const spiritEffects = [0.6, 1.2, 1.8, 2.4].map(p => '8 个有效巡猎小时共补本境修为 ' + p + '%')
+  Object.assign(game.catalog.pills[0], { name: '聚气丹', effectLabels: qiEffects })
+  Object.assign(game.catalog.pills[1], { name: '聚灵丹', effectLabels: spiritEffects })
   await nextTick()
   for (const id of pillIds) {
     await click(document.querySelector(`.recipe-shelf input[value="${id}"]`))
@@ -437,6 +452,8 @@ try {
     assert.deepEqual(icons.map(icon => icon.dataset.grade), ['0', '1', '2', '3'])
     assert.deepEqual(icons.map(icon => icon.querySelector('img').getAttribute('src')),
       Array(4).fill('/images/cultivation/pill-' + id + '.webp'), id + ' 的四品应使用同一张丹丸原画')
+    if (id === 'spirit') assert.deepEqual(qualityTiles().map(tile => tile.getAttribute('aria-description')),
+      spiritEffects.map((effect, grade) => effect + '\n同品聚气丹 · ' + qiEffects[grade]), '每种品质比较目录中同品两种丹药')
   }
   // 修为已突破，上炉是旧境丹；行囊里两境恰好都有同品丹。
   const kilnStatus = document.querySelector('.kiln [role=status]')

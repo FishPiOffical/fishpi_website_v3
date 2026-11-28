@@ -168,7 +168,11 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
           <small><span tabindex="0" data-item-name="灵宠兽粮" :aria-description="materialDescription(catalog, 'food', player.realm)"><MaterialIcon kind="food" /> 灵宠兽粮 ×1</span> · 每 {{ catalog.hunt.foodHours }} 个巡猎小时</small>
         </template>
         <button @click="emit('map', player.expedition?.region ?? player.realm)">查看历练安排</button>
-        <p v-if="player.buffs.spiritMs > 0"><PillIcon pill="spirit" /> 聚灵加速 {{ player.buffs.spiritPct }}% · 剩余 {{ (player.buffs.spiritMs / 3600000).toFixed(1) }} 巡猎小时</p>
+        <p v-if="player.buffs.spiritMs > 0"><PillIcon pill="spirit" />
+          <template v-if="player.buffs.spiritRealmPercent">聚灵丹 · 8 个有效巡猎小时最多补本境修为 {{ player.buffs.spiritRealmPercent }}%</template>
+          <template v-else>聚灵丹 · 修炼速度 +{{ player.buffs.spiritPct }}%</template>
+          · 还需巡猎 {{ Math.ceil(player.buffs.spiritMs / 60000) }} 分钟
+        </p>
         <p v-if="player.buffs.treasureMs > 0"><PillIcon pill="treasure" /> 寻珍抽取率 {{ player.buffs.treasurePct }}% · 剩余 {{ (player.buffs.treasureMs / 3600000).toFixed(1) }} 巡猎小时</p>
         <details><summary><PillIcon pill="heal" :grade="player.autoheal.grade" /> 自动服用回春丹 · {{ player.autoheal.threshold ? '气血 ≤ ' + player.autoheal.threshold + '%' : '关闭' }}</summary>
           <label>气血降至此百分比或更低时服用（0 关闭）

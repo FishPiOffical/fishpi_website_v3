@@ -12,7 +12,8 @@ const realm = (id, name, herbName, beastName, entryName) => ({ id, name, herbNam
 const recipe = (id, name, description) => ({ id, name, description, effectLabels: grades.map(() => description) })
 const catalog = {
   realms: [realm(0, '炼气', '青节竹髓', '青狼牙', '筑基丹'), realm(1, '筑基', '卧云芝', '云纹灵骨', '结金丹')],
-  pills: [recipe('qi', '聚气丹', '立即补充本境修为'), recipe('guard', '护劫丹', '渡劫时提高成功率'), recipe('entry', '引境丹', '开启本关大突破')],
+  pills: [recipe('qi', '聚气丹', '立即补充本境修为'), recipe('guard', '护劫丹', '渡劫时提高成功率'), recipe('entry', '引境丹', '开启本关大突破'),
+    recipe('spirit', '聚灵丹', '8 个有效巡猎小时内逐步补修为')],
   grades, catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'], odds: [[80,18,2,0],[0,82,16,2],[0,0,85,15],[0,0,0,100]],
   world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }] },
 }
@@ -124,6 +125,18 @@ try {
   assert.deepEqual(writes.at(-1), { action: 'use', realm: 0, pill: 'entry', grade: 0 })
 
   player.value.realm = 1
+  player.value.inventory = [stack(1, 'spirit', 3, 1)]
+  const spirit = { ...preview, pill: 'spirit', actual: 1600, detail: '8 个有效巡猎小时内预计共补本境修为 0.1%' }
+  player.value.previews = [spirit]
+  await chooseRealm('1')
+  await click(pill('1-spirit-3'))
+  assert.ok(selected().textContent.includes(spirit.detail), '药效取服用预览中的实际比例')
+  assert.doesNotMatch(selected().textContent, /立即|2\.4%/)
+  player.value.previews = [{ ...spirit, actual: 0, usable: false, reason: '本境丹药额度已用尽' }]
+  await nextTick()
+  await click(pill('1-spirit-3'))
+  assert.ok(confirm().disabled)
+  assert.match(selected().textContent, /本境丹药额度已用尽/)
   player.value.inventory = catalog.realms.flatMap(r => catalog.pills.flatMap(p => grades.map((_, i) => stack(r.id, p.id, i, i + 1))))
   player.value.materials = catalog.realms.map(r => ({ realm: r.id, herb: 1, beast: 2, legacyMain: 3, catalysts: [4,5,6,7] }))
   await chooseRealm('all')

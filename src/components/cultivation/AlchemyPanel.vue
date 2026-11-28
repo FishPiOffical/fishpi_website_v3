@@ -43,7 +43,13 @@ function recipeDetail(item: Recipe) {
   return item.id === 'entry' && guaranteedFoundation.value ? '首次筑基只需一枚筑基丹，下品即可开启。四种品质的成功率相同。' : item.description
 }
 function qualityDetail(item: Recipe, quality: number) {
-  return item.id === 'entry' && guaranteedFoundation.value ? '开启筑基，成功率 ' + props.player.trial.chance + '%' : item.effectLabels[quality]
+  if (item.id === 'entry' && guaranteedFoundation.value) return '开启筑基，成功率 ' + props.player.trial.chance + '%'
+  const effect = item.effectLabels[quality]
+  if (item.id === 'spirit' && effect) {
+    const qi = props.catalog.pills.find(row => row.id === 'qi')
+    if (qi?.effectLabels[quality]) return effect + '\n同品' + qi.name + ' · ' + qi.effectLabels[quality]
+  }
+  return effect
 }
 function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
 </script>

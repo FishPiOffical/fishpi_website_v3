@@ -154,6 +154,10 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+assert.equal((await readCultivation()).buffs.spiritRealmPercent, undefined, '旧服务只返回修炼速度')
+fixture.buffs.spiritRealmPercent = 0.6
+assert.equal((await readCultivation()).buffs.spiritRealmPercent, 0.6, '保留聚灵丹的本境百分数')
+delete fixture.buffs.spiritRealmPercent
 assert.equal(legacyCatalog.gear.faceOptions, undefined)
 assert.equal(legacyCatalog.gear.customFaceColors, undefined)
 catalog.gear.customFaceColors = true
