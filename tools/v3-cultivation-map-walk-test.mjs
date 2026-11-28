@@ -24,6 +24,7 @@ const Avatar = defineComponent({
   props: ['direction', 'walking', 'look', 'dye', 'size'],
   setup(props) { return () => h('i', {
     'data-direction': props.direction, 'data-walking': props.walking, 'data-dye': props.dye, 'data-hair': props.look?.face?.hair, 'data-avatar': '',
+    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false',
   }) },
 })
 globalThis.mapAvatarStub = Avatar
@@ -92,6 +93,7 @@ try {
   assert.match(tile(0,1).textContent, /2\s*人/)
   const drawn = tile(1,1).querySelector('i[data-hair]')
   assert.equal(drawn.dataset.hair, 'twin')
+  assert.equal(drawn.dataset.fisher, 'true', '旧存档单独背鱼篓的道友在地图上也穿整套钓客服')
   assert.equal(drawn.dataset.dye, '#5577aa', '同格道友只采用各自公开的面容与染方')
   assert.ok(tile(1,1).querySelector('img[src$="outfit-fisher.webp"]'), '旧整套时装也有地图立绘')
   assert.equal(painted(0,1).length, 0, '未知服装不借用其他人的画稿')

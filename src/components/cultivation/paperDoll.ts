@@ -2,11 +2,34 @@ import type { CultivationCatalog, CultivationFace, CultivationPaperDoll, Cultiva
 
 export const defaultCultivationFace: CultivationFace = { shape: 'oval', skin: 'wheat', hair: 'knot', eyes: 'calm' }
 
-// Earlier saves store the outfit as a whole. A map avatar can use it before the first wardrobe save.
+export const wardrobeOutfits = {
+  robe: { name: '素色道袍', detail: '交领长袍 · 云纹宽袖', unlock: '' },
+  training: { name: '练功短衫', detail: '窄袖短衫 · 束脚长裤', unlock: '' },
+  fisher: { name: '烟波钓客', detail: '斗笠蓑衣 · 短褂绑腿 · 鱼篓', unlock: 'fisher' },
+} as const
+export type WardrobeOutfit = keyof typeof wardrobeOutfits
+
+export function wornOutfit(look: CultivationPaperDoll): WardrobeOutfit {
+  // Early wardrobes could save either half of the fisher outfit.
+  if (look.hat || look.basket) return 'fisher'
+  return look.robe ? 'robe' : 'training'
+}
+
+export function wearOutfit(look: CultivationPaperDoll, outfit: WardrobeOutfit): CultivationPaperDoll {
+  const fisher = outfit === 'fisher'
+  return { ...look, robe: outfit !== 'training', hat: fisher, basket: fisher }
+}
+
 export function playerLookFromGear(gear: CultivationState['gear']): CultivationPaperDoll {
-  const fisher = gear.equipped.outfit === 'fisher'
-  const pieces = gear.paperDoll ?? { robe: true, hat: fisher, basket: fisher, sword: false }
-  return { ...pieces, face: pieces.face ?? gear.face ?? defaultCultivationFace }
+  const saved = gear.paperDoll
+  const look = { robe: true, hat: false, basket: false, sword: false, ...saved, face: saved?.face ?? gear.face ?? defaultCultivationFace }
+  return wearOutfit(look, saved ? wornOutfit(saved) : gear.equipped.outfit === 'fisher' ? 'fisher' : 'robe')
+}
+
+export function outfitDye(catalog: CultivationCatalog, outfit: WardrobeOutfit, dye: string) {
+  if (!dye || outfit === 'training') return ''
+  const required = catalog.gear.items.find(item => item.id === dye)?.requires
+  return required && required !== wardrobeOutfits[outfit].unlock ? '' : dye
 }
 
 export type FaceFeature = 'shape' | 'skin' | 'hair' | 'eyes'
@@ -49,9 +72,6 @@ export function faceDescription(face: CultivationFace) {
 }
 
 export function paperDollDescription(look: CultivationPaperDoll) {
-  const parts = [look.robe ? '素色道袍' : '练功短衫']
-  if (look.hat) parts.push('斗笠')
-  if (look.basket) parts.push('鱼篓')
-  if (look.sword) parts.push('潮生剑')
-  return parts.join(' · ')
+  const name = wardrobeOutfits[wornOutfit(look)].name
+  return look.sword ? name + ' · 潮生剑' : name
 }

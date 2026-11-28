@@ -6,6 +6,7 @@ import GearIcon from './GearIcon.vue'
 import MaterialCost from './MaterialCost.vue'
 import PaperDollWardrobe from './PaperDollWardrobe.vue'
 import SparPanel from './SparPanel.vue'
+import { playerLookFromGear, wearOutfit } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
@@ -45,9 +46,11 @@ function tryOn(i: CultivationGearItem) {
 }
 const look = computed(() => {
   const item = entry(preview.value)
-  if (item?.slot === 'dye') return { outfit: item.requires || gear.value.equipped.outfit, dye:item.id }
-  if (item?.slot === 'outfit') return { outfit:item.id, dye:'' }
-  return { outfit:gear.value.equipped.outfit, dye:gear.value.equipped.dye }
+  const outfit = item?.slot === 'outfit' ? item.id : item?.requires || gear.value.equipped.outfit
+  const dye = item?.slot === 'dye' ? item.id : ''
+  const current = playerLookFromGear(gear.value)
+  const paperDoll = outfit === 'fisher' ? wearOutfit(current, 'fisher') : outfit === '' ? wearOutfit(current, 'robe') : undefined
+  return { outfit, dye, paperDoll }
 })
 function equip(i: CultivationGearItem) {
   emit('command',{ action:'gear-equip', slot:i.slot, item:gear.value.equipped[i.slot] === i.id ? '' : i.id })

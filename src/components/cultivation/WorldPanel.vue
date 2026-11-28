@@ -6,7 +6,7 @@ import CultivationLook from './CultivationLook.vue'
 import MaterialCost from './MaterialCost.vue'
 import RegionDrops from './RegionDrops.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
-import { faceDescription, playerLookFromGear } from './paperDoll'
+import { faceDescription, outfitDye, playerLookFromGear, wornOutfit } from './paperDoll'
 import { dyeColor } from './itemArt'
 
 const props = defineProps<{
@@ -16,6 +16,8 @@ const props = defineProps<{
 const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
 const emit = defineEmits<{ command: [input: CultivationInput]; 'show-trip': [region: number, route: string] }>()
 const world = computed(() => props.player.world)
+const playerLook = computed(() => playerLookFromGear(props.player.gear))
+const playerDye = computed(() => dyeColor(props.catalog, outfitDye(props.catalog, wornOutfit(playerLook.value), props.player.gear.equipped.dye)))
 const region = computed(() => props.catalog.world.regions.find(r => r.id === world.value.region))
 const inspecting = ref(false)
 const selectedTile = ref<{ x: number; y: number } | null>(null)
@@ -107,7 +109,7 @@ function enterRegion() {
       <p class="map-hint">{{ !inspecting ? '点选地块移动。' : world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
       <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
         :inspect="inspecting" :selected-tile="selectedTile" @inspect="inspectTile"
-        :look="playerLookFromGear(player.gear)" :dye="dyeColor(catalog, player.gear.equipped.dye)" @move="travel" />
+        :look="playerLook" :dye="playerDye" @move="travel" />
       <section v-if="inspecting && selectedTile" class="tile-visitors" aria-label="地块道友">
         <h3 aria-live="polite">地块（{{ selectedTile.x + 1 }}，{{ selectedTile.y + 1 }}） · {{ visitorsAtTile.length }} 位道友</h3>
         <p v-if="!visitorsAtTile.length">这块地上暂时没有其他道友。</p>

@@ -5,17 +5,11 @@ import CultivationAvatar from './CultivationAvatar.vue'
 import { avatarDirections } from './qAvatar'
 import { dyeColor } from './itemArt'
 import { defaultHairColor, defaultIrisColor } from './faceColors'
-import { defaultCultivationFace, faceColorSwatches, faceNames, paperDollDescription, playerLookFromGear, supportsFaceOption, type FaceFeature } from './paperDoll'
+import { defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 
-const pieces = [
-  { key: 'robe', name: '素色道袍', slot: '衣装', unlock: '' },
-  { key: 'hat', name: '斗笠', slot: '头饰', unlock: 'fisher' },
-  { key: 'basket', name: '鱼篓', slot: '背饰', unlock: 'fisher' },
-  { key: 'sword', name: '潮生剑', slot: '佩剑', unlock: 'tide-sword' },
-] as const
 const features = [
   { key: 'shape', name: '脸型', options: faceNames.shape },
   { key: 'skin', name: '肤色', options: faceNames.skin },
@@ -38,17 +32,19 @@ const look = computed(() => draft.value ?? current.value)
 const face = computed(() => look.value.face ?? defaultCultivationFace)
 const currentFace = computed(() => current.value.face ?? defaultCultivationFace)
 const colorsChanged = computed(() => face.value.hairColor !== currentFace.value.hairColor || face.value.irisColor !== currentFace.value.irisColor)
-const changed = computed(() => pieces.some(({ key }) => look.value[key] !== current.value[key])
+const outfit = computed(() => wornOutfit(look.value))
+const changed = computed(() => outfit.value !== wornOutfit(current.value) || look.value.sword !== current.value.sword
   || features.some(({ key }) => face.value[key] !== currentFace.value[key]) || colorsChanged.value)
 const colorEditor = computed(() => {
   if (activeFeature.value === 'hair') return { key: 'hairColor', label: '发色', natural: defaultHairColor(face.value.hair) } as const
   if (activeFeature.value === 'eyes') return { key: 'irisColor', label: '瞳色', natural: defaultIrisColor(face.value.eyes) } as const
   return null
 })
-const shade = computed(() => dyeColor(props.catalog, props.gear.equipped.dye))
+const dye = computed(() => outfitDye(props.catalog, outfit.value, props.gear.equipped.dye))
+const shade = computed(() => dyeColor(props.catalog, dye.value))
 const owns = (item: string) => !item || props.gear.owned.some(owned => owned.id === item)
 const itemName = (item: string) => props.catalog.gear.items.find(i => i.id === item)?.name || item
-const missing = computed(() => [...new Set(pieces.filter(p => look.value[p.key] && !owns(p.unlock)).map(p => itemName(p.unlock)))])
+const missing = computed(() => [wardrobeOutfits[outfit.value].unlock, look.value.sword ? 'tide-sword' : ''].filter(item => !owns(item)).map(itemName))
 const unsupported = computed(() => features.some(({ key }) => !supportsFaceOption(props.catalog.gear.faceOptions, key, face.value[key])))
 const unsupportedColors = computed(() => colorsChanged.value && !props.catalog.gear.customFaceColors)
 const canSave = computed(() => saved.value !== undefined && !props.locked && !missing.value.length && !unsupported.value && !unsupportedColors.value && (!saved.value || changed.value))
@@ -56,8 +52,8 @@ const canSave = computed(() => saved.value !== undefined && !props.locked && !mi
 // 回读确认当前造型后释放草稿。玩家在请求途中继续试穿时保留新选择。
 watch([draft, changed], ([fitting, dirty]) => { if (fitting && !dirty) draft.value = null })
 
-function toggle(key: (typeof pieces)[number]['key']) {
-  draft.value = { ...look.value, [key]: !look.value[key] }
+function outfitSample(set: WardrobeOutfit) {
+  return wearOutfit({ ...look.value, sword: false }, set)
 }
 function setFeature<K extends FaceFeature>(key: K, value: CultivationFace[K]) {
   draft.value = { ...look.value, face: { ...face.value, [key]: value } }
@@ -103,23 +99,26 @@ function reset() {
         <button type="button" aria-label="向右转" title="向右转" @click="turn(-1)">↷</button>
         <button type="button" class="mirror-walk" @click="walking = !walking">{{ walking ? '停下' : '试走' }}</button>
       </div>
-      <figcaption>{{ paperDollDescription(look) }}<template v-if="look.robe && gear.equipped.dye"> · {{ itemName(gear.equipped.dye) }}</template></figcaption>
+      <figcaption>{{ paperDollDescription(look) }}<template v-if="dye"> · {{ itemName(dye) }}</template></figcaption>
     </figure>
     <div class="fitting-controls">
-      <div class="fitting-heading">
-        <h3>分件试穿</h3>
-        <button type="button" @click="draft = { ...look, robe: true, hat: true, basket: true, sword: true }">试穿全套</button>
-      </div>
-      <div class="pieces" role="group" aria-label="装扮部件">
-        <button v-for="p in pieces" :key="p.key" type="button" class="piece"
-          :aria-label="p.name" :aria-pressed="look[p.key]" :aria-describedby="id + '-' + p.key" @click="toggle(p.key)">
-          <span class="piece-slot">{{ p.slot }}</span>
-          <span class="piece-detail"><strong>{{ p.name }}</strong>
-            <small :id="id + '-' + p.key">{{ !p.unlock ? '初始衣装' : owns(p.unlock) ? '已拥有' : p.unlock === 'fisher' ? '烟波钓客套装 · 可试穿' : '坊市佩剑 · 可试穿' }}</small>
-          </span>
-          <span class="piece-check" aria-hidden="true">{{ look[p.key] ? '✓' : '+' }}</span>
-        </button>
-      </div>
+      <fieldset class="outfit-picker">
+        <legend>整套时装</legend>
+        <div class="outfit-options">
+          <label v-for="(set, key) in wardrobeOutfits" :key="key">
+            <input type="radio" :name="id + '-outfit'" :value="key" :aria-label="set.name" :aria-describedby="id + '-' + key"
+              :checked="outfit === key" @change="draft = wearOutfit(look, key)">
+            <span class="outfit-card">
+              <CultivationAvatar :look="outfitSample(key)" :dye="dyeColor(catalog, outfitDye(catalog, key, gear.equipped.dye))" size="small" aria-hidden="true" />
+              <strong>{{ set.name }}</strong>
+              <small :id="id + '-' + key">{{ set.detail }}</small>
+              <small>{{ !set.unlock ? '初始衣装' : owns(set.unlock) ? '已拥有' : '可试穿' }}</small>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      <label class="sidearm"><input type="checkbox" :checked="look.sword" aria-label="潮生剑"
+        @change="draft = { ...look, sword: !look.sword }">佩剑 · 潮生剑 <small>{{ owns('tide-sword') ? '已拥有' : '可试佩' }}</small></label>
       <details class="face-fit" open @toggle="onEditorToggle">
         <summary>捏脸</summary>
         <div v-if="editorOpen" class="face-editor">
@@ -169,7 +168,7 @@ function reset() {
         </div>
       </details>
       <p class="fitting-hint" role="status">
-        <template v-if="saved === undefined">当前服务仅支持试穿，暂时无法保存分件装扮。</template>
+        <template v-if="saved === undefined">当前服务仅支持试穿，暂时无法保存装扮。</template>
         <template v-else-if="unsupportedColors">当前服务暂未开放自定义调色，可以先试色。</template>
         <template v-else-if="unsupported">当前服务暂未开放这款面容，仍可试穿。</template>
         <template v-else-if="missing.length">这身装扮还需拥有{{ missing.map(name => '「' + name + '」').join('、') }}。</template>
@@ -179,7 +178,7 @@ function reset() {
       <div class="fitting-actions">
         <button type="button" class="cult-primary" :disabled="!canSave" @click="save">保存装扮</button>
         <button type="button" :disabled="!changed" @click="draft = null">撤销试穿</button>
-        <button v-if="saved" type="button" :disabled="locked" @click="reset">穿回整套时装</button>
+        <button v-if="saved" type="button" :disabled="locked" @click="reset">使用固定立绘</button>
       </div>
     </div>
   </section>
@@ -197,18 +196,20 @@ function reset() {
 .mirror-controls span { min-width: 3.5em; text-align: center; font-size: .85rem; }
 .mirror figcaption { margin-top: .55rem; text-align: center; font-size: .85rem; line-height: 1.6; }
 .fitting-controls { align-self: center; min-width: 0; }
-.fitting-heading, .fitting-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.fitting-heading { justify-content: space-between; margin-block-end: .65rem; }
-.fitting-heading h3 { margin: 0; font-size: 1.1rem; }
-.fitting-heading button { background: transparent; }
-.pieces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
-.pieces .piece { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: .1rem .25rem; text-align: start; align-content: start; padding: .6rem .7rem; border-radius: .25rem; }
-.piece[aria-pressed=true] { background: var(--fp-primary-soft); border-color: var(--cult-jade); }
-.piece-slot { font-size: .72rem; color: var(--fp-muted); }
-.piece-detail { grid-row: 2; grid-column: 1 / -1; }
-.piece-detail strong { display: block; font-size: 1rem; }
-.piece-detail small { display: block; margin: .15rem 0 0; font-size: .76rem; }
-.piece-check { grid-row: 1; grid-column: 2; color: var(--cult-jade); font: 600 .95rem/1.2 system-ui, sans-serif; }
+.fitting-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.outfit-picker { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.outfit-picker legend { padding: 0; margin-bottom: .6rem; font-size: 1.1rem; font-weight: 650; }
+.outfit-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.outfit-options label { position: relative; display: grid; cursor: pointer; min-width: 0; }
+.outfit-options input { position: absolute; inset: .45rem auto auto .45rem; margin: 0; accent-color: var(--cult-jade); z-index: 1; }
+.outfit-card { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .4rem .22rem; text-align: center; line-height: 1.4; border: 1px solid var(--fp-border); border-radius: .35rem; }
+.outfit-card .cult-avatar { margin-top: .35rem; }
+.outfit-card small, .sidearm small { font-size: .74rem; color: var(--fp-muted); }
+.outfit-card small:last-child { margin-top: auto; }
+.outfit-options input:checked + .outfit-card { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
+.outfit-options input:focus-visible + .outfit-card { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
+.sidearm { display: flex; align-items: center; gap: .4rem; min-height: 44px; margin: .35rem 0 0; cursor: pointer; }
+.sidearm input { accent-color: var(--cult-jade); margin: 0; }
 .fitting p.fitting-hint { margin-block: .75rem .55rem; color: var(--fp-muted); font-size: .85rem; }
 .fitting button { min-block-size: 44px; }
 .fitting-actions button { padding-inline: .75rem; }

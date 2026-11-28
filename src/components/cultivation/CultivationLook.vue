@@ -3,21 +3,23 @@ import { computed } from 'vue'
 import type { CultivationCatalog, CultivationPaperDoll } from '@/api/v3-cultivation'
 import { dyeColor, outfitArtBase } from './itemArt'
 import CultivationAvatar from './CultivationAvatar.vue'
-import { paperDollDescription } from './paperDoll'
+import { outfitDye, paperDollDescription, wearOutfit, wornOutfit } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean; marker?: boolean; paperDoll?: CultivationPaperDoll | null }>()
 const name = (id: string) => props.catalog.gear.items.find(item => item.id === id)?.name
 const base = computed(() => outfitArtBase(props.outfit))
-const shade = computed(() => dyeColor(props.catalog, props.dye))
+const dressed = computed(() => props.paperDoll ? wearOutfit(props.paperDoll, wornOutfit(props.paperDoll)) : null)
+const visibleDye = computed(() => dressed.value ? outfitDye(props.catalog, wornOutfit(dressed.value), props.dye) : props.dye)
+const shade = computed(() => dyeColor(props.catalog, visibleDye.value))
 </script>
 <template>
   <span class="cult-look dress" :class="{ 'dress--large': large, 'dress--marker': marker }">
-    <CultivationAvatar v-if="paperDoll" :look="paperDoll" :dye="shade" :size="marker ? 'map' : large ? 'large' : 'small'" />
+    <CultivationAvatar v-if="dressed" :look="dressed" :dye="shade" :size="marker ? 'map' : large ? 'large' : 'small'" />
     <span v-else-if="base" class="dress-art" aria-hidden="true">
       <img :src="base + '.webp'" alt="" width="168" height="224" loading="lazy" decoding="async">
       <span v-if="shade" class="dress-dye" :style="{ '--dye': shade, '--cloth': 'url(' + base + '-mask.webp)' }"></span>
     </span>
-    <span v-if="!marker" class="dress-name"><span>{{ paperDoll ? paperDollDescription(paperDoll) : name(outfit) || outfit || '素色道袍' }}</span><template v-if="!paperDoll || paperDoll.robe"> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(dye) || dye || '原色' }}</span></template></span>
+    <span v-if="!marker" class="dress-name"><span>{{ dressed ? paperDollDescription(dressed) : name(outfit) || outfit || '素色道袍' }}</span><template v-if="!dressed || dressed.robe"> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(visibleDye) || visibleDye || '原色' }}</span></template></span>
   </span>
 </template>
 <style scoped>
