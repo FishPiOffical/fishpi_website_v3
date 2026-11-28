@@ -138,14 +138,15 @@ function accept(invite: CultivationState['journey']['incoming'][number]) {
       <div class="travel-options">
         <fieldset class="cult-choices journey-routes"><legend>同行路线</legend>
           <div v-for="r in selectedMap?.routes" :key="r.id" class="route-option" :class="{ 'route-selected': route === r.id }">
-            <label><input v-model="route" type="radio" name="route" :value="r.id" :disabled="!!requirement(r.id)">
+            <label :data-item-name="r.name" :data-item-detail="r.description"
+              :tabindex="requirement(r.id) && r.description ? 0 : undefined" :aria-description="requirement(r.id) ? r.description : undefined">
+              <input v-model="route" type="radio" name="route" :value="r.id" :disabled="!!requirement(r.id)" :aria-description="r.description">
               <span><strong>{{ r.name }}</strong><small>{{ r.page ? '已收录' : '未收录' }} · {{ requirement(r.id) || '可出发' }}</small></span>
             </label>
             <RouterLink v-if="r.id === 'pet' && !player.world.fusion.pet" :to="{ path: '/pets', query: { region, route: r.id } }">去家园</RouterLink>
             <RouterLink v-if="r.id === 'cart' && !player.world.fusion.garage" :to="{ path: '/parking', query: { region, route: r.id } }">去车库</RouterLink>
           </div>
         </fieldset>
-        <small>{{ guide.routes.find(r => r.id === route)?.description }}</small>
         <div class="cult-actions"><button type="submit" class="cult-primary" :disabled="!canDepart">独自出游</button>
           <button type="button" @click="goToSection('同行邀请')">邀请搭子</button></div>
       </div>

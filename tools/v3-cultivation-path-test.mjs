@@ -13,8 +13,11 @@ const features = 'src/components/cultivation/'
 const load = (name, aliases) => moduleFrom(features + name + '.vue', aliases)
 const art = new URL('../src/components/cultivation/itemArt.ts', import.meta.url).href
 const pillIcon = await load('PillIcon', { './itemArt': art })
+const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
 const alchemy = await load('AlchemyPanel', {
-  './alchemyPreparation': alchemyPreparation, './MaterialCost.vue': await load('MaterialCost'), './PillIcon.vue': pillIcon,
+  './alchemyPreparation': alchemyPreparation, './materialDescription': materialDescription,
+  './MaterialCost.vue': await load('MaterialCost', { './materialDescription': materialDescription }),
+  './PillIcon.vue': pillIcon,
 })
 const names = ['炼气','筑基','结丹','元婴','化神','炼虚','合体','大乘','渡劫','飞升']
 const entryNames = ['筑基丹','结金丹','凝婴丹','化神丹','炼虚丹','合体丹','大乘丹','渡劫丹','飞升丹']
@@ -52,7 +55,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/RealmHistory.vue': await load('RealmHistory', { '@/utils/time': time }),
   '@/components/cultivation/CultivationAtlas.vue': await load('CultivationAtlas'),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
-  '@/components/cultivation/TrialPanel.vue': await load('TrialPanel'), '@/components/cultivation/AlchemyPanel.vue': alchemy,
+  '@/components/cultivation/TrialPanel.vue': await load('TrialPanel', { './materialDescription': materialDescription }), '@/components/cultivation/AlchemyPanel.vue': alchemy,
 }))).default
 const app = createApp(View)
 const { siteDialogCountKey } = await import('../src/composables/useDialog.ts')
@@ -264,9 +267,21 @@ try {
   await click([...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '丹房'))
   await click(document.querySelector('.recipe-shelf input[value=entry]'))
   assert.equal(document.querySelector('.recipe-shelf :checked').value, 'entry')
-  assert.equal(document.querySelectorAll('.pill-effects tbody tr').length, 4)
-  assert.deepEqual([...document.querySelectorAll('.pill-effects td')].map(cell => cell.textContent), Array(4).fill('开启筑基，成功率 100%'))
+  const qualityTiles = () => [...document.querySelectorAll('.quality-result')]
+  assert.deepEqual(qualityTiles().map(tile => tile.getAttribute('aria-description')), Array(4).fill('开启筑基，成功率 100%'))
+  assert.ok(qualityTiles().every(tile => tile.tabIndex === 0 && tile.dataset.itemName))
+  assert.match(document.querySelector('.recipe-shelf :checked').getAttribute('aria-description'), /下品即可开启/)
   assert.match(document.querySelector('.alchemy').textContent, /下品即可开启/)
+  const chooseCatalyst = async index => {
+    const select = document.querySelector('.catalyst-pick select')
+    select.selectedIndex = index
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    await nextTick()
+  }
+  await chooseCatalyst(3)
+  assert.deepEqual(qualityTiles().map(tile => tile.querySelector('strong').textContent), ['0%', '0%', '0%', '100%'])
+  await chooseCatalyst(0)
+  assert.deepEqual(qualityTiles().map(tile => tile.querySelector('strong').textContent), ['80%', '18%', '2%', '0%'])
 
   const pillIds = ['qi', 'spirit', 'barrier', 'entry', 'guard', 'violet', 'recovery', 'heal', 'treasure']
   game.catalog.pills = pillIds.map(id => ({ ...recipe, id }))
@@ -278,6 +293,39 @@ try {
     assert.deepEqual(icons.map(icon => icon.querySelector('img').getAttribute('src')),
       Array(4).fill('/images/cultivation/pill-' + id + '.webp'), id + ' 的四品应使用同一张丹丸原画')
   }
+  // 修为已突破，上炉是旧境丹；行囊里两境恰好都有同品丹。
+  const kilnStatus = document.querySelector('.kiln [role=status]')
+  assert.equal(kilnStatus.textContent, '', '开炉前先挂载播报区域')
+  game.refined = row('entry', 3)
+  game.refining = true
+  game.state.realm = 1
+  game.state.inventory = [row('entry', 3, 1), row('entry', 3, 0)]
+  game.state.materials.push({ ...game.state.materials[0], realm: 1, herb: 16, beast: 8 })
+  game.state.stones = 800
+  await nextTick()
+  const issued = writes.length
+  const issue = document.querySelector('.refine-action button')
+  assert.ok(issue.disabled && issue.textContent.includes('正在炼制'))
+  await click(issue)
+  const result = document.querySelector('[aria-label="最近一炉"]')
+  assert.equal(result.querySelector('[role=status]'), kilnStatus)
+  assert.match(result.textContent, /最近一炉.*极品筑基丹.*×1/)
+  assert.match(result.querySelector('[tabindex="0"]').getAttribute('aria-description'), /首次筑基/)
+  assert.equal(result.querySelector('.pill-icon').dataset.grade, '3')
+  assert.equal(result.querySelector('img').getAttribute('src'), '/images/cultivation/pill-entry.webp')
+  await click(result.querySelector('button'))
+  assert.equal(document.querySelector('.inventory-shelf :checked').value, '0-entry-3', '行囊定位到实际炼成的境阶、丹方和品质')
+  assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-3')
+  assert.equal(writes.length, issued, '查看结果不能再次开炉或服药')
+  await openHome()
+  game.refining = false
+  game.state.inventory = [row('entry', 3, 1)]
+  await click([...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '丹房'))
+  await click(document.querySelector('.recipe-shelf input[value=qi]'))
+  await chooseCatalyst(0)
+  assert.equal(document.querySelector('[aria-label="最近一炉"] button'), null, '消耗过的成品保持历史回执，不能指向已空库存')
+  await click(document.querySelector('.refine-action button'))
+  assert.deepEqual(writes.at(-1), { action: 'refine', realm: 1, pill: 'qi', grade: 0 })
 } finally {
   app.unmount()
   window.close()

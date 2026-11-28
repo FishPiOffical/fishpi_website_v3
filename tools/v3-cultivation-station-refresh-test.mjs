@@ -19,7 +19,7 @@ const api = moduleUrl(`
   export const useAuthStore = () => globalThis.stationTest.auth
   export const readCultivation = () => globalThis.stationTest.read()
   export const readCultivationCatalog = () => globalThis.stationTest.catalog
-  export const writeCultivation = () => globalThis.stationTest.write()
+  export const writeCultivationReceipt = async () => ({ message: await globalThis.stationTest.write(), refined: null })
   export const profileOperationKey = () => 'test-key'
   export const usePageSeo = () => {}
 `)
@@ -33,7 +33,10 @@ const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.v
 })
 const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.vue', {
   './alchemyPreparation': new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href,
-  './MaterialCost.vue': await moduleFrom('src/components/cultivation/MaterialCost.vue'),
+  './materialDescription': new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href,
+  './MaterialCost.vue': await moduleFrom('src/components/cultivation/MaterialCost.vue', {
+    './materialDescription': new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href,
+  }),
 })
 const { default: View } = await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,

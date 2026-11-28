@@ -8,6 +8,7 @@ import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
+import { materialDescription } from './materialDescription'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
@@ -236,8 +237,10 @@ function enterRegion() {
           <h2 ref="resourcesHeading" tabindex="-1">{{ previewRegion?.name }}物产</h2>
           <RegionDrops :catalog="catalog" :region-id="destination" />
           <div v-if="previewSeed" class="seed-gather">
-            <img v-if="destination >= 0 && destination < 9" :src="'/images/cultivation/seed-' + destination + '.webp'" width="36" height="36" loading="lazy" alt="">
-            <div><strong>{{ previewSeed.name }}</strong><small>染方 · {{ itemName(previewSeed.dye) || previewSeed.dye }}</small></div>
+            <div class="seed-info" tabindex="0" :data-item-name="previewSeed.name" :aria-description="(previewRegion ? '在' + previewRegion.name : '到产地') + '采种，回洞府灵圃培育 ' + catalog.journey.growHours + ' 小时可收取染方。'">
+              <img v-if="destination >= 0 && destination < 9" :src="'/images/cultivation/seed-' + destination + '.webp'" width="36" height="36" loading="lazy" alt="">
+              <div><strong>{{ previewSeed.name }}</strong><small>染方 · {{ itemName(previewSeed.dye) || previewSeed.dye }}</small></div>
+            </div>
             <template v-if="destination === world.region">
               <small v-if="gatherStatus">{{ gatherStatus }}</small>
               <button v-else type="button" :disabled="locked" :aria-label="'采集' + previewSeed.name + '染种'"
@@ -300,7 +303,7 @@ function enterRegion() {
                   {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
                   <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
                   <PetHomeGrowth v-if="entry.rewarded && entry.homeGrowth" :receipt="entry.homeGrowth" />
-                  <small v-if="entry.reward"><RegionLoot :catalog="catalog" :region-id="entry.region" :reward="entry.reward" /></small></div>
+                  <small v-if="entry.reward"><RegionLoot :catalog="catalog" :region-id="entry.region" :source="entry.message" :reward="entry.reward" /></small></div>
               </li></ol>
           </details>
           <details v-if="world.bossReports?.length"><summary>近期首领战报</summary>
@@ -314,9 +317,9 @@ function enterRegion() {
           </details>
           <details v-if="world.recent.length"><summary>近期历练收获</summary>
             <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
-                <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · <RegionLoot :catalog="catalog" :region-id="event.realm" :reward="event" /></small>
+                <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · <RegionLoot :catalog="catalog" :region-id="event.realm" :source="event.event" :reward="event" /></small>
                   <PetHomeGrowth v-if="event.homeGrowth" :receipt="event.homeGrowth" />
-                  <small v-if="event.legacyMain"><MaterialIcon kind="legacy" />旧主材 × {{ event.legacyMain }}</small>
+                  <small v-if="event.legacyMain" tabindex="0" data-item-name="旧主材" :aria-description="materialDescription(catalog, 'legacy', event.realm)"><MaterialIcon kind="legacy" />旧主材 × {{ event.legacyMain }}</small>
                 </div>
               </li></ul>
           </details>
@@ -391,7 +394,7 @@ function enterRegion() {
 .local-materials > span { display: inline-flex; align-items: center; gap: .2rem; }
 .local-materials button { color: var(--cult-jade); background: transparent; border: 0; text-decoration: underline; text-underline-offset: .2em; }
 .seed-gather { gap: .45rem; padding-block: .6rem; border-block-start: 1px solid var(--cult-line); }
-.seed-gather > div { flex: 1; min-width: 0; }
+.seed-info { display: flex; align-items: center; gap: .45rem; flex: 1; min-width: 0; }
 .seed-gather small { margin: 0; color: var(--cult-reading); }
 .seed-gather > small { max-width: 10em; text-align: end; }
 .seed-gather button { flex: none; }

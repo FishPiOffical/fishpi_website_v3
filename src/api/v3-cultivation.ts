@@ -178,6 +178,8 @@ const catalog = fields({
 })
 
 const inventory = fields({ pill: string, realm: number, grade: number, quantity: number })
+const refinedPill = fields({ realm: natural, pill: string, grade: natural, quantity: natural })
+export type CultivationRefinedPill = ReturnType<typeof refinedPill>
 const materials = fields({ realm: number, herb: number, beast: number, legacyMain: number, catalysts: array(number) })
 const preview = fields({ pill: string, grade: number, actual: number, unit: string, usable: boolean, reason: string, detail: string })
 const protection = fields({ guard: string, grade: number, bonus: number, chance: number, consumes: boolean, quantity: number })
@@ -348,11 +350,22 @@ export async function readCultivationMyPetSpar(region: number, scenario: Cultiva
   }
   return result
 }
-export async function writeCultivation(input: CultivationInput, key: string) {
+export async function writeCultivationReceipt(input: CultivationInput, key: string) {
   const { action, ...body } = input
   const result = record(await data(base + '/' + action, {
     method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body),
   }))
   if (result.action !== action) return invalid()
-  return string(result.message)
+  const message = string(result.message)
+  if (input.action !== 'refine' || (result.pill === undefined && result.grade === undefined && result.quantity === undefined)) {
+    return { message, refined: null }
+  }
+  const refined = refinedPill(result)
+  if (refined.realm !== input.realm || refined.realm > 8 || !refined.pill || refined.pill !== input.pill
+    || refined.grade > 3 || refined.quantity === 0) return invalid()
+  return { message, refined }
+}
+
+export async function writeCultivation(input: CultivationInput, key: string) {
+  return (await writeCultivationReceipt(input, key)).message
 }

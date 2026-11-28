@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MaterialIcon from './MaterialIcon.vue'
+import { materialDescription } from './materialDescription'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
@@ -23,23 +24,28 @@ const ingredients = computed(() => {
     { kind: 'catalyst' as const, name: props.catalog.catalysts[props.grade ?? 0], amount: props.grade === undefined ? 0 : props.catalysts ?? 0, held: catalystStock.value },
     { kind: 'stones' as const, name: '灵石', amount: fee.value, held: props.player.stones },
   ]
-  return rows.filter(row => row.amount || row.kind === 'stones')
+  return rows.filter(row => row.amount || row.kind === 'stones').map(row => ({
+    ...row, detail: materialDescription(props.catalog, row.kind, props.realm, props.grade) + '\n本次需要 ' +
+      row.amount.toLocaleString('zh-CN') + '，现有 ' + row.held.toLocaleString('zh-CN') + '。'
+  }))
 })
 defineExpose({ affordable, fee })
 </script>
 <template>
-  <component :is="compact ? 'details' : 'div'" v-if="tier && stock" class="material-cost">
-    <summary v-if="compact" class="cost-summary">本炉用料
-      <span v-for="row in ingredients" :key="row.kind" :title="row.name" class="ingredient"><MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span> ×{{ row.amount.toLocaleString('zh-CN') }}</span>
-    </summary>
-    <table class="cult-cost">
-      <caption v-if="!compact">本次用料</caption>
+  <div v-if="tier && stock" class="material-cost">
+    <ul v-if="compact" class="ingredient-tray" aria-label="本炉用料">
+      <li v-for="row in ingredients" :key="row.kind" tabindex="0" :data-item-name="row.name" :aria-description="row.detail">
+        <MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span><b>×{{ row.amount.toLocaleString('zh-CN') }}</b>
+      </li>
+    </ul>
+    <table v-else class="cult-cost">
+      <caption>本次用料</caption>
       <thead><tr><th scope="col">物品</th><th scope="col">消耗</th><th scope="col">持有</th></tr></thead>
       <tbody><tr v-for="row in ingredients" :key="row.kind">
-        <th scope="row"><MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /> {{ row.name }}</th><td>{{ row.amount.toLocaleString('zh-CN') }}</td><td>{{ row.held.toLocaleString('zh-CN') }}</td>
+        <th scope="row"><span tabindex="0" :data-item-name="row.name" :aria-description="row.detail"><MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /> {{ row.name }}</span></th><td>{{ row.amount.toLocaleString('zh-CN') }}</td><td>{{ row.held.toLocaleString('zh-CN') }}</td>
       </tr></tbody>
     </table>
-  </component>
+  </div>
   <p v-else role="alert">当前境阶的用料信息缺失，请刷新洞府。</p>
   <small v-if="stock?.legacyMain"><MaterialIcon kind="legacy" /> 本境另有旧主材 {{ stock.legacyMain }} 份，可逐份抵扣缺少的灵植或兽材。本次抵扣 {{ credit }} 份。</small>
   <p v-if="stock && tier && !affordable" class="cost-shortfall">还缺
@@ -52,9 +58,10 @@ defineExpose({ affordable, fee })
   <slot :affordable="affordable" :herbs-and-fee-ready="herbsAndFeeReady" />
 </template>
 <style scoped>
-.cost-summary { font-size: .85rem; padding-block: .25rem; }
-.ingredient { display: inline-flex; align-items: center; margin-inline-start: .35rem; white-space: nowrap; --material-size: 1.45rem; }
-.ingredient-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ingredient-tray { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; margin: .5rem 0; padding: 0; }
+.ingredient-tray li { position: relative; display: grid; place-items: center; min-width: 3.1rem; min-height: 3.3rem; padding: .2rem .35rem .65rem; border-radius: .35rem; border: 1px solid var(--cult-line); background: var(--fp-surface-subtle); --material-size: 2.25rem; }
+.ingredient-tray b { position: absolute; right: .2rem; bottom: .08rem; font-size: .74rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.ingredient-name { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .cult-cost caption { color: var(--fp-title); font-weight: 650; }
 .cult-cost :is(td, thead th):not(:first-child) { text-align: end; }
 .cost-shortfall { margin-block: .7rem; border-inline-start: 3px solid #ab824c; padding: .5rem .75rem; background: color-mix(in srgb, #ab824c 10%, transparent); }

@@ -3,12 +3,19 @@ import { computed, ref } from 'vue'
 import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
+import { materialDescription } from './materialDescription'
 
 const props = defineProps<{ catalog: CultivationCatalog; regionId: number }>()
 const sources = [['normal', '普通魔兽'], ['elite', '区域首领'], ['encounter', '奇遇']] as const
 const source = ref<typeof sources[number][0]>('normal')
 const area = computed(() => props.catalog.world.regions.find(r => r.id === props.regionId))
 const tier = computed(() => props.catalog.realms.find(r => r.id === props.regionId))
+const monsterSource = computed(() => area.value && (source.value === 'elite'
+  ? area.value.name + ' · ' + area.value.eliteName + '全队奖池，按有效伤害分配。'
+  : area.value.name + ' · ' + area.value.ordinaryName + '的基础掉落。'))
+const monsterDetail = computed(() => source.value === 'elite'
+  ? '基础战利品按有效伤害分配。全队另抽一次药引，抽中的药引和单份兽粮各按伤害占比抽给一人。'
+  : '在此地历练时随机遇到。除基础掉落外，有 ' + props.catalog.world.normalFoodChance + '% 概率额外掉落一份灵宠兽粮。')
 </script>
 
 <template>
@@ -18,24 +25,26 @@ const tier = computed(() => props.catalog.realms.find(r => r.id === props.region
     </div>
 
     <div v-if="source !== 'encounter'" :key="regionId + source" class="monster-drops">
-      <header class="drop-enemy">
+      <header class="drop-enemy" tabindex="0" :data-item-name="source === 'normal' ? area.ordinaryName : area.eliteName" :aria-description="monsterDetail">
         <img v-if="regionId >= 0 && regionId < 9" :src="'/images/cultivation/monster-' + regionId + '-' + source + '.webp'"
           width="54" height="54" loading="lazy" alt="">
         <div><h3>{{ source === 'normal' ? area.ordinaryName : area.eliteName }}</h3>
           <small>{{ source === 'normal' ? '击败后可领取的基础掉落' : '全队奖池 · 按有效伤害分配' }}</small></div>
       </header>
-      <RegionLoot ledger :catalog="catalog" :region-id="regionId" :reward="source === 'normal' ? area.ordinaryLoot : area.eliteLoot" />
+      <RegionLoot ledger :catalog="catalog" :region-id="regionId" :source="monsterSource" :reward="source === 'normal' ? area.ordinaryLoot : area.eliteLoot" />
 
       <details v-if="source === 'normal'" class="drop-rules">
         <summary>额外掉落</summary>
-        <p><MaterialIcon kind="food" /> 灵宠兽粮 ×1 · {{ catalog.world.normalFoodChance }}% 概率</p>
-        <p><MaterialIcon kind="beast" :realm="regionId" /> {{ tier.beastName }} ×{{ catalog.world.treasureBeast }} · 寻珍丹触发时追加</p>
+        <p tabindex="0" data-item-name="灵宠兽粮" :aria-description="area.ordinaryName + '有 ' + catalog.world.normalFoodChance + '% 概率掉落一份。' + materialDescription(catalog, 'food', regionId)"><MaterialIcon kind="food" /> 灵宠兽粮 ×1 · {{ catalog.world.normalFoodChance }}% 概率</p>
+        <p tabindex="0" :data-item-name="tier.beastName" :aria-description="'寻珍丹触发时额外获得 ' + catalog.world.treasureBeast + ' 份。' + materialDescription(catalog, 'beast', regionId)"><MaterialIcon kind="beast" :realm="regionId" /> {{ tier.beastName }} ×{{ catalog.world.treasureBeast }} · 寻珍丹触发时追加</p>
       </details>
       <details v-else class="drop-rules">
         <summary>高品药引概率与分配</summary>
         <p>全队另抽一次，抽中的药引和单份兽粮各按伤害占比抽给一人。</p>
         <ul class="draw-odds">
-          <li v-for="(chance, i) in catalog.world.eliteCatalystOdds" :key="i">
+          <li v-for="(chance, i) in catalog.world.eliteCatalystOdds" :key="i" :tabindex="i ? 0 : undefined"
+            :data-item-name="i ? catalog.catalysts[i] ?? '药引' : undefined"
+            :aria-description="i ? area.eliteName + '全队另抽一次，' + chance + '% 概率。' + materialDescription(catalog, 'catalyst', regionId, i) : undefined">
             <span><MaterialIcon v-if="i" kind="catalyst" :grade="i" />{{ i ? catalog.catalysts[i] ?? '药引' : '无额外药引' }}</span>
             <strong>{{ chance }}%</strong>
           </li>
@@ -47,7 +56,7 @@ const tier = computed(() => props.catalog.realms.find(r => r.id === props.region
       <p>独行遇到奇遇后，各事件的基础概率</p>
       <details v-for="row in catalog.world.exploration" :key="row.event">
         <summary>{{ row.event }} <strong>{{ row.chance }}%</strong></summary>
-        <RegionLoot ledger :catalog="catalog" :region-id="regionId"
+        <RegionLoot ledger :catalog="catalog" :region-id="regionId" :source="area.name + ' · ' + row.event + '，独行奇遇基础概率 ' + row.chance + '%。'"
           :reward="{ herb: row.herb, beast: row.beast, catalysts: [row.common], stones: row.stoneUnits * tier.stoneRate, food: row.food }" />
       </details>
     </div>

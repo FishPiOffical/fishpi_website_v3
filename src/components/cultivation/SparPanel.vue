@@ -39,8 +39,9 @@ async function compare() {
     <p>同一只模拟魔兽，分别用当前装配和试用装备从满血开打。两次都可按自己的设置使用模拟回春丹，试打不消耗库存。</p>
     <form aria-label="试剑配置" @submit.prevent="compare">
       <div class="contenders">
-        <div><div class="contender-art"><GearIcon v-if="candidate" :item="candidate" :catalog="catalog" /></div>
-          <label>试用器物<select v-model="item" name="item"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
+        <div><label :data-item-name="candidate?.name" :data-item-detail="candidate?.description">
+          <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :catalog="catalog" /></span>
+          试用器物<select v-model="item" name="item" :aria-description="candidate?.description"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
         <div><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">本境普通魔兽</option><option value="elite">本境区域精英</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>

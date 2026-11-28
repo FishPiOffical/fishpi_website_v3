@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
-import { readCultivation, readCultivationCatalog, writeCultivation, type CultivationCatalog, type CultivationInput, type CultivationState } from '@/api/v3-cultivation'
+import { readCultivation, readCultivationCatalog, writeCultivationReceipt, type CultivationCatalog, type CultivationInput, type CultivationRefinedPill, type CultivationState } from '@/api/v3-cultivation'
 import { useAuthStore } from './auth'
 
 export const useCultivationStore = defineStore('cultivation', () => {
@@ -13,12 +13,17 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const pending = shallowRef<{ input: CultivationInput; key: string } | null>(null)
   const receivedAt = ref(0)
   const loading = ref(false), busy = ref(false), readError = ref(''), message = ref('')
+  const refined = shallowRef<CultivationRefinedPill | null>(null)
+  const refinedNotice = ref(false)
+  const refining = computed(() => busy.value && pending.value?.input.action === 'refine')
   let sequence = 0, uncertain = false
 
   watch(owner, () => {
     sequence++
     receivedAt.value = 0
     state.value = catalog.value = pending.value = null
+    refined.value = null
+    refinedNotice.value = false
     busy.value = loading.value = uncertain = false
     readError.value = message.value = ''
   }, { flush: 'sync' })
@@ -53,10 +58,12 @@ export const useCultivationStore = defineStore('cultivation', () => {
     const actor = owner.value
     busy.value = true
     try {
-      const result = await writeCultivation(command.input, command.key)
+      const result = await writeCultivationReceipt(command.input, command.key)
       if (command !== pending.value) return
       pending.value = null
-      message.value = result
+      message.value = result.message
+      refinedNotice.value = !!result.refined
+      if (command.input.action === 'refine') refined.value = result.refined
       uncertain = false
       await load()
     } catch (e) {
@@ -95,9 +102,11 @@ export const useCultivationStore = defineStore('cultivation', () => {
       ? { ...input, face: { ...input.face } }
       : { ...input }
     pending.value = { input: snapshot, key: profileOperationKey() }
+    if (input.action === 'refine') refined.value = null
+    refinedNotice.value = false
     message.value = ''
     uncertain = false
     return retry()
   }
-  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, load, submit, retry }
+  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, refined, refining, refinedNotice, load, submit, retry }
 })

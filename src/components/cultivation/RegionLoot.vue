@@ -2,12 +2,14 @@
 import { computed } from 'vue'
 import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
+import { materialDescription } from './materialDescription'
 
 const props = defineProps<{
   catalog: CultivationCatalog
   regionId: number
   reward: CultivationCatalog['world']['regions'][number]['ordinaryLoot']
   ledger?: boolean
+  source?: string
 }>()
 const items = computed(() => {
   const tier = props.catalog.realms.find(row => row.id === props.regionId)
@@ -21,13 +23,17 @@ const items = computed(() => {
     { kind: 'stones', name: '灵石', count: stones },
     { kind: 'food', name: '灵宠兽粮', count: food },
   ] as const
-  return rows.filter(row => row.count > 0)
+  return rows.filter(row => row.count > 0).map(row => ({
+    ...row,
+    detail: [props.source, materialDescription(props.catalog, row.kind, props.regionId, row.kind === 'catalyst' ? row.grade : undefined)].filter(Boolean).join('\n'),
+  }))
 })
 </script>
 
 <template>
   <span v-if="items.length" class="region-loot" :class="{ 'loot-ledger': ledger }" role="list" aria-label="物品">
-    <span v-for="row in items" :key="row.kind === 'catalyst' ? row.kind + row.grade : row.kind" role="listitem">
+    <span v-for="row in items" :key="row.kind === 'catalyst' ? row.kind + row.grade : row.kind" role="listitem" tabindex="0"
+      :data-item-name="row.name" :aria-description="row.detail">
       <MaterialIcon :kind="row.kind" :realm="regionId" :grade="row.kind === 'catalyst' ? row.grade : undefined" />
       <span>{{ row.name }}</span> <span class="loot-amount">× {{ row.count.toLocaleString('zh-CN') }}</span>
     </span>

@@ -36,7 +36,10 @@ const art = {
 const look = await moduleFrom(source('CultivationLook.vue'), art)
 const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
 const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './usePetClock': moduleUrl('export function petDuration() {}') })
-const material = { './MaterialIcon.vue': await moduleFrom(source('MaterialIcon.vue')) }
+const material = {
+  './MaterialIcon.vue': await moduleFrom(source('MaterialIcon.vue')),
+  './materialDescription': await moduleFrom(source('materialDescription.ts')),
+}
 const rewards = { ...material, './RegionLoot.vue': await moduleFrom(source('RegionLoot.vue'), material) }
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
   ...art, ...rewards, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
@@ -59,6 +62,7 @@ const exploration = [
 const catalog = {
   world: { regions, themes: [], exploration, normalFoodChance: 20, treasureBeast: 3, eliteCatalystOdds: [70, 20, 10, 0], limits: { normal: 6, elite: 2, explore: 3 } },
   catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'],
+  grades: ['下品', '中品', '上品', '极品'], odds: [[80, 18, 2, 0], [0, 82, 16, 2], [0, 0, 85, 15], [0, 0, 0, 100]],
   realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙', stoneRate: 100 }, { id: 1, herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 }],
   gear: { items: [{ id: 'fisher', name: '烟波钓客' }] },
   journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
@@ -337,11 +341,15 @@ try {
   assert.equal(lootList().closest('details:not([open])'), null, '进入物产就能看到普通魔兽的掉落')
   assert.deepEqual(materials(lootList()), ['beast-0.webp', 'catalyst-0.webp', 'stones.webp'])
   assert.match(lootList().textContent, /青狼牙\s*×\s*4/)
+  const beastDetail = lootList().querySelector('[data-item-name="青狼牙"]')
+  assert.equal(beastDetail.tabIndex, 0)
+  assert.match(beastDetail.getAttribute('aria-description'), /竹影狼.*基础掉落[\s\S]*同阶炼丹/)
 
   modeButton('区域首领').click(); await nextTick()
   assert.match(document.body.textContent, /全队|公共/)
   assert.deepEqual(materials(lootList()), ['herb-0.webp', 'beast-0.webp', 'catalyst-0.webp', 'stones.webp', 'food.webp'])
   assert.match(lootList().textContent, /普通药引\s*×\s*3/, '基础奖池和额外药引分别展示')
+  assert.match(lootList().querySelector('[data-item-name="普通药引"]').getAttribute('aria-description'), /全队奖池[\s\S]*下品/)
   const odds = [...document.querySelectorAll('details')].find(el => el.textContent.includes('无额外药引'))
   assert.equal(odds.open, false)
   odds.querySelector('summary').click()
@@ -366,6 +374,7 @@ try {
   const cloudOre = lootList(eventDetails('发现灵石矿脉'))
   assert.deepEqual(materials(cloudOre), ['herb-1.webp', 'stones.webp'])
   assert.match(cloudOre.textContent, /卧云芝\s*×\s*2/)
+  assert.match(cloudOre.querySelector('[data-item-name="卧云芝"]').getAttribute('aria-description'), /云栖山.*发现灵石矿脉.*35%/)
   assert.match(cloudOre.textContent, /灵石\s*×\s*400/, '同一次矿脉按所查看地图的灵石基数计算')
   assert.equal(writes.length, beforeResources, '查看物产、展开说明和切换地图不能自动移动或领奖')
   const beforeVisit = writes.length

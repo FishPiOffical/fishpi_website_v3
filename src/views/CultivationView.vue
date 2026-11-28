@@ -4,6 +4,7 @@ import { routeLocationKey } from 'vue-router'
 import { siteDialogCountKey } from '@/composables/useDialog'
 import MaterialIcon from '@/components/cultivation/MaterialIcon.vue'
 import CultivationFeedback from '@/components/cultivation/CultivationFeedback.vue'
+import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vue'
 import CultivationPath from '@/components/cultivation/CultivationPath.vue'
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
@@ -99,6 +100,7 @@ const mapPath = ref<'footprints' | 'scent'>()
 const stationRegion = ref<number>()
 const stationRoute = ref<string>()
 const alchemyPill = ref('qi'), alchemyGrade = ref(0)
+const stockRealm = ref<number>()
 function openMap(region: number, path?: 'footprints' | 'scent', section?: 'boss' | 'explore' | 'resources') {
   mapSection.value = section
   practiceVisit.value = undefined
@@ -142,11 +144,12 @@ async function focusPanel(id: string) {
   target?.focus({ preventScroll:true })
   target?.scrollIntoView?.({ block:'center' })
 }
-function guideAlchemy(inventory: boolean, pill = 'entry', grade = 0) {
+function guideAlchemy(inventory: boolean, pill = 'entry', grade = 0, realm = game.state?.realm) {
+  stockRealm.value = inventory ? realm : undefined
   alchemyPill.value = pill
   alchemyGrade.value = grade
   tab.value = inventory ? '行囊' : '丹房'
-  void focusPanel(inventory ? 'cultivation-stock-' + game.state?.realm + '-' + pill + '-' + grade : 'cultivation-recipe')
+  void focusPanel(inventory ? 'cultivation-stock-' + realm + '-' + pill + '-' + grade : 'cultivation-recipe')
 }
 const pathActions = {
   recipe: () => guideAlchemy(false),
@@ -219,6 +222,7 @@ watch(() => game.owner, () => {
 }, { flush: 'post' })
 watch(() => route?.fullPath, routeTarget)
 watch(tab, name => {
+  if (name !== '行囊') stockRealm.value = undefined
   if (name !== '山海驿站') { stationRegion.value = undefined; stationRoute.value = undefined; stationSection.value = undefined }
   if (name !== '大地图') { mapPreview.value = undefined; mapPath.value = undefined; mapSection.value = undefined; practiceVisit.value = undefined }
   if (name !== '洞府') homeTool.value = undefined
@@ -291,6 +295,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <template v-if="workspace">
           <header class="workspace-head">
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspaceTitle }}</h2>
+            <small class="item-hint-instruction" aria-hidden="true">悬停物品看详情</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
           <CultivationFeedback @refresh="refresh" />
@@ -330,12 +335,14 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               </section>
             </template>
             <AlchemyPanel v-else-if="tab === '丹房' || tab === '行囊'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
+              :stock-realm="stockRealm" :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => guideAlchemy(true, pill, grade, r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
           </div>
+          <CultivationItemHint v-if="!interrupted" :key="game.owner + '/' + workspace" :host="workspaceBody" />
         </template>
       </dialog>
     </template>

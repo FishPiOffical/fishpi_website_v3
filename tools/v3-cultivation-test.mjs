@@ -375,10 +375,67 @@ await assert.rejects(readCultivation, e => e.code === 'invalid_response')
 delete fixture.world.companion
 delete fixture.world.groveJournal
 
+const batch = { action: 'refine', realm: 0, pill: 'qi', grade: 1 }
+const product = { realm: 0, pill: 'qi', grade: 3, quantity: 1 }
+const refineReceipt = { action: 'refine', ...product, cost: { catalystGrade: 1 }, message: '炼成炼气阶·极品聚气丹' }
+const furnaceKeys = []
+let furnaceReply = () => refineReceipt
+globalThis.cultivationTest.request = async (path, init) => {
+  if (path !== '/api/v3/me/cultivation/refine') return requestState(path, init)
+  furnaceKeys.push(init.headers['Idempotency-Key'])
+  return { code: 0, data: await furnaceReply() }
+}
+const late = Promise.withResolvers()
+furnaceReply = () => late.promise
+const started = game.submit(batch)
+assert.equal(game.refining, true)
+await game.submit(batch)
+assert.equal(furnaceKeys.length, 1)
+late.reject(new ApiError('回执丢失', 0, 'offline'))
+await started
+assert.equal(game.refining, false)
+assert.equal(game.refined, null)
+assert.ok(game.pending)
+furnaceReply = () => refineReceipt
+failRead = true
+await game.retry()
+assert.deepEqual(furnaceKeys, Array(2).fill(furnaceKeys[0]))
+assert.deepEqual(game.refined, product, '展示成品的品质，输入的精制药引是另一种物品')
+assert.equal(game.pending, null, '开炉已经确认，库存读取失败不重复扣料')
+failRead = false
+await game.load()
+assert.deepEqual(game.state.inventory, [], '历史回执不写进当前库存')
+assert.deepEqual(game.refined, product)
+
+furnaceReply = () => ({ action: 'refine', message: '炼丹完成' })
+await game.submit(batch)
+assert.equal(game.message, '炼丹完成')
+assert.equal(game.refined, null, '旧端只有文字时不借用上一炉的品质')
+assert.equal(game.pending, null)
+const { writeCultivation, writeCultivationReceipt } = await import(api)
+assert.equal(await writeCultivation(batch, 'text'), '炼丹完成')
+furnaceReply = () => ({ message: '完成' })
+await assert.rejects(() => writeCultivationReceipt(batch, 'no-action'), e => e.code === 'invalid_response')
+for (const bad of [{ pill: 'guard' }, { grade: undefined }, { grade: '3' }, { grade: 4 },
+  { realm: 1 }, { quantity: 0 }, { quantity: 1.5 }, { action: 'synthesize' }]) {
+  furnaceReply = () => ({ ...refineReceipt, ...bad })
+  await assert.rejects(() => writeCultivationReceipt(batch, 'bad'), e => e.code === 'invalid_response')
+}
+furnaceReply = () => ({ ...refineReceipt, grade: null })
+await game.submit(batch)
+assert.ok(game.pending, '损坏的成品回执保留原键供核对')
+assert.equal(game.refined, null)
+furnaceReply = () => refineReceipt
+await game.retry()
+assert.equal(furnaceKeys.at(-1), furnaceKeys.at(-2))
+assert.deepEqual(game.refined, product)
+globalThis.cultivationTest.request = requestState
+
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })
 auth.account = { oId: 'second' }
 assert.equal(game.pending, null)
+assert.equal(game.refined, null, '换号清除上个玩家的成品')
 assert.equal(game.state, null)
 delayWrite.resolve()
 await old

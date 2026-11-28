@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+import { mock } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+
+const { window } = new JSDOM('<dialog open><section></section><div id="mount"></div></dialog>', { pretendToBeVisual: true })
+for (const name of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController']) {
+  globalThis[name] = window[name]
+}
+globalThis.innerWidth = 320
+globalThis.innerHeight = 240
+const { createApp, h, nextTick, ref, shallowRef } = await import('vue')
+const path = new URL('../src/components/cultivation/CultivationItemHint.vue', import.meta.url).pathname
+const Hint = (await import(await moduleFrom(path))).default
+const dialog = document.querySelector('dialog')
+const host = shallowRef(dialog.querySelector('section')), owner = ref('甲')
+const writes = []
+dialog.addEventListener('click', event => writes.push(event.type))
+dialog.addEventListener('change', event => writes.push(event.type))
+let escaped = 0
+dialog.addEventListener('keydown', event => { if (event.key === 'Escape') escaped++ })
+
+function fixtures(parent, who) {
+  const button = document.createElement('button')
+  button.dataset.itemName = who + '的青狼牙'
+  button.setAttribute('aria-description', '基础掉落')
+  const icon = button.appendChild(document.createElement('span'))
+  const label = document.createElement('label')
+  label.dataset.itemName = who + '的药引'
+  const radio = label.appendChild(document.createElement('input'))
+  radio.type = 'radio'
+  radio.setAttribute('aria-description', '成丹保底中品')
+  parent.append(button, label)
+  // jsdom 没有排版。用右下角的两个实物检查翻边，仅已挂载的可见触发点有几何信息。
+  for (const el of [button, label]) {
+    el.getBoundingClientRect = () => new window.DOMRect(240, 178, 68, 35)
+    el.getClientRects = () => el.isConnected && !el.closest('[hidden],dialog:not([open])') ? [el.getBoundingClientRect()] : []
+  }
+  return { button, icon, radio }
+}
+const tip = () => dialog.querySelector('[role="tooltip"]')
+const heading = () => tip().querySelector('strong')?.textContent
+const pointer = (el, type, relatedTarget = null) => el.dispatchEvent(new window.PointerEvent(type, {
+  bubbles: true, pointerType: 'mouse', relatedTarget,
+}))
+const escape = el => el.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+async function flush() { await nextTick(); await new Promise(resolve => setImmediate(resolve)); await nextTick() }
+async function settleHover() { mock.timers.tick(1000); await flush() }
+function hidden() {
+  assert.equal(tip().style.display, 'none')
+  assert.equal(tip().textContent, '')
+}
+
+const first = fixtures(host.value, owner.value)
+const app = createApp(() => h(Hint, { host: host.value, key: owner.value }))
+app.mount('#mount')
+mock.timers.enable({ apis: ['setTimeout'] })
+try {
+  await flush()
+  hidden()
+  tip().getBoundingClientRect = () => new window.DOMRect(0, 0, 128, 64)
+  pointer(first.icon, 'pointerover')
+  pointer(first.icon, 'pointerout', first.radio)
+  pointer(first.radio, 'pointerover', first.icon)
+  await settleHover()
+  assert.equal(heading(), '甲的药引', '快速移过物品只应打开最后一个')
+  assert.ok(tip().textContent.includes('成丹保底中品'), '读取标签内原生控件的描述')
+  const left = parseFloat(tip().style.left), top = parseFloat(tip().style.top)
+  assert.ok(left >= 0 && left + 128 <= innerWidth && top >= 0 && top + 64 <= 178, '右下方的提示向上展开并留在视口内')
+
+  first.button.focus()
+  await flush()
+  assert.equal(heading(), '甲的青狼牙')
+  assert.equal(escape(first.button), false)
+  await flush()
+  hidden()
+  assert.equal(escaped, 0, '第一个 Escape 不应传到外层弹窗')
+  assert.equal(document.activeElement, first.button)
+  assert.equal(escape(first.button), true)
+  assert.equal(escaped, 1, '已无提示时 Escape 交给弹窗')
+
+  first.radio.focus()
+  await flush()
+  first.radio.setAttribute('aria-description', '成丹保底上品')
+  await flush()
+  assert.ok(tip().textContent.includes('成丹保底上品'), '刷新目录后更新当前悬停项')
+  first.radio.parentElement.remove()
+  await flush()
+  hidden()
+  assert.equal(first.radio.checked, false)
+
+  // 切换归属时即使旧宿主和旧按钮仍挂载，迟到的悬停也不能借用新身份。
+  pointer(first.icon, 'pointerover')
+  const newHost = dialog.insertBefore(document.createElement('section'), document.querySelector('#mount'))
+  const second = fixtures(newHost, '乙')
+  host.value = newHost
+  owner.value = '乙'
+  await flush()
+  pointer(first.icon, 'pointerover')
+  await settleHover()
+  hidden()
+  second.button.focus()
+  await flush()
+  assert.equal(heading(), '乙的青狼牙')
+  newHost.dispatchEvent(new window.Event('scroll'))
+  await flush()
+  hidden()
+  pointer(second.icon, 'pointerover')
+  await settleHover()
+  assert.equal(heading(), '乙的青狼牙')
+  app.unmount()
+  pointer(second.icon, 'pointerover')
+  await settleHover()
+  assert.equal(tip(), null)
+  assert.equal(escape(second.button), true, '卸载后旧监听不能继续截留 Escape')
+  assert.equal(escaped, 2)
+  assert.deepEqual(writes, [], '悬停、改选焦点及关闭说明不触发商品或装备操作')
+} finally {
+  mock.timers.reset()
+  window.close()
+}
+console.log('PASS 修仙物品悬停、原生控件聚焦、Escape 分层、节点更新与归属清理')
