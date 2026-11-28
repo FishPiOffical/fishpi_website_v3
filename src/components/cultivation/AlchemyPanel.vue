@@ -70,7 +70,7 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
               <summary>查看备料步骤</summary>
               <p v-if="preparation.commonNeeded">备齐所选药引还需{{ catalog.catalysts[0] }} {{ preparation.commonNeeded }} 份。</p>
               <ol v-if="preparation.steps.length"><li v-for="step in preparation.steps" :key="step.fromGrade">{{ catalog.catalysts[step.fromGrade] }} → {{ catalog.catalysts[step.fromGrade + 1] }}，合成 {{ step.count }} 次</li></ol>
-              <small v-if="preparation.hours">按本境巡猎每整小时的固定产出估算，灵植、兽材、药引和灵石同时积累。单次离线最多累计 {{ catalog.offlineHours }} 小时。{{ player.hunting ? '' : '当前巡猎已暂停，可在洞府开启。' }}</small>
+              <small v-if="preparation.hours">按本境巡猎每整小时的固定产出估算，灵植、兽材、药引和灵石同时积累。单次离线最多累计 {{ catalog.offlineHours }} 小时。{{ player.hunting ? '' : '历练已暂停，可去大地图选择地点出发。' }}</small>
             </details>
           </template>
           <small v-else-if="supplies">本炉的备料时间暂时无法估算。</small>

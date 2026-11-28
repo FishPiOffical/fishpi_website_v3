@@ -8,6 +8,7 @@ import RegionDrops from './RegionDrops.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
 import { faceDescription, outfitDye, playerLookFromGear, wornOutfit } from './paperDoll'
 import { dyeColor } from './itemArt'
+import { formatDateTime } from '@/utils/time'
 
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
@@ -34,14 +35,9 @@ function inspectTile(x: number, y: number) {
   if (inspecting.value) selectedTile.value = { x, y }
 }
 watch([() => props.mode, () => world.value.region], () => setInspection(false))
-const regionalEncounters = computed(() => world.value.encounterJournal !== undefined && region.value?.encounter !== undefined)
-const localPages = computed(() => {
-  if (regionalEncounters.value) return world.value.encounterJournal?.filter(page => page.region === world.value.region)
-  if (world.value.region === 0) return world.value.groveJournal
-})
-const exploreLocked = computed(() => props.locked || world.value.daily.explore >= props.catalog.world.limits.explore
-  || props.player.serverNow < world.value.nextExploreAt)
-const activeMonsters = computed(() => world.value.monsters.filter(m => m.x === world.value.x && m.y === world.value.y))
+const boss = computed(() => world.value.monsters.find(m => m.target === 'elite'))
+const canFeedBoss = computed(() => props.player.expedition?.path === 'scent'
+  && !!world.value.companion && props.player.expedition.companion?.id === world.value.companion.id)
 const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === world.value.region))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const guildName = ref(''), themeId = ref(0), joinId = ref('')
@@ -64,17 +60,34 @@ const gatherStatus = computed(() => {
   return ''
 })
 const selectedMode = ref<'reward' | 'assist'>('reward'), feed = ref(false), craftRealm = ref(props.player.realm)
-watch(() => [world.value.region, ...activeMonsters.value.map(m => m.target + m.generation)].join('/'), () => {
+watch([() => world.value.region, () => boss.value?.generation], () => {
   selectedMode.value = 'reward'
   feed.value = false
 })
+watch([() => world.value.companion?.id, () => props.player.expedition?.companion?.id], () => { feed.value = false })
 watch(() => world.value.region, id => { destination.value = id })
 const collectionOwned = computed(() => world.value.collection.some(item => item.realm === craftRealm.value && item.theme === world.value.guild?.theme))
 const guildTheme = computed(() => props.catalog.world.themes.find(t => t.id === world.value.guild?.theme))
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
-function attack(m: CultivationState['world']['monsters'][number], seal?: 'attack' | 'guard') {
-  emit('command', { action: 'attack', region: world.value.region, target: m.target, generation: m.generation,
-    ...(seal ? {seal} : {}), mode: m.mode ?? selectedMode.value, feed: feed.value && !m.countered && world.value.fusion.pet && props.player.food > 0 })
+function rewardItems(regionId: number, reward: CultivationCatalog['world']['regions'][number]['ordinaryLoot']) {
+  const realm = tier(regionId)
+  const items: [string, number][] = [
+    [realm?.herbName ?? '灵植', reward.herb], [realm?.beastName ?? '兽材', reward.beast],
+    ...reward.catalysts.map((count, grade): [string, number] => [props.catalog.catalysts[grade] ?? '药引', count]),
+    ['灵石', reward.stones], ['灵宠兽粮', reward.food],
+  ]
+  return items.filter(([, count]) => count > 0).map(([name, count]) => name + ' × ' + count.toLocaleString('zh-CN')).join('、')
+}
+function joinBoss() {
+  const m = boss.value
+  if (props.locked || !m || m.autoBattle !== false || m.hp <= 0) return
+  emit('command', { action: 'boss-join', region: world.value.region, generation: m.generation,
+    mode: m.mode ?? selectedMode.value, feed: canFeedBoss.value && feed.value && !m.countered && props.player.food > 0 })
+}
+function useSeal(seal: 'attack' | 'guard') {
+  const m = boss.value
+  if (props.locked || !m?.autoBattle || m.charge !== 4) return
+  emit('command', { action: 'attack', region: world.value.region, target: 'elite', generation: m.generation, seal })
 }
 function travel(x: number, y: number, region = world.value.region) {
   emit('command', { action: 'travel', x, y, region })
@@ -88,7 +101,7 @@ function enterRegion() {
 <template>
   <div v-if="mode === '大地图' && region" class="cult-split">
     <section class="cult-panel">
-      <h2>{{ region.name }}</h2>
+      <h2>{{ previewRegion?.name ?? region.name }}</h2>
       <form class="cult-inline" @submit.prevent="enterRegion"><label>历练区域<select ref="regionPicker" v-model="destination">
         <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id">{{ r.name }} · {{ tier(r.id)?.name }}{{ r.id > player.realm ? '（未解锁）' : '' }}</option>
       </select></label><button :disabled="locked || destination === region.id || destination > player.realm">进入区域</button></form>
@@ -96,88 +109,93 @@ function enterRegion() {
         <img :src="'/images/cultivation/map-' + destination + '.webp'" width="256" height="256" alt="">
         <div><strong>{{ previewRegion.name }}</strong><small>{{ tier(destination)?.name }}解锁 · 区域预览</small></div>
       </div>
+      <RegionExplore v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked"
+        :initial-path="initialRegion === destination ? initialPath : undefined" @command="emit('command', $event)" />
       <RegionDrops :catalog="catalog" :region-id="destination" />
       <button type="button" @click="emit('show-trip', destination, 'foot')">查看{{ previewRegion?.name }}驿站路线</button>
       <p v-if="previewSeed && destination !== world.region">{{ catalog.world.regions.find(r => r.id === destination)?.name }}染种 · {{ previewSeed.name }}可培育「{{ itemName(previewSeed.dye) || previewSeed.dye }}」。</p>
-      <div class="map-toolbar">
-        <span>当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}）</span>
-        <div class="map-modes" role="group" aria-label="地图操作">
-          <button type="button" :aria-pressed="!inspecting" @click="setInspection(false)">地块移动</button>
-          <button type="button" :aria-pressed="inspecting" @click="setInspection(true)">查看道友</button>
+      <template v-if="destination === world.region">
+        <div class="map-toolbar">
+          <span>当前位置（{{ world.x + 1 }}，{{ world.y + 1 }}）</span>
+          <div class="map-modes" role="group" aria-label="地图操作">
+            <button type="button" :aria-pressed="!inspecting" @click="setInspection(false)">地块移动</button>
+            <button type="button" :aria-pressed="inspecting" @click="setInspection(true)">查看道友</button>
+          </div>
         </div>
-      </div>
-      <p class="map-hint">{{ !inspecting ? '点选地块移动。' : world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
-      <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
-        :inspect="inspecting" :selected-tile="selectedTile" @inspect="inspectTile"
-        :look="playerLook" :dye="playerDye" @move="travel" />
-      <section v-if="inspecting && selectedTile" class="tile-visitors" aria-label="地块道友">
-        <h3 aria-live="polite">地块（{{ selectedTile.x + 1 }}，{{ selectedTile.y + 1 }}） · {{ visitorsAtTile.length }} 位道友</h3>
-        <p v-if="!visitorsAtTile.length">这块地上暂时没有其他道友。</p>
-        <ul v-else class="visitor-cards">
-          <li v-for="(p, i) in visitorsAtTile" :key="i">
-            <strong>{{ p.name }}</strong>
-            <CultivationLook large :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" />
-            <small v-if="p.paperDoll?.face">{{ faceDescription(p.paperDoll.face) }}</small>
-          </li>
-        </ul>
-      </section>
-      <p>{{ region.source }}</p>
-      <div v-if="seed" class="seed-gather"><img :src="'/images/cultivation/seed-' + seed.region + '.webp'" width="56" height="56" loading="lazy" alt=""><p>{{ seed.name }} · 染方「{{ itemName(seed.dye) || seed.dye }}」<span v-if="gatherStatus"> · {{ gatherStatus }}</span></p>
-        <button :disabled="locked || !!gatherStatus" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
-      </div>
-      <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
-        普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
-      <template v-if="destination !== world.region">
-        <p v-if="world.encounterJournal !== undefined && previewRegion?.encounter">进入{{ previewRegion.name }}后可探索「{{ previewRegion.encounter.footprints }}」或携宠走「{{ previewRegion.encounter.scent }}」。</p>
-      </template>
-      <RegionExplore v-else-if="localPages !== undefined"
-        :key="world.region + '/' + (world.companion?.id ?? '')" :pet="world.companion ?? null"
-        :initial-path="initialRegion === world.region ? initialPath : undefined"
-        :area="region" :pages="localPages" :regional="regionalEncounters" :locked="exploreLocked"
-        @command="emit('command', $event)" />
-      <button v-else class="cult-primary" :disabled="exploreLocked" @click="emit('command', { action: 'explore' })">探索当前地块</button>
-      <small v-if="world.nextExploreAt > player.serverNow">下次探索 {{ new Date(world.nextExploreAt).toLocaleTimeString('zh-CN') }}</small>
-      <template v-for="m in activeMonsters" :key="m.target">
-        <div class="encounter-enemy">
-          <img v-if="['normal','elite'].includes(m.target)" :src="'/images/cultivation/monster-' + region.id + '-' + m.target + '.webp'" width="84" height="84" loading="lazy" alt="">
-          <div><strong>{{ m.name }}</strong><small>{{ m.target === 'elite' ? '区域精英' : '普通魔兽' }} · 气血 {{ m.hp }} / {{ m.maxHp }}</small>
-            <progress :value="m.hp" :max="m.maxHp" :aria-label="m.name + '气血'"></progress></div>
+        <p class="map-hint">{{ !inspecting ? '点选地块移动。' : world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
+        <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
+          :inspect="inspecting" :selected-tile="selectedTile" :roaming="player.hunting && player.expedition?.region === region.id || boss?.autoBattle" @inspect="inspectTile"
+          :look="playerLook" :dye="playerDye" @move="travel" />
+        <section v-if="inspecting && selectedTile" class="tile-visitors" aria-label="地块道友">
+          <h3 aria-live="polite">地块（{{ selectedTile.x + 1 }}，{{ selectedTile.y + 1 }}） · {{ visitorsAtTile.length }} 位道友</h3>
+          <p v-if="!visitorsAtTile.length">这块地上暂时没有其他道友。</p>
+          <ul v-else class="visitor-cards">
+            <li v-for="(p, i) in visitorsAtTile" :key="i">
+              <strong>{{ p.name }}</strong>
+              <CultivationLook large :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" />
+              <small v-if="p.paperDoll?.face">{{ faceDescription(p.paperDoll.face) }}</small>
+            </li>
+          </ul>
+        </section>
+        <p>{{ region.source }}</p>
+        <div v-if="seed" class="seed-gather"><img :src="'/images/cultivation/seed-' + seed.region + '.webp'" width="56" height="56" loading="lazy" alt=""><p>{{ seed.name }} · 染方「{{ itemName(seed.dye) || seed.dye }}」<span v-if="gatherStatus"> · {{ gatherStatus }}</span></p>
+          <button :disabled="locked || !!gatherStatus" @click="emit('command',{action:'garden-gather',region:seed.region})">采集{{ seed.name }}染种</button>
         </div>
-        <template v-if="m.hp > 0">
-          <p v-if="m.mode">本场已选{{ m.mode === 'reward' ? '领奖' : '助战' }}。</p>
-          <fieldset v-else class="cult-choices"><legend>首次出手后锁定本场选择</legend>
-            <label><input v-model="selectedMode" type="radio" :name="'loot-' + m.target" value="reward">领奖</label>
-            <label><input v-model="selectedMode" type="radio" :name="'loot-' + m.target" value="assist">助战（放弃本场奖励）</label>
-          </fieldset>
-          <small v-if="world.daily[m.target === 'elite' ? 'elite' : 'normal'] >= catalog.world.limits[m.target === 'elite' ? 'elite' : 'normal']">此类魔兽的今日领奖次数已用完，仍可助战。</small>
-          <p v-if="m.fed">灵宠已进食，本场首次反击已减伤。</p>
-          <label v-else-if="world.fusion.pet && !m.countered" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food">首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</label>
-        </template>
-        <p v-if="m.mode && m.technique">本场战技 · {{ itemName(m.technique) }}（已出招 {{ m.hits }} 次、遭反击 {{ m.counters }} 次）<span v-if="m.technique==='tide-seal'"> · 蓄力 {{ m.charge }}/4</span></p>
-        <div v-if="m.technique==='tide-seal' && m.charge===4 && m.hp>0" class="cult-actions">
-          <button :disabled="locked || player.serverNow < world.nextAttackAt" @click="attack(m,'attack')">放印出击</button>
-          <button :disabled="locked || player.serverNow < world.nextAttackAt" @click="attack(m,'guard')">结印护身</button>
-        </div>
-        <button :disabled="locked || player.serverNow < world.nextAttackAt || m.hp <= 0" @click="attack(m)">攻击{{ m.name }}</button>
-        <small v-if="!m.hp">再次出现于 {{ new Date(m.respawnAt).toLocaleTimeString('zh-CN') }}</small>
+        <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
+          普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
+        <section v-if="boss" aria-labelledby="cultivation-boss">
+          <div class="encounter-enemy">
+            <img :src="'/images/cultivation/monster-' + region.id + '-elite.webp'" width="84" height="84" loading="lazy" alt="">
+            <div><h3 id="cultivation-boss" tabindex="-1">{{ boss.name }}</h3>
+              <small v-if="boss.hp">区域首领 · 地块（{{ boss.x + 1 }}，{{ boss.y + 1 }}） · 气血 {{ boss.hp }} / {{ boss.maxHp }}</small>
+              <small v-else>再次现身于 {{ formatDateTime(boss.respawnAt) }}</small>
+              <progress :value="boss.hp" :max="boss.maxHp" :aria-label="boss.name + '气血'"></progress></div>
+          </div>
+          <template v-if="boss.hp > 0 && boss.autoBattle !== undefined">
+            <p v-if="boss.mode">本场已选{{ boss.mode === 'reward' ? '领奖' : '帮道友打' }}。</p>
+            <fieldset v-else class="cult-choices"><legend>本场首领奖励</legend>
+              <label><input v-model="selectedMode" type="radio" name="boss-loot" value="reward">按贡献领奖</label>
+              <label><input v-model="selectedMode" type="radio" name="boss-loot" value="assist">帮道友打（放弃本场奖励）</label>
+            </fieldset>
+            <small v-if="world.daily.elite >= catalog.world.limits.elite">今日首领奖励已领完，仍可参战。</small>
+            <p v-if="boss.fed">灵宠已进食，本场首次反击已减伤。</p>
+            <label v-else-if="canFeedBoss && !boss.countered && !boss.autoBattle" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food">首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</label>
+            <template v-if="boss.autoBattle">
+              <p>正在自动迎战，已出招 {{ boss.hits }} 次、遭反击 {{ boss.counters }} 次。离开地图后仍会出招。</p>
+              <p v-if="boss.technique">本场战技 · {{ itemName(boss.technique) }}<span v-if="boss.technique === 'tide-seal'"> · 蓄力 {{ boss.charge }}/4</span></p>
+              <div v-if="boss.technique === 'tide-seal' && boss.charge === 4" class="cult-actions">
+                <button :disabled="locked || !!boss.queuedSeal" @click="useSeal('attack')">放印出击</button>
+                <button :disabled="locked || !!boss.queuedSeal" @click="useSeal('guard')">结印护身</button>
+              </div>
+              <small v-if="boss.queuedSeal">下一击将{{ boss.queuedSeal === 'attack' ? '放印出击' : '结印护身' }}。</small>
+              <button :disabled="locked" @click="emit('command', { action: 'boss-leave' })">撤离首领战</button>
+            </template>
+            <button v-else type="button" class="cult-primary" :disabled="locked" @click="joinBoss">前往迎战</button>
+          </template>
+        </section>
       </template>
     </section>
     <section class="cult-panel">
-      <h2>同图道友</h2>
+      <details v-if="player.expedition"><summary>历练见闻（遇怪 {{ player.expedition.battles }} 次，奇遇 {{ player.expedition.encounters }} 次）</summary>
+        <p v-if="!player.expedition.recent.length">还没有历练见闻。</p>
+        <ol v-else class="cult-list"><li v-for="entry in [...player.expedition.recent].reverse()" :key="entry.at + '/' + entry.kind">
+          <div><small>{{ catalog.world.regions.find(r => r.id === entry.region)?.name }} · {{ entry.kind === 'battle' ? '遇怪' : '奇遇' }} · {{ formatDateTime(entry.at) }}</small>
+            {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+            <small v-if="entry.reward">{{ rewardItems(entry.region, entry.reward) }}</small></div>
+        </li></ol>
+      </details>
+      <h2>{{ region.name }}道友</h2>
       <p v-if="!world.nearby.length">附近暂时没有其他道友。</p>
       <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" /></details></li></ul>
       <details v-if="world.recent.length"><summary>近期历练收获</summary>
         <ul class="cult-list"><li v-for="(event, i) in [...world.recent].reverse()" :key="i">
-          <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · 灵石 {{ event.stones }}</small>
-            <small v-if="event.herb">{{ tier(event.realm)?.herbName }} × {{ event.herb }}</small>
-            <small v-if="event.beast">{{ tier(event.realm)?.beastName }} × {{ event.beast }}</small>
-            <small v-if="event.legacyMain">旧主材 × {{ event.legacyMain }}</small><small v-if="event.food">灵宠兽粮 × {{ event.food }}</small>
-            <small v-for="(count, grade) in event.catalysts" :key="grade"><template v-if="count">{{ catalog.catalysts[grade] }} × {{ count }}</template></small>
+          <div>{{ event.event }}<small>{{ tier(event.realm)?.name }}阶 · {{ rewardItems(event.realm, event) }}</small>
+            <small v-if="event.legacyMain">旧主材 × {{ event.legacyMain }}</small>
           </div>
         </li></ul>
       </details>
       <h3>游园助力</h3>
-      <ul class="cult-list"><li><RouterLink :to="{ path: '/pets', query: { region: destination } }">洞府灵宠</RouterLink><span>{{ world.fusion.pet ? '攻击提高 10%' : '尚未助战' }}</span></li>
+      <ul class="cult-list"><li><RouterLink :to="{ path: '/pets', query: { region: destination } }">洞府灵宠</RouterLink><span>{{ world.companion ? '携宠历练时攻击提高 10%' : '独行也可历练' }}</span></li>
         <li><RouterLink :to="{ path: '/parking', query: { region: destination } }">车库</RouterLink><span>{{ world.fusion.garage ? '探索间隔缩至 15 分钟' : '尚无出行加成' }}</span></li>
         <li><RouterLink :to="{ path: '/partners', query: { region: destination } }">经营搭子</RouterLink><span>{{ world.fusion.partners ? '每次有奖探索多得 1 份灵植' : '尚无采集加成' }}</span></li></ul>
     </section>

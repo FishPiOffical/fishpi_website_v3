@@ -37,20 +37,25 @@ const look = await moduleFrom(source('CultivationLook.vue'), art)
 const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
   ...art, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+  './RegionExplore.vue': await moduleFrom(source('RegionExplore.vue')),
+  '@/utils/time': await moduleFrom(new URL('../src/utils/time.ts', import.meta.url).pathname),
 }))).default
-const regions = ['青竹谷', '云栖山'].map((name, id) => ({ id, name, width: 5, height: 5 }))
+const regions = ['青竹谷', '云栖山', '赤霞岭', '碧落泽', '流光原', '太虚境', '星罗海', '九霄台', '天门墟'].map((name, id) => ({ id, name, width: 5, height: 5 }))
 const catalog = {
-  world: { regions, themes: [], limits: { normal: 6, elite: 2, explore: 3 } }, realms: [],
+  world: { regions, themes: [], limits: { normal: 6, elite: 2, explore: 3 } },
+  catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'],
+  realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙' }, { id: 1, herbName: '卧云芝', beastName: '云纹灵骨' }],
   gear: { items: [{ id: 'fisher', name: '烟波钓客' }] },
   journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
 }
+const trip = ref(undefined), hunting = ref(false), realm = ref(0)
 const actor = ref('A'), locked = ref(false), writes = []
 const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, fusion: {}, collection: [], recent: [] })
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
 const app = createApp({ render: () => h(WorldPanel, {
   key: actor.value, catalog, mode: '大地图', locked: locked.value,
-  player: { realm: 0, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
+  player: { realm: realm.value, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
   onCommand(input) { locked.value = true; writes.push(input) },
 }) })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
@@ -82,12 +87,14 @@ try {
     { x: 0, y: 1, name: '青禾', outfit: 'unknown-outfit', dye: '', paperDoll: null },
     { x: 0, y: 1, name: '轻帆', outfit: 'future-cloud', dye: '', paperDoll: null },
   ]
-  world.value = { ...world.value, nearby, monsters: [{ x: 2, y: 2, name: '竹影狼', target: 'normal', hp: 10, maxHp: 10 }] }
+  world.value = { ...world.value, nearby, monsters: [{ x: 2, y: 2, name: '碧鬃狼王', target: 'elite', hp: 48, maxHp: 480 },
+    { x: 4, y: 4, name: '竹影狼', target: 'normal', hp: 10, maxHp: 10 }] }
   await nextTick()
   const painted = (x,y) => tile(x,y).querySelectorAll('[data-avatar], img[src*="outfit-"]')
   assert.equal(painted(1,1).length, 2, '普通格最多画两位，人数仍包含其余道友')
   assert.equal(painted(2,2).length, 1, '自己与魔兽同格时仍给一位道友留出位置')
   assert.ok(tile(2,2).querySelector('img[src*="monster-"]'))
+  assert.equal(tile(4,4).querySelector('img[src*="monster-"]'), null, '旧响应中的普通怪也不会作为固定目标')
   assert.match(tile(1,1).textContent, /4\s*人/)
   assert.match(tile(2,2).textContent, /3\s*人/)
   assert.match(tile(0,1).textContent, /2\s*人/)
@@ -219,9 +226,62 @@ try {
   world.value={...world.value,region:1}; await update(2,2)
   assert.equal(animations.length,beforeRegion)
   assert.equal(listeners.size,1)
+
+  const depart = () => document.querySelector('.cult-choices').closest('form').querySelector('[type=submit]')
+  assert.equal(depart().disabled, true, '旧服务无历练能力时不可发新命令')
+  const pet = { id: '65', name: '阿团', species: 'yubingmiao' }
+  const boss = { target: 'elite', name: '云顶金猿', generation: 14, hp: 960, maxHp: 960,
+    x: 3, y: 1, autoBattle: false, hits: 0, counters: 0, charge: 0 }
+  trip.value = { region: 1, path: 'footprints', companion: null, feed: false, startedAt: 0,
+    battles: 0, encounters: 0, elapsedMs: 0, recent: [] }
+  world.value = { ...world.value, companion: pet, monsters: [boss] }
+  const pick = document.querySelector('.cult-inline select')
+  const choose = async id => { pick.value = String(id); pick.dispatchEvent(new window.Event('change')); await nextTick() }
+  await choose(8)
+  assert.equal(depart().disabled, true, '未解锁目的地只可浏览')
+  realm.value = 8
+  await nextTick()
+  for (const area of regions) {
+    await choose(area.id)
+    const solo = document.querySelector('input[value=footprints]')
+    solo.click(); await nextTick()
+    depart().click(); await nextTick()
+    assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: area.id, path: 'footprints' })
+    locked.value = false; await nextTick()
+  }
+  document.querySelector('input[value=scent]').click(); await nextTick()
+  depart().click(); await nextTick()
+  assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: 8, path: 'scent', petId: '65', feed: false })
+  locked.value=false; hunting.value=true
+  await nextTick()
+  modeButton('暂停历练').click(); await nextTick()
+  assert.deepEqual(writes.at(-1), { action: 'hunt', active: false })
+  locked.value=false; await choose(1)
+  const beforeBoss = writes.length
+  assert.ok(tile(boss.x, boss.y).getAttribute('aria-label').includes(boss.name))
+  assert.equal(writes.length, beforeBoss, '首领出现在地图上或预览地点不能替玩家参战')
+  modeButton('前往迎战').click(); await nextTick()
+  assert.deepEqual(writes.at(-1), { action: 'boss-join', region: 1, generation: 14, mode: 'reward', feed: false })
+  world.value = { ...world.value, monsters: [{ ...boss, autoBattle: true, mode: 'reward' }] }
+  locked.value = false; await nextTick()
+  modeButton('撤离首领战').click(); await nextTick()
+  assert.deepEqual(writes.at(-1), { action: 'boss-leave' })
+  trip.value.recent = [
+    { kind: 'battle', region: 0, at: 1, rewarded: true, message: '击退竹影狼', reward: {
+      herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0,
+    } },
+    { kind: 'encounter', region: 1, at: 2, rewarded: false, message: '旧日见闻' },
+  ]
+  await nextTick()
+  const log = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('历练见闻'))
+  assert.match(log.textContent, /青狼牙\s*×\s*4/)
+  assert.match(log.textContent, /灵石\s*×\s*100/)
+  assert.ok(!log.textContent.includes('云纹灵骨'), '查看另一地区时仍然按事件产地显示掉落')
+  assert.ok(log.textContent.includes('旧日见闻'))
+
 } finally {
   app.unmount()
   window.close()
 }
 assert.equal(listeners.size,0)
-console.log('PASS 地图同格道友装扮、只读查看、刷新清理、八方向移动与换号')
+console.log('PASS 九境出行、随机首领、实际掉落、同图道友、八方向移动与换号')

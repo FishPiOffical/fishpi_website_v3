@@ -150,6 +150,13 @@ function rewardMode(value: unknown) {
 }
 const readCompanion = fields({ id: string, name: string, species: string })
 const companion = (v: unknown) => v === null ? null : readCompanion(v)
+const trail = oneOf('footprints', 'scent')
+const expedition = fields({
+  region: natural, path: trail, companion, feed: boolean, startedAt: natural, elapsedMs: natural,
+  battles: natural, encounters: natural, recent: array(fields({
+    at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean, reward: optional(loot),
+  })),
+})
 const groveEntry = fields({ path: oneOf('footprints','scent'), title: string, story: string, at: natural, companion })
 function encounterJournal(value: unknown) {
   if (value === undefined) return undefined
@@ -167,7 +174,8 @@ function encounterJournal(value: unknown) {
 const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, paperDoll })),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
-    respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural })),
+    respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,
+    autoBattle: optional(boolean), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
   collection: array(fields({ realm: number, theme: number, name: string })),
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
@@ -215,7 +223,7 @@ const readState = fields({
   inventory: array(inventory), materials: array(materials), food: number, rubbings: array(fields({ realm: number, plain: number, color: number })),
   previews: array(preview), trial,
   buffs: fields({ spiritMs: number, treasureMs: number, spiritPct: number, treasurePct: number }), autoheal: fields({ grade: number, threshold: number }),
-  serverNow: number, world, recent: array(log),
+  serverNow: number, world, expedition: optional(expedition), recent: array(log),
 })
 function state(value: unknown) {
   const snapshot = readState(value)
@@ -241,10 +249,14 @@ export type CultivationInput =
   | { action: 'garden-gather' | 'garden-plant'; region: number }
   | { action: 'garden-harvest' }
   | { action: 'hunt'; active: boolean }
+  | { action: 'hunt'; active: true; region: number; path: 'footprints' }
+  | { action: 'hunt'; active: true; region: number; path: 'scent'; petId: string; feed: boolean }
   | { action: 'breakthrough'; realm: number; guard?: string; grade?: number }
   | { action: 'autoheal'; threshold: number; grade: number }
   | { action: 'travel'; region: number; x: number; y: number }
-  | { action: 'attack'; region: number; target: string; generation: number; mode: 'reward' | 'assist'; feed: boolean; seal?: 'attack' | 'guard' }
+  | { action: 'boss-join'; region: number; generation: number; mode: 'reward' | 'assist'; feed: boolean }
+  | { action: 'boss-leave' }
+  | { action: 'attack'; region: number; target: string; generation: number; mode?: 'reward' | 'assist'; feed?: boolean; seal?: 'attack' | 'guard' }
   | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
   | { action: 'guild-craft'; realm: number }
   | { action: 'explore' | 'guild-leave' }

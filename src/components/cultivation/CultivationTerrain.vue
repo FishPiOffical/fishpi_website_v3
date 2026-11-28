@@ -14,6 +14,7 @@ const props = defineProps<{
   dye?: string
   locked: boolean
   inspect?: boolean
+  roaming?: boolean
   selectedTile?: { x: number; y: number } | null
 }>()
 const emit = defineEmits<{ move: [x: number, y: number]; inspect: [x: number, y: number] }>()
@@ -22,7 +23,7 @@ const tiles = computed(() => {
   return Array.from({ length: area.width * area.height }, (_, i) => {
     const x = i % area.width, y = Math.floor(i / area.width)
     const here = x === world.x && y === world.y
-    const monster = world.monsters.find(m => m.x === x && m.y === y)
+    const monster = world.monsters.find(m => m.target === 'elite' && m.hp > 0 && m.x === x && m.y === y)
     const others = world.nearby.filter(p => p.x === x && p.y === y)
     const visitors = others.filter(p => p.paperDoll || outfitArtBase(p.outfit)).slice(0, here || monster ? 1 : 2)
     return { x, y, here, monster, others, visitors }
@@ -92,7 +93,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
     }
   }
   stopWalking()
-  if (!local) return
+  if (!local && !props.roaming) return
   const dx = x - fromX, dy = y - fromY
   const distance = Math.hypot(dx, dy)
   if (distance < 0.001) return
@@ -119,13 +120,13 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
         :aria-label="[tile.x + 1, tile.y + 1, tile.here ? '我在这里' : '', tile.monster?.name, tile.others.length ? tile.others.length + ' 位道友' : '', ...tile.others.map(p => p.name)].filter(Boolean).join('，')"
         :aria-pressed="inspect && tile.others.length ? selectedTile?.x === tile.x && selectedTile.y === tile.y : undefined"
         :disabled="inspect ? !tile.others.length : locked || tile.here" @click="choose(tile)">
-        <img v-if="tile.monster && ['normal','elite'].includes(tile.monster.target)" class="terrain-marker"
+        <img v-if="tile.monster" class="terrain-marker"
           :src="'/images/cultivation/monster-' + region.id + '-' + tile.monster.target + '.webp'" width="52" height="52" alt="">
         <span v-if="tile.visitors.length" class="visitors" :class="{ pair: tile.visitors.length > 1 }" aria-hidden="true">
           <CultivationLook v-for="(p, i) in tile.visitors" :key="i" marker
             :catalog="catalog" :paper-doll="p.paperDoll" :outfit="p.outfit" :dye="p.dye" />
         </span>
-        <span v-if="tile.monster" class="beast-label">{{ tile.monster.target === 'elite' ? '精英' : '魔兽' }}</span>
+        <span v-if="tile.monster" class="beast-label">首领</span>
         <span v-if="tile.others.length" class="visitor-label">{{ tile.others.length }} 人</span>
       </button>
     </div>

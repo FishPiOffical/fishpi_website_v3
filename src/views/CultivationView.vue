@@ -32,6 +32,11 @@ function openMap(region: number, path?: 'footprints' | 'scent') {
   mapPath.value = path
   tab.value = '大地图'
 }
+function viewBoss() {
+  if (!game.state) return
+  openMap(game.state.world.region)
+  void focusPanel('cultivation-boss')
+}
 function openTrip(region: number | undefined, path: string) {
   stationRegion.value = region
   stationRoute.value = path
@@ -64,9 +69,13 @@ const framed = computed(() => game.state?.journey.pages.find(p => p.region + '/'
 const locked = computed(() => game.busy || !!game.pending || game.loading || !!game.readError)
 const pollInterval = 15_000
 const huntInterval = 60_000
+const trip = computed(() => game.state?.expedition)
+const boss = computed(() => game.state?.world.monsters.find(m => m.target === 'elite'))
+const tripRegion = computed(() => game.catalog?.world.regions.find(r => r.id === trip.value?.region))
+const mapRegion = computed(() => game.catalog?.world.regions.find(r => r.id === game.state?.world.region))
 const backgroundInterval = computed(() => {
-  if (tab.value === '山海驿站') return pollInterval
-  if (game.state?.hunting && ['洞府', '丹房', '行囊'].includes(tab.value)) return huntInterval
+  if (tab.value === '山海驿站' || tab.value === '大地图' || boss.value?.autoBattle) return pollInterval
+  if (game.state?.hunting) return huntInterval
   return 0
 })
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -90,8 +99,8 @@ function schedule() {
   }
   const deadlines: number[] = []
   if (backgroundInterval.value) deadlines.push(state.serverNow + backgroundInterval.value)
-  if (tab.value === '大地图') deadlines.push(state.serverNow + pollInterval)
-  if (tab.value === '大地图') deadlines.push(state.world.nextAttackAt, state.world.nextExploreAt, ...state.world.monsters.map(m => m.respawnAt))
+  if (tab.value === '大地图' && boss.value?.autoBattle) deadlines.push(state.world.nextAttackAt)
+  if (boss.value?.respawnAt && (game.state?.hunting || tab.value === '大地图')) deadlines.push(boss.value.respawnAt)
   if (tab.value === '洞府') deadlines.push(state.trial.readyAt, state.journey.plot?.readyAt ?? 0)
   if (tab.value === '山海驿站') deadlines.push(...state.journey.incoming.map(i => i.expiresAt), state.journey.outgoing?.expiresAt ?? 0)
   const next = Math.min(...deadlines.filter(t => t > state.serverNow))
@@ -148,7 +157,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           sizes="(max-width: 760px) 100vw, 1100px" width="1600" height="640" fetchpriority="high" alt="">
         <div class="cult-hero-copy">
           <small>个人境界</small><h2>{{ game.state.ascended ? '飞升' : game.state.stageName }}</h2>
-          <span v-if="tab === '洞府' && game.state.world.companion">{{ game.state.world.companion.name }}在洞府陪伴你</span>
+          <span v-if="tab === '洞府' && game.state.hunting && trip">{{ trip.companion ? trip.companion.name + '与你同行' : '独行历练' }}</span>
+          <span v-else-if="tab === '洞府' && game.state.world.companion">{{ game.state.world.companion.name }}在洞府陪伴你</span>
           <span v-else-if="tab === '洞府' && game.state.world.companion === null">独自修行</span>
         </div>
         <div class="cult-resources">
@@ -162,16 +172,26 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <small>每日自然修为 {{ game.state.daily.toLocaleString() }} · 丹药加成已用 {{ realmPercent(game.state.bonusUsed, game.state.threshold) }}（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</small>
       </div>
       <nav class="cult-nav" aria-label="修仙玩法"><button v-for="name in tabs" :key="name" :aria-current="tab === name ? 'page' : undefined" @click="tab = name">{{ name }}</button></nav>
+      <section v-if="trip && (game.state.hunting || trip.elapsedMs || (tab !== '大地图' && boss?.hp && boss.autoBattle !== undefined))" class="cult-panel expedition-status" aria-label="外出历练状态">
+        <div v-if="game.state.hunting || trip.elapsedMs">
+          <strong>{{ tripRegion?.name }} · {{ game.state.hunting ? (trip.companion ? '携' + trip.companion.name + '历练中' : '独行历练中') : '历练已暂停' }}</strong>
+          <small>有效历练 {{ Math.floor(trip.elapsedMs / 3600000) }} 小时 {{ Math.floor(trip.elapsedMs / 60000) % 60 }} 分钟 · 遇怪 {{ trip.battles }} 次 · 奇遇 {{ trip.encounters }} 次</small>
+        </div>
+        <div v-if="tab !== '大地图' && boss?.hp && boss.autoBattle !== undefined">
+          <small>{{ mapRegion?.name }} · 地块（{{ boss.x + 1 }}，{{ boss.y + 1 }}）</small>
+          <button type="button" @click="viewBoss">{{ boss.autoBattle ? '查看首领战况' : '查看首领' }} · {{ boss.name }}</button>
+        </div>
+      </section>
       <div :key="game.owner">
         <template v-if="tab === '洞府'">
           <CultivationPath :catalog="game.catalog" :player="game.state" :locked="locked"
-            @hunt="game.submit({action:'hunt', active:true})" @recipe="guideAlchemy(false)" @inventory="(pill, grade) => guideAlchemy(true,pill,grade)"
+            @recipe="guideAlchemy(false)" @inventory="(pill, grade) => guideAlchemy(true,pill,grade)"
             @trial="focusPanel('cultivation-trial')" @map="openMap" @history="focusPanel('cultivation-history')" />
           <div class="cult-panel abode-look"><h2>我的洞府</h2><CultivationLook :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="game.state.gear.paperDoll" />
             <template v-if="framed"><h3>悬挂画页</h3><JourneyPage :page="framed" :catalog="game.catalog" /></template>
           </div>
           <GroveCompanion :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm" @visit="openMap" />
-          <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+          <TrialPanel :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @map="openMap" />
           <JourneyPanel garden @show-region="openMap" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
           <RealmHistory :catalog="game.catalog" :player="game.state" @collections="focusPanel('cultivation-collection-region')" />
           <CultivationAtlas :catalog="game.catalog" :player="game.state" @show-region="openMap" @show-trip="openTrip" @show-garden="focusPanel('cultivation-garden')" />
@@ -198,3 +218,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
   </main>
 </template>
 <style src="@/components/cultivation/cultivation.css"></style>
+<style scoped>
+.expedition-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+.expedition-status small { display: block; }
+</style>

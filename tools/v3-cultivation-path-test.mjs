@@ -71,7 +71,7 @@ async function openHome() {
 app.mount('#app')
 try {
   await nextTick()
-  assert.match(nextStep().textContent, /开启巡猎/)
+  assert.match(nextStep().textContent, /选择历练地点/)
   assert.equal(writes.length, 0)
   game.busy = true
   await nextTick()
@@ -80,7 +80,9 @@ try {
   game.busy = false
   await nextTick()
   await click(nextStep())
-  assert.deepEqual(writes, [{ action: 'hunt', active: true }])
+  assert.equal(document.querySelector('.cult-nav [aria-current=page]').textContent, '大地图')
+  assert.deepEqual(writes, [], '查看目的地不能直接开始历练')
+  await openHome()
   game.state.hunting = true
   await nextTick()
   assert.match(stepText(), /筑基丹.*2 个有效小时/)
@@ -88,7 +90,7 @@ try {
   assert.equal(document.activeElement.id, 'cultivation-recipe')
   assert.equal(document.activeElement.value, 'entry')
   assert.match(document.querySelector('.cost-shortfall').textContent, /灵石 200 枚/)
-  assert.equal(writes.length, 1, '聚焦丹方不可触发开炉')
+  assert.equal(writes.length, 0, '聚焦丹方不可触发开炉')
   await openHome()
   Object.assign(game.state.materials[0], { herb: 16, beast: 8 })
   game.state.stones = 800
@@ -185,7 +187,7 @@ try {
   await nextTick()
   assert.equal(document.querySelector('select[name=region]').value, '0', '无效目的地回到真实当前位置')
   assert.equal(document.querySelector('input[name=route]:checked').value, 'cart')
-  assert.equal(writes.length, 1, '其余入口只导航，不炼丹、不服丹、不移动或突破')
+  assert.equal(writes.length, 0, '其余入口只导航，不炼丹、不服丹、不移动或突破')
 
   // Switch back to an already open ascension trial. Each successful GET replaces the whole snapshot.
   game.catalog.realms = realms
