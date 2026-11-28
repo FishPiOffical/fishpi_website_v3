@@ -88,7 +88,7 @@ async function inspect(stack: Stack) {
   await nextTick()
   detail.value?.focus({ preventScroll: true })
 }
-// Only an explicit guide or kiln link should open a particular stack on arrival.
+// Direct links from the trial or kiln open the specified stack.
 watch([() => props.stockRealm, () => props.pill, () => props.grade], ([realm, pill, grade]) => {
   if (realm === undefined) return
   const index = pills.value.findIndex(s => s.realm === realm && s.pill === pill && s.grade === grade)

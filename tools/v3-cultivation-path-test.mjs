@@ -9,7 +9,6 @@ for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']
 const { createApp, nextTick, reactive, ref } = await import('vue')
 const { routeLocationKey } = await import('vue-router')
 const time = new URL('../src/utils/time.ts', import.meta.url).href
-const alchemyPreparation = new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href
 const features = 'src/components/cultivation/'
 const load = (name, aliases) => moduleFrom(features + name + '.vue', aliases)
 const art = new URL('../src/components/cultivation/itemArt.ts', import.meta.url).href
@@ -85,7 +84,6 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
   '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': stores }),
   '@/stores/cultivation': stores, '@/stores/auth': stores, '@/composables/usePageSeo': stores,
-  '@/components/cultivation/CultivationPath.vue': await load('CultivationPath', { './alchemyPreparation': alchemyPreparation, '@/utils/time': time }),
   '@/components/cultivation/RealmHistory.vue': await load('RealmHistory', { '@/utils/time': time }),
   '@/components/cultivation/CultivationAtlas.vue': atlas,
   '@/components/cultivation/CultivationJournal.vue': await load('CultivationJournal', { '@/utils/time': time }),
@@ -109,8 +107,8 @@ app.provide(siteDialogCountKey, overlays)
 const route = reactive({ fullPath: '/cultivation', query: {} })
 app.provide(routeLocationKey, route)
 app.component('RouterLink', { render: () => null })
-const nextStep = () => document.querySelector('.abode-next .cult-primary')
-const stepText = () => document.querySelector('.cult-path').textContent
+const homeButton = name => [...document.querySelectorAll('.abode-links button, .cult-nav button')].find(b => b.textContent.trim() === name)
+const enterTrial = () => click(homeButton('渡劫调息'))
 const row = (pill, grade = 0, realm = 0, quantity = 1) => ({ pill, grade, realm, quantity })
 const historyRows = () => [...document.querySelectorAll('#cultivation-history li')]
 async function click(button) {
@@ -125,7 +123,8 @@ async function openHome() {
 app.mount('#app')
 try {
   await nextTick()
-  assert.match(nextStep().textContent, /选择历练地点/)
+  assert.doesNotMatch(document.querySelector('.cultivation').textContent, /下一步修行|修行指引/)
+  assert.equal(document.querySelector('[aria-label*="修行指引"]'), null)
   assert.equal(writes.length, 0)
   const homeNav = [...document.querySelectorAll('.cult-nav button')]
   assert.deepEqual(homeNav.map(button => button.textContent.trim()).sort(),
@@ -136,29 +135,22 @@ try {
     await openHome()
   }
   assert.equal(writes.length, 0, '从洞府打开各处玩法只导航')
-  await click(document.querySelector('[aria-label="查看完整修行指引"]'))
-  const guide = document.querySelector('dialog[open] [aria-label="修行指引"]')
-  assert.match(guide.textContent, /独行或带灵宠/)
-  await click(guide.querySelector('.cult-primary'))
-  assert.equal(document.querySelector('dialog[open] #cult-workspace-title').textContent, '大地图')
-  await openHome()
-  game.busy = true
-  await nextTick()
-  await click(nextStep())
-  assert.equal(writes.length, 0, '已有命令时不能重复开启')
-  game.busy = false
-  await nextTick()
-  await click(nextStep())
-  assert.equal(document.querySelector('.cult-nav [aria-current=page]').textContent, '大地图')
-  assert.deepEqual(writes, [], '查看目的地不能直接开始历练')
-  await openHome()
+  game.state.world.monsters = [{ target: 'elite', name: '竹影狼王', hp: 100, autoBattle: false }]
   game.state.hunting = true
+  game.state.expedition = { region: 0, elapsedMs: 60000 }
   await nextTick()
-  assert.match(stepText(), /筑基丹.*2 个有效小时/)
-  await click(nextStep())
-  assert.equal(document.activeElement.id, 'cultivation-recipe')
-  assert.equal(document.activeElement.value, 'entry')
-  const currentRecipe = document.activeElement
+  const dispatchButton = text => [...document.querySelectorAll('.abode-dispatch button')].find(b => b.textContent.includes(text))
+  await click(dispatchButton('竹影狼王'))
+  assert.equal(document.querySelector('#map-destination').textContent, '0/boss/')
+  await openHome()
+  await click(dispatchButton('区域0'))
+  assert.equal(document.querySelector('#map-destination').textContent, '0/explore/')
+  await openHome()
+  assert.equal(writes.length, 0, '查看首领或历练状态不会迎战、停猎或改路线')
+  await click(homeButton('丹房'))
+  const currentRecipe = document.querySelector('.recipe-shelf input[value="entry"]')
+  await click(currentRecipe)
+  currentRecipe.focus()
   overlays.value = 2
   await nextTick()
   assert.equal(document.querySelector('dialog').open, false)
@@ -175,17 +167,17 @@ try {
   Object.assign(game.state.materials[0], { herb: 16, beast: 8 })
   game.state.stones = 800
   await nextTick()
-  assert.match(stepText(), /现有材料已够/)
+  await click(homeButton('丹房'))
+  await click(document.querySelector('.recipe-shelf input[value="entry"]'))
+  assert.equal(document.querySelector('.refine-action button').disabled, false, '材料齐全后可在丹房自行开炉')
+  await openHome()
 
   game.state.inventory = [row('entry', 0, 1), row('entry', 0, 0, 0), row('foreign-pill', 3), row('entry', 3), row('entry', 1)]
-  await nextTick()
-  assert.match(stepText(), /修至本境大圆满/)
   game.state.xp = 4000
   await nextTick()
-  await click(nextStep())
-  assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-1', '聚焦有库存的本境最低可用品质')
+  await click(homeButton('行囊'))
   const selectedStock = () => document.querySelector('[data-stock-key][aria-pressed=true]')?.dataset.stockKey
-  assert.equal(selectedStock(), '0-entry-1')
+  assert.equal(selectedStock(), undefined, '自行打开行囊时由玩家选丹')
   for (const grade of [1, 3]) {
     await click(document.querySelector(`button[data-stock-key="0-entry-${grade}"]`))
     const icon = document.getElementById('cultivation-stock-0-entry-' + grade).querySelector('.pill-icon')
@@ -204,28 +196,23 @@ try {
   for (const realm of realms) {
     Object.assign(game.state, { realm: realm.id, inventory: [row('entry', 2, realm.id)] })
     await nextTick()
-    assert.match(stepText(), new RegExp(names[realm.id + 1]))
-    assert.match(stepText(), new RegExp(realm.entryName))
+    await enterTrial()
+    const scene = document.querySelector('.trial-scene').textContent
+    assert.ok(scene.includes(names[realm.id + 1]))
+    assert.ok(scene.includes(realm.entryName))
+    await openHome()
   }
   game.state.realm = 0
   game.state.trial.opened = true
-  await nextTick()
-  await click(nextStep())
-  assert.equal(document.activeElement.id, 'cultivation-trial')
-  await openHome()
   Object.assign(game.state.trial, { readyAt: start + 12 * 3600000 })
   game.state.previews = [{ pill: 'recovery', grade: 1, usable: true, detail: '缩短调息' }]
   game.state.inventory = [row('recovery', 1, 1)]
   await nextTick()
-  assert.match(stepText(), /调息/)
-  assert.doesNotMatch(nextStep().textContent, /归元丹/)
+  await enterTrial()
+  assert.match(document.querySelector('#cultivation-trial').textContent, /调息中/)
+  assert.doesNotMatch(document.querySelector('.trial-guards header').textContent, /查看归元丹/)
   game.state.inventory.push(row('recovery', 1))
   await nextTick()
-  await click(nextStep())
-  assert.equal(document.activeElement.id, 'cultivation-stock-0-recovery-1')
-  await openHome()
-  await click([...document.querySelectorAll('.abode-links button')].find(b => b.textContent === '渡劫调息'))
-  assert.match(document.querySelector('#cultivation-trial').textContent, /调息中/)
   await click(document.querySelector('.trial-guards header button'))
   assert.equal(document.activeElement.id, 'cultivation-stock-0-recovery-1', '调息面板的归元丹入口定位到本境可服用的库存')
   await openHome()
@@ -289,7 +276,8 @@ try {
   game.state.ascended = true
   game.state.realmHistory = names.map((_, realm) => ({ realm, reachedAt: realm === 9 ? start : null }))
   await nextTick()
-  await click(nextStep())
+  await enterJournal()
+  await click(journalButton('九境历程'))
   assert.equal(document.activeElement, document.querySelector('#cultivation-history summary'))
   assert.equal(document.querySelector('#cultivation-history').open, true)
   assert.equal(historyRows()[9].querySelector('time').dateTime, new Date(start).toISOString())
@@ -320,16 +308,6 @@ try {
 
   await openHome()
   game.state = { ...player(), xp: 4000, hunting: true }
-  game.catalog.realms = realms.filter(r => r.id !== 1)
-  await nextTick()
-  assert.doesNotMatch(stepText(), /飞升/)
-  game.catalog.pills = []
-  await nextTick()
-  assert.match(stepText(), /目录没有提供/)
-  assert.doesNotMatch(nextStep().textContent, /丹方/)
-  await click(nextStep())
-  assert.equal(document.querySelector('.cult-nav [aria-current="page"]').textContent, '大地图')
-
   Object.assign(route, { query: { tab: 'station', route: 'pet', region: '7' }, fullPath: '/cultivation?tab=station&route=pet&region=7' })
   await nextTick()
   assert.equal(document.querySelector('.cult-nav [aria-current="page"]').textContent, '山海驿站')
@@ -351,7 +329,7 @@ try {
     options: [{ guard: 'violet', grade: 3, consumes: true, quantity: 1, bonus: 30, chance: 71 }],
   } }
   await openHome()
-  await click(nextStep())
+  await enterTrial()
   const panel = document.querySelector('dialog[open]')
   const odds = () => panel.querySelector('.trial-odds').textContent
   const guard = key => panel.querySelector('[aria-label="选择护劫丹"] button[data-guard-key="' + key + '"]')
@@ -796,4 +774,4 @@ try {
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府事务、修行手记与缺项直达、换画和收获、修行指引、选丹与渡劫保底、焦点导航、旧档及飞升历程')
+console.log('PASS 洞府事务、修行手记与缺项直达、换画和收获、洞府直达、选丹与渡劫保底、焦点导航、旧档及飞升历程')

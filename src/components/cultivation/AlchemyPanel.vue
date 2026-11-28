@@ -57,7 +57,7 @@ function refine() {
             <legend>丹方</legend>
             <div class="pill-grid">
               <label v-for="item in catalog.pills" :key="item.id" class="pill-tile" :data-item-name="pillName(item.id, player.realm)">
-                <input v-model="selected" :id="item.id === selected ? 'cultivation-recipe' : undefined"
+                <input v-model="selected"
                   type="radio" :name="recipeGroup" :value="item.id" :aria-description="cultivationPillDescription(catalog, item.id, player.realm)">
                 <PillIcon :pill="item.id" />
                 <span class="tile-name">{{ pillName(item.id, player.realm) }}</span>
