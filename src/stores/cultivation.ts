@@ -91,7 +91,10 @@ export const useCultivationStore = defineStore('cultivation', () => {
   }
   function submit(input: CultivationInput) {
     if (pending.value || busy.value || loading.value || readError.value || !state.value || !auth.isLoggedIn) return
-    pending.value = { input: { ...input }, key: profileOperationKey() }
+    const snapshot = input.action === 'gear-look' && 'face' in input && input.face
+      ? { ...input, face: { ...input.face } }
+      : { ...input }
+    pending.value = { input: snapshot, key: profileOperationKey() }
     message.value = ''
     uncertain = false
     return retry()

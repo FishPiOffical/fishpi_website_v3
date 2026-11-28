@@ -155,6 +155,12 @@ catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
 assert.equal(legacyCatalog.gear.faceOptions, undefined)
+assert.equal(legacyCatalog.gear.customFaceColors, undefined)
+catalog.gear.customFaceColors = true
+assert.equal((await readCultivationCatalog()).gear.customFaceColors, true)
+catalog.gear.customFaceColors = 'yes'
+await assert.rejects(readCultivationCatalog, e => e.code === 'invalid_response')
+delete catalog.gear.customFaceColors
 const faceOptions = {
   shape: ['oval', 'square', 'round', 'heart'], skin: ['wheat', 'fair', 'umber', 'honey', 'rose'],
   hair: ['knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave'], eyes: ['calm', 'keen', 'apricot', 'smile', 'peach'],
@@ -172,6 +178,39 @@ globalThis.cultivationTest.request = (path, init) => {
 const portraitState = await readCultivation()
 assert.deepEqual(portraitState.gear.paperDoll, look)
 assert.deepEqual(portraitState.world.nearby[0].paperDoll, look)
+globalThis.cultivationTest.request = requestState
+look.face.hairColor = '#F53207'
+look.face.irisColor = '#01CDBE'
+fixture.gear.face = look.face
+const colored = await readCultivation()
+const expectedFace = { ...look.face, hairColor: '#f53207', irisColor: '#01cdbe' }
+for (const face of [colored.gear.face, colored.gear.paperDoll.face, colored.world.nearby[0].paperDoll.face])
+  assert.deepEqual(face, expectedFace)
+for (const key of ['hairColor', 'irisColor']) {
+  for (const invalidColor of ['#abc', 'red', '#AA0011\n', null, 1]) {
+    look.face[key] = invalidColor
+    await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+  }
+  delete look.face[key]
+}
+delete fixture.gear.face
+
+const lookWrites = []
+globalThis.cultivationTest.request = (path, init) => {
+  if (init.method !== 'POST') return requestState(path, init)
+  assert.equal(path, '/api/v3/me/cultivation/gear-look')
+  lookWrites.push([init.headers['Idempotency-Key'], JSON.parse(init.body)])
+  if (lookWrites.length === 1) throw new ApiError('连接中断', 0, 'offline')
+  return { code: 0, data: { action: 'gear-look', message: '已保存纸娃娃装扮' } }
+}
+const draftFace = { ...look.face, hairColor: '#aa33cc', irisColor: null }
+await game.submit({ action: 'gear-look', ...look, face: draftFace })
+draftFace.hairColor = '#112233'
+await game.retry()
+assert.equal(game.pending, null)
+assert.equal(lookWrites.length, 2)
+assert.deepEqual(lookWrites[0][1], { ...look, face: { ...look.face, hairColor: '#aa33cc', irisColor: null } })
+assert.deepEqual(lookWrites[1], lookWrites[0])
 globalThis.cultivationTest.request = requestState
 catalog.gear.faceOptions = { ...faceOptions, hair: null }
 await assert.rejects(readCultivationCatalog, e => e.code === 'invalid_response')

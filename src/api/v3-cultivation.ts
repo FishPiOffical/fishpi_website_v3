@@ -52,11 +52,21 @@ function oneOf<const T extends readonly string[]>(...options: T) {
 const slot = oneOf('weapon','robe','relic','outfit','dye')
 const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden'), minRealm: natural, price: natural,
   revision: natural, requires: string, description: string, technique: string })
-const readFace = fields({ shape: oneOf('oval', 'square', 'round', 'heart'), skin: oneOf('wheat', 'fair', 'umber', 'honey', 'rose'),
+const faceChoices = fields({ shape: oneOf('oval', 'square', 'round', 'heart'), skin: oneOf('wheat', 'fair', 'umber', 'honey', 'rose'),
   hair: oneOf('knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave'), eyes: oneOf('calm', 'keen', 'apricot', 'smile', 'peach') })
+function readFace(value: unknown): CultivationFace {
+  const face: CultivationFace = faceChoices(value)
+  const row = record(value)
+  for (const field of ['hairColor', 'irisColor'] as const) {
+    const color = optionalHexColor(row[field])
+    if (color !== undefined) face[field] = color.toLowerCase()
+  }
+  return face
+}
 // A server can advertise additional art before this build has learned to draw it.
 const faceOptions = fields({ shape: array(string), skin: array(string), hair: array(string), eyes: array(string) })
-const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural, faceOptions: optional(faceOptions) })
+const gearDirectory = fields({ items: array(item), herb: natural, beast: natural, feeUnits: natural,
+  faceOptions: optional(faceOptions), customFaceColors: optional(boolean) })
 const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
 function readLook(value: unknown): CultivationPaperDoll {
   const layers = lookLayers(value)
@@ -67,11 +77,11 @@ const paperDoll = optional(value => value === null ? null : readLook(value))
 const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural })),
   equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string, paperDoll,
   face: optional(readFace) })
-function seedSwatch(value: unknown) {
+function optionalHexColor(value: unknown) {
   if (value === undefined) return undefined
   return typeof value === 'string' && value.length === 7 && /^#[0-9a-fA-F]{6}$/.test(value) ? value : invalid()
 }
-const readSeed = fields({ region: natural, name: string, dye: string, swatch: seedSwatch })
+const readSeed = fields({ region: natural, name: string, dye: string, swatch: optionalHexColor })
 const legacySeedColors = new Map([['mist-dye', '#87a9a2'], ['ember-dye', '#bb873e']])
 function seed(value: unknown) {
   const row = readSeed(value)
@@ -101,8 +111,10 @@ const battleReport = fields({ hits: natural, counters: natural, remainingHp: nat
 const spar = fields({ itemId: string, region: natural, target: string, monsterName: string, monsterHp: natural,
   current: battleReport, candidate: battleReport })
 export type CultivationGearSlot = ReturnType<typeof slot>
-export type CultivationFace = ReturnType<typeof readFace>
+type FaceColors<T> = { hairColor?: T; irisColor?: T }
+export type CultivationFace = ReturnType<typeof faceChoices> & FaceColors<string>
 export type CultivationPaperDoll = ReturnType<typeof lookLayers> & { face?: CultivationFace }
+type CultivationLookInput = ReturnType<typeof lookLayers> & { face?: ReturnType<typeof faceChoices> & FaceColors<string | null> }
 export type CultivationGearItem = ReturnType<typeof item>
 export type CultivationSpar = ReturnType<typeof spar>
 
@@ -220,7 +232,7 @@ export type CultivationInput =
   | { action: 'gear-buy'; item: string; revision: number; price: number }
   | { action: 'gear-forge' | 'gear-reforge'; item: string; realm: number }
   | { action: 'gear-equip'; slot: CultivationGearSlot; item: string }
-  | ({ action: 'gear-look' } & (CultivationPaperDoll | { reset: true }))
+  | ({ action: 'gear-look' } & (CultivationLookInput | { reset: true }))
   | { action: 'gear-attune'; item: string }
   | { action: 'trip-go'; region: number; route: string }
   | { action: 'trip-invite'; region: number; route: string; peer: string }

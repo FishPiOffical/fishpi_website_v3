@@ -4,7 +4,7 @@ import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>')
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
-const { createApp, h, nextTick, ref } = await import('vue')
+const { createApp, h, nextTick, reactive, ref } = await import('vue')
 const file = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
 const description = await moduleFrom(file('paperDoll.ts'))
 const directions = moduleUrl("export const avatarDirections = ['s','se','e','ne','n','nw','w','sw']")
@@ -13,14 +13,16 @@ const avatar = moduleUrl(`
   export default { props: ['look', 'dye', 'direction', 'walking'], setup: props => () => h('canvas', {
     'data-layers': ['robe','hat','basket','sword'].filter(key => props.look[key]).join(' '), 'data-dye': props.dye,
     'data-walking': String(!!props.walking), 'data-direction': props.direction,
+    'data-hair-color': props.look.face?.hairColor, 'data-iris-color': props.look.face?.irisColor,
   }) }
 `)
 const component = await moduleFrom(file('PaperDollWardrobe.vue'), {
   './CultivationAvatar.vue': avatar, './qAvatar': directions,
+  './faceColors': await moduleFrom(file('faceColors.ts')),
   './itemArt': await moduleFrom(file('itemArt.ts')), './paperDoll': description,
 })
 const Wardrobe = (await import(component)).default
-const catalog = { gear: { items: [{ id: 'fisher', name: '烟波钓客' }, { id: 'tide-sword', name: '潮生剑' }] }, journey: { seeds: [] } }
+const catalog = reactive({ gear: { items: [{ id: 'fisher', name: '烟波钓客' }, { id: 'tide-sword', name: '潮生剑' }] }, journey: { seeds: [] } })
 const startingGear = { equipped: { outfit: '', dye: '' }, owned: [], paperDoll: null }
 const gear = ref(startingGear), owner = ref('A'), locked = ref(false), commands = []
 const app = createApp({ render: () => h(Wardrobe, {
@@ -125,6 +127,45 @@ try {
   assert.match(hint(), /暂未开放这款面容/)
   await press('撤销试穿')
   assert.equal(button('保存装扮').disabled, false)
+  const colorInput = label => document.querySelector('input[type=color][aria-label="' + label + '"]')
+  async function tint(label, value) {
+    const input = colorInput(label)
+    input.value = value
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    await nextTick()
+  }
+  const portrait = () => document.querySelector('.face-mirror canvas').dataset
+  await tint('自选发色', '#197b90')
+  assert.equal(portrait().hairColor, '#197b90', '旧目录也可本地试色')
+  assert.equal(button('保存装扮').disabled, true)
+  assert.match(hint(), /暂未开放.*调色/)
+  catalog.gear.customFaceColors = true
+  await nextTick()
+  await choose('silver')
+  assert.equal(colorInput('自选发色').value, '#197b90', '更换发型沿用指定发色')
+  await press('眼神')
+  await tint('自选瞳色', '#ad769e')
+  await choose('keen')
+  assert.equal(portrait().irisColor, '#ad769e', '更换眼型保留瞳色')
+  const countBeforeSave = commands.length
+  await press('保存装扮')
+  assert.equal(commands.length, countBeforeSave + 1)
+  const colored = commands.at(-1).face
+  assert.deepEqual(colored, { shape: 'oval', skin: 'wheat', hair: 'silver', eyes: 'keen', hairColor: '#197b90', irisColor: '#ad769e' })
+  gear.value = { ...gear.value, paperDoll: { robe: true, hat: false, basket: false, sword: false, face: colored } }
+  await nextTick()
+  assert.equal(button('保存装扮').disabled, true, '写后回读了相同颜色')
+  await press('恢复原瞳色')
+  assert.equal(portrait().irisColor, undefined)
+  assert.equal(portrait().hairColor, '#197b90', '瞳色还原独立于发色')
+  await press('保存装扮')
+  assert.equal(commands.at(-1).face.irisColor, null, '显式清除覆盖色，旧版请求可继续省略颜色')
+  await press('撤销试穿')
+  assert.equal(portrait().irisColor, '#ad769e', '撤销以最后一次权威回读为准')
+  await press('发型')
+  await press('恢复原发色')
+  assert.equal(portrait().hairColor, undefined)
+  assert.equal(portrait().irisColor, '#ad769e')
 } finally {
   app.unmount()
   window.close()

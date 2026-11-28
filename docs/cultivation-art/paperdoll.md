@@ -1,6 +1,8 @@
 # 衣橱纸娃娃
 
-衣橱、大地图和分件装扮名片共用[人物组件](../../src/components/cultivation/CultivationAvatar.vue)。角色使用平滑曲线和分层上色绘制。脸型、肤色、发型、眉眼共可搭配 4 × 5 × 7 × 5 = 700 种面容。试衣镜、摘帽正面特写和捏脸选项都取当前角色的实际搭配。[衣橱造型一览](screens/illustrated-looks.webp) · [桌面衣橱](screens/illustrated-wardrobe.webp) · [手机衣橱](screens/illustrated-wardrobe-mobile.webp) · [地图实景](screens/illustrated-map.webp)
+衣橱、大地图和分件装扮名片共用[人物组件](../../src/components/cultivation/CultivationAvatar.vue)。四种脸型、五种肤色、七种发型和五种眼形可搭配出 700 种基础面容。每种发型都能自选发色，每种眼形都能单独设置瞳色。头发保留发丝高光，眼睛保留眼白和瞳仁。笑眼合起时收起虹膜，换回睁眼款就能看到所选瞳色。[衣橱选色实景](screens/face-colors.webp) · [正脸、斜脸与侧脸调整前后](screens/face-proportions.webp) · [衣橱造型一览](screens/illustrated-looks.webp)
+
+切换发型或眼形时沿用自选颜色。点「恢复原发色」或「恢复原瞳色」可单独恢复该款原画配色，再点「保存装扮」写入角色存档。旧存档直接使用原画配色。[桌面衣橱](screens/illustrated-wardrobe.webp) · [手机衣橱](screens/illustrated-wardrobe-mobile.webp) · [地图实景](screens/illustrated-map.webp)
 
 [头部画稿](../../src/components/cultivation/illustratedHead.ts)包含前、侧和后视图的发束、发饰与五官；[衣物画稿](../../src/components/cultivation/illustratedBody.ts)负责衣纹、配饰、前后遮挡和四肢步态。两者用同一套肤色绘制脸、颈与手。绘制以 256 × 256 为坐标，按显示密度输出。每个朝向有站姿和十二帧步态。在地图上服务器确认移动后才开始迈步，开启减少动态时直接到达。试衣镜的水榭背景使用独立 WebP。
 

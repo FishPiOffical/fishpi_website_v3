@@ -4,7 +4,8 @@ import type { CultivationCatalog, CultivationFace, CultivationInput, Cultivation
 import CultivationAvatar from './CultivationAvatar.vue'
 import { avatarDirections } from './qAvatar'
 import { dyeColor } from './itemArt'
-import { defaultCultivationFace, faceNames, paperDollDescription, playerLookFromGear, supportsFaceOption } from './paperDoll'
+import { defaultHairColor, defaultIrisColor } from './faceColors'
+import { defaultCultivationFace, faceColorSwatches, faceNames, paperDollDescription, playerLookFromGear, supportsFaceOption, type FaceFeature } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
@@ -23,7 +24,7 @@ const features = [
 ] as const
 const id = useId()
 const editorOpen = ref(true)
-const activeFeature = ref<keyof CultivationFace>('hair')
+const activeFeature = ref<FaceFeature>('hair')
 const saved = computed(() => props.gear.paperDoll)
 const current = computed(() => playerLookFromGear(props.gear))
 const facing = ref(avatarDirections.indexOf('sw'))
@@ -36,14 +37,21 @@ const draft = ref<CultivationPaperDoll | null>(null)
 const look = computed(() => draft.value ?? current.value)
 const face = computed(() => look.value.face ?? defaultCultivationFace)
 const currentFace = computed(() => current.value.face ?? defaultCultivationFace)
+const colorsChanged = computed(() => face.value.hairColor !== currentFace.value.hairColor || face.value.irisColor !== currentFace.value.irisColor)
 const changed = computed(() => pieces.some(({ key }) => look.value[key] !== current.value[key])
-  || features.some(({ key }) => face.value[key] !== currentFace.value[key]))
+  || features.some(({ key }) => face.value[key] !== currentFace.value[key]) || colorsChanged.value)
+const colorEditor = computed(() => {
+  if (activeFeature.value === 'hair') return { key: 'hairColor', label: '发色', natural: defaultHairColor(face.value.hair) } as const
+  if (activeFeature.value === 'eyes') return { key: 'irisColor', label: '瞳色', natural: defaultIrisColor(face.value.eyes) } as const
+  return null
+})
 const shade = computed(() => dyeColor(props.catalog, props.gear.equipped.dye))
 const owns = (item: string) => !item || props.gear.owned.some(owned => owned.id === item)
 const itemName = (item: string) => props.catalog.gear.items.find(i => i.id === item)?.name || item
 const missing = computed(() => [...new Set(pieces.filter(p => look.value[p.key] && !owns(p.unlock)).map(p => itemName(p.unlock)))])
 const unsupported = computed(() => features.some(({ key }) => !supportsFaceOption(props.catalog.gear.faceOptions, key, face.value[key])))
-const canSave = computed(() => saved.value !== undefined && !props.locked && !missing.value.length && !unsupported.value && (!saved.value || changed.value))
+const unsupportedColors = computed(() => colorsChanged.value && !props.catalog.gear.customFaceColors)
+const canSave = computed(() => saved.value !== undefined && !props.locked && !missing.value.length && !unsupported.value && !unsupportedColors.value && (!saved.value || changed.value))
 
 // 回读确认当前造型后释放草稿。玩家在请求途中继续试穿时保留新选择。
 watch([draft, changed], ([fitting, dirty]) => { if (fitting && !dirty) draft.value = null })
@@ -51,17 +59,31 @@ watch([draft, changed], ([fitting, dirty]) => { if (fitting && !dirty) draft.val
 function toggle(key: (typeof pieces)[number]['key']) {
   draft.value = { ...look.value, [key]: !look.value[key] }
 }
-function setFeature<K extends keyof CultivationFace>(key: K, value: CultivationFace[K]) {
+function setFeature<K extends FaceFeature>(key: K, value: CultivationFace[K]) {
   draft.value = { ...look.value, face: { ...face.value, [key]: value } }
 }
-function sample(key: keyof CultivationFace, value: string) {
+function setColor(key: 'hairColor' | 'irisColor', value?: string) {
+  const next = { ...face.value }
+  if (value === undefined) delete next[key]
+  else if (/^#[\da-f]{6}$/i.test(value)) next[key] = value.toLowerCase()
+  else return
+  draft.value = { ...look.value, face: next }
+}
+function sample(key: FaceFeature, value: string) {
   return { ...look.value, hat: false, face: { ...face.value, [key]: value } }
 }
 function onEditorToggle(event: Event) {
   editorOpen.value = (event.currentTarget as HTMLDetailsElement).open
 }
 function save() {
-  if (canSave.value) emit('command', { action: 'gear-look', ...look.value, face: { ...face.value } })
+  if (!canSave.value) return
+  const { hairColor, irisColor, ...features } = face.value
+  // 旧客户端只发造型；服务端只在显式收到 null 时清除对应的自选颜色。
+  const colors = props.catalog.gear.customFaceColors ? {
+    ...(hairColor !== currentFace.value.hairColor ? { hairColor: hairColor ?? null } : {}),
+    ...(irisColor !== currentFace.value.irisColor ? { irisColor: irisColor ?? null } : {}),
+  } : {}
+  emit('command', { action: 'gear-look', ...look.value, face: { ...features, ...colors } })
 }
 function reset() {
   if (props.locked || !saved.value) return
@@ -123,11 +145,32 @@ function reset() {
                 </label>
               </div>
             </fieldset>
+            <fieldset v-if="colorEditor" class="face-colors" :key="colorEditor.key">
+              <legend>{{ colorEditor.label }}</legend>
+              <div class="color-swatches">
+                <button v-for="swatch in faceColorSwatches[colorEditor.key]" :key="swatch.value" type="button"
+                  :aria-label="colorEditor.label + '：' + swatch.name" :title="swatch.name"
+                  :aria-pressed="face[colorEditor.key] === swatch.value" @click="setColor(colorEditor.key, swatch.value)">
+                  <i :style="{ backgroundColor: swatch.value }" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="color-tools">
+                <label><input type="color" :name="colorEditor.key" :aria-label="'自选' + colorEditor.label"
+                  :value="face[colorEditor.key] ?? colorEditor.natural"
+                  @input="setColor(colorEditor.key, ($event.target as HTMLInputElement).value)">
+                  自选{{ colorEditor.label }}
+                </label>
+                <span>{{ face[colorEditor.key]?.toUpperCase() ?? '原色' }}</span>
+                <button type="button" :disabled="!face[colorEditor.key]" @click="setColor(colorEditor.key)">恢复原{{ colorEditor.label }}</button>
+              </div>
+              <small v-if="colorEditor.key === 'irisColor' && face.eyes === 'smile'">笑眼闭合，换成睁开的眼型即可看到瞳色。</small>
+            </fieldset>
           </div>
         </div>
       </details>
       <p class="fitting-hint" role="status">
         <template v-if="saved === undefined">当前服务仅支持试穿，暂时无法保存分件装扮。</template>
+        <template v-else-if="unsupportedColors">当前服务暂未开放自定义调色，可以先试色。</template>
         <template v-else-if="unsupported">当前服务暂未开放这款面容，仍可试穿。</template>
         <template v-else-if="missing.length">这身装扮还需拥有{{ missing.map(name => '「' + name + '」').join('、') }}。</template>
         <template v-else-if="saved && !changed">洞府和同图道友看到的是这身装扮。</template>
@@ -186,6 +229,18 @@ function reset() {
 .feature-options input:checked + .feature-choice { color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); border-color: var(--cult-jade); font-weight: 650; }
 .feature-options input:checked + .feature-choice::after { content: '✓'; position: absolute; top: 1px; right: 2px; line-height: 1; }
 .feature-options input:focus-visible + .feature-choice { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
+.features .face-colors { margin-top: .7rem; padding-top: .2rem; border-top: 1px solid var(--fp-border); min-inline-size: 0; }
+.face-colors legend { padding-inline-end: .55rem; font-weight: 650; font-size: .85rem; }
+.color-swatches, .color-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; }
+.fitting .color-swatches button { display: grid; place-items: center; width: 44px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: .3rem; }
+.color-swatches i { display: block; width: 1.55rem; height: 1.55rem; border-radius: 50%; box-shadow: inset 0 0 0 1px #0003; }
+.color-swatches button[aria-pressed=true] i { outline: 2px solid var(--cult-jade); outline-offset: 3px; }
+.color-tools { column-gap: .5rem; font-size: .8rem; }
+.color-tools label { display: inline-flex; gap: .3rem; align-items: center; min-height: 44px; cursor: pointer; }
+.color-tools input[type=color] { width: 2.1rem; height: 2rem; min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--fp-border); border-radius: .3rem; background: var(--fp-card); cursor: pointer; }
+.color-tools > span { font-variant-numeric: tabular-nums; color: var(--fp-muted); }
+.fitting .color-tools button { margin-inline-start: auto; padding: .2rem .45rem; font-size: inherit; }
+.face-colors small { font-size: .8rem; color: var(--fp-muted); }
 @media (prefers-reduced-motion: reduce) { .mirror-walk { display: none; } }
 @media (max-width: 48rem) {
   .fitting { grid-template-columns: minmax(0, 1fr); gap: .9rem; }

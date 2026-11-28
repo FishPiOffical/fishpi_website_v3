@@ -1,5 +1,6 @@
 import type { CultivationFace } from '@/api/v3-cultivation'
 import type { AvatarDirection } from './qAvatar'
+import { hairPaint, irisPaint, type HairPaint } from './faceColors'
 
 type Brush = CanvasRenderingContext2D
 type Paint = string | CanvasGradient
@@ -12,16 +13,6 @@ export const illustratedSkinTones = {
   honey: { light: '#f3c38a', base: '#d99e64', shadow: '#bd825a', line: '#905f4b', blush: '#c77c65' },
   rose:  { light: '#ffe0cf', base: '#f5c0b3', shadow: '#d59a94', line: '#a77473', blush: '#df8990' },
 }
-const hairColors = {
-  knot:   { line: '#262838', dark: '#303448', mid: '#414960', light: '#66788b', glint: '#a9b5ba' },
-  short:  { line: '#31303a', dark: '#3d3945', mid: '#564d5b', light: '#81727a', glint: '#b39c92' },
-  silver: { line: '#596276', dark: '#8294a4', mid: '#bfced2', light: '#e7eeea', glint: '#ffffef' },
-  twin:   { line: '#3c2e3b', dark: '#493643', mid: '#624351', light: '#8f6970', glint: '#c49b91' },
-  braid:  { line: '#27353d', dark: '#33404b', mid: '#455767', light: '#748993', glint: '#acbec0' },
-  pony:   { line: '#34293b', dark: '#413449', mid: '#5a4660', light: '#896d86', glint: '#b49bad' },
-  wave:   { line: '#4b3437', dark: '#5c4140', mid: '#795952', light: '#aa8272', glint: '#cfb094' },
-}
-type HairPaint = (typeof hairColors)[keyof typeof hairColors]
 type SkinPaint = (typeof illustratedSkinTones)[keyof typeof illustratedSkinTones]
 
 const paths = new Map<string, Path2D>()
@@ -134,13 +125,6 @@ function blush(c: Brush, x: number, y: number, width: number, color: string) {
   oval(c, 0, 0, 1, 1, g); c.restore()
 }
 
-const irises = {
-  calm: ['#493b37', '#77553f', '#bf9861'],
-  keen: ['#353b3b', '#465b59', '#8aab91'],
-  apricot: ['#59403b', '#925b39', '#d5a05f'],
-  smile: ['#59403c', '#8c5e4d', '#c88e70'],
-  peach: ['#4b373f', '#815262', '#c48889'],
-}
 const eyeShapes = {
   calm: 'M-11 -3Q-3 -9 7 -4Q10 -3 11 -1Q9 5 2 6Q-6 7 -11 -3Z',
   keen: 'M-12 -6Q-4 -8 6 -3Q9 -2 11 0Q6 6 0 5Q-7 4 -12 -6Z',
@@ -155,8 +139,9 @@ const lids = {
   smile: 'M-14 -3Q-11 -2 -8 -4Q1 -11 9 -3L11 0Q4 -5 -2 -3Q-8 -2 -10 1Q-13 0 -14 -3Z',
   peach: 'M-16 -9Q-11 -7 -7 -7Q6 -11 12 1Q5 -6 -1 -4Q-10 -1 -16 -9Z',
 }
-function eye(c: Brush, variant: CultivationFace['eyes'], x: number, y: number, sx: number, backlight: number) {
-  c.save(); c.translate(x, y); c.scale(sx, 1.17)
+function eye(c: Brush, face: CultivationFace, x: number, y: number, sx: number, sy: number, gaze: number, lightSide: number) {
+  const variant = face.eyes
+  c.save(); c.translate(x, y); c.scale(sx, sy)
   if (variant === 'smile') {
     shape(c, 'M-13 0Q-11 1 -9 -2C-3 -8 5 -8 11 0Q12 1 10 1Q1 -4 -7 1Q-11 5 -13 0Z', '#533d40')
     shape(c, 'M-9 3Q-4 5 -1.5 3.5', undefined, '#bc8179', 1.02)
@@ -164,12 +149,13 @@ function eye(c: Brush, variant: CultivationFace['eyes'], x: number, y: number, s
   }
   shape(c, eyeShapes[variant], '#fff9e9', '#956f68', .96)
   c.save(); c.clip(paths.get(eyeShapes[variant])!)
-  const palette = irises[variant]
-  oval(c, 1, 0, 6.65, 8.4, wash(c, 0, -6, 0, 7, ...palette))
-  oval(c, 1, -1.55, 2.9, 5.05, palette[0])
-  shape(c, 'M-3.5 3.8Q.5 8 5.3 3.2Q3.2 7 0 6.7Q-2.5 6.4 -3.5 3.8Z', '#f3ce97')
-  oval(c, .8 + backlight * 2.9, -3.4, 2.3, 2.12, '#fffdf2', -.35 * backlight)
-  oval(c, .7 - backlight * 3.3, 2.5, 1.05, .91, '#fff6da')
+  const palette = irisPaint(variant, face.irisColor)
+  c.translate(gaze, 0)
+  oval(c, 0, .4, 6.9, 8.3, wash(c, 0, -6, 0, 7, ...palette))
+  oval(c, 0, -.55, 3.2, 4.7, '#342d34')
+  shape(c, 'M-4.1 3.8Q-.6 7.4 4.8 3.2Q3 6.9 -.4 6.8Q-2.5 6.5 -4.1 3.8Z', palette[2])
+  oval(c, lightSide * 2.45, -3.05, 2.05, 1.95, '#fffdf2', -.35 * lightSide)
+  oval(c, -lightSide * 3, 2.9, .92, .86, '#fff6da')
   c.restore()
   shape(c, lids[variant], '#403138')
   shape(c, 'M-10 -4Q-13 -5 -13 -7.1', undefined, '#64454a', 1.2)
@@ -186,30 +172,44 @@ const brows = {
 function brow(c: Brush, face: CultivationFace, x: number, y: number, sx: number, p: HairPaint) {
   c.save(); c.translate(x, y); c.scale(sx, 1); shape(c, brows[face.eyes], p.line); c.restore()
 }
-function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean, p: HairPaint) {
+function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean, lightSide: number) {
   const skin = illustratedSkinTones[face.skin]
   c.save(); c.translate(turn * 4, 0)
   const jaw = profile ? profileJaws[face.shape] : jaws[face.shape]
+  c.save()
+  // The tip of the chin follows the lips into the turn; the forehead stays under the same fringe.
+  if (!profile) c.transform(1, 0, turn * .26, 1, 0, 0)
   shape(c, jaw, wash(c, -19, -8, 17, 54, skin.shadow, skin.light, skin.base), skin.line, 1.65)
+  c.restore()
+  const eyebrow = hairPaint(face.hair)
+  const smiling = face.eyes === 'smile'
   if (profile) {
-    blush(c, 20, 25, 12, skin.blush)
-    eye(c, face.eyes, 32, 12, .85, -1); brow(c, face, 32, 0, .76, p)
-    shape(c, 'M45 26Q42 27 41 26M42 33Q39 35 36 33.5', undefined, skin.line, 1)
-    shape(c, 'M40 36Q37 38 35 36.6', undefined, skin.blush, .92)
+    blush(c, 19, 25, 11, skin.blush)
+    eye(c, face, 28, 12, .71, 1.01, 1.8, lightSide)
+    brow(c, face, 28, .5, .71, eyebrow)
+    shape(c, 'M45 25Q43 26 42 25.4', undefined, skin.line, .95)
+    shape(c, smiling ? 'M31 31.3Q36 33 41.4 30.4Q39 36 36 36Q33 35 31 31.3Z' : 'M32 31.8Q36 33.5 41 30.8',
+      smiling ? '#b67770' : undefined, '#945f5a', 1.35)
+    shape(c, 'M35.4 35.8Q37 36.4 38.8 35.2', undefined, skin.light, 1)
   } else {
-    const eyeX = 19
-    const near = -eyeX + turn * 16, far = eyeX + turn * 13
-    blush(c, near - 6, 25, 12, skin.blush); blush(c, far + 5, 24, 11 - turn * 4, skin.blush)
-    eye(c, face.eyes, near, 12, 1.13, -1)
-    eye(c, face.eyes, far, 12 - turn * 1.3, -1.13 * (1 - turn * .37), 1)
-    brow(c, face, near, -.2, 1, p); brow(c, face, far, -.2, -(1 - turn * .34), p)
-    c.save(); c.translate(turn * 25, 0)
-    shape(c, 'M-.7 22.8Q-1.4 25.3 1.9 25.1', undefined, skin.line, 1.15)
-    oval(c, -1.2, 21.9, 1.3, .86, skin.light)
-    const smiling = face.eyes === 'smile'
-    shape(c, smiling ? 'M-6 32.7Q0 35.5 6.5 32Q5.2 39 1 39Q-4 39 -6 32.7Z' : 'M-4.7 34Q-.7 36 4.8 32.8',
-      smiling ? '#b67770' : undefined, '#95645f', 1.15)
-    shape(c, 'M-1.7 37.2Q1.1 38.2 3.2 36.8', undefined, skin.light, 1.1); c.restore()
+    const near = -16.8 + turn * 14, far = 16.8 + turn * 17
+    const farWidth = 1 - turn * .56
+    const gaze = turn * 2.8
+    const eyeY = 13.6
+    blush(c, near - 6, 26, 11.5, skin.blush); blush(c, far + 4, 25 - turn * 1.8, 11 - turn * 5, skin.blush)
+    eye(c, face, near, eyeY, 1.07, 1.1, gaze, lightSide)
+    eye(c, face, far, eyeY - turn * 2.8, -1.07 * farWidth, 1.1 - turn * .24, -gaze, -lightSide)
+    brow(c, face, near, .7, .98, eyebrow); brow(c, face, far, .7 - turn * 1.8, -farWidth, eyebrow)
+    c.save(); c.translate(turn * 26, 0)
+    shape(c, 'M-.4 23Q-1.4 25 1.8 24.8', undefined, skin.line, 1.12)
+    oval(c, -1.1, 22.3, 1.25, .75, skin.light)
+    c.restore()
+    // The nose projects past the curved cheek; the mouth sits back above the chin.
+    c.save(); c.translate(turn * 16.3, 0); c.scale(1 - turn * .16, 1)
+    shape(c, smiling ? 'M-6.8 32.6Q-.2 34.9 6.9 32.2Q5.4 39.2 .5 39.2Q-4.5 39.2 -6.8 32.6Z' : 'M-5.9 33.4Q-1.1 36 5.9 32.9',
+      smiling ? '#b67770' : undefined, '#945f5a', 1.35)
+    shape(c, 'M-1.9 37Q.6 38.1 3.5 36.6', undefined, skin.light, 1.05)
+    c.restore()
   }
   c.restore()
 }
@@ -280,24 +280,25 @@ function flower(c: Brush, x: number, y: number) {
 
 export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: AvatarDirection, hat: boolean) {
   c.save(); c.translate(128, 82); c.lineCap = 'round'; c.lineJoin = 'round'
-  if (direction === 'sw' || direction === 'w' || direction === 'nw') c.scale(-1, 1)
+  const mirrored = direction === 'sw' || direction === 'w' || direction === 'nw'
+  if (mirrored) c.scale(-1, 1)
   const profile = direction === 'e' || direction === 'w'
   const rear = direction === 'n' || direction === 'ne' || direction === 'nw'
   const turn = profile ? 1 : direction === 's' || direction === 'n' ? 0 : .58
-  const p = hairColors[face.hair]
+  const p = hairPaint(face.hair, face.hairColor)
   sideLocks(c, face.hair, p, turn)
   backCap(c, p, face.hair, rear)
   if (rear) {
     if (turn) {
       const skin = illustratedSkinTones[face.skin]
       shape(c, 'M24 -28Q42 -27 49 -10Q53 -2 50 10Q56 18 52 20L49 21Q50 29 43 33Q36 40 28 39L21 30Z', wash(c, 46, 0, 36, 34, skin.shadow, skin.base), skin.line, 1.45)
-      shape(c, 'M46 7Q50 10 50 14Q51 8 46 5Z', p.line)
+      shape(c, 'M46 7Q50 10 50 14Q51 8 46 5Z', '#403138')
       blush(c, 46, 21, 5, skin.blush)
     }
     crown(c, face.hair, p, turn, true)
   } else {
     if (!profile) ear(c, 42 + turn * 2, 16, -.8, illustratedSkinTones[face.skin])
-    faceArt(c, face, turn, profile, p)
+    faceArt(c, face, turn, profile, mirrored ? 1 : -1)
     if (!profile) ear(c, -40 + turn * 7, 16, .85, illustratedSkinTones[face.skin])
     crown(c, face.hair, p, turn, false)
     if (profile) ear(c, -8, 15, .74, illustratedSkinTones[face.skin])
@@ -309,6 +310,8 @@ export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: 
   }
   if (face.hair === 'twin') {
     for (const side of [-1, 1]) {
+      // The far ribbon is already painted behind the head. It cannot cross the eye in profile.
+      if (profile && side > 0) continue
       c.save(); c.translate(side * (49 - turn * 7) - turn * 8, -17 + side * turn * 5); c.scale(side, 1)
       shape(c, 'M1 0C0 15 16 24 11 38Q18 36 18 28C17 19 7 11 6 0Z', '#d99389', '#9c6469', .85)
       shape(c, 'M6 2Q8 11 14 16Q17 19 16 23', undefined, '#f3cbb1', 1.1)

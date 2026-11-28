@@ -39,7 +39,16 @@ function surface() {
   const ctx = { heads: [], bodies: [], save() {}, restore() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, scale() {} }
   return { width: 0, height: 0, getContext: () => ctx, ctx }
 }
-const face = { shape: 'heart', skin: 'rose', hair: 'twin', eyes: 'peach' }
+const { defaultHairColor, defaultIrisColor, hairPaint, irisPaint } = await import(await moduleFrom(source('faceColors.ts')))
+for (const hair of ['knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave']) {
+  assert.deepEqual(hairPaint(hair), hairPaint(hair, defaultHairColor(hair)))
+  assert.deepEqual(hairPaint(hair, '#249bd0'), hairPaint('knot', '#249bd0'), '染过的发色应随发型保留')
+}
+for (const eyes of ['calm', 'keen', 'apricot', 'smile', 'peach']) {
+  assert.deepEqual(irisPaint(eyes), irisPaint(eyes, defaultIrisColor(eyes)))
+  assert.deepEqual(irisPaint(eyes, '#bc732e'), irisPaint('calm', '#bc732e'), '换眼形应保留瞳色')
+}
+const face = { shape: 'heart', skin: 'rose', hair: 'twin', eyes: 'peach', hairColor: '#249bd0', irisColor: '#bc732e' }
 const look = { robe: true, hat: true, sword: true, basket: true, face }
 for (const dir of avatarDirections) {
   const map = surface()
