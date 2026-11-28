@@ -36,6 +36,7 @@ function inspectTile(x: number, y: number) {
 }
 watch([() => props.mode, () => world.value.region], () => setInspection(false))
 const boss = computed(() => world.value.monsters.find(m => m.target === 'elite'))
+const resting = computed(() => props.player.hp <= 0 || props.player.serverNow < world.value.nextAttackAt)
 const canFeedBoss = computed(() => props.player.expedition?.path === 'scent'
   && !!world.value.companion && props.player.expedition.companion?.id === world.value.companion.id)
 const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === world.value.region))
@@ -80,7 +81,7 @@ function rewardItems(regionId: number, reward: CultivationCatalog['world']['regi
 }
 function joinBoss() {
   const m = boss.value
-  if (props.locked || !m || m.autoBattle !== false || m.hp <= 0) return
+  if (props.locked || resting.value || !m || m.autoBattle !== false || m.hp <= 0) return
   emit('command', { action: 'boss-join', region: world.value.region, generation: m.generation,
     mode: m.mode ?? selectedMode.value, feed: canFeedBoss.value && feed.value && !m.countered && props.player.food > 0 })
 }
@@ -170,7 +171,10 @@ function enterRegion() {
               <small v-if="boss.queuedSeal">下一击将{{ boss.queuedSeal === 'attack' ? '放印出击' : '结印护身' }}。</small>
               <button :disabled="locked" @click="emit('command', { action: 'boss-leave' })">撤离首领战</button>
             </template>
-            <button v-else type="button" class="cult-primary" :disabled="locked" @click="joinBoss">前往迎战</button>
+            <template v-else>
+              <p v-if="resting">正在调息，{{ formatDateTime(world.nextAttackAt) }} 可再次迎战。</p>
+              <button type="button" class="cult-primary" :disabled="locked || resting" @click="joinBoss">前往迎战</button>
+            </template>
           </template>
         </section>
       </template>

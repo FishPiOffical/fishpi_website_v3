@@ -55,7 +55,7 @@ const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
 const app = createApp({ render: () => h(WorldPanel, {
   key: actor.value, catalog, mode: '大地图', locked: locked.value,
-  player: { realm: realm.value, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
+  player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
   onCommand(input) { locked.value = true; writes.push(input) },
 }) })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
@@ -260,6 +260,12 @@ try {
   const beforeBoss = writes.length
   assert.ok(tile(boss.x, boss.y).getAttribute('aria-label').includes(boss.name))
   assert.equal(writes.length, beforeBoss, '首领出现在地图上或预览地点不能替玩家参战')
+  world.value = { ...world.value, nextAttackAt: 601000 }
+  await nextTick()
+  assert.equal(modeButton('前往迎战').disabled, true, '调息尚未结束不能再次迎战')
+  assert.match(document.body.textContent, /正在调息/)
+  world.value = { ...world.value, nextAttackAt: 0 }
+  await nextTick()
   modeButton('前往迎战').click(); await nextTick()
   assert.deepEqual(writes.at(-1), { action: 'boss-join', region: 1, generation: 14, mode: 'reward', feed: false })
   world.value = { ...world.value, monsters: [{ ...boss, autoBattle: true, mode: 'reward' }] }
