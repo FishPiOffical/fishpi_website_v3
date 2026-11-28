@@ -186,6 +186,54 @@ try {
   assert.equal(document.querySelector('select[name=region]').value, '0', '无效目的地回到真实当前位置')
   assert.equal(document.querySelector('input[name=route]:checked').value, 'cart')
   assert.equal(writes.length, 1, '其余入口只导航，不炼丹、不服丹、不移动或突破')
+
+  // Switch back to an already open ascension trial. Each successful GET replaces the whole snapshot.
+  game.catalog.realms = realms
+  game.catalog.pills = [recipe, { id: 'violet', name: '紫霄护劫丹' }]
+  game.state = { ...player(), realm: 8, trial: {
+    opened: true, failures: 0, guaranteed: false, base: 35, entryBonus: 6, failBonus: 0, chance: 41, readyAt: 0,
+    options: [{ guard: 'violet', grade: 3, consumes: true, quantity: 1, bonus: 30, chance: 71 }],
+  } }
+  await openHome()
+  const panel = document.getElementById('cultivation-trial').parentElement
+  const guard = panel.querySelector('select')
+  function chooseGuard() {
+    guard.value = 'violet3'
+    guard.dispatchEvent(new window.Event('change', { bubbles: true }))
+  }
+  chooseGuard()
+  const healAt = document.querySelector('input[type=number]')
+  healAt.value = '35'
+  healAt.dispatchEvent(new window.Event('input', { bubbles: true }))
+  game.load = () => { game.state = JSON.parse(JSON.stringify(game.state)) }
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  await nextTick()
+  assert.equal(guard.value, 'violet3')
+  assert.equal(healAt.value, '35', '巡猎重读不会覆盖编辑中的自动服药设置')
+  assert.match(panel.textContent, /本次成功率 71%/)
+  await click(panel.querySelector('button'))
+  assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 })
+  game.state.trial.options[0].quantity = 0
+  await nextTick()
+  assert.equal(guard.value, '', '库存用尽后不能提交原护劫丹')
+  assert.match(panel.textContent, /本次成功率 41%/)
+  game.state.trial.options[0].quantity = 1
+  await nextTick()
+  chooseGuard()
+  game.state.trial.failures = 1
+  await nextTick()
+  assert.equal(guard.value, '', '新一轮渡劫需要重新选择')
+
+  game.state = { ...player(), trial: { ...player().trial, guaranteed: true, chance: 100, failures: 0 } }
+  await nextTick()
+  await click([...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '丹房'))
+  const selectRecipe = document.getElementById('cultivation-recipe')
+  selectRecipe.value = 'entry'
+  selectRecipe.dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
+  assert.equal(document.querySelectorAll('.pill-effects tbody tr').length, 4)
+  assert.deepEqual([...document.querySelectorAll('.pill-effects td')].map(cell => cell.textContent), Array(4).fill('开启筑基，成功率 100%'))
+  assert.match(document.querySelector('.alchemy').textContent, /下品即可开启/)
 } finally {
   app.unmount()
   window.close()

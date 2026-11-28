@@ -7,14 +7,14 @@ const emit = defineEmits<{ command: [input: CultivationInput] }>()
 const selected = ref(''), healGrade = ref(0), healThreshold = ref(0)
 const trial = computed(() => props.player.trial)
 const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
-const option = computed(() => trial.value.options.find(v => v.guard + v.grade === selected.value))
 const cooling = computed(() => trial.value.readyAt > props.player.serverNow)
 const available = computed(() => trial.value.options.filter(o => o.quantity > 0 && o.consumes))
-watch(() => [props.player.realm, trial.value.failures], () => { selected.value = '' })
+const option = computed(() => available.value.find(v => v.guard + v.grade === selected.value))
+watch([() => props.player.realm, () => trial.value.failures], () => { selected.value = '' })
 watch(available, rows => { if (!rows.some(o => o.guard + o.grade === selected.value)) selected.value = '' })
-watch(() => props.player.autoheal, pref => {
-  healGrade.value = pref.grade
-  healThreshold.value = pref.threshold
+watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold], ([grade, threshold]) => {
+  healGrade.value = grade
+  healThreshold.value = threshold
 }, { immediate: true })
 function attempt() {
   const guard = option.value
@@ -31,10 +31,10 @@ function attempt() {
           · {{ trial.opened ? '引境丹药力已锁定' : '本境修满后，在行囊服用' + catalog.realms.find(r => r.id === player.realm)?.entryName }}</p>
         <label v-if="!trial.guaranteed">本次护劫丹
           <select v-model="selected"><option value="">不用护劫丹</option>
-            <option v-for="o in available" :key="o.guard + o.grade" :value="o.guard + o.grade">{{ catalog.grades[o.grade] }}{{ catalog.pills.find(p => p.id === o.guard)?.name }}（+{{ o.bonus }} 个百分点）</option>
+            <option v-for="o in available" :key="o.guard + o.grade" :value="o.guard + o.grade">{{ catalog.grades[o.grade] }}{{ catalog.pills.find(p => p.id === o.guard)?.name }}（本次 +{{ o.chance - trial.chance }} 个百分点）</option>
           </select>
         </label>
-        <p>基础 {{ trial.base }}% ＋ 引境 {{ trial.entryBonus }} ＋ 护劫 {{ option?.bonus ?? 0 }} ＋ 失败加成 {{ trial.failBonus }} 个百分点</p>
+        <p v-if="!trial.guaranteed">基础 {{ trial.base }}% ＋ 引境 {{ trial.entryBonus }} ＋ 护劫 {{ option ? option.chance - trial.chance : 0 }} ＋ 失败加成 {{ trial.chance - trial.base - trial.entryBonus }} 个百分点（按本次实际加成）</p>
         <p><strong>本次成功率 {{ option?.chance ?? trial.chance }}%</strong>
           <small>{{ trial.guaranteed ? (trial.failures >= 3 ? '第四次保底必成，保留护劫丹。' : '第一次筑基必成，保留护劫丹。') : '前三次成功率上限为 95%，第四次必成。' }}</small>
         </p>

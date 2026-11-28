@@ -63,10 +63,17 @@ function guideAlchemy(inventory: boolean, pill = 'entry', grade = 0) {
 const framed = computed(() => game.state?.journey.pages.find(p => p.region + '/' + p.route === game.state?.journey.framed))
 const locked = computed(() => game.busy || !!game.pending || game.loading || !!game.readError)
 const pollInterval = 15_000
+const huntInterval = 60_000
+const backgroundInterval = computed(() => {
+  if (tab.value === '山海驿站') return pollInterval
+  if (game.state?.hunting && ['洞府', '丹房', '行囊'].includes(tab.value)) return huntInterval
+  return 0
+})
 let timer: ReturnType<typeof setTimeout> | undefined
 function refresh() {
   if (mounted.value && auth.isLoggedIn && !game.busy && !game.loading && !document.hidden) {
-    void game.load({ background: tab.value === '山海驿站' })
+    // 停猎后仍可备劫。暂时断网时保留所选护劫丹，等读回成功再允许突破。
+    void game.load({ background: tab.value === '洞府' || backgroundInterval.value > 0 })
   }
 }
 function autoRefresh() {
@@ -76,13 +83,14 @@ function schedule() {
   clearTimeout(timer)
   const state = game.state
   if (!mounted.value || !state || document.hidden || !auth.isLoggedIn || game.loading || game.busy || game.pending) return
-  // 短时读错保留上次驿站快照，从这次失败起等待；旧邀请的到期时间可能已经过去。
+  // 短时读错后从本次失败起等待，避免按旧快照中已到期的事件立即重试。
   if (game.readError) {
-    if (tab.value === '山海驿站') timer = setTimeout(autoRefresh, pollInterval)
+    if (backgroundInterval.value) timer = setTimeout(autoRefresh, backgroundInterval.value)
     return
   }
   const deadlines: number[] = []
-  if (tab.value === '大地图' || tab.value === '山海驿站') deadlines.push(state.serverNow + pollInterval)
+  if (backgroundInterval.value) deadlines.push(state.serverNow + backgroundInterval.value)
+  if (tab.value === '大地图') deadlines.push(state.serverNow + pollInterval)
   if (tab.value === '大地图') deadlines.push(state.world.nextAttackAt, state.world.nextExploreAt, ...state.world.monsters.map(m => m.respawnAt))
   if (tab.value === '洞府') deadlines.push(state.trial.readyAt, state.journey.plot?.readyAt ?? 0)
   if (tab.value === '山海驿站') deadlines.push(...state.journey.incoming.map(i => i.expiresAt), state.journey.outgoing?.expiresAt ?? 0)

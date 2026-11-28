@@ -10,6 +10,7 @@ const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [r
 const selected = defineModel<string>('pill', { required: true })
 const grade = defineModel<number>('grade', { required: true })
 const recipe = computed(() => props.catalog.pills.find(row => row.id === selected.value))
+const firstFoundation = computed(() => recipe.value?.id === 'entry' && props.player.realm === 0 && props.player.trial.guaranteed)
 const supplies = computed(() => props.player.materials.find(row => row.realm === props.player.realm))
 const region = computed(() => props.catalog.world.regions.find(row => row.id === props.player.realm))
 const preparation = computed(() => recipe.value && planAlchemyPreparation(props.catalog, props.player, recipe.value, grade.value))
@@ -44,12 +45,12 @@ function use(pill: string, realm: number, grade: number) { emit('command', { act
         <select id="cultivation-recipe" v-model="selected"><option v-for="item in catalog.pills" :key="item.id" :value="item.id">{{ pillName(item.id, player.realm) }}</option></select>
       </label>
       <template v-if="recipe">
-        <p>{{ recipe.description }}</p>
+        <p>{{ firstFoundation ? '首次筑基只需一枚筑基丹，下品即可开启。四种品质的成功率相同。' : recipe.description }}</p>
         <div class="cult-scroll" tabindex="0" role="region" aria-label="各品质药效"><table class="pill-effects">
           <caption>{{ realmAt(player.realm)?.name }}阶 · {{ pillName(recipe.id, player.realm) }}药效</caption>
           <thead><tr><th scope="col">品质</th><th scope="col">药效</th></tr></thead>
           <tbody><tr v-for="(name, i) in catalog.grades" :key="name"><th scope="row"><span class="grade-label"><PillIcon :pill="recipe.id" :grade="i" />{{ name }}</span></th>
-            <td>{{ recipe.effectLabels[i] }}</td>
+            <td>{{ firstFoundation ? '开启筑基，成功率 ' + player.trial.chance + '%' : recipe.effectLabels[i] }}</td>
           </tr></tbody>
         </table></div>
         <label>投入药引

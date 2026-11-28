@@ -30,9 +30,14 @@ const { useCultivationStore } = await import(storeModule)
 const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
   '@/utils/time': new URL('../src/utils/time.ts', import.meta.url).href,
 })
+const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.vue', {
+  './alchemyPreparation': new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href,
+  './MaterialCost.vue': await moduleFrom('src/components/cultivation/MaterialCost.vue'),
+})
 const { default: View } = await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/stores/cultivation': storeModule, '@/stores/auth': api, '@/composables/usePageSeo': api,
   '@/components/cultivation/JourneyPanel.vue': journeyPanel,
+  '@/components/cultivation/AlchemyPanel.vue': alchemyPanel,
 }))
 
 const start = 1800000000000
@@ -55,7 +60,7 @@ fixtures.read = async () => {
   if (failStatus) throw new ApiError('驿站读取失败', failStatus)
   return {
     serverNow: Date.now(), stones: 10, hp: 10, maxHp: 10, xp: 0, threshold: 100, daily: 1,
-    realm: 1, gear: { equipped: {}, owned: [] }, world: { region: 1, monsters: [], fusion: {} }, trial: {}, recent: [],
+    realm: 1, inventory: [], gear: { equipped: {}, owned: [] }, world: { region: 1, monsters: [], fusion: {} }, trial: {}, recent: [],
     journey: { plot: null, framed: '', partners: [], seeds: [], incoming: incoming.filter(i => i.expiresAt > Date.now()), ...trip },
   }
 }
@@ -191,12 +196,72 @@ try {
   await pollTrip({ ...invitation, ...newRoute }, null)
   await pollTrip(null, { ...response, ...newRoute, status: 'accepted' }, [firstPage, { ...firstPage, route: 'cart', story: '驿车初游' }])
   assert.match(stationStatus(), /接受了你的同行邀请.*已收录新画页/s, '首次应邀也提示新画页')
+
+  // 带上真实的丹房和用料组件，开炉资格必须由读回的材料变化驱动。
+  const hour = 3_600_000
+  const huntStart = Date.now()
+  let hunting = true
+  fixtures.catalog = { ...fixtures.catalog,
+    realms: [{ ...fixtures.catalog.realms[0], stoneRate: 100, herbName: '灵植', beastName: '兽材' }],
+    pills: ['qi', 'entry'].map(id => ({ id, name: id === 'qi' ? '聚气丹' : '引境丹', herb: 8, beast: 4, feeUnits: 2, effectLabels: [] })),
+    grades: ['下品','中品','上品','极品'], catalysts: ['普通','精制','珍稀','极品'],
+    odds: [[80,18,2,0]], synthesisRatio: 4, hunt: { herb: 4, beast: 2, common: 1 },
+  }
+  const readStation = fixtures.read
+  fixtures.read = async () => {
+    const snapshot = await readStation()
+    const hours = Math.floor((Date.now() - huntStart) / hour)
+    return { ...snapshot, hunting, xp: hours * 100, threshold: 10_000, stones: hours * 100,
+      materials: [{ realm: 1, herb: hours * 4, beast: hours * 2, catalysts: [hours,0,0,0], legacyMain: 0 }] }
+  }
+  await game.load({ refreshCatalog: true })
+  await choose('洞府')
+  previous = calls
+  await advance(55_000)
+  assert.equal(calls, previous, '巡猎不需要每十五秒读取')
+  await advance(hour - 55_000)
+  assert.equal(calls, ++previous)
+  assert.equal(document.querySelector('#cult-xp').value, 100, '停在洞府也能看见最新巡猎修为')
+  await choose('丹房')
+  const recipe = document.querySelector('#cultivation-recipe')
+  recipe.value = 'entry'
+  recipe.dispatchEvent(new window.Event('change', { bubbles: true }))
+  recipe.focus()
+  const furnace = () => document.querySelector('.alchemy .cult-primary')
+  assert.ok(furnace().disabled)
+  failStatus = 503
+  await advance(61_000)
+  assert.equal(calls, ++previous)
+  assert.equal(game.readError, '驿站读取失败')
+  assert.equal(document.activeElement, recipe, '短时断网保留正在选择的丹方')
+  failStatus = 0
+  await advance(hour - 61_000)
+  assert.equal(calls, ++previous)
+  assert.equal(game.readError, '')
+  assert.equal(furnace().disabled, false, '停在丹房获得第二小时材料后，开炉自动解锁')
+  assert.equal(document.activeElement, recipe)
+  assert.equal(recipe.value, 'entry')
+  await visible(false)
+  await advance(5 * hour)
+  assert.equal(calls, previous)
+  await visible(true)
+  assert.equal(calls, ++previous)
+  assert.equal(game.state.xp, 700, '后台恢复只按最新服务端快照追平')
+  assert.equal(writes, 2, '展示巡猎进展不能触发炼丹或重放原命令')
+  hunting = false
+  await advance(61_000)
+  assert.equal(calls, ++previous)
+  await advance(hour)
+  assert.equal(calls, previous, '巡猎停止后也停止为丹房读库存')
+  hunting = true
+  await visible(true)
+  assert.equal(calls, ++previous)
 } finally {
   app.unmount()
   const atUnmount = calls
   try {
     await visible(true)
-    await advance(60000)
+    await advance(120000)
     assert.equal(calls, atUnmount, '卸载后清除计时器和可见性监听')
   } finally {
     mock.timers.reset()
@@ -204,4 +269,4 @@ try {
     delete globalThis.stationTest
   }
 }
-console.log('PASS 驿站自动刷新、到期与读错恢复、重游接受和婉拒、重进与旧服务兼容')
+console.log('PASS 驿站邀请与重游答复、巡猎修为与丹房自动更新、读错恢复和生命周期清理')
