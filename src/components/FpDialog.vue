@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { inject, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
+import { siteDialogCountKey, topSiteDialog } from '@/composables/useDialog'
+
+const siteDialogCount = inject(siteDialogCountKey, null)
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -52,12 +55,17 @@ function onMask() {
 
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented || !props.open) return
-  const dialogs = Array.from(document.querySelectorAll('.fp-dialog-mask:not(.fp-dialog-leave-active)'))
-  const top = dialogs.filter(node => node.classList.contains('layer-top')).at(-1) ?? dialogs.at(-1)
-  if (top !== mask.value) return
+  if (topSiteDialog() !== mask.value) return
   if (!props.persistent && props.closable) close()
   e.preventDefault()
 }
+
+watch([mounted, () => props.open], ([ready, open], _, cleanup) => {
+  if (ready && open && siteDialogCount) {
+    siteDialogCount.value++
+    cleanup(() => { siteDialogCount.value-- })
+  }
+}, { flush: 'sync' })
 
 const mask = ref<HTMLElement | null>(null)
 

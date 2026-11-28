@@ -18,3 +18,10 @@ export async function moduleFrom(file, aliases = {}) {
       + (aliases[path] ?? (path.endsWith('.vue') ? components : import.meta.resolve(path))) + quote,
   ))
 }
+
+// jsdom does not implement opening and closing a native modal.
+export function installWorkspaceDialog(window) {
+  const prototype = window.HTMLDialogElement.prototype
+  prototype.showModal ??= function () { this.open = true }
+  prototype.close ??= function () { this.open = false }
+}

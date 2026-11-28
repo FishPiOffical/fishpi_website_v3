@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>', { pretendToBeVisual: true })
+installWorkspaceDialog(window)
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
-const { createApp, nextTick, reactive } = await import('vue')
+const { createApp, nextTick, reactive, ref } = await import('vue')
 const { routeLocationKey } = await import('vue-router')
 const time = new URL('../src/utils/time.ts', import.meta.url).href
 const alchemyPreparation = new URL('../src/components/cultivation/alchemyPreparation.ts', import.meta.url).href
@@ -44,6 +45,8 @@ const game = globalThis.pathTest = reactive({
 const stores = moduleUrl(`export const useCultivationStore=()=>globalThis.pathTest;
   export const useAuthStore=()=>({isLoggedIn:true,initialized:true});export const usePageSeo=()=>{};`)
 const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
+  '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
+  '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': stores }),
   '@/stores/cultivation': stores, '@/stores/auth': stores, '@/composables/usePageSeo': stores,
   '@/components/cultivation/CultivationPath.vue': await load('CultivationPath', { './alchemyPreparation': alchemyPreparation, '@/utils/time': time }),
   '@/components/cultivation/RealmHistory.vue': await load('RealmHistory', { '@/utils/time': time }),
@@ -52,10 +55,13 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/TrialPanel.vue': await load('TrialPanel'), '@/components/cultivation/AlchemyPanel.vue': alchemy,
 }))).default
 const app = createApp(View)
+const { siteDialogCountKey } = await import('../src/composables/useDialog.ts')
+const overlays = ref(0)
+app.provide(siteDialogCountKey, overlays)
 const route = reactive({ fullPath: '/cultivation', query: {} })
 app.provide(routeLocationKey, route)
 app.component('RouterLink', { render: () => null })
-const nextStep = () => document.querySelector('.cult-path button')
+const nextStep = () => document.querySelector('.abode-next .cult-primary')
 const stepText = () => document.querySelector('.cult-path').textContent
 const row = (pill, grade = 0, realm = 0, quantity = 1) => ({ pill, grade, realm, quantity })
 const historyRows = () => [...document.querySelectorAll('#cultivation-history li')]
@@ -66,7 +72,7 @@ async function click(button) {
   await nextTick()
 }
 async function openHome() {
-  await click([...document.querySelectorAll('.cult-nav button')].find(button => button.textContent === '洞府'))
+  if (document.querySelector('dialog').open) await click(document.querySelector('.workspace-head button'))
 }
 app.mount('#app')
 try {
@@ -89,6 +95,17 @@ try {
   await click(nextStep())
   assert.equal(document.activeElement.id, 'cultivation-recipe')
   assert.equal(document.activeElement.value, 'entry')
+  const currentRecipe = document.activeElement
+  overlays.value = 2
+  await nextTick()
+  assert.equal(document.querySelector('dialog').open, false)
+  overlays.value = 1
+  await nextTick()
+  assert.equal(document.querySelector('dialog').open, false, '须等待所有站点弹窗关闭')
+  overlays.value = 0
+  await nextTick()
+  assert.equal(document.querySelector('dialog').open, true)
+  assert.equal(document.activeElement, currentRecipe, '站点弹窗关闭后继续编辑原丹方')
   assert.match(document.querySelector('.cost-shortfall').textContent, /灵石 200 枚/)
   assert.equal(writes.length, 0, '聚焦丹方不可触发开炉')
   await openHome()
@@ -104,6 +121,10 @@ try {
   await nextTick()
   await click(nextStep())
   assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-1', '聚焦有库存的本境最低可用品质')
+  const inventorySelect = document.querySelector('select[name=inventory-stack]')
+  inventorySelect.value = '0-foreign-pill-3'
+  inventorySelect.dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
   const unknown = document.getElementById('cultivation-stock-0-foreign-pill-3')
   assert.match(unknown.textContent, /foreign-pill/)
   assert.equal(unknown.querySelector('img'), null)
@@ -122,6 +143,7 @@ try {
   await nextTick()
   await click(nextStep())
   assert.equal(document.activeElement.id, 'cultivation-trial')
+  await openHome()
   Object.assign(game.state.trial, { readyAt: start + 12 * 3600000 })
   game.state.previews = [{ pill: 'recovery', grade: 1, usable: true, detail: '缩短调息' }]
   game.state.inventory = [row('recovery', 1, 1)]
@@ -136,10 +158,13 @@ try {
 
   Object.assign(game.state, { realm: 2, realmHistory: undefined })
   await nextTick()
+  await click([...document.querySelectorAll('.abode-links button')].find(b => b.textContent === '修行手记'))
+  await click([...document.querySelectorAll('.cult-tools button')].find(b => b.textContent === '九境历程'))
   assert.equal(historyRows().length, 10)
   assert.deepEqual(historyRows().map(li => li.querySelector('small').textContent), [
     ...Array(3).fill('时间未记录'), ...Array(7).fill('尚未到达'),
   ])
+  await openHome()
   game.state.realm = 8
   game.state.ascended = true
   game.state.realmHistory = names.map((_, realm) => ({ realm, reachedAt: realm === 9 ? start : null }))
@@ -157,14 +182,16 @@ try {
   const collection = document.querySelector('.ascension-collection')
   assert.match(collection.textContent, /青竹谷奇遇 1 篇.*驿站画页 1 张.*已掌握染方 1 种/)
   assert.doesNotMatch(collection.textContent, /九境奇遇/)
-  await click(collection.querySelector('button'))
-  assert.equal(document.activeElement.id, 'cultivation-collection-region')
-  assert.match(document.querySelector('.region-atlas').textContent, /旧谷脚印/)
   game.state.world.encounterJournal = [{ region: 0, path: 'footprints', title: '旧谷脚印' }, { region: 7, path: 'scent', title: '云中余香' }]
   await nextTick()
   assert.match(collection.textContent, /九境奇遇 2 篇/)
   assert.doesNotMatch(collection.textContent, /青竹谷奇遇/)
+  await click(collection.querySelector('button'))
+  assert.equal(document.activeElement.id, 'cultivation-collection-region')
+  assert.match(document.querySelector('.region-atlas').textContent, /旧谷脚印/)
 
+
+  await openHome()
   game.state = { ...player(), xp: 4000, hunting: true }
   game.catalog.realms = realms.filter(r => r.id !== 1)
   await nextTick()
@@ -197,6 +224,7 @@ try {
     options: [{ guard: 'violet', grade: 3, consumes: true, quantity: 1, bonus: 30, chance: 71 }],
   } }
   await openHome()
+  await click(nextStep())
   const panel = document.getElementById('cultivation-trial').parentElement
   const guard = panel.querySelector('select')
   function chooseGuard() {
@@ -228,6 +256,7 @@ try {
 
   game.state = { ...player(), trial: { ...player().trial, guaranteed: true, chance: 100, failures: 0 } }
   await nextTick()
+  await openHome()
   await click([...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '丹房'))
   const selectRecipe = document.getElementById('cultivation-recipe')
   selectRecipe.value = 'entry'

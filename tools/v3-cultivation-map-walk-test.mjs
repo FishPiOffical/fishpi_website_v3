@@ -51,13 +51,13 @@ const catalog = {
   journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
 }
 const trip = ref(undefined), hunting = ref(false), realm = ref(0)
-const practiceVisit = ref()
+const practiceVisit = ref(), initialSection = ref(), mode = ref('大地图')
 const actor = ref('A'), locked = ref(false), writes = []
 const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, fusion: {}, collection: [], recent: [] })
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
 const app = createApp({ render: () => h(WorldPanel, {
-  key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value,
+  key: actor.value, catalog, mode: mode.value, locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
   player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
   onCommand(input) { locked.value = true; writes.push(input) },
 }) })
@@ -230,6 +230,9 @@ try {
   assert.equal(animations.length,beforeRegion)
   assert.equal(listeners.size,1)
 
+  assert.equal(modeButton('地形').getAttribute('aria-pressed'), 'true')
+  assert.equal(modeButton('前往迎战'), undefined)
+  modeButton('历练').click(); await nextTick()
   const depart = () => document.querySelector('.cult-choices').closest('form').querySelector('[type=submit]')
   assert.equal(depart().disabled, true, '旧服务无历练能力时不可发新命令')
   const pet = { id: '65', name: '阿团', species: 'yubingmiao' }
@@ -261,6 +264,8 @@ try {
   assert.deepEqual(writes.at(-1), { action: 'hunt', active: false })
   locked.value=false; await choose(1)
   const beforeBoss = writes.length
+  initialSection.value = 'boss'; await new Promise(resolve => setImmediate(resolve))
+  assert.equal(document.activeElement.id, 'cultivation-boss', '洞府首领入口直接打开迎战面板')
   assert.ok(tile(boss.x, boss.y).getAttribute('aria-label').includes(boss.name))
   assert.equal(writes.length, beforeBoss, '首领出现在地图上或预览地点不能替玩家参战')
   world.value = { ...world.value, nextAttackAt: 601000 }
@@ -291,6 +296,7 @@ try {
   world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 1, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
     homeGrowth: { ...homeGrowth, skillId: 'knowledge', skillExperience: 1 } }]
   await nextTick()
+  modeButton('战报').click(); await nextTick()
   const log = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('历练见闻'))
   assert.match(log.textContent, /青狼牙\s*×\s*4/)
   assert.match(log.textContent, /灵石\s*×\s*100/)
@@ -313,6 +319,7 @@ try {
   locked.value = false
   await new Promise(resolve => setImmediate(resolve))
   const scent = document.querySelector('input[value=scent]')
+  assert.equal(modeButton('历练').getAttribute('aria-pressed'), 'true')
   assert.equal(document.activeElement, scent)
   assert.equal(scent.checked, true)
 
@@ -320,8 +327,11 @@ try {
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(document.activeElement.id, 'cultivation-boss')
   assert.equal(modeButton('前往迎战').disabled, true, '独行路线需要先确认携宠')
-  modeButton('设置携宠历练').click()
+  modeButton('设置携宠历练').click(); await new Promise(resolve => setImmediate(resolve))
+  assert.equal(modeButton('历练').getAttribute('aria-pressed'), 'true')
   assert.equal(document.activeElement, scent)
+  modeButton('查看' + boss.name).click(); await new Promise(resolve => setImmediate(resolve))
+  assert.equal(document.activeElement.id, 'cultivation-boss')
   world.value.daily.elite = catalog.world.limits.elite
   await nextTick()
   assert.equal(modeButton('前往迎战').disabled, false, '今日奖励已满时仍可正常参战')
@@ -329,6 +339,16 @@ try {
   await new Promise(resolve => setImmediate(resolve))
   assert.match(document.activeElement.textContent, /当前同行灵宠已变更/)
   assert.equal(writes.length, beforeVisit, '从家园定位首领、奇遇或查看过期链接都不自动出发')
+  mode.value = '宗门'; await nextTick()
+  assert.equal(modeButton('加入宗门').getAttribute('aria-pressed'), 'true')
+  modeButton('创建宗门').click(); await nextTick()
+  const nameInput = document.querySelector('input[minlength]')
+  nameInput.value = '云水'; nameInput.dispatchEvent(new window.Event('input'))
+  modeButton('我的收藏').click(); await nextTick()
+  assert.match(document.body.textContent, /还没有炼制过宗门收藏/)
+  modeButton('创建宗门').click(); await nextTick()
+  assert.equal(document.querySelector('input[minlength]').value, '云水', '切换收藏后保留建宗草稿')
+  assert.equal(writes.length, beforeVisit)
 } finally {
   app.unmount()
   window.close()

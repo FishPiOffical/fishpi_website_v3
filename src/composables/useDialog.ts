@@ -1,4 +1,12 @@
-import { ref } from 'vue'
+import { ref, type InjectionKey, type Ref } from 'vue'
+
+/** 每个站点壳单独计数，原生玩法窗口需在全站弹窗打开时让出顶层。 */
+export const siteDialogCountKey: InjectionKey<Ref<number>> = Symbol('siteDialogCount')
+
+export function topSiteDialog() {
+  const masks = Array.from(document.querySelectorAll<HTMLElement>('.fp-dialog-mask:not(.fp-dialog-leave-active)'))
+  return masks.filter(mask => mask.classList.contains('layer-top')).at(-1) ?? masks.at(-1)
+}
 
 export interface ConfirmDialogOptions {
   title?: string

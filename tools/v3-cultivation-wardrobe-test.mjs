@@ -25,14 +25,16 @@ const Wardrobe = (await import(component)).default
 const catalog = reactive({ gear: { items: [{ id: 'fisher', name: '烟波钓客' }, { id: 'tide-sword', name: '潮生剑' }, { id: 'leaf-dye', name: '竹青', requires: 'fisher' }] }, journey: { seeds: [] } })
 const startingGear = { equipped: { outfit: '', dye: '' }, owned: [], paperDoll: null }
 const gear = ref(startingGear), owner = ref('A'), locked = ref(false), commands = []
+const view = ref('outfit')
 const app = createApp({ render: () => h(Wardrobe, {
-  key: owner.value, catalog, gear: gear.value, locked: locked.value, onCommand: command => commands.push(command),
+  key: owner.value, catalog, view: view.value, gear: gear.value, locked: locked.value, onCommand: command => commands.push(command),
 }) })
 app.mount('#app')
 const button = label => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === label)
 const press = async label => { button(label).click(); await nextTick() }
 const worn = () => [...document.querySelectorAll('.outfit-options :checked, .sidearm :checked')].map(input => input.getAttribute('aria-label'))
 async function wear(name) {
+  view.value = 'outfit'; await nextTick()
   document.querySelector('input[aria-label="' + name + '"]').click()
   await nextTick()
 }
@@ -40,7 +42,7 @@ const hint = () => document.querySelector('[role=status]').textContent
 const clothingLayers = selector => document.querySelector(selector + ' canvas').dataset.layers.split(' ')
   .filter(name => ['basket', 'sword', 'robe', 'hat'].includes(name))
 const selectedFace = () => [...document.querySelectorAll('.features :checked')].map(input => input.value)
-const choose = async value => { document.querySelector('.features input[value="' + value + '"]').click(); await nextTick() }
+const choose = async value => { view.value = 'face'; await nextTick(); document.querySelector('.features input[value="' + value + '"]').click(); await nextTick() }
 
 try {
   assert.deepEqual(worn(), ['素色道袍'])
@@ -58,6 +60,9 @@ try {
   await wear('烟波钓客')
   assert.deepEqual(worn(), ['烟波钓客'])
   assert.deepEqual(clothingLayers('.mirror-stage').sort(), ['basket', 'hat', 'robe'])
+  view.value = 'face'; await nextTick()
+  assert.equal(document.querySelector('.mirror').style.display, 'none')
+  assert.equal(document.querySelector('.outfit-picker').style.display, 'none')
   assert.equal(clothingLayers('.face-mirror').includes('hat'), false, '戴笠仍能细看脸型和头发')
   assert.equal(button('保存装扮').disabled, true)
   assert.match(hint(), /烟波钓客/)

@@ -2,7 +2,7 @@
 import { avatarThumbnail } from '@/utils/avatar'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, nextTick, provide, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useRouteDomBoundary } from '@/composables/useRouteDomBoundary'
 import { useClientStartupStore } from '@/stores/clientStartup'
 import { useAuthStore } from '@/stores/auth'
@@ -18,6 +18,7 @@ import NavIcon from '@/components/navigation/NavIcon.vue'
 import AdminConsoleLink from '@/components/navigation/AdminConsoleLink.vue'
 import FpConfirmHost from '@/components/FpConfirmHost.vue'
 import RiskCaptchaGate from '@/components/RiskCaptchaGate.vue'
+import { siteDialogCountKey, topSiteDialog } from '@/composables/useDialog'
 import SystemAlertDialog from '@/components/SystemAlertDialog.vue'
 import WarnBroadcastDialog from '@/components/WarnBroadcastDialog.vue'
 import CountToast from '@/components/count/CountToast.vue'
@@ -164,6 +165,16 @@ watch(() => auth.membershipPending, pending => {
 })
 const isLoggedIn = computed(() => mounted.value && authenticated.value)
 const { unreadTotal: whisperUnread,error: whisperUnreadError } = storeToRefs(whispers)
+
+const siteDialogs = ref(0)
+provide(siteDialogCountKey, siteDialogs)
+const overlayOnGame = computed(() => route.name === 'cultivation' && siteDialogs.value > 0)
+watch([overlayOnGame, siteDialogs], async () => {
+  await nextTick()
+  if (!overlayOnGame.value) return
+  const top = topSiteDialog()
+  if (top && !top.contains(document.activeElement)) top.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]')?.focus({ preventScroll: true })
+}, { flush: 'post' })
 
 const isChatroom = computed(() => route.path === '/cr')
 const isModernChat = computed(() => isChatroom.value && chat.chatStyle === 'modern')
@@ -331,7 +342,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :inert="overlayOnGame">
     <div v-if="auth.logoutPending && auth.error" class="offline-banner" role="alert">
       <span>{{ auth.error }}</span>
       <button type="button" aria-label="重试退出登录" @click="auth.logout()">↻</button>
@@ -457,6 +468,7 @@ onUnmounted(() => {
     <AdSlot v-if="!immersive" slot-key="home.top" />
     <main :key="pageRevision" ref="pageHost" :class="{
       'main--cr-modern': isModernChat,
+      'main--cultivation': route.name === 'cultivation',
       'main--immersive': immersive,
     }">
       <RouterView v-slot="{ Component, route: viewRoute }">
@@ -481,7 +493,7 @@ onUnmounted(() => {
         </div>
       </RouterView>
     </main>
-    <footer v-if="!isModernChat && !immersive" class="foot">
+    <footer v-if="!isModernChat && !immersive && route.name !== 'cultivation'" class="foot">
       <div class="foot-inner">
         <div class="partner-row">
           <a
@@ -952,6 +964,9 @@ main.main--immersive {
 }
 main.main--cr-modern {
   padding-block-end: 0;
+}
+@media (max-height: 690px) and (max-width: 700px) {
+  .shell > .main--cultivation { padding-block-end: 6px; }
 }
 .foot {
   background: var(--fp-footer);

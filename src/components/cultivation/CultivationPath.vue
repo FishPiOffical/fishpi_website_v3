@@ -4,13 +4,14 @@ import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 import { formatDateTime } from '@/utils/time'
 import { planAlchemyPreparation } from './alchemyPreparation'
 
-const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
+const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; expanded?: boolean }>()
 const emit = defineEmits<{
   recipe: []
   inventory: [pill: string, grade: number]
   trial: []
   map: [region: number]
   history: []
+  details: []
 }>()
 const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
 const entryName = computed(() => realm.value?.entryName ?? '引境丹')
@@ -48,8 +49,12 @@ const step = computed(() => {
 })
 </script>
 <template>
-  <section class="cult-path" aria-labelledby="cult-path-title">
-    <div><small>下一步修行</small><h2 id="cult-path-title">{{ step.title }}</h2><p>{{ step.detail }}</p></div>
+  <section class="cult-path" :aria-label="expanded ? '修行指引' : '下一步修行'">
+    <div>
+      <small v-if="!expanded" class="path-kicker">下一步修行</small>
+      <button v-if="!expanded" type="button" class="path-detail-link" aria-haspopup="dialog" @click="emit('details')">下一步修行 <span aria-hidden="true">ⓘ</span></button>
+      <h2>{{ step.title }}</h2><p>{{ step.detail }}</p>
+    </div>
     <button class="cult-primary" :disabled="locked" @click="step.run()">{{ step.label }} <span aria-hidden="true">→</span></button>
   </section>
 </template>

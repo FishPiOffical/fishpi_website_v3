@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { JSDOM } from 'jsdom'
 import ts from 'typescript'
+import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>')
 for (const key of ['window', 'document', 'history', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
@@ -101,7 +102,7 @@ const navigation = []
 const atlasApp = createApp({ render: () => h(CultivationAtlas, {
   catalog: atlasCatalog, player: atlasPlayer.value,
   onShowRegion: (...args) => navigation.push(['map', ...args]), onShowTrip: (...args) => navigation.push(['trip', ...args]),
-  onShowGarden: () => navigation.push(['garden']),
+  onShowGarden: region => navigation.push(['garden', region]),
 }) })
 atlasApp.mount('#app')
 try {
@@ -114,17 +115,56 @@ try {
   assert.match(row('cart路线').textContent, /已收录.*首游甲与首游乙/)
   row('气味8').querySelector('button').click()
   row('cart路线').querySelector('button').click()
+  row('pet路线').querySelector('button').click()
   row('染方8').querySelector('button').click()
-  assert.deepEqual(navigation, [['map', 8, 'scent'], ['trip', 8, 'cart'], ['map', 8]])
+  assert.deepEqual(navigation, [['map', 8, 'scent'], ['trip', 8, 'cart', true], ['trip', 8, 'pet', false], ['map', 8]])
   atlasPlayer.value.journey.seeds.push(8)
   await nextTick()
   row('染方8').querySelector('button').click()
-  assert.deepEqual(navigation.at(-1), ['garden'])
+  assert.deepEqual(navigation.at(-1), ['garden', 8])
   atlasPlayer.value.world = { region: 0, groveJournal: [] }
   await nextTick()
   assert.equal(row('气味8'), undefined, '旧快照缺少九境奇遇时不伪造未知的收集情况')
 } finally {
   atlasApp.unmount()
+}
+
+const JourneyPanel = (await import(await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
+  '@/utils/time': await moduleFrom('src/utils/time.ts'),
+}))).default
+const stationTarget = ref({ initialRegion: 8, initialRoute: 'cart', initialSection: 'journal' })
+const commands = []
+const stationApp = createApp({ render: () => h(JourneyPanel, {
+  ...stationTarget.value, catalog: atlasCatalog, player: atlasPlayer.value, locked: false,
+  onCommand: command => commands.push(command), onShowRegion: region => navigation.push(['map', region]),
+}) })
+stationApp.component('RouterLink', { render: () => null })
+Object.assign(atlasPlayer.value.world, { fusion: { pet: true, garage: true } })
+Object.assign(atlasPlayer.value.journey, { incoming: [], partners: [], outgoing: null })
+stationApp.mount('#app')
+try {
+  const selectedSection = () => document.querySelector('[aria-label="驿站玩法"] [aria-pressed=true]').textContent
+  assert.equal(selectedSection(), '同行手记')
+  assert.equal(document.querySelector('.station-journal select').value, 'cart')
+  const button = name => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+  button('重游这条路线').click()
+  await nextTick()
+  assert.equal(selectedSection(), '出游')
+  assert.equal(document.querySelector('input[name=route]:checked').value, 'cart')
+  stationTarget.value = { initialRegion: 7, initialRoute: 'pet' }
+  await nextTick()
+  assert.equal(document.querySelector('select[name=region]').value, '7')
+  assert.equal(document.querySelector('input[name=route]:checked').value, 'pet')
+  atlasPlayer.value.realm = 8
+  atlasPlayer.value.journey.plot = { region: 3, readyAt: 1234 }
+  stationTarget.value = { garden: true, initialRegion: 7 }
+  await nextTick()
+  assert.equal(document.querySelector('#cultivation-garden select').value, '7', '直达的种子优先于盆中和背包里的其他种子')
+  button('查看地图7采种地').click()
+  assert.deepEqual(navigation.at(-1), ['map', 7])
+  assert.deepEqual(commands, [], '直达或切换路线和种子不自动结算出行、装裱或种植')
+} finally {
+  stationApp.unmount()
 }
 
 const StationReturn = await component('StationReturn')

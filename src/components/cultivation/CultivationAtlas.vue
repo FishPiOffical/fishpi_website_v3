@@ -5,8 +5,8 @@ import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState }>()
 const emit = defineEmits<{
   'show-region': [region: number, path?: 'footprints' | 'scent']
-  'show-trip': [region: number, route: string]
-  'show-garden': []
+  'show-trip': [region: number, route: string, collected?: boolean]
+  'show-garden': [region: number]
 }>()
 const selected = ref(props.player.world.region)
 const region = computed(() => props.catalog.world.regions.find(r => r.id === selected.value))
@@ -59,11 +59,11 @@ const encounters = computed(() => {
         <ul><li v-for="trip in routes" :key="trip.id">
           <div><strong>{{ trip.name }}</strong><small>{{ trip.page ? '已收录' : '未收录' }}
             <template v-if="trip.page?.travelers"> · {{ trip.page.travelers.hostName }}与{{ trip.page.travelers.guestName }}</template></small></div>
-          <button type="button" @click="emit('show-trip', selected, trip.id)">{{ trip.page ? '查看手记' : '查看路线' }}</button>
+          <button type="button" @click="emit('show-trip', selected, trip.id, !!trip.page)">{{ trip.page ? '查看手记' : '查看路线' }}</button>
         </li></ul>
         <template v-if="seed"><h3>灵圃染方</h3><ul><li>
           <div><strong>{{ dyeName }}</strong><small>{{ seed.name }} · {{ dyeOwned ? '已掌握' : player.journey.plot?.region === selected ? '已栽种' : inGarden ? '已取得染种' : '尚未采种' }}</small></div>
-          <button v-if="dyeOwned || inGarden" type="button" @click="emit('show-garden')">查看灵圃</button>
+          <button v-if="dyeOwned || inGarden" type="button" @click="emit('show-garden', selected)">查看灵圃</button>
           <button v-else type="button" @click="emit('show-region', selected)">查看采种地</button>
         </li></ul></template>
       </div>

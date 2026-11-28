@@ -72,17 +72,7 @@ function depart() {
       <label><input ref="scentRadio" v-model="path" type="radio" :name="legendId" value="scent" :disabled="!pet">
         {{ pet ? '携' + pet.name + '同行' : '需领养灵宠' }}<span v-if="area.encounter"> · {{ area.encounter.scent }}{{ status('scent') }}</span></label>
     </fieldset>
-    <section v-if="path === 'scent' && pet && specialty" aria-label="同行灵宠特长">
-      <h3>{{ pet.name }} · {{ specialty.speciesName }}的{{ specialty.name }}</h3>
-      <PetGrowthDetails v-if="pet.growth" :growth="pet.growth" :species="pet.species" />
-      <dl class="pet-specialty">
-        <dt>{{ pet.growth ? '基础遇怪' : '遇怪' }}</dt><dd>{{ specialty.normal }}</dd>
-        <dt>奇遇</dt><dd>{{ specialty.encounter }}<small v-if="odds">{{ pet.growth ? '当前概率 · ' : '' }}药脉 {{ odds.herbs }}% · 矿脉 {{ odds.ore }}% · 药师 {{ odds.healer }}%</small></dd>
-        <dt>{{ pet.growth ? '基础首领' : '首领' }}</dt><dd>{{ specialty.boss }}</dd>
-      </dl>
-      <p v-if="specialty.species === 'paixiaoyu' && trip?.tideReady && trip.companion?.id === pet.id">已存一层水势，将带入下一场战斗。</p>
-      <label v-if="canSort" class="cult-check"><input v-model="preferHerbs" type="checkbox">优先收集灵植</label>
-    </section>
+    <label v-if="canSort" class="cult-check"><input v-model="preferHerbs" type="checkbox">优先收集灵植</label>
     <label v-if="path === 'scent' && pet" class="cult-check"><input v-model="feed" type="checkbox">
       普通战也可用兽粮护主（默认留给首领）</label>
     <p>途中自动遭遇{{ area.ordinaryName }}和当地奇遇。离开地图后，历练继续。</p>
@@ -92,9 +82,20 @@ function depart() {
       <button type="submit" class="cult-primary" :disabled="!canStart">{{ unchanged ? '当前历练路线' : player.hunting ? '调整历练' : '开始历练' }}</button>
       <button v-if="player.hunting" type="button" :disabled="locked" @click="emit('command', { action: 'hunt', active: false })">暂停历练</button>
     </div>
+    <details v-if="path === 'scent' && pet && specialty" class="companion-info">
+      <summary>{{ pet.name }} · {{ specialty.speciesName }}的{{ specialty.name }}</summary>
+      <PetGrowthDetails v-if="pet.growth" :growth="pet.growth" :species="pet.species" />
+      <dl class="pet-specialty">
+        <dt>{{ pet.growth ? '基础遇怪' : '遇怪' }}</dt><dd>{{ specialty.normal }}</dd>
+        <dt>奇遇</dt><dd>{{ specialty.encounter }}<small v-if="odds">{{ pet.growth ? '当前概率 · ' : '' }}药脉 {{ odds.herbs }}% · 矿脉 {{ odds.ore }}% · 药师 {{ odds.healer }}%</small></dd>
+        <dt>{{ pet.growth ? '基础首领' : '首领' }}</dt><dd>{{ specialty.boss }}</dd>
+      </dl>
+      <p v-if="specialty.species === 'paixiaoyu' && trip?.tideReady && trip.companion?.id === pet.id">已存一层水势，将带入下一场战斗。</p>
+    </details>
   </form>
 </template>
 <style scoped>
+.companion-info summary { font-weight: 600; }
 .pet-specialty { display: grid; grid-template-columns: max-content 1fr; column-gap: .85rem; row-gap: .45rem; margin-block: .5rem; }
 .pet-specialty dt { font-weight: 600; }
 .pet-specialty dd { margin: 0; }

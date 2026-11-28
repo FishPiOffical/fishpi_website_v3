@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { mock } from 'node:test'
 import { JSDOM } from 'jsdom'
 
 const { window } = new JSDOM('<div id="app"></div>', { pretendToBeVisual: true })
+installWorkspaceDialog(window)
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
 const { createApp, nextTick, reactive } = await import('vue')
 const { createPinia } = await import('pinia')
@@ -35,6 +36,8 @@ const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.v
   './MaterialCost.vue': await moduleFrom('src/components/cultivation/MaterialCost.vue'),
 })
 const { default: View } = await import(await moduleFrom('src/views/CultivationView.vue', {
+  '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
+  '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': storeModule }),
   '@/stores/cultivation': storeModule, '@/stores/auth': api, '@/composables/usePageSeo': api,
   '@/components/cultivation/JourneyPanel.vue': journeyPanel,
   '@/components/cultivation/AlchemyPanel.vue': alchemyPanel,
@@ -83,7 +86,9 @@ async function visible(on) {
   await flush()
 }
 async function choose(tab) {
-  const button = [...document.querySelectorAll('nav button')].find(b => b.textContent === tab)
+  if (document.querySelector('dialog[open]')) { document.querySelector('.workspace-head button').click(); await flush() }
+  if (tab === '洞府') return
+  const button = [...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === tab)
   assert.ok(button, '缺少标签 ' + tab)
   button.click()
   await flush()
@@ -165,7 +170,7 @@ try {
   await flush()
   assert.ok(game.state)
 
-  const stationStatus = () => document.querySelector('.cult-split section [role="status"]').textContent.trim()
+  const stationStatus = () => document.querySelector('[aria-label="驿站邀请答复"]').textContent.trim()
   const response = { ticket: 'revisit-1', toName: '望潮', region: 1, route: 'foot' }
   const invitation = { ...response, fromName: '泊舟', expiresAt: Date.now() + 86400000 }
   async function pollTrip(outgoing, outgoingResult, pages = [firstPage]) {

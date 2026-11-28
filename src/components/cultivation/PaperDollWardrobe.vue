@@ -7,7 +7,7 @@ import { dyeColor } from './itemArt'
 import { defaultHairColor, defaultIrisColor } from './faceColors'
 import { defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
 
-const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean }>()
+const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean; view: 'outfit' | 'face' | 'loadout' }>()
 const emit = defineEmits<{ command: [input: CultivationInput] }>()
 
 const features = [
@@ -17,7 +17,6 @@ const features = [
   { key: 'eyes', name: '眼神', options: faceNames.eyes },
 ] as const
 const id = useId()
-const editorOpen = ref(true)
 const activeFeature = ref<FaceFeature>('hair')
 const saved = computed(() => props.gear.paperDoll)
 const current = computed(() => playerLookFromGear(props.gear))
@@ -68,9 +67,6 @@ function setColor(key: 'hairColor' | 'irisColor', value?: string) {
 function sample(key: FaceFeature, value: string) {
   return { ...look.value, hat: false, face: { ...face.value, [key]: value } }
 }
-function onEditorToggle(event: Event) {
-  editorOpen.value = (event.currentTarget as HTMLDetailsElement).open
-}
 function save() {
   if (!canSave.value) return
   const { hairColor, irisColor, ...features } = face.value
@@ -90,9 +86,9 @@ function reset() {
 
 <template>
   <section class="fitting" aria-label="Q 版试衣间">
-    <figure class="mirror">
+    <figure v-show="view === 'outfit'" class="mirror">
       <span class="mirror-label">{{ saved && !changed ? '当前装扮' : 'Q 版试穿' }}</span>
-      <div class="mirror-stage"><CultivationAvatar :look="look" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" size="large" /></div>
+      <div class="mirror-stage"><CultivationAvatar :look="look" :dye="shade" :direction="avatarDirections[facing]" :walking="walking && view === 'outfit'" size="large" /></div>
       <div class="mirror-controls" role="group" aria-label="查看动作和朝向">
         <button type="button" aria-label="向左转" title="向左转" @click="turn(1)">↶</button>
         <span aria-live="polite">朝{{ compass[facing] }}</span>
@@ -101,8 +97,12 @@ function reset() {
       </div>
       <figcaption>{{ paperDollDescription(look) }}<template v-if="dye"> · {{ itemName(dye) }}</template></figcaption>
     </figure>
+    <figure v-if="view === 'face'" class="face-mirror">
+      <CultivationAvatar :look="{ ...look, hat: false }" :dye="shade" direction="s" size="portrait" />
+      <figcaption>正面细看</figcaption>
+    </figure>
     <div class="fitting-controls">
-      <fieldset class="outfit-picker">
+      <fieldset v-show="view === 'outfit'" class="outfit-picker">
         <legend>整套时装</legend>
         <div class="outfit-options">
           <label v-for="(set, key) in wardrobeOutfits" :key="key">
@@ -117,63 +117,56 @@ function reset() {
           </label>
         </div>
       </fieldset>
-      <label class="sidearm"><input type="checkbox" :checked="look.sword" aria-label="潮生剑"
+      <label v-show="view === 'outfit'" class="sidearm"><input type="checkbox" :checked="look.sword" aria-label="潮生剑"
         @change="draft = { ...look, sword: !look.sword }">佩剑 · 潮生剑 <small>{{ owns('tide-sword') ? '已拥有' : '可试佩' }}</small></label>
-      <details class="face-fit" open @toggle="onEditorToggle">
-        <summary>捏脸</summary>
-        <div v-if="editorOpen" class="face-editor">
-          <figure class="face-mirror">
-            <CultivationAvatar :look="{ ...look, hat: false }" :dye="shade" direction="s" size="portrait" />
-            <figcaption>正面细看</figcaption>
-          </figure>
-          <div class="features">
-            <div class="feature-nav" role="group" aria-label="选择捏脸部位">
-              <button v-for="f in features" :key="f.key" type="button" :aria-pressed="activeFeature === f.key"
-                @click="activeFeature = f.key">{{ f.name }}</button>
-            </div>
-            <fieldset v-for="f in features" v-show="activeFeature === f.key" :key="f.key">
-              <legend class="feature-legend">{{ f.name }}</legend>
-              <div class="feature-options">
-                <label v-for="(label, value) in f.options" :key="value">
-                  <input type="radio" :name="id + '-' + f.key" :value="value" :aria-label="label" :checked="face[f.key] === value"
-                    @change="setFeature(f.key, value)">
-                  <span class="feature-choice">
-                    <CultivationAvatar v-if="activeFeature === f.key" :look="sample(f.key, value)" direction="s" size="swatch" aria-hidden="true" />
-                    <span>{{ label }}</span>
-                  </span>
-                </label>
-              </div>
-            </fieldset>
-            <fieldset v-if="colorEditor" class="face-colors" :key="colorEditor.key">
-              <legend>{{ colorEditor.label }}</legend>
-              <div class="color-swatches">
-                <button v-for="swatch in faceColorSwatches[colorEditor.key]" :key="swatch.value" type="button"
-                  :aria-label="colorEditor.label + '：' + swatch.name" :title="swatch.name"
-                  :aria-pressed="face[colorEditor.key] === swatch.value" @click="setColor(colorEditor.key, swatch.value)">
-                  <i :style="{ backgroundColor: swatch.value }" aria-hidden="true"></i>
-                </button>
-              </div>
-              <div class="color-tools">
-                <label><input type="color" :name="colorEditor.key" :aria-label="'自选' + colorEditor.label"
-                  :value="face[colorEditor.key] ?? colorEditor.natural"
-                  @input="setColor(colorEditor.key, ($event.target as HTMLInputElement).value)">
-                  自选{{ colorEditor.label }}
-                </label>
-                <span>{{ face[colorEditor.key]?.toUpperCase() ?? '原色' }}</span>
-                <button type="button" :disabled="!face[colorEditor.key]" @click="setColor(colorEditor.key)">恢复原{{ colorEditor.label }}</button>
-              </div>
-              <small v-if="colorEditor.key === 'irisColor' && face.eyes === 'smile'">笑眼闭合，换成睁开的眼型即可看到瞳色。</small>
-            </fieldset>
+      <div v-show="view === 'face'" class="face-editor">
+        <div class="features">
+          <div class="feature-nav" role="group" aria-label="选择捏脸部位">
+            <button v-for="f in features" :key="f.key" type="button" :aria-pressed="activeFeature === f.key"
+              @click="activeFeature = f.key">{{ f.name }}</button>
           </div>
+          <fieldset v-for="f in features" v-show="activeFeature === f.key" :key="f.key">
+            <legend class="feature-legend">{{ f.name }}</legend>
+            <div class="feature-options">
+              <label v-for="(label, value) in f.options" :key="value">
+                <input type="radio" :name="id + '-' + f.key" :value="value" :aria-label="label" :checked="face[f.key] === value"
+                  @change="setFeature(f.key, value)">
+                <span class="feature-choice">
+                  <CultivationAvatar v-if="view === 'face' && activeFeature === f.key" :look="sample(f.key, value)" direction="s" size="swatch" aria-hidden="true" />
+                  <span>{{ label }}</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset v-if="colorEditor" class="face-colors" :key="colorEditor.key">
+            <legend>{{ colorEditor.label }}</legend>
+            <div class="color-swatches">
+              <button v-for="swatch in faceColorSwatches[colorEditor.key]" :key="swatch.value" type="button"
+                :aria-label="colorEditor.label + '：' + swatch.name" :title="swatch.name"
+                :aria-pressed="face[colorEditor.key] === swatch.value" @click="setColor(colorEditor.key, swatch.value)">
+                <i :style="{ backgroundColor: swatch.value }" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="color-tools">
+              <label><input type="color" :name="colorEditor.key" :aria-label="'自选' + colorEditor.label"
+                :value="face[colorEditor.key] ?? colorEditor.natural"
+                @input="setColor(colorEditor.key, ($event.target as HTMLInputElement).value)">
+                自选{{ colorEditor.label }}
+              </label>
+              <span>{{ face[colorEditor.key]?.toUpperCase() ?? '原色' }}</span>
+              <button type="button" :disabled="!face[colorEditor.key]" @click="setColor(colorEditor.key)">恢复原{{ colorEditor.label }}</button>
+            </div>
+            <small v-if="colorEditor.key === 'irisColor' && face.eyes === 'smile'">笑眼闭合，换成睁开的眼型即可看到瞳色。</small>
+          </fieldset>
         </div>
-      </details>
+      </div>
       <p class="fitting-hint" role="status">
         <template v-if="saved === undefined">当前服务仅支持试穿，暂时无法保存装扮。</template>
         <template v-else-if="unsupportedColors">当前服务暂未开放自定义调色，可以先试色。</template>
         <template v-else-if="unsupported">当前服务暂未开放这款面容，仍可试穿。</template>
         <template v-else-if="missing.length">这身装扮还需拥有{{ missing.map(name => '「' + name + '」').join('、') }}。</template>
         <template v-else-if="saved && !changed">洞府和同图道友看到的是这身装扮。</template>
-        <template v-else>保存后在洞府和地图展示，战斗装配由下方单独设置。</template>
+        <template v-else>保存后在洞府和地图展示，遇敌时使用衣橱中选定的战斗装配。</template>
       </p>
       <div class="fitting-actions">
         <button type="button" class="cult-primary" :disabled="!canSave" @click="save">保存装扮</button>
@@ -213,10 +206,7 @@ function reset() {
 .fitting p.fitting-hint { margin-block: .75rem .55rem; color: var(--fp-muted); font-size: .85rem; }
 .fitting button { min-block-size: 44px; }
 .fitting-actions button { padding-inline: .75rem; }
-.fitting .face-fit { margin-block: .65rem 0; border-block: 1px solid var(--fp-border); }
-.face-fit summary { padding-block: .7rem; font-weight: 650; }
-.face-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .5rem .75rem; padding-bottom: .75rem; }
-.face-mirror { margin: 0; display: grid; justify-items: center; align-content: center; padding: .3rem; border-radius: .35rem; background: #e7eadc; color: #294c46; }
+.face-mirror { align-self: start; margin: 0; display: grid; justify-items: center; align-content: center; min-height: 11rem; padding: .75rem; border-radius: .35rem; background: #e7eadc; color: #294c46; }
 .face-mirror figcaption { font-size: .75rem; }
 .features { min-width: 0; }
 .feature-nav { display: flex; flex-wrap: wrap; gap: .1rem; border-block-end: 1px solid var(--fp-border); margin-bottom: .45rem; }
@@ -244,11 +234,16 @@ function reset() {
 .face-colors small { font-size: .8rem; color: var(--fp-muted); }
 @media (prefers-reduced-motion: reduce) { .mirror-walk { display: none; } }
 @media (max-width: 48rem) {
-  .fitting { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
-  .mirror { width: min(100%, 24rem); justify-self: center; }
+  .fitting { grid-template-columns: minmax(0, 1fr); gap: .6rem; padding-bottom: .5rem; }
+  .mirror { width: 100%; padding-bottom: .4rem; }
+  .mirror-stage { height: clamp(7.5rem, 18dvh, 11rem); aspect-ratio: auto; place-items: center; }
+  .mirror-stage .cult-avatar { width: auto; height: 100%; margin: 0; }
+  .mirror-controls { margin-top: .25rem; }
+  .mirror figcaption { margin-top: .2rem; }
+  .face-mirror { min-height: 0; padding: .25rem; }
+  .face-mirror .cult-avatar { width: 5.5rem; height: 5.5rem; }
 }
-@media (max-width: 35rem) {
-  .face-editor { grid-template-columns: minmax(0, 1fr); }
-  .face-mirror { justify-self: center; }
+@media (max-width: 420px) and (max-height: 740px) {
+  .fitting-actions { position: sticky; bottom: 0; z-index: 1; padding-block: .25rem; border-top: 1px solid var(--fp-border); background: var(--fp-card); }
 }
 </style>
