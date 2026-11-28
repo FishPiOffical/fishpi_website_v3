@@ -306,7 +306,41 @@ for (const change of [{ scenario: 'full' }, { region: 1 }, { target: 'normal' },
   sparData = { ...wounded, ...change }
   await assert.rejects(compare, e => e.code === 'invalid_response', '不能展示其他地图、场景或物种的对练结果')
 }
+const growth = { level: 30, combatSkill: 'vitality', combatExperience: 50, fieldSkill: 'knowledge', fieldExperience: 50,
+  combatBonus: 4, fieldBonus: 2, encounterOdds: { herbs: 52, ore: 28, healer: 20 }, nextTraining: '已达到当前历练养成上限。' }
+const homePet = { ...pet, growth }
+const basePetReport = { ...petResult, name: pet.name, opening: 6 }
+const trainedPetReport = { ...basePetReport, opening: 7, growthDamage: 1, growthBlocked: 0 }
+const mine = { ...wounded, comparison: 'mine', companion: homePet,
+  base: { ...soloStats, petReport: basePetReport }, trained: { ...soloStats, petReport: trainedPetReport } }
+delete mine.reports
+let ownData = mine
+globalThis.cultivationTest.request = (path, init) => {
+  assert.equal(path, '/api/v3/me/cultivation/spar?region=0&scenario=wounded&comparison=mine')
+  assert.equal(init.method, undefined)
+  return { code: 0, data: ownData }
+}
+const { readCultivationMyPetSpar } = await import(api)
+const myTrial = () => readCultivationMyPetSpar(0, 'wounded', new AbortController().signal)
+const myReport = await myTrial()
+assert.deepEqual(myReport.companion, homePet)
+assert.deepEqual(myReport.trained.petReport, trainedPetReport)
+assert.equal(myReport.base.petReport.growthDamage, undefined, '不把旧战报的养成贡献当成零')
+for (const change of [{ comparison: undefined }, { scenario: 'full' }, { region: 1 }, { target: 'normal' },
+  { companion: null }, { base: undefined }, { companion: { ...homePet, species: 'momota' } },
+  { trained: { ...soloStats, petReport: { ...trainedPetReport, growthDamage: 8 } } },
+  { trained: { ...soloStats, petReport: { ...trainedPetReport, growthBlocked: undefined } } }]) {
+  ownData = { ...mine, ...change }
+  await assert.rejects(myTrial, e => e.code === 'invalid_response')
+}
+ownData = { ...mine, companion: null, base: undefined, trained: undefined }
+assert.equal((await myTrial()).companion, null, '没有家园宠物时不生成模拟养成战报')
 globalThis.cultivationTest.request = requestState
+fixture.world.companion = homePet
+fixture.world.groveJournal = []
+assert.deepEqual((await readCultivation()).world.companion.growth, growth)
+delete fixture.world.companion
+delete fixture.world.groveJournal
 
 delayWrite = Promise.withResolvers()
 const old = game.submit({ action: 'hunt', active: true })

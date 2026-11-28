@@ -17,7 +17,12 @@ const effects = computed(() => {
   if (r.usedTide) lines.push('用掉奇遇积攒的一层水势')
   return lines.length ? lines.join('，') : '本场特长收益为 0'
 })
+const growth = computed(() => {
+  const r = props.report
+  if (r.growthDamage === undefined || r.growthBlocked === undefined) return ''
+  return r.species === 'hexiaotun' ? `其中家园养成多挡 ${r.growthBlocked} 点` : `其中家园养成多打 ${r.growthDamage} 点`
+})
 </script>
 <template>
-  <small><template v-if="!omitName">{{ report.name }} · </template>{{ effects }}</small>
+  <small><template v-if="!omitName">{{ report.name }} · </template>{{ effects }}<template v-if="growth">，{{ growth }}</template></small>
 </template>

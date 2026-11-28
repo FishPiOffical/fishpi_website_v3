@@ -106,19 +106,31 @@ const journeyState = fields({ partners: array(fields({ id: string, name: string 
   outgoingResult: optional(v => v === null ? null : invitationResult(v)),
   pages: array(journeyPage),
   framed: string, seeds: array(natural), plot: (v: unknown) => v === null ? null : plot(v) })
+const encounterOdds = fields({ herbs: natural, ore: natural, healer: natural })
 const petSpecialty = fields({ species: string, speciesName: string, name: string, normal: string, encounter: string, boss: string,
-  encounterOdds: fields({ herbs: natural, ore: natural, healer: natural }) })
-const petReport = fields({ species: string, name: string, opening: natural, pursuit: natural, armorBreak: natural,
+  encounterOdds, combatSkill: optional(string), fieldSkill: optional(string) })
+const petGrowth = fields({ level: natural, combatSkill: string, combatExperience: natural, fieldSkill: string,
+  fieldExperience: natural, combatBonus: natural, fieldBonus: natural, encounterOdds, nextTraining: string })
+export type CultivationPetGrowth = ReturnType<typeof petGrowth>
+const readPetReport = fields({ species: string, name: string, opening: natural, pursuit: natural, armorBreak: natural,
   wave: natural, blocked: natural, convertedBeast: natural, convertedHerb: natural, usedTide: boolean })
+function petReport(value: unknown): ReturnType<typeof readPetReport> & { growthDamage?: number; growthBlocked?: number } {
+  const report = readPetReport(value)
+  const row = record(value)
+  if (row.growthDamage === undefined && row.growthBlocked === undefined) return report
+  const damage = natural(row.growthDamage), blocked = natural(row.growthBlocked)
+  if (damage > report.opening + report.pursuit + report.armorBreak + report.wave || blocked > report.blocked) return invalid()
+  return { ...report, growthDamage: damage, growthBlocked: blocked }
+}
 export type CultivationPetReport = ReturnType<typeof petReport>
 const combatStats = { hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
   won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
 const battleReport = fields(combatStats)
 const sparSpecies = oneOf('solo', 'momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu')
 const sparScenario = oneOf('normal', 'full', 'wounded')
-const petSpar = fields({ region: natural, scenario: sparScenario, target: oneOf('normal', 'elite'),
-  monsterName: string, monsterHp: natural, monsterMaxHp: natural,
-  reports: array(fields({ species: sparSpecies, ...combatStats })) })
+const sparTarget = { region: natural, scenario: sparScenario, target: oneOf('normal', 'elite'),
+  monsterName: string, monsterHp: natural, monsterMaxHp: natural }
+const petSpar = fields({ ...sparTarget, reports: array(fields({ species: sparSpecies, ...combatStats })) })
 export type CultivationPetSpar = ReturnType<typeof petSpar>
 export type CultivationSparScenario = ReturnType<typeof sparScenario>
 const spar = fields({ itemId: string, region: natural, target: string, monsterName: string, monsterHp: natural,
@@ -161,11 +173,17 @@ function rewardMode(value: unknown) {
   if (value === null || value === 'reward' || value === 'assist') return value
   return invalid()
 }
-const readCompanion = fields({ id: string, name: string, species: string })
+const companionFields = { id: string, name: string, species: string }
+const readCompanion = fields(companionFields)
 const companion = (v: unknown) => v === null ? null : readCompanion(v)
+const readHomeCompanion = fields({ ...companionFields, growth: optional(petGrowth) })
+const homeCompanion = (v: unknown) => v === null ? null : readHomeCompanion(v)
+const myPetSpar = fields({ ...sparTarget, comparison: oneOf('mine'), companion: homeCompanion,
+  base: optional(battleReport), trained: optional(battleReport) })
+export type CultivationMyPetSpar = ReturnType<typeof myPetSpar>
 const trail = oneOf('footprints', 'scent')
 const expedition = fields({
-  region: natural, path: trail, companion, feed: boolean, preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
+  region: natural, path: trail, companion: homeCompanion, feed: boolean, preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
   battles: natural, encounters: natural, recent: array(fields({
     at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean, reward: optional(loot), petReport: optional(petReport),
   })),
@@ -196,7 +214,7 @@ const readWorld = fields({
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
     catalysts: array(number), stones: number, at: number })),
   daily: fields({ date: string, ...quotas }),
-  companion: (v: unknown) => v === undefined ? undefined : companion(v),
+  companion: optional(homeCompanion),
   groveJournal: (v: unknown) => v === undefined ? undefined : array(groveEntry)(v),
   encounterJournal,
   fusion: fields({ pet: boolean, garage: boolean, partners: boolean }), nextAttackAt: number, nextExploreAt: number,
@@ -299,6 +317,17 @@ export async function readCultivationPetSpar(region: number, scenario: Cultivati
   if (result.region !== region || result.scenario !== scenario || result.target !== (scenario === 'normal' ? 'normal' : 'elite')
     || result.reports.length !== 5 || new Set(result.reports.map(row => row.species)).size !== 5
     || result.reports.some(row => row.petReport && (row.species === 'solo' || row.species !== row.petReport.species))) return invalid()
+  return result
+}
+export async function readCultivationMyPetSpar(region: number, scenario: CultivationSparScenario, signal: AbortSignal) {
+  const query = new URLSearchParams({ region: String(region), scenario, comparison: 'mine' })
+  const result = myPetSpar(await data(base + '/spar?' + query, { signal }))
+  if (result.region !== region || result.scenario !== scenario || result.target !== (scenario === 'normal' ? 'normal' : 'elite')) return invalid()
+  const { companion: pet, base: untrained, trained } = result
+  if (pet === null ? untrained || trained : !untrained || !trained) return invalid()
+  for (const row of [untrained, trained]) {
+    if (row?.petReport && (row.petReport.species !== pet?.species || row.petReport.name !== pet.name)) return invalid()
+  }
   return result
 }
 export async function writeCultivation(input: CultivationInput, key: string) {

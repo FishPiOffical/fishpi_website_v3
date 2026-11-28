@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import PetGrowthDetails from './PetGrowthDetails.vue'
 
 const props = defineProps<{
   area: CultivationCatalog['world']['regions'][number]
@@ -21,6 +22,7 @@ const path = ref<'footprints' | 'scent'>(props.initialPath ?? savedPath())
 const feed = ref(trip.value?.feed ?? false)
 const preferHerbs = ref(trip.value?.preferHerbs ?? false)
 const specialty = computed(() => props.specialties?.find(s => s.species === pet.value?.species))
+const odds = computed(() => pet.value?.growth?.encounterOdds ?? specialty.value?.encounterOdds)
 const canSort = computed(() => specialty.value?.species === 'momota' && path.value === 'scent' && trip.value?.preferHerbs !== undefined)
 watch([() => trip.value?.path, () => trip.value?.companion?.id, () => trip.value?.region,
   () => trip.value?.feed, () => trip.value?.preferHerbs, () => trip.value?.startedAt], () => {
@@ -64,10 +66,11 @@ function depart() {
     </fieldset>
     <section v-if="path === 'scent' && pet && specialty" aria-label="同行灵宠特长">
       <h3>{{ pet.name }} · {{ specialty.speciesName }}的{{ specialty.name }}</h3>
+      <PetGrowthDetails v-if="pet.growth" :growth="pet.growth" :species="pet.species" />
       <dl class="pet-specialty">
-        <dt>遇怪</dt><dd>{{ specialty.normal }}</dd>
-        <dt>奇遇</dt><dd>{{ specialty.encounter }}<small>药脉 {{ specialty.encounterOdds.herbs }}% · 矿脉 {{ specialty.encounterOdds.ore }}% · 药师 {{ specialty.encounterOdds.healer }}%</small></dd>
-        <dt>首领</dt><dd>{{ specialty.boss }}</dd>
+        <dt>{{ pet.growth ? '基础遇怪' : '遇怪' }}</dt><dd>{{ specialty.normal }}</dd>
+        <dt>奇遇</dt><dd>{{ specialty.encounter }}<small v-if="odds">{{ pet.growth ? '当前概率 · ' : '' }}药脉 {{ odds.herbs }}% · 矿脉 {{ odds.ore }}% · 药师 {{ odds.healer }}%</small></dd>
+        <dt>{{ pet.growth ? '基础首领' : '首领' }}</dt><dd>{{ specialty.boss }}</dd>
       </dl>
       <p v-if="specialty.species === 'paixiaoyu' && trip?.tideReady && trip.companion?.id === pet.id">已存一层水势，将带入下一场战斗。</p>
       <label v-if="canSort" class="cult-check"><input v-model="preferHerbs" type="checkbox">优先收集灵植</label>
