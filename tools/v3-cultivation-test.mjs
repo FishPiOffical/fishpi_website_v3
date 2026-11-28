@@ -154,6 +154,58 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+assert.equal((await readCultivation()).formation, undefined)
+const arrayOffer = { level: 1, realm: 0, percent: 3, cost: 1200, dailyGain: 125, unlocked: true }
+catalog.formation = { dailyMs: 7200000, levels: [{ level: 1, realm: 0, percent: 3, cost: 1200 }] }
+fixture.formation = { level: 0, mode: 'idle', remainingMs: 0, percent: 0, next: arrayOffer }
+assert.deepEqual((await readCultivationCatalog()).formation, catalog.formation)
+assert.deepEqual((await readCultivation()).formation, fixture.formation)
+fixture.formation.next.cost = -1
+await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+fixture.formation.next.cost = 1200
+await game.load({ refreshCatalog: true })
+const arrayPosts = []
+globalThis.cultivationTest.request = async (path, init) => {
+  if (init.method !== 'POST') return currentRequest(path, init)
+  arrayPosts.push([path, init.headers['Idempotency-Key'], JSON.parse(init.body)])
+  if (arrayPosts.length === 1) throw new ApiError('回执丢失', 0, 'offline')
+  throw new ApiError('等级或定价已经变化', 409, 'cultivation_unavailable')
+}
+await game.submit({ action:'formation-upgrade', level:1, cost:1200 })
+assert.ok(game.pending)
+fixture.formation = { level:1, mode:'meditate', remainingMs:7200000, percent:3, next:null }
+failRead = true
+await game.retry()
+assert.ok(game.pending, '核对阵级失败时保留原费用和原键')
+failRead = false
+await game.retry()
+assert.equal(game.pending, null)
+assert.equal(game.state.formation.level, 1)
+assert.equal(arrayPosts.length, 3)
+assert.equal(new Set(arrayPosts.map(call => call[1])).size,1)
+assert.deepEqual(arrayPosts[0], arrayPosts[2])
+assert.deepEqual(arrayPosts[0][2], { level:1, cost:1200 })
+// 新命令同时冻结境界。另一窗口突破后，材料和阵级都没变也须重新确认每日收益。
+arrayPosts.length = 0
+fixture.formation = { level:0, mode:'idle', remainingMs:0, percent:0, next:arrayOffer }
+const originalBalance = fixture.stones
+fixture.stones = 4800
+await game.load()
+await game.submit({ action:'formation-upgrade', level:1, cost:1200, realm:0 })
+assert.ok(game.pending)
+fixture.realm = 1
+fixture.formation.next = { ...arrayOffer, dailyGain:500 }
+await game.retry()
+assert.equal(game.pending, null)
+assert.deepEqual(arrayPosts[0], arrayPosts[1], '核对旧报价必须带原境界和原幂等键')
+assert.deepEqual(arrayPosts[1][2], { level:1, cost:1200, realm:0 })
+assert.match(game.message, /重新确认/)
+assert.equal(game.state.formation.next.dailyGain, 500)
+fixture.realm = 0
+fixture.stones = originalBalance
+delete catalog.formation
+delete fixture.formation
+globalThis.cultivationTest.request = currentRequest
 const regional = { id: 'regional', name: '凝露方', herb: 4, beast: 0, feeUnits: 1, reagents: { dew: 2 } }
 catalog.pills = [{ id: 'spirit', name: '聚灵丹', unit: '百分比', effects: [0.6,1.2,1.8,2.4], effectLabels: [],
   herb: 8, beast: 3, feeUnits: 2, description: '巡猎中逐步补充修为', variants: [regional] }]

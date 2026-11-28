@@ -12,6 +12,7 @@ const emit = defineEmits<{
   map: [region: number]
   history: []
   details: []
+  formation: []
 }>()
 const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
 const entryName = computed(() => realm.value?.entryName ?? '引境丹')
@@ -33,7 +34,7 @@ const step = computed(() => {
     }
     return { title: '准备' + nextRealm.value + '突破', detail: '引境丹的药力已经锁定。查看可用的护劫丹和本次成功率，再决定何时突破。', summary: p.trial.guaranteed ? '本关必成，护劫丹全部保留。' : '无护劫丹成功率 ' + p.trial.chance + '%。', label: '查看突破', run: () => emit('trial') }
   }
-  if (remaining.value > 0 && !p.hunting) return { title: '出门历练', detail: '选一张地图，独行或带灵宠出发。修为和物资在历练时累积，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', summary: '独行或带灵宠，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', label: '选择历练地点', run: () => emit('map', p.expedition?.region ?? p.realm) }
+  if (remaining.value > 0 && !p.hunting && p.formation?.mode !== 'meditate') return { title: '出门历练', detail: '选一张地图，独行或带灵宠出发。修为和物资在历练时累积，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', summary: '独行或带灵宠，离线最多累计 ' + props.catalog.offlineHours + ' 小时。', label: '选择历练地点', run: () => emit('map', p.expedition?.region ?? p.realm) }
   if (entry.value && !remaining.value) {
     const grade = entry.value.grade
     return { title: '服丹开启' + nextRealm.value + '突破', detail: '本境已修满，行囊里有' + entryName.value + '。可在服用前比较不同品质的实际加成。', label: '前往行囊', run: () => emit('inventory','entry',grade) }
@@ -45,6 +46,7 @@ const step = computed(() => {
     const supply = hours === 0 ? '现有材料已够开炉。' : typeof hours === 'number' ? '按固定巡猎产出，最多还需 ' + hours + ' 个有效小时备齐普通药引这一炉。' : '在丹房查看材料和产地。'
     return { title: '为' + nextRealm.value + '备一枚' + entryName.value, detail: progress + supply, label: '查看这张丹方', run: () => emit('recipe') }
   }
+  if (p.formation?.mode === 'meditate') return { title: '打坐修至大圆满', detail: progress + entryName.value + '已备好，修满后即可服用。', label: '查看聚灵阵', run: () => emit('formation') }
   return { title: '修至本境大圆满', detail: progress + entryName.value + '已备好，修满后即可服用。', label: '查看历练地图', run: () => emit('map', p.expedition?.region ?? p.realm) }
 })
 </script>

@@ -80,6 +80,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
       render() { return h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/')) } }
   `),
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
+  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel'),
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
@@ -622,6 +623,51 @@ try {
   await click(action('前往山海驿站'))
   assert.equal(document.querySelector('.workspace-head h2').textContent, '山海驿站')
   assert.equal(writes.length, beforeAffairs + 3, '其余洞府导航与读取都没有写入')
+  await openHome()
+  assert.equal(document.querySelector('.formation-entry'), null, '旧服缺阵法目录时保留原洞府')
+  game.state = player()
+  const offer = { level: 1, realm: 0, percent: 3, cost: 1200, dailyGain: 125, unlocked: true }
+  game.catalog.formation = { dailyMs: 7200000, levels: [offer] }
+  game.state.formation = { level: 0, mode: 'idle', remainingMs: 0, percent: 0, next: { ...offer } }
+  await nextTick()
+  await click(document.querySelector('.formation-entry'))
+  assert.match(dialog().textContent, /每天比现在多得\+125 修为/)
+  assert.match(dialog().textContent, /还缺 600/)
+  assert.ok(action('布置阵法').disabled)
+  game.state.stones = 1500
+  await nextTick()
+  assert.match(dialog().textContent, /升阵后剩余 300 灵石/)
+  assert.match(dialog().textContent, /留足筑基丹炉费 800 灵石，还差 500/)
+  const beforeUpgrade = writes.length
+  await click(action('布置阵法'))
+  assert.equal(document.activeElement, action('暂不升阵'))
+  assert.equal(writes.length, beforeUpgrade)
+  game.state.formation.next = { ...offer, cost: 1300 }
+  await nextTick()
+  assert.equal(action('确认花费 1,200 灵石'), undefined, '价格变化须重新选择')
+  await click(action('布置阵法'))
+  await click(action('确认花费 1,300 灵石'))
+  assert.deepEqual(writes.at(-1), { action: 'formation-upgrade', level: 1, cost: 1300, realm: 0 })
+  await click(action('开始打坐'))
+  assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
+  game.state.formation = { level: 1, mode: 'meditate', remainingMs: 4800000, percent: 3,
+    next: { level: 2, realm: 1, percent: 5, cost: 4800, dailyGain: 83, unlocked: false } }
+  game.state.expedition = { region: 0, path: 'footprints' }
+  await nextTick()
+  assert.match(document.querySelector('.formation-entry').textContent, /一重聚灵阵今日余 1 小时 20 分钟/)
+  assert.match(dialog().textContent, /修到筑基解锁/)
+  assert.ok(action('升级阵法').disabled)
+  await click(action('暂停打坐'))
+  assert.deepEqual(writes.at(-1), { action: 'meditate', active: false })
+  await click(action('继续上次巡猎'))
+  assert.deepEqual(writes.at(-1), { action: 'hunt', active: true })
+  game.state.formation.mode = 'hunt'
+  await nextTick()
+  await click(action('转为打坐'))
+  assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
+  game.state.formation.next = null
+  await nextTick()
+  assert.match(dialog().textContent, /最高重/)
 } finally {
   app.unmount()
   window.close()

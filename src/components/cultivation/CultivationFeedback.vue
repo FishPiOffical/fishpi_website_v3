@@ -11,6 +11,8 @@ defineEmits<{ refresh: [] }>()
       'refine-notice': game.noticeAction === 'refine' && game.refined,
       'invite-sent-notice': game.noticeAction === 'trip-invite',
     }">{{ game.message }}</p>
-    <button v-if="game.pending && !game.busy" type="button" @click="game.retry()">核对原操作</button>
+    <button v-if="game.pending && !game.busy" type="button" @click="game.retry()">
+      {{ game.pending.input.action === 'formation-upgrade' ? '核对原升阵 · 第 ' + game.pending.input.level + ' 重 · ' + game.pending.input.cost.toLocaleString('zh-CN') + ' 灵石' : '核对原操作' }}
+    </button>
   </div>
 </template>

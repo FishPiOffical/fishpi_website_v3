@@ -1,0 +1,136 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+
+const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; compact?: boolean }>()
+const emit = defineEmits<{ open: []; map: [region: number]; command: [input: CultivationInput] }>()
+const formation = computed(() => props.player.formation)
+const quote = computed(() => formation.value?.next)
+const numerals = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
+const tierName = (level: number) => (numerals[level] ?? level) + '重'
+const amount = (n: number) => n.toLocaleString('zh-CN')
+function duration(ms: number) {
+  if (ms === 0) return '0 分钟'
+  const minutes = Math.floor(ms / 60_000)
+  if (!minutes) return '不足 1 分钟'
+  const h = Math.floor(minutes / 60), m = minutes % 60
+  return [h && h + ' 小时', m && m + ' 分钟'].filter(Boolean).join(' ')
+}
+const remaining = computed(() => !formation.value?.level ? '尚未布阵' : formation.value.remainingMs
+  ? '今日余 ' + duration(formation.value.remainingMs) : '今日阵时已用完')
+const nextRealm = computed(() => props.catalog.realms.find(r => r.id === quote.value?.realm)?.name)
+const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
+const entryFee = computed(() => {
+  if (props.player.trial.opened || props.player.ascended || !realm.value || props.player.inventory.some(
+    s => s.realm === props.player.realm && s.pill === 'entry' && s.quantity > 0)) return
+  const recipe = props.catalog.pills.find(p => p.id === 'entry')
+  if (recipe) return recipe.feeUnits * realm.value.stoneRate
+})
+const balance = computed(() => props.player.stones - (quote.value?.cost ?? 0))
+const canUpgrade = computed(() => !!quote.value?.unlocked && balance.value >= 0 && !props.locked)
+type Upgrade = Extract<CultivationInput, { action: 'formation-upgrade' }>
+const confirmation = ref<Upgrade>()
+const cancelButton = ref<HTMLButtonElement>()
+const previewButton = ref<HTMLButtonElement>()
+watch([() => props.player.realm, () => formation.value?.level, () => quote.value?.level, () => quote.value?.realm,
+  () => quote.value?.percent, () => quote.value?.cost, () => quote.value?.dailyGain, () => quote.value?.unlocked],
+  () => { confirmation.value = undefined }, { flush: 'sync' })
+async function preview() {
+  if (!canUpgrade.value || !quote.value) return
+  confirmation.value = { action: 'formation-upgrade', level: quote.value.level, cost: quote.value.cost, realm: props.player.realm }
+  await nextTick()
+  cancelButton.value?.focus()
+}
+async function cancel() {
+  confirmation.value = undefined
+  await nextTick()
+  previewButton.value?.focus()
+}
+function upgrade() {
+  const chosen = confirmation.value
+  if (!canUpgrade.value || !chosen || chosen.level !== quote.value?.level || chosen.cost !== quote.value.cost || chosen.realm !== props.player.realm) return
+  confirmation.value = undefined
+  emit('command', chosen)
+}
+</script>
+
+<template>
+  <template v-if="formation && catalog.formation">
+    <button v-if="compact" type="button" class="formation-entry" aria-haspopup="dialog" @click="emit('open')">
+      <img src="/images/cultivation/spirit-array.webp" width="48" height="48" alt="">
+      <span><strong>{{ formation.level ? tierName(formation.level) : '' }}聚灵阵</strong><small>{{ remaining }}</small></span>
+    </button>
+    <div v-else class="formation-room">
+      <section class="formation-dais" aria-label="当前阵法">
+        <img src="/images/cultivation/spirit-array.webp" width="300" height="300" alt="">
+        <h3>{{ formation.level ? tierName(formation.level) + '聚灵阵' : '尚未布阵' }}</h3>
+        <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level"> · 加速 {{ formation.percent }}%</template></p>
+      </section>
+      <div class="formation-work">
+        <section aria-label="今日修行">
+          <h3>今日阵时</h3>
+          <p>{{ formation.level ? remaining : '布阵后，每日可加速 ' + duration(catalog.formation.dailyMs) }}</p>
+          <small>打坐与巡猎共用阵时，北京时间零点恢复。打坐只涨人物修为，离线最多结算 {{ catalog.offlineHours }} 小时。</small>
+          <div class="formation-actions">
+            <button type="button" :disabled="locked" @click="emit('command', { action: 'meditate', active: formation.mode !== 'meditate' })">
+              {{ formation.mode === 'meditate' ? '暂停打坐' : formation.mode === 'hunt' ? '转为打坐' : '开始打坐' }}
+            </button>
+            <button v-if="formation.mode === 'meditate' && player.expedition" type="button" :disabled="locked" @click="emit('command', { action: 'hunt', active: true })">继续上次巡猎</button>
+            <button type="button" @click="emit('map', player.expedition?.region ?? player.realm)">{{ formation.mode === 'hunt' ? '查看巡猎路线' : '选择巡猎路线' }}</button>
+          </div>
+        </section>
+        <section v-if="quote" class="formation-level" aria-label="升阵预览">
+          <h3>{{ formation.level ? '升至' : '布下' }}{{ tierName(quote.level) }}聚灵阵</h3>
+          <dl>
+            <div><dt>自然修为加速</dt><dd>{{ formation.percent }}% → {{ quote.percent }}%</dd></div>
+            <div><dt>每天比现在多得</dt><dd><strong>+{{ amount(quote.dailyGain) }}</strong> 修为</dd></div>
+            <div><dt>本次花费</dt><dd>{{ amount(quote.cost) }} 灵石</dd></div>
+          </dl>
+          <small>按本境每日用满 {{ duration(catalog.formation.dailyMs) }} 计算。升阵从确认后生效。</small>
+          <p v-if="!quote.unlocked">{{ nextRealm ? '修到' + nextRealm + '解锁' : '当前境界尚未解锁' }}</p>
+          <p v-else-if="balance < 0">持有 {{ amount(player.stones) }} 灵石，还缺 {{ amount(-balance) }}。</p>
+          <template v-else>
+            <p>升阵后剩余 <b>{{ amount(balance) }}</b> 灵石。</p>
+            <small v-if="entryFee !== undefined && balance < entryFee" class="reserve-note">留足{{ realm?.entryName }}炉费 {{ amount(entryFee) }} 灵石，还差 {{ amount(entryFee - balance) }}。</small>
+          </template>
+          <div class="formation-actions">
+            <template v-if="confirmation">
+              <button ref="cancelButton" type="button" @click="cancel">暂不升阵</button>
+              <button type="button" class="cult-primary" :disabled="!canUpgrade" @click="upgrade">确认花费 {{ amount(confirmation.cost) }} 灵石</button>
+            </template>
+            <button v-else ref="previewButton" type="button" class="cult-primary" :disabled="!canUpgrade" @click="preview">{{ formation.level ? '升级阵法' : '布置阵法' }}</button>
+          </div>
+        </section>
+        <p v-else>阵法已达最高重。</p>
+      </div>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+.cultivation .formation-entry { display: inline-flex; align-items: center; gap: .45rem; justify-self: start; grid-column: 1; text-align: start; padding: .12rem .65rem .12rem .2rem; background: #16342ee8; color: #fff7df; border-color: #ccb77d9c; }
+.formation-entry img { width: 2.45rem; height: 2.45rem; object-fit: contain; }
+.formation-entry strong, .formation-entry small { display: block; }
+.cultivation .formation-entry small { margin: 0; color: #e4dbc2; font-size: .75rem; }
+.formation-room { display: grid; grid-template-columns: minmax(12rem,.85fr) minmax(17rem,1.15fr); gap: clamp(.8rem,2.4vw,1.75rem); }
+.formation-dais { display: grid; align-content: center; justify-items: center; padding: 1rem; text-align: center; border-radius: .6rem; background: radial-gradient(ellipse at center,#526c58,#233e36 72%); }
+.formation-dais img { width: min(92%,17rem); height: auto; aspect-ratio: 1; object-fit: contain; }
+.cultivation .formation-dais h3 { margin: .2rem 0; color: #fff1c9; font: 650 1.45rem/1.3 var(--cult-display); }
+.cultivation .formation-dais p { color: #f4e9cd; margin: .15rem 0; }
+.formation-work { align-self: center; min-width: 0; }
+.formation-work h3 { margin: 0 0 .4rem; }
+.formation-work p { margin: .3rem 0; }
+.formation-level { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--cult-line); }
+.formation-level dl { display: grid; gap: .15rem; margin: .45rem 0; }
+.formation-level dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem 1rem; }
+.formation-level dt { color: var(--cult-reading); }
+.formation-level dd { margin: 0; font-variant-numeric: tabular-nums; }
+.formation-level dd strong { color: var(--cult-jade); }
+.formation-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.cultivation .reserve-note { color: var(--cult-ink); }
+@media (max-width: 620px) {
+  .formation-room { grid-template-columns: 1fr; }
+  .formation-dais { grid-template-columns: 3.5rem auto; justify-content: start; column-gap: .75rem; justify-items: start; padding: .6rem; }
+  .formation-dais img { width: 3.5rem; grid-row: 1 / span 2; }
+}
+</style>

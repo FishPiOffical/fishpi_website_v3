@@ -357,6 +357,34 @@ try {
   hunting = true
   await visible(true)
   assert.equal(calls, ++previous)
+  const cnMidnight = Date.UTC(2026, 10, 28, 16)
+  const testStarted = Date.now()
+  let fullRealm = true
+  fixtures.catalog.formation = { dailyMs: 7200000, levels: [] }
+  fixtures.read = async () => {
+    calls++
+    const serverNow = cnMidnight - 3_000 + (Date.now() - testStarted)
+    const remainingMs = fullRealm ? (serverNow < cnMidnight ? 200 : 7200000) : Math.max(0, cnMidnight + 8_000 - serverNow)
+    return { ...game.state, hunting: false, xp: fullRealm ? 100 : 10, threshold: 100, trial: {}, serverNow,
+      formation: { level: 1, mode:'meditate', remainingMs, percent: 3, next: null } }
+  }
+  await game.load({ refreshCatalog:true })
+  await flush()
+  previous = calls
+  await advance(1_100)
+  assert.equal(calls, previous, '满境冻结剩下200毫秒阵时，不能每半秒读取')
+  await advance(2_100)
+  assert.equal(calls, ++previous, '北京时间跨日仅触发一次核对，包括满境的打坐角色')
+  assert.equal(game.state.formation.remainingMs, 7200000)
+  fullRealm = false
+  await game.load()
+  await flush()
+  previous = calls
+  await advance(7_400)
+  assert.equal(calls, previous, '打坐剩余时间未走完，等待服务端到期时间')
+  await advance(600)
+  assert.equal(calls, ++previous, '当日阵时用尽后自动读取')
+  assert.equal(game.state.formation.remainingMs, 0)
 } finally {
   app.unmount()
   const atUnmount = calls

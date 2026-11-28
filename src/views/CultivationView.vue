@@ -14,6 +14,7 @@ import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
+import FormationPanel from '@/components/cultivation/FormationPanel.vue'
 import CultivationLook from '@/components/cultivation/CultivationLook.vue'
 import { playerLookFromGear } from '@/components/cultivation/paperDoll'
 import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
@@ -37,7 +38,7 @@ const destinations = [
 ] as const
 const journals = ['修行记录', '九境历程', '九境见闻', '图录拓印', '境界总览'] as const
 type JournalSection = typeof journals[number]
-type HomeTool = JournalSection | '修行手记' | '修行指引' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息'
+type HomeTool = JournalSection | '修行手记' | '修行指引' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息' | '聚灵阵'
 const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const mounted = ref(false)
@@ -62,7 +63,7 @@ function goHome() {
   tab.value = '洞府'
 }
 function openHomeTool(tool: HomeTool, focusId?: string) {
-  if ((tool === '渡劫调息' || tool === '洞府事务' || tool === '洞府灵圃' || tool === '修行手记') && tab.value === '洞府' && game.state
+  if ((tool === '渡劫调息' || tool === '洞府事务' || tool === '洞府灵圃' || tool === '修行手记' || tool === '聚灵阵') && tab.value === '洞府' && game.state
     && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
   gardenRegion.value = undefined
   tab.value = '洞府'
@@ -174,6 +175,7 @@ const pathActions = {
   map: (region: number) => openMap(region, undefined, 'explore'),
   history: () => openJournalSection('九境历程'),
   details: () => openHomeTool('修行指引'),
+  formation: () => openHomeTool('聚灵阵'),
 }
 const playerLook = computed(() => game.state && playerLookFromGear(game.state.gear))
 const locked = computed(() => game.busy || !!game.pending || game.loading || !!game.readError)
@@ -184,7 +186,7 @@ const boss = computed(() => game.state?.world.monsters.find(m => m.target === 'e
 const tripRegion = computed(() => game.catalog?.world.regions.find(r => r.id === trip.value?.region))
 const backgroundInterval = computed(() => {
   if (tab.value === '山海驿站' || tab.value === '大地图' || boss.value?.autoBattle) return pollInterval
-  if (game.state?.hunting) return huntInterval
+  if (game.state?.hunting || (game.state?.formation?.mode === 'meditate' && !game.state.ascended && game.state.xp < game.state.threshold)) return huntInterval
   return 0
 })
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -208,6 +210,15 @@ function schedule() {
   }
   const deadlines: number[] = []
   if (backgroundInterval.value) deadlines.push(state.serverNow + backgroundInterval.value)
+  if (tab.value === '洞府' && state.formation && game.catalog?.formation && state.formation.level > 0) {
+    if (state.formation.remainingMs && state.formation.mode !== 'idle' && !state.ascended && state.xp < state.threshold) {
+      deadlines.push(state.serverNow + state.formation.remainingMs)
+    }
+    if (state.formation.remainingMs < game.catalog.formation.dailyMs) {
+      const day = 86_400_000, offset = 8 * 3_600_000
+      deadlines.push(state.serverNow + day - (state.serverNow + offset) % day)
+    }
+  }
   if (tab.value === '大地图' && boss.value?.autoBattle) deadlines.push(state.world.nextAttackAt)
   if (boss.value?.respawnAt && (game.state?.hunting || tab.value === '大地图')) deadlines.push(boss.value.respawnAt)
   if (tab.value === '洞府' || tab.value === '行囊') deadlines.push(state.trial.readyAt)
@@ -275,10 +286,12 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           <section class="abode-scene" aria-label="人物修行状态">
             <img class="abode-painting" src="/images/cultivation/abode.webp" srcset="/images/cultivation/abode-small.webp 760w, /images/cultivation/abode.webp 1600w"
               sizes="(max-width: 580px) 100vw, (max-width: 1152px) 60vw, 700px" width="1600" height="640" fetchpriority="high" alt="">
+            <FormationPanel compact :catalog="game.catalog" :player="game.state" :locked="locked" @open="openHomeTool('聚灵阵')" />
             <div class="abode-scene-copy">
               <small>我的洞府</small>
               <h2>{{ game.state.ascended ? '飞升' : game.state.stageName }}</h2>
               <span v-if="game.state.hunting && trip">{{ trip.companion ? trip.companion.name + '与你同行' : '独行历练' }}</span>
+              <span v-else-if="game.state.formation?.mode === 'meditate'">洞府打坐中</span>
               <span v-else-if="game.state.world.companion">{{ game.state.world.companion.name }}在洞府陪伴你</span>
               <span v-else-if="game.state.world.companion === null">独自修行</span>
             </div>
@@ -331,7 +344,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               <div v-else-if="homeTool === '洞府灵宠' || homeTool === '洞府灵圃'" class="affairs-back">
                 <button type="button" @click="openHomeTool('洞府事务', homeTool === '洞府灵圃' ? 'abode-open-garden' : 'abode-open-pet')">返回洞府事务</button>
               </div>
-              <TrialPanel v-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
+              <FormationPanel v-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
+                @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
+              <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
                 @inventory="(pill, grade) => guideAlchemy(true, pill, grade)" @map="r => openMap(r, undefined, 'explore')" />
               <AbodeAffairsPanel v-else-if="homeTool === '洞府事务'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @station="openTrip" @garden="openHomeTool('洞府灵圃', 'cultivation-garden')"

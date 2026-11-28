@@ -69,6 +69,20 @@ export const useCultivationStore = defineStore('cultivation', () => {
     } catch (e) {
       if (command !== pending.value) return
       const purchase = command.input
+      if (uncertain && purchase.action === 'formation-upgrade' && e instanceof ApiError
+          && e.status === 409 && e.code === 'cultivation_unavailable') {
+        await load({ refreshCatalog: true })
+        if (pending.value !== command || !state.value?.formation) return
+        const { level, next } = state.value.formation
+        const realmChanged = purchase.realm !== undefined && state.value.realm !== purchase.realm
+        if (level >= purchase.level || realmChanged || (next && (next.level !== purchase.level || next.cost !== purchase.cost
+            || !next.unlocked || state.value.stones < purchase.cost))) {
+          pending.value = null
+          uncertain = false
+          message.value = level >= purchase.level ? '已核对当前阵法等级。' : realmChanged ? '境界已变化，请查看新的每日修为收益并重新确认。' : e.message
+        }
+        return
+      }
       if (uncertain && purchase.action === 'gear-buy' && e instanceof ApiError && e.status === 409
           && ['quote_changed', 'already_owned', 'insufficient_points'].includes(e.code ?? '')) {
         // 永久权益只能获得一次。恢复时以本人最新库存和目录核实结果，读失败继续保留原键。
@@ -87,7 +101,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !uncertain && e.code !== 'invalid_response') {
         pending.value = null
         message.value = e.message
-        await load({ refreshCatalog: command.input.action === 'gear-buy' })
+        await load({ refreshCatalog: purchase.action === 'gear-buy' || purchase.action === 'formation-upgrade' })
       } else {
         uncertain = true
         message.value = '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'

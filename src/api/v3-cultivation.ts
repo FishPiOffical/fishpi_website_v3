@@ -180,7 +180,14 @@ function catalogInteger(minimum: number, legacyValue: number): Reader<number> {
     return count >= minimum ? count : invalid()
   }
 }
+const formationLevel = { level: natural, realm: natural, percent: natural, cost: natural }
+const formationQuote = fields({ ...formationLevel, dailyGain: natural, unlocked: boolean })
+const formation = fields({
+  level: natural, mode: oneOf('idle', 'hunt', 'meditate'), remainingMs: natural, percent: natural,
+  next: (value: unknown) => value === null ? null : formationQuote(value),
+})
 const catalog = fields({
+  formation: optional(fields({ dailyMs: natural, levels: array(fields(formationLevel)) })),
   gear: gearDirectory, journey: journeyDirectory, petSpecialties: optional(array(petSpecialty)),
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
   synthesisRatio: catalogInteger(2, 4), offlineHours: catalogInteger(1, 24),
@@ -286,7 +293,7 @@ function realmHistory(value: unknown) {
   })
 }
 const readState = fields({
-  gear: gearState, journey: journeyState,
+  gear: gearState, journey: journeyState, formation: optional(formation),
   realmHistory,
   realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
@@ -307,6 +314,8 @@ export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>
 export type CultivationInput =
+  | { action: 'meditate'; active: boolean }
+  | { action: 'formation-upgrade'; level: number; cost: number; realm?: number }
   | { action: 'refine'; realm: number; pill: string; grade: number; recipe?: string }
   | { action: 'use'; realm: number; pill: string; grade: number }
   | { action: 'synthesize'; realm: number; grade: number }
