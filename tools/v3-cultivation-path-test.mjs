@@ -661,7 +661,9 @@ try {
   await click(action('开始打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
   const seated = () => [...document.querySelectorAll('.meditation-dais [data-pose="meditate"]')]
+  const auras = () => [...document.querySelectorAll('.meditation-aura')]
   assert.equal(seated().length, 0, '发出打坐指令后，先等待服务端确认角色状态')
+  assert.equal(auras().length, 0)
   const savedFace = { shape: 'heart', skin: 'rose', hair: 'braid', eyes: 'smile', hairColor: '#784c41' }
   game.state.gear.paperDoll = { robe: true, hat: true, basket: true, sword: true, face: savedFace }
   game.state.gear.equipped.dye = 'rose-dye'
@@ -670,6 +672,7 @@ try {
   game.state.expedition = { region: 0, path: 'footprints' }
   await nextTick()
   assert.equal(seated().length, 2, '洞府及打开的阵盘都应展示正在打坐的角色')
+  assert.equal(auras().length, 2, '洞府与阵盘弹窗跟随同一个已确认的打坐状态聚气')
   for (const figure of seated()) {
     assert.equal(figure.dataset.walking, 'false')
     assert.deepEqual(JSON.parse(figure.querySelector('canvas').dataset.appearance),
@@ -681,11 +684,19 @@ try {
   await click(action('暂停打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: false })
   assert.equal(seated().length, 2, '暂停回执未确认前维持原坐姿')
+  game.state.formation.mode = 'idle'
+  await nextTick()
+  assert.equal(auras().length, 0, '暂停后两处都移除灵气动画')
+  await click(action('开始打坐'))
+  game.state.formation.mode = 'meditate'
+  await nextTick()
+  assert.equal(auras().length, 2, '再次打坐时每处只恢复一套灵气')
   await click(action('继续上次巡猎'))
   assert.deepEqual(writes.at(-1), { action: 'hunt', active: true })
   game.state.formation.mode = 'hunt'
   await nextTick()
   assert.equal(seated().length, 0, '服务端确认转入巡猎后两处同步离开阵盘')
+  assert.equal(auras().length, 0)
   await click(action('转为打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
   game.state.formation.next = null
