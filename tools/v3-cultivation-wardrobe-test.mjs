@@ -10,8 +10,8 @@ const description = await moduleFrom(file('paperDoll.ts'))
 const directions = moduleUrl("export const avatarDirections = ['s','se','e','ne','n','nw','w','sw']")
 const avatar = moduleUrl(`
   import { h } from '${import.meta.resolve('vue')}'
-  export default { props: ['look', 'dye', 'direction', 'walking'], setup: props => () => h('canvas', {
-    'data-layers': ['robe','hat','basket','sword'].filter(key => props.look[key]).join(' '), 'data-dye': props.dye,
+  export default { props: ['look', 'dye', 'direction', 'walking', 'relic'], setup: props => () => h('canvas', {
+    'data-layers': ['robe','hat','basket','sword'].filter(key => props.look[key]).join(' '), 'data-dye': props.dye, 'data-relic': props.relic,
     'data-walking': String(!!props.walking), 'data-direction': props.direction,
     'data-hair-color': props.look.face?.hairColor, 'data-iris-color': props.look.face?.irisColor,
   }) }
@@ -32,7 +32,7 @@ const app = createApp({ render: () => h(Wardrobe, {
 app.mount('#app')
 const button = label => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === label)
 const press = async label => { button(label).click(); await nextTick() }
-const worn = () => [...document.querySelectorAll('.outfit-options :checked, .sidearm :checked')].map(input => input.getAttribute('aria-label'))
+const worn = () => [...document.querySelectorAll('.outfit-options :checked')].map(input => input.getAttribute('aria-label'))
 async function wear(name) {
   view.value = 'outfit'; await nextTick()
   document.querySelector('input[aria-label="' + name + '"]').click()
@@ -67,20 +67,18 @@ try {
   assert.equal(button('保存装扮').disabled, true)
   assert.match(hint(), /烟波钓客/)
   assert.doesNotMatch(hint(), /潮生剑/, '试穿时装不要求买佩剑')
-  await wear('潮生剑')
-  assert.match(hint(), /烟波钓客.*潮生剑/)
+  assert.equal(document.querySelector('input[aria-label="潮生剑"]'), null)
   await press('保存装扮')
   assert.deepEqual(commands, [])
   assert.deepEqual(selectedFace(), ['oval', 'wheat', 'knot', 'calm'])
   for (const value of ['square', 'umber', 'silver', 'keen']) await choose(value)
   await wear('练功短衫')
-  assert.deepEqual(worn(), ['练功短衫', '潮生剑'], '换套时保留独立佩剑')
+  assert.deepEqual(worn(), ['练功短衫'])
   await wear('烟波钓客')
   assert.deepEqual(selectedFace(), ['square', 'umber', 'silver', 'keen'], '试穿全套保留自选面容')
   gear.value = { ...startingGear, owned: [{ id: 'fisher', realm: 0 }] }
   await nextTick()
-  assert.deepEqual(worn(), ['烟波钓客', '潮生剑'], '重读库存不应抹掉试穿')
-  await wear('潮生剑')
+  assert.deepEqual(worn(), ['烟波钓客'], '重读库存不应抹掉试穿')
   assert.equal(button('保存装扮').disabled, false)
   locked.value = true
   await nextTick()
@@ -126,9 +124,8 @@ try {
   assert.equal(document.querySelector('.mirror-stage canvas').dataset.dye, undefined)
   assert.match(hint(), /仅支持试穿/)
   assert.equal(button('保存装扮').disabled, true)
-  await wear('潮生剑')
   await choose('umber')
-  assert.deepEqual(worn(), ['素色道袍', '潮生剑'])
+  assert.deepEqual(worn(), ['素色道袍'])
   assert.deepEqual(selectedFace(), ['oval', 'umber', 'knot', 'calm'])
   assert.equal(button('保存装扮').disabled, true)
   assert.equal(commands.length, 3)
@@ -199,16 +196,24 @@ try {
   gear.value = { ...gear.value, equipped: { outfit: traveler, dye: '' }, paperDoll: null }
   await nextTick()
   assert.deepEqual(worn(), ['青篁行者'], '固定立绘也能从穿戴槽恢复行者时装')
-  const paperDoll = { robe: true, hat: false, basket: false, sword: false, outfit: traveler, face: colored }
-  gear.value = { ...gear.value, paperDoll }
+  const paperDoll = { robe: true, hat: false, basket: false, sword: true, outfit: traveler, face: colored }
+  gear.value = { ...gear.value, equipped: { outfit: traveler, dye: '', relic: 'mist-bell' }, paperDoll }
   await nextTick()
   assert.equal(button('保存装扮').disabled, true)
   await wear('素色道袍')
   assert.equal(document.querySelector('.mirror-stage canvas').dataset.irisColor, colored.irisColor)
   await press('保存装扮')
   assert.equal(commands.at(-1).outfit, '', '换回普通套装时明确清除新衣装')
+  assert.equal(commands.at(-1).sword, false, '旧剑标记缺少对应持有物时仍可保存外观')
+  assert.equal(document.querySelector('.mirror-stage canvas').dataset.relic, 'mist-bell')
+  assert.doesNotMatch(document.querySelector('.mirror figcaption').textContent, /潮生剑/)
+  gear.value = { ...gear.value, owned: [...gear.value.owned, { id: 'tide-sword', realm: 0 }] }
+  await nextTick()
+  await press('保存装扮')
+  assert.equal(commands.at(-1).sword, true, '持有的旧版剑标记随外观命令无损回写')
+  assert.equal('relic' in commands.at(-1), false, '衣橱试穿不修改战斗装配')
 } finally {
   app.unmount()
   window.close()
 }
-console.log('PASS 衣橱整套试穿、独立佩剑、持有校验、回读保存和旧版兼容')
+console.log('PASS 衣橱整套试穿、本命法宝、旧佩剑存档、持有校验、回读保存和旧版兼容')

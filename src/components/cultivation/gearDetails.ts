@@ -1,6 +1,13 @@
 import type { CultivationCatalog, CultivationGearItem, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
 
+export const battleSlots = ['weapon', 'robe', 'relic', 'crown', 'bracer', 'boots'] as const
+export type BattleSlot = typeof battleSlots[number]
+export const slotNames = { weapon: '主手', robe: '法衣', relic: '本命法宝', crown: '发冠', bracer: '护腕', boots: '战靴', outfit: '时装', dye: '配色' } as const
+export function combatItem(item: CultivationGearItem) {
+  return item.slot !== 'outfit' && item.slot !== 'dye'
+}
+
 export function gearForgeCost(catalog: CultivationCatalog, player: CultivationState, realm: number) {
   const cost = craftMaterialCost(catalog, player, realm, catalog.gear)
   return cost.tier && cost.stock ? cost : undefined
@@ -28,7 +35,7 @@ export function gearItemDescription(catalog: CultivationCatalog, player: Cultiva
   const mark = owned?.mark && catalog.gear.marks?.find(recipe => recipe.id === owned.mark)
   if (mark) lines.push(mark.name + '纹 · ' + mark.description)
   if (item.requires) lines.push('需要时装 · ' + (catalog.gear.items.find(row => row.id === item.requires)?.name || item.requires))
-  if (item.slot !== 'weapon' && item.slot !== 'robe' && item.slot !== 'relic') return lines.join('\n')
+  if (!combatItem(item)) return lines.join('\n')
 
   const reforge = !!owned || item.source === 'points' || item.source === 'draw'
   const realm = reforge ? (owned?.realm ?? item.minRealm) + 1 : Math.max(forgeRealm, item.minRealm)

@@ -183,7 +183,7 @@ function enterRegion() {
         <template v-if="onMap">
           <CultivationTerrain :key="region.id" :region="region" :world="world" :locked="locked" :catalog="catalog"
             :inspect="inspecting" :selected-tile="selectedTile" :roaming="huntingHere || boss?.autoBattle" @inspect="inspectTile"
-            :boss-detail="bossDetail" :look="playerLook" :dye="playerDye" @move="travel" />
+            :boss-detail="bossDetail" :look="playerLook" :dye="playerDye" :relic="player.gear.equipped.relic" @move="travel" />
           <div class="map-toolbar">
             <span>我在（{{ world.x + 1 }}，{{ world.y + 1 }}）</span>
             <div class="map-modes" role="group" aria-label="地图操作">
@@ -233,14 +233,14 @@ function enterRegion() {
               <ul v-else class="visitor-cards">
                 <li v-for="(p, i) in visitorsAtTile" :key="i">
                   <strong>{{ p.name }}</strong>
-                  <CultivationLook large :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" />
+                  <CultivationLook large :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" :relic="p.relic" />
                   <small v-if="p.paperDoll?.face">{{ faceDescription(p.paperDoll.face) }}</small>
                 </li>
               </ul>
             </section>
             <details v-if="inspecting"><summary>同图道友（{{ world.nearby.length }}）</summary>
               <p v-if="!world.nearby.length">附近暂时没有其他道友。</p>
-              <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" /></details></li></ul>
+              <ul v-else class="cult-list"><li v-for="(p, i) in world.nearby" :key="i"><details><summary>{{ p.name }}（{{ p.x + 1 }}，{{ p.y + 1 }}）</summary><CultivationLook :catalog="catalog" :outfit="p.outfit" :dye="p.dye" :paper-doll="p.paperDoll" :relic="p.relic" /></details></li></ul>
             </details>
           </template>
           <button class="station-link" type="button" @click="emit('show-trip', destination, 'foot')">{{ previewRegion?.name }}驿站路线 ›</button>

@@ -41,6 +41,7 @@ const mirror = await moduleFrom(view('GearFittingMirror.vue'), {
   './itemArt': await moduleFrom(view('itemArt.ts')), './paperDoll': await moduleFrom(view('paperDoll.ts')),
 })
 const panel = (await import(await moduleFrom(view('EquipmentPanel.vue'), {
+  './WorkshopTabs.vue': await moduleFrom(view('WorkshopTabs.vue')),
   './gearDetails': details, './GearFittingMirror.vue': mirror, './materialDescription': materials,
   './SparPanel.vue': await moduleFrom(view('SparPanel.vue'), { '@/api/v3-cultivation': api, './gearDetails': details }),
 }))).default
@@ -69,12 +70,12 @@ async function pressTwice(name, input) {
 }
 
 try {
-  assert.equal(preview(), undefined)
+  assert.equal(preview(), sword.id)
   assert.match(slots(), /素纹法衣/)
   await click(tile(sword.name)); assert.equal(preview(), sword.id)
   assert.doesNotMatch(slots(), /青竹飞剑/)
   await click(tile(tide.name)); assert.equal(preview(), tide.id)
-  await click(button('还原试穿')); assert.equal(preview(), undefined)
+  await click(button('取消选择')); assert.equal(preview(), undefined)
   await click(tile(tide.name)); await click(button('去试剑台试打'))
   assert.equal(document.querySelector('[aria-label="试剑配置"] select[name=item]').value, tide.id)
   await click(button('积分坊市')); assert.equal(preview(), undefined)
@@ -134,6 +135,28 @@ try {
   await click(button('试打刻纹前后'))
   assert.equal(button('破锋 · 刻纹前后').getAttribute('aria-pressed'), 'true')
   assert.equal(document.querySelector('[name=target]').value, 'elite')
+  const bambooCrown = { ...attrs, slot: 'crown', id: 'bamboo-crown', name: '青竹冠', description: '首击追加伤害' }
+  const stoneCrown = { ...bambooCrown, id: 'stone-crown', name: '凝岩冠', description: '首次反击减伤' }
+  catalog.gear.items.push(bambooCrown, stoneCrown)
+  Object.assign(player.gear.equipped, { crown: bambooCrown.id, bracer: '', boots: '' })
+  player.gear.owned.push({ id: bambooCrown.id, realm: 0 }, { id: stoneCrown.id, realm: 0 })
+  game.catalog = structuredClone(catalog); await game.load(); await nextTick()
+  await click(button('器室'))
+  assert.equal(document.querySelectorAll('.gear-socket').length, 6)
+  await click(document.querySelector('[data-slot=crown]'))
+  assert.equal(tile(sword.name), null)
+  assert.ok(tile(stoneCrown.name))
+  await click(tile(stoneCrown.name))
+  await pressTwice('换上凝岩冠', { action: 'gear-equip', slot: 'crown', item: 'stone-crown' })
+  assert.match(document.querySelector('[data-slot=crown]').textContent, /青竹冠/)
+  player.gear.equipped.crown = stoneCrown.id
+  await save()
+  assert.match(document.querySelector('[data-slot=crown]').textContent, /凝岩冠/)
+  assert.match(document.querySelector('[data-slot=weapon]').textContent, /青竹飞剑/)
+  button('器室').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  await nextTick()
+  assert.equal(document.activeElement, button('积分坊市'))
+  assert.equal(button('积分坊市').getAttribute('aria-selected'), 'true')
 } finally {
   app.unmount()
   delete globalThis.equipmentFixture

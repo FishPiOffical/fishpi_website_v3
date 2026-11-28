@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 const root = new URL('../public/images/cultivation/', import.meta.url)
 const names = ['wardrobe-pavilion','abode','abode-small','furnace','spirit-array','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask','outfit-bamboo-traveler','outfit-bamboo-traveler-mask']
 const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure','mend','ward','forage']
-const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal','mist-bell']
+const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal','mist-bell','bamboo-crown','stone-crown','vine-bracer','scale-bracer','cloud-boots','rock-boots']
 names.push(...pills.map(id => 'pill-' + id), ...gear.map(id => 'gear-' + id))
 names.push('materials/stones', 'materials/food', 'materials/legacy', 'materials/dew', 'materials/grit', 'materials/marrow')
 for (let grade = 0; grade < 4; grade++) names.push('grade-' + grade, 'materials/catalyst-' + grade)
@@ -27,6 +27,12 @@ console.log('修仙正式素材可读，共 ' + names.length + ' 个 WebP 文件
 // Verify the canvas contract shared by large previews, option thumbnails, and map strides.
 const { moduleFrom, moduleUrl } = await import('./helpers/cultivation-ui-fixture.mjs')
 const source = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
+const { relicArt } = await import(await moduleFrom(source('itemArt.ts')))
+for (const id of gear) {
+  const isRelic = ['wood-seal', 'tide-seal', 'mist-bell'].includes(id)
+  assert.equal(relicArt(id)?.src, isRelic ? '/images/cultivation/gear-' + id + '.webp' : undefined)
+}
+assert.equal(relicArt('unknown-relic'), undefined)
 const description = await moduleFrom(source('paperDoll.ts'))
 const { defaultCultivationFace } = await import(description)
 const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleFrom(source('qAvatar.ts'), {

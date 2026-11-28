@@ -12,6 +12,7 @@ const props = defineProps<{
   world: CultivationState['world']
   look: CultivationPaperDoll
   dye?: string
+  relic?: string
   locked: boolean
   inspect?: boolean
   roaming?: boolean
@@ -127,7 +128,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
           :src="'/images/cultivation/monster-' + region.id + '-' + tile.monster.target + '.webp'" width="52" height="52" alt="">
         <span v-if="tile.visitors.length" class="visitors" :class="{ pair: tile.visitors.length > 1 }" aria-hidden="true">
           <CultivationLook v-for="(p, i) in tile.visitors" :key="i" marker
-            :catalog="catalog" :paper-doll="p.paperDoll" :outfit="p.outfit" :dye="p.dye" />
+            :catalog="catalog" :paper-doll="p.paperDoll" :relic="p.relic" :outfit="p.outfit" :dye="p.dye" />
         </span>
         <span v-if="tile.monster" class="beast-label">首领</span>
         <span v-if="tile.others.length" class="visitor-label">{{ tile.others.length }} 人</span>
@@ -137,7 +138,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
       width: 100 / region.width + '%', height: 100 / region.height + '%', transform: tileTransform(world.x, world.y)
     }">
       <span class="here-label">我</span>
-      <CultivationAvatar :look="look" :dye="dye" :direction="direction" :walking="walking" size="map" />
+      <CultivationAvatar :look="look" :dye="dye" :relic="relic" :direction="direction" :walking="walking" size="map" />
     </div>
   </div>
 </template>

@@ -66,11 +66,11 @@ watch(target, () => { risen.value = null })
 <template>
   <section v-if="directory && state && selected" class="artifact-room">
     <Teleport :to="tabsHost ?? 'body'" :disabled="!tabsHost">
-      <fieldset class="artifact-tabs">
+      <fieldset class="artifact-tabs cult-tab-strip">
         <legend class="visually-hidden">选择定向宝物</legend>
         <label v-for="item in targets" :key="item.id">
           <input v-model="target" type="radio" name="cult-artifact" :value="item.id">
-          <span>{{ item.name }}</span>
+          <span class="cult-tab-choice">{{ item.name }}</span>
         </label>
       </fieldset>
     </Teleport>
@@ -130,11 +130,8 @@ watch(target, () => { risen.value = null })
 
 <style scoped>
 .artifact-room { container-type: inline-size; color: var(--cult-ink); }
-.artifact-tabs { display: flex; flex-wrap: wrap; gap: .25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .artifact-tabs label { display: block; position: relative; margin: 0; }
 .artifact-tabs input, .artifact-tabs .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
-.artifact-tabs label > span { display: block; padding: .55rem .65rem; border-bottom: 2px solid transparent; color: var(--cult-reading); cursor: pointer; }
-.artifact-tabs input:checked + span { color: var(--cult-ink); border-color: #ad884c; font-weight: 650; }
 .artifact-tabs input:focus-visible + span { outline: 2px solid var(--cult-jade); outline-offset: -2px; }
 .artifact-workbench { display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); }
 .artifact-left { min-width: 0; display: flex; flex-direction: column; }

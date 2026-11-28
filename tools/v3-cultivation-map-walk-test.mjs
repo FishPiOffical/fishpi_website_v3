@@ -23,10 +23,10 @@ window.HTMLElement.prototype.animate = function (frames, options) {
 
 const source = file => new URL('../src/components/cultivation/' + file, import.meta.url).pathname
 const Avatar = defineComponent({
-  props: ['direction', 'walking', 'look', 'dye', 'size'],
+  props: ['direction', 'walking', 'look', 'dye', 'size', 'relic'],
   setup(props) { return () => h('i', {
     'data-direction': props.direction, 'data-walking': props.walking, 'data-dye': props.dye, 'data-hair': props.look?.face?.hair, 'data-avatar': '',
-    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false', 'data-outfit': props.look.outfit,
+    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false', 'data-outfit': props.look.outfit, 'data-relic': props.relic,
   }) },
 })
 globalThis.mapAvatarStub = Avatar
@@ -35,6 +35,7 @@ const art = {
   './paperDoll': await moduleFrom(source('paperDoll.ts')),
   './itemArt': await moduleFrom(source('itemArt.ts')),
 }
+art['./CultivationRelic.vue'] = await moduleFrom(source('CultivationRelic.vue'), { './itemArt': art['./itemArt'] })
 const look = await moduleFrom(source('CultivationLook.vue'), art)
 const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
 const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './usePetClock': moduleUrl('export function petDuration() {}') })
@@ -81,7 +82,7 @@ const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
 const app = createApp({ render: () => mounted.value ? h(WorldPanel, {
   key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
-  player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
+  player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value, relic: 'wood-seal' } } },
   onCommand(input) { locked.value = true; writes.push(input) },
 }) : null })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
@@ -121,6 +122,7 @@ async function showMonsterHint(element, keyboard = false) {
 try {
   assert.equal(walking(), false)
   assert.equal(avatar().dataset.dye, '#ae5544')
+  assert.equal(avatar().dataset.relic, 'wood-seal')
   assert.equal(avatar().dataset.direction, 'se')
   assert.equal(tile(2,2).disabled, true)
   assert.equal(document.querySelectorAll('.terrain-player').length, 1)
@@ -128,8 +130,8 @@ try {
   const publicLook = { robe: true, hat: false, basket: true, sword: false, face: { shape: 'heart', skin: 'rose', hair: 'twin', eyes: 'smile' } }
   const nearby = [
     { x: 1, y: 1, name: '望舒', outfit: 'future-cloud', dye: '', paperDoll: null },
-    { x: 1, y: 1, name: '小葵', outfit: '', dye: 'map-blue', paperDoll: publicLook },
-    { x: 1, y: 1, name: '听雪', outfit: 'fisher', dye: 'leaf-dye', paperDoll: null },
+    { x: 1, y: 1, name: '小葵', outfit: '', dye: 'map-blue', relic: 'mist-bell', paperDoll: publicLook },
+    { x: 1, y: 1, name: '听雪', outfit: 'fisher', dye: 'leaf-dye', relic: 'tide-seal', paperDoll: null },
     { x: 1, y: 1, name: '晚晴', outfit: '', dye: '', paperDoll: null },
     { x: 2, y: 2, name: '秋白', outfit: 'future-cloud', dye: '', paperDoll: null },
     { x: 2, y: 2, name: '归舟', outfit: '', dye: '', paperDoll: publicLook },
@@ -152,6 +154,8 @@ try {
   assert.equal(drawn.dataset.hair, 'twin')
   assert.equal(drawn.dataset.fisher, 'true', '旧存档单独背鱼篓的道友在地图上也穿整套钓客服')
   assert.equal(drawn.dataset.dye, '#5577aa', '同格道友只采用各自公开的面容与染方')
+  assert.equal(tile(1,1).querySelector('[data-avatar]').dataset.relic, 'mist-bell')
+  assert.ok(tile(1,1).querySelector('img[data-relic=tide-seal]'), '固定立绘同时绘制本命法宝')
   assert.ok(tile(1,1).querySelector('img[src$="outfit-fisher.webp"]'), '旧整套时装也有地图立绘')
   assert.equal(painted(0,1).length, 0, '未知服装不借用其他人的画稿')
   assert.match(tile(0,1).getAttribute('aria-label'), /青禾/)

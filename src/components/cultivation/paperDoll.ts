@@ -77,6 +77,5 @@ export function faceDescription(face: CultivationFace) {
 }
 
 export function paperDollDescription(look: CultivationPaperDoll) {
-  const name = wardrobeOutfits[wornOutfit(look)].name
-  return look.sword ? name + ' · 潮生剑' : name
+  return wardrobeOutfits[wornOutfit(look)].name
 }

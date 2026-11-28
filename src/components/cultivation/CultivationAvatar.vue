@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watchPostEffect } from 'vue'
 import type { CultivationPaperDoll } from '@/api/v3-cultivation'
 import { defaultCultivationFace, faceDescription, paperDollDescription } from './paperDoll'
+import CultivationRelic from './CultivationRelic.vue'
 import { paintAvatar, walkFrames, type AvatarDirection, type AvatarPose, type AvatarSize } from './qAvatar'
 
 const props = withDefaults(defineProps<{
@@ -9,6 +10,7 @@ const props = withDefaults(defineProps<{
   direction?: AvatarDirection
   pose?: AvatarPose
   walking?: boolean
+  relic?: string
   dye?: string
   size?: AvatarSize
 }>(), { direction: 'se', size: 'small', pose: 'standing' })
@@ -43,6 +45,7 @@ watchPostEffect(() => {
     <span class="avatar-crop" role="img" :aria-label="label">
       <canvas ref="canvas" aria-hidden="true"></canvas>
     </span>
+    <CultivationRelic v-if="state === 'ready' && !portrait" :relic="relic" />
     <span v-if="state !== 'ready' && size !== 'map' && size !== 'swatch'" class="avatar-status">
       <template v-if="state === 'loading'">正在绘制…</template>
       <button v-else type="button" @click="revision++">重载形象</button>
@@ -52,6 +55,8 @@ watchPostEffect(() => {
 <style scoped>
 .cult-avatar { display: inline-block; position: relative; flex: none; width: 64px; height: 64px; vertical-align: middle; }
 .avatar-map { width: 100%; height: 100%; filter: drop-shadow(0 1px 1px #eee9d8); }
+.cult-avatar:is([data-direction=e], [data-direction=se], [data-direction=ne]) { --relic-x: 11%; }
+.cult-avatar[data-pose=meditate] { --relic-y: 57%; --relic-x: 67%; }
 .avatar-large { width: 256px; height: 256px; max-width: 100%; }
 .avatar-portrait { width: 112px; height: 112px; }
 .avatar-swatch { width: 52px; height: 52px; }

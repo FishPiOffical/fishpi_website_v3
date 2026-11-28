@@ -30,7 +30,7 @@ const auraStyle = computed(() => ({
 <template>
   <div class="meditation-dais">
     <FormationStone class="dais-stone" :level="level" seated active />
-    <CultivationAvatar class="dais-sitter" :look="look" :dye="dye" size="large" pose="meditate" />
+    <CultivationAvatar class="dais-sitter" :look="look" :dye="dye" :relic="gear.equipped.relic" size="large" pose="meditate" />
     <svg class="meditation-aura" viewBox="0 0 200 200" aria-hidden="true" focusable="false" fill="none" stroke-linecap="round"
       :style="auraStyle">
       <g v-for="(curve, i) in paths" :key="curve" class="qi-stream" :style="{ animationDelay: -(7.5 * i / paths.length) + 's' }">

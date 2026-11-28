@@ -62,7 +62,7 @@ function natural(value: unknown) {
 function oneOf<const T extends readonly string[]>(...options: T) {
   return (v: unknown): T[number] => typeof v === 'string' && options.includes(v) ? v : invalid()
 }
-const slot = oneOf('weapon','robe','relic','outfit','dye')
+const slot = oneOf('weapon','robe','relic','crown','bracer','boots','outfit','dye')
 const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden','draw'), minRealm: natural, price: natural,
   revision: natural, requires: string, description: string, technique: string })
 const faceChoices = fields({ shape: oneOf('oval', 'square', 'round', 'heart'), skin: oneOf('wheat', 'fair', 'umber', 'honey', 'rose'),
@@ -81,11 +81,11 @@ const faceOptions = fields({ shape: array(string), skin: array(string), hair: ar
 const markId = oneOf('edge', 'guard')
 export type CultivationMark = ReturnType<typeof markId>
 const markRecipe = fields({ id: markId, name: string, slot: oneOf('weapon', 'robe'), description: string, realm: natural, cost: reagentCounts })
-const readGearDirectory = fields({ items: array(item), drawItems: optional(array(item)), marks: optional(array(markRecipe)), herb: natural, beast: natural, feeUnits: natural,
+const readGearDirectory = fields({ items: array(item), drawItems: optional(array(item)), accessoryItems: optional(array(item)), marks: optional(array(markRecipe)), herb: natural, beast: natural, feeUnits: natural,
   faceOptions: optional(faceOptions), customFaceColors: optional(boolean) })
 function gearDirectory(value: unknown) {
-  const {items, drawItems, ...directory} = readGearDirectory(value)
-  return { ...directory, items: items.concat(drawItems ?? []) }
+  const {items, drawItems, accessoryItems, ...directory} = readGearDirectory(value)
+  return { ...directory, items: items.concat(drawItems ?? [], accessoryItems ?? []) }
 }
 const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
 function readLook(value: unknown): CultivationPaperDoll {
@@ -97,7 +97,8 @@ function readLook(value: unknown): CultivationPaperDoll {
 }
 const paperDoll = optional(value => value === null ? null : readLook(value))
 const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural, mark: optional(string) })),
-  equipped: fields({ weapon: string, robe: string, relic: string, outfit: string, dye: string }), active: string, paperDoll,
+  equipped: fields({ weapon: string, robe: string, relic: string, crown: optional(string), bracer: optional(string), boots: optional(string),
+    outfit: string, dye: string }), active: string, paperDoll,
   face: optional(readFace) })
 function optionalHexColor(value: unknown) {
   if (value === undefined) return undefined
@@ -166,7 +167,7 @@ const combatStats = { hits: natural, counters: natural, remainingHp: natural, mo
   won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
 const battleReport = fields({ ...combatStats, markDamage: optional(natural), markBlocked: optional(natural),
   markTriggers: optional(natural), edgeTriggers: optional(natural), guardTriggers: optional(natural),
-  techniqueDamage: optional(natural), techniqueBlocked: optional(natural) })
+  techniqueDamage: optional(natural), techniqueBlocked: optional(natural), accessoryDamage: optional(natural), accessoryBlocked: optional(natural) })
 const sparSpecies = oneOf('solo', 'momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu')
 const sparScenario = oneOf('normal', 'full', 'wounded')
 const sparTarget = { region: natural, scenario: sparScenario, target: oneOf('normal', 'elite'),
@@ -276,7 +277,7 @@ function encounterJournal(value: unknown) {
   })
 }
 const readWorld = fields({
-  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, paperDoll })),
+  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, relic: optional(string), paperDoll })),
   bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
     outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth),
     wardBlocked: optional(natural) }))),

@@ -2,11 +2,11 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
-import { gearItemDescription } from './gearDetails'
+import { combatItem, gearItemDescription } from './gearDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string; initialMark?: CultivationMark }>()
-const items = computed(() => props.catalog.gear.items.filter(i => ['weapon','robe','relic'].includes(i.slot) && i.minRealm <= props.player.realm))
+const items = computed(() => props.catalog.gear.items.filter(i => combatItem(i) && i.minRealm <= props.player.realm))
 const item = ref(items.value.find(i => i.id === props.initial)?.id ?? items.value[0]?.id ?? '')
 const target = ref(props.initialMark ? 'elite' : 'normal'), seal = ref('attack'), result = shallowRef<CultivationSpar | null>(null)
 const candidate = computed(() => items.value.find(i => i.id === item.value))
@@ -72,6 +72,8 @@ async function compare() {
           <tr><th scope="row">遭到反击</th><td>{{ result.current.counters }}</td><td>{{ result.candidate.counters }}</td></tr>
           <tr><th scope="row">有效伤害</th><td>{{ result.current.totalDamage }}</td><td>{{ result.candidate.totalDamage }}</td></tr>
           <tr><th scope="row">累计承伤</th><td>{{ result.current.damageTaken }}</td><td>{{ result.candidate.damageTaken }}</td></tr>
+          <tr v-if="result.candidate.accessoryDamage !== undefined && (result.candidate.accessoryDamage || result.current.accessoryDamage || ['crown','bracer','boots'].includes(candidate?.slot ?? ''))"><th scope="row">冠腕靴追加伤害</th><td>{{ result.current.accessoryDamage }}</td><td>{{ result.candidate.accessoryDamage }}</td></tr>
+          <tr v-if="result.candidate.accessoryBlocked !== undefined && (result.candidate.accessoryBlocked || result.current.accessoryBlocked || ['crown','bracer','boots'].includes(candidate?.slot ?? ''))"><th scope="row">冠腕靴抵挡伤害</th><td>{{ result.current.accessoryBlocked }}</td><td>{{ result.candidate.accessoryBlocked }}</td></tr>
           <tr v-if="result.current.markDamage !== undefined"><th scope="row">器纹追加伤害</th><td>{{ result.current.markDamage }}</td><td>{{ result.candidate.markDamage }}</td></tr>
           <tr v-if="result.current.markBlocked !== undefined"><th scope="row">器纹抵挡伤害</th><td>{{ result.current.markBlocked }}</td><td>{{ result.candidate.markBlocked }}</td></tr>
           <tr v-if="result.current.techniqueDamage || result.candidate.techniqueDamage"><th scope="row">战技追加伤害</th><td>{{ result.current.techniqueDamage }}</td><td>{{ result.candidate.techniqueDamage }}</td></tr>

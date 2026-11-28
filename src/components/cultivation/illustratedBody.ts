@@ -316,31 +316,13 @@ function basket(c: Canvas, rear: boolean, profile: number) {
   c.restore()
 }
 
-function sword(c: Canvas, side: number, swing: number) {
-  c.save(); c.translate(1,4); c.rotate(side * -.45 + swing * .065)
-  shape(c,'M-4.3 4 Q0 2 4.3 4 L2.7 40 Q1.8 47 .2 52 Q-1.9 47 -2.8 41 Z',
-    wash(c,-4,0,4,0,'#87a8ad','#f6f9e1','#cce5da','#72a7a6'),'#4c7075',1)
-  stroke(c,'M0 7 Q.6 21 -.1 43', '#f9f6cf',.85)
-  stroke(c,'M-2 32 Q0 27 2 25 M-2 29 Q0 24 1 23 M-2 21 Q1 16 3 15', '#739d98',1)
-  shape(c,'M-10 2 Q-5 -5 -1 -2 Q2 0 6 -3 L10 0 Q9 4 6 3 Q2 1 1 5 L-2 5 Q-4 1 -8 4 Z',
-    wash(c,-6,-3,4,5,paleGold,'#c29458'),'#716848',1.1)
-  shape(c,'M-2 -13 L2 -13 L2 -.5 L-2 -.5 Z','#5a8b80','#485c53',1)
-  stroke(c,'M-2 -11 L2 -9 M-2 -8 L2 -6 M-2 -5 L2 -3',paleGold,1.1)
-  oval(c,0,-14,3.4,2.4,gold)
-  stroke(c,'M2 -14 Q12 -20 11 -11 C10 -8 14 -7 14 -2', '#985544', 1.25)
-  oval(c,14,-2,1.9,1.9,gold)
-  shape(c,'M14 0 Q18 3 17 9 L15 6 L14 10 Q11 6 13 2 Z','#b96c52')
-  c.restore()
-}
-
-function sleeve(c: Canvas, color: Silk, robe: boolean, side: number, skin: Skin, carriesSword: boolean, swing: number, fisher: boolean) {
+function sleeve(c: Canvas, color: Silk, robe: boolean, side: number, skin: Skin, fisher: boolean) {
   c.save(); c.scale(side, 1)
   const bell = robe ? 'M-3 -4 Q7 -5 11 5 C15 17 19 26 24 31 Q19 39 7 41 Q3 36 2 30 Q-3 19 -7 11 Q-8 0 -3 -4 Z'
     : 'M-3 -4 Q6 -6 11 4 L16 20 Q12 25 6 26 Q4 18 -6 11 Q-8 0 -3 -4 Z'
   const cuffY = robe ? 38 : 24
   const cuffX = robe ? 15 : 11
   c.save(); c.translate(cuffX,cuffY)
-  if (carriesSword) sword(c,1,swing)
   shape(c,'M-3 -3 Q-1 -5 2 -3 Q5 -4 6 -1 Q7 2 5 5 Q5 8 2 8 Q-2 8 -4 5 Q-6 3 -5 1 Z',
     wash(c,-4,-2,5,7,skin.light,skin.base,skin.shadow), skin.line,1)
   stroke(c,'M-3 1 Q-1 -1 1 1 L2 3', skin.line,.8)
@@ -434,9 +416,6 @@ export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: s
   c.lineJoin = 'round'
   c.translate(128,158)
   oval(c,0,68,49,4.4,'rgba(37,52,48,.18)')
-  if (look.sword) {
-    c.save(); c.translate(-42,63); c.rotate(1.33); sword(c,0,0); c.restore()
-  }
   if (look.basket) {
     c.save(); c.translate(45,35); c.rotate(.14); basket(c,false,0); c.restore()
   }
@@ -492,7 +471,7 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
     c.save(); c.translate(128 + across + lateral * swing * -side * 3, 141 + bob + (nearSide ? 1.7 : -1))
     c.rotate(swing * side * (lateral * .23 + .035))
     if (profile > .9 && !nearSide) { c.translate(4*lateral,0); c.scale(.78,1) }
-    sleeve(c,cloth,longRobe,handSide,skin,side === -1 && look.sword,swing,fisher)
+    sleeve(c,cloth,longRobe,handSide,skin,fisher)
     c.restore()
   }
   function drawCreel() {
