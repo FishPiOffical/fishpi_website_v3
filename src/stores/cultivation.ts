@@ -14,6 +14,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const receivedAt = ref(0)
   const loading = ref(false), busy = ref(false), readError = ref(''), message = ref('')
   const refined = shallowRef<CultivationRefinedPill | null>(null)
+  const converted = shallowRef<CultivationRefinedPill | null>(null)
   const noticeAction = ref<CultivationInput['action']>()
   const refining = computed(() => busy.value && pending.value?.input.action === 'refine')
   let sequence = 0, uncertain = false
@@ -23,6 +24,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     receivedAt.value = 0
     state.value = catalog.value = pending.value = null
     refined.value = null
+    converted.value = null
     noticeAction.value = undefined
     busy.value = loading.value = uncertain = false
     readError.value = message.value = ''
@@ -64,6 +66,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       message.value = result.message
       noticeAction.value = command.input.action
       if (command.input.action === 'refine') refined.value = result.refined
+      if (result.converted) converted.value = result.converted
       uncertain = false
       await load()
     } catch (e) {
@@ -117,10 +120,11 @@ export const useCultivationStore = defineStore('cultivation', () => {
       : { ...input }
     pending.value = { input: snapshot, key: profileOperationKey() }
     if (input.action === 'refine') refined.value = null
+    converted.value = null
     noticeAction.value = undefined
     message.value = ''
     uncertain = false
     return retry()
   }
-  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, refined, refining, noticeAction, load, submit, retry }
+  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, refined, converted, refining, noticeAction, load, submit, retry }
 })

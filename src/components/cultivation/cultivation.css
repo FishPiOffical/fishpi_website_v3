@@ -225,6 +225,14 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
 }
 .workspace-head button span { font-size: 1.15rem; margin-left: .3rem; }
 .workspace-body { padding: clamp(.7rem,2vw,1.25rem); min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.artifact-workspace .workspace-body { padding: 0; scrollbar-gutter: auto; }
+.artifact-workspace .artifact-tabs-host { margin-inline-start: auto; }
+.artifact-workspace .cult-feedback { border-top: 1px solid var(--cult-line); }
+@media (max-width: 38rem) {
+  .cultivation .artifact-workspace .workspace-head { flex-wrap: wrap; gap: .15rem .5rem; }
+  .artifact-workspace .artifact-tabs-host { order: 1; width: 100%; }
+  .artifact-workspace .workspace-head > button { margin-inline-start: auto; }
+}
 .cult-workspace .cult-feedback { margin: 0 1rem; max-height: 22vh; overflow: auto; }
 .cultivation .cult-feedback p { margin: .35rem 0; }
 @media (max-width: 700px) {

@@ -542,10 +542,15 @@ for (const [chosen, nextChoice] of [
   await game.submit(nextChoice)
   assert.equal(attempts.length, 1, '结果未知时不发起新操作')
   assert.deepEqual(game.pending.input, chosen)
+  assert.equal(game.converted, null, '未拿到有效回执前不显示成丹')
   await game.retry()
   assert.ok(attempts[0].key)
   assert.deepEqual(attempts, Array(2).fill({ key: attempts[0].key, input: expectedBody }))
   assert.equal(game.pending, null)
+  if (action === 'artifact-convert') {
+    assert.deepEqual(game.converted, { realm: 1, pill: 'qi', grade: 4, quantity: 1 })
+    assert.deepEqual(game.state.inventory, [], '成丹动画回执不代替行囊重读')
+  }
 }
 globalThis.cultivationTest.request = requestState
 

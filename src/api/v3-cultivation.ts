@@ -413,6 +413,7 @@ export async function writeCultivationReceipt(input: CultivationInput, key: stri
   if (input.action === 'artifact-convert') {
     if (result.realm !== input.realm || result.pill !== input.pill || result.grade !== 4
       || result.spentGrade !== input.grade || result.quantity !== 1) return invalid()
+    return { message, refined: null, converted: refinedPill(result) }
   }
   if (input.action !== 'refine' || (result.pill === undefined && result.grade === undefined && result.quantity === undefined)) {
     return { message, refined: null }

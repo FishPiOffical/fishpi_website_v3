@@ -62,6 +62,7 @@ const journalSection = computed(() => journals.find(tool => tool === workspace.v
 const dialog = ref<HTMLDialogElement | null>(null)
 const workspaceBody = ref<HTMLElement | null>(null)
 const workspaceHeading = ref<HTMLElement | null>(null)
+const artifactTabsHost = ref<HTMLElement | null>(null)
 const mapSection = ref<'boss' | 'explore' | 'resources'>()
 const gardenRegion = ref<number>()
 const stationSection = ref<'journal'>()
@@ -337,14 +338,15 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         </nav>
         <CultivationFeedback v-if="!workspace" class="abode-feedback" @refresh="refresh" />
       </div>
-      <dialog ref="dialog" class="cult-workspace" aria-labelledby="cult-workspace-title" @cancel.prevent="goHome">
+      <dialog ref="dialog" class="cult-workspace" :class="{ 'artifact-workspace': workspace === '洞府神器' }" aria-labelledby="cult-workspace-title" @cancel.prevent="goHome">
         <template v-if="workspace">
           <header class="workspace-head">
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspace }}</h2>
-            <small class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
+            <div v-if="workspace === '洞府神器'" ref="artifactTabsHost" class="artifact-tabs-host"></div>
+            <small v-else class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
-          <CultivationFeedback @refresh="refresh" />
+          <CultivationFeedback v-if="workspace !== '洞府神器'" @refresh="refresh" />
           <div ref="workspaceBody" class="workspace-body" :key="game.owner">
             <template v-if="tab === '洞府'">
               <div v-if="journalSection" class="affairs-back">
@@ -354,7 +356,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
                 <button type="button" @click="openHomeTool('洞府事务', homeTool === '洞府灵圃' ? 'abode-open-garden' : 'abode-open-pet')">返回洞府事务</button>
               </div>
               <ArtifactPanel v-if="homeTool === '洞府神器'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-artifact="artifactTarget"
-                :initial-region="artifactRegion" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
+                :initial-region="artifactRegion" :tabs-host="artifactTabsHost" :converted="game.converted" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
@@ -395,6 +397,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               @artifact="r => openArtifact('mirror', r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
           </div>
+          <CultivationFeedback v-if="workspace === '洞府神器'" @refresh="refresh" />
           <CultivationItemHint v-if="!interrupted" :key="game.owner + '/' + workspace" :host="workspaceBody" />
         </template>
       </dialog>

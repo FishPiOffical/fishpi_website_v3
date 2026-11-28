@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type { CultivationArtifact, CultivationCatalog, CultivationInput, CultivationState, CultivationMirrorEvent } from '@/api/v3-cultivation'
+import type { CultivationArtifact, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill } from '@/api/v3-cultivation'
 import { formatDateTime } from '@/utils/time'
 import BottleConversion from './BottleConversion.vue'
+import ArtifactMirror from './ArtifactMirror.vue'
+import PillIcon from './PillIcon.vue'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean; initialArtifact: CultivationArtifact; initialRegion?: number
+  tabsHost?: HTMLElement | null; converted?: CultivationRefinedPill | null
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number] }>()
 const target = ref(props.initialArtifact)
@@ -39,86 +42,113 @@ function draw() {
   emit('command', { action: 'artifact-draw', artifact: target.value, price: directory.value.drawPrice })
 }
 const region = ref(props.initialRegion ?? props.player.expedition?.region ?? props.player.world.region)
-const event = ref<CultivationMirrorEvent>('herbs')
-const eventNames: Record<CultivationMirrorEvent, string> = { herbs: '灵草药脉', ore: '灵石矿脉', healer: '山间药师' }
-const regionName = (id: number) => props.catalog.world.regions.find(r => r.id === id)?.name
-const regionChoices = computed(() => props.catalog.world.regions.filter(r => r.id <= props.player.realm))
-const mine = computed(() => state.value?.mirrorPending)
-function designate() {
-  if (props.locked || !owned.value || !state.value?.mirrorAvailable || mine.value || !regionChoices.value.some(r => r.id === region.value)) return
-  emit('command', { action: 'artifact-designate', region: region.value, event: event.value })
-}
+const bottle = computed(() => target.value === 'bottle')
+const mirrorRegion = computed(() => state.value?.mirrorPending?.region ?? region.value)
+const landscape = computed(() => bottle.value ? '/images/cultivation/abode-small.webp' : '/images/cultivation/map-' + mirrorRegion.value + '.webp')
+const sceneLabel = computed(() => bottle.value ? props.player.realmName + ' · 洞府' :
+  (props.catalog.world.regions.find(r => r.id === mirrorRegion.value)?.name ?? '') + ' · 镜境')
+const risen = ref<CultivationRefinedPill | null>(null)
+// 重新打开丹瓶时，旧回执不会再次触发成丹。
+watch(() => props.converted, pill => { risen.value = bottle.value ? pill ?? null : null })
+watch(target, () => { risen.value = null })
 </script>
 
 <template>
   <section v-if="directory && state && selected" class="artifact-room">
-    <fieldset class="artifact-shelf">
-      <legend>选择神器</legend>
-      <label v-for="item in directory.items" :key="item.id" :class="{ selected: target === item.id }">
-        <input v-model="target" type="radio" name="cult-artifact" :value="item.id">
-        <img :src="'/images/cultivation/artifact-' + item.id + '.webp'" alt="" width="92" height="92">
-        <span><strong>{{ item.name }}</strong><small>{{ state.owned.includes(item.id) ? '已持有' : '可定向抽取' }}</small></span>
-      </label>
-    </fieldset>
-    <div class="artifact-detail">
-      <h3>{{ selected.name }}</h3>
-      <p>{{ selected.description }}</p>
-      <form v-if="!owned" aria-label="定向抽取" class="draw-form" @submit.prevent="draw">
-        <dl class="draw-stats">
-          <div><dt>单抽命中率</dt><dd>{{ chance }}%</dd></div>
-          <div><dt>本周剩余</dt><dd>{{ remaining }} / {{ directory.weeklyLimit }}</dd></div>
-          <div><dt>我的积分</dt><dd>{{ player.gear.points.toLocaleString('zh-CN') }}</dd></div>
-        </dl>
-        <small>两件神器共用次数，北京时间周一重置。每抽独立，无保底。</small>
-        <small v-if="drawCount">按当前积分和周额度可抽 {{ drawCount }} 次，至少一次命中约 {{ cumulative.toFixed(2) }}%。</small>
-        <p v-if="confirming" role="status">本次定向{{ selected.name }}，抽取后余额 {{ (player.gear.points - directory.drawPrice).toLocaleString('zh-CN') }} 积分。</p>
-        <div class="cult-actions">
-          <template v-if="confirming">
-            <button ref="cancelButton" type="button" @click="cancelPrice">取消</button>
-            <button class="cult-primary" type="submit" :disabled="locked || !drawCount">确认花 {{ directory.drawPrice }} 积分抽取</button>
-          </template>
-          <button v-else ref="startButton" type="button" :disabled="locked || !drawCount" @click="confirmPrice">抽一次 · {{ directory.drawPrice }} 积分</button>
-          <small v-if="!remaining">下次开放 {{ formatDateTime(state.weekResetsAt) }}</small>
-          <small v-else-if="!affordable">积分不足</small>
-        </div>
-      </form>
-      <BottleConversion v-if="target === 'bottle'" :catalog="catalog" :player="player" :locked="locked" @command="emit('command', $event)" />
-      <form v-else class="artifact-work" aria-labelledby="mirror-work-title" @submit.prevent="designate">
-        <h4 id="mirror-work-title">{{ owned ? '指定奇遇' : '预演指定奇遇' }}</h4>
-        <template v-if="mine">
-          <p>镜中所见 · {{ regionName(mine.region) }} · {{ eventNames[mine.event] }}</p>
-          <button type="button" @click="emit('map', mine.region)">去这张地图历练</button>
-        </template>
-        <template v-else>
-          <div class="artifact-fields">
-            <label>地图<select v-model="region" name="region"><option v-for="r in regionChoices" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
-            <label>奇遇<select v-model="event" name="event"><option v-for="(label, key) in eventNames" :key="key" :value="key">{{ label }}</option></select></label>
+    <Teleport :to="tabsHost ?? 'body'" :disabled="!tabsHost">
+      <fieldset class="artifact-tabs">
+        <legend class="visually-hidden">选择神器</legend>
+        <label v-for="item in directory.items" :key="item.id">
+          <input v-model="target" type="radio" name="cult-artifact" :value="item.id">
+          <span>{{ item.name }}</span>
+        </label>
+      </fieldset>
+    </Teleport>
+    <div class="artifact-workbench">
+      <div class="artifact-left">
+        <div class="artifact-stage" :class="{ 'for-draw': !owned }">
+          <img class="artifact-landscape" :src="landscape" alt="">
+          <span class="artifact-ring" aria-hidden="true"></span>
+          <img class="artifact-portrait" :src="'/images/cultivation/artifact-' + selected.id + '.webp'" alt="" width="224" height="224">
+          <Transition name="artifact-rise">
+            <span v-if="risen && bottle" class="risen-pill" aria-hidden="true"><PillIcon :pill="risen.pill" :grade="risen.grade" /></span>
+          </Transition>
+          <div class="artifact-inscription">
+            <small>{{ sceneLabel }}</small>
+            <h3>{{ selected.name }}</h3>
+            <span v-if="!owned" class="artifact-unowned">未持有</span>
           </div>
-          <small>{{ regionName(region) }}的下一次有奖奇遇将遇到{{ eventNames[event] }}。今日领满或去别图都会留住这次指定。</small>
-          <button v-if="owned" type="submit" :disabled="locked || !state.mirrorAvailable">{{ state.mirrorAvailable ? '确认指定奇遇' : '今日已兑现' }}</button>
-        </template>
-      </form>
+        </div>
+        <form v-if="!owned" aria-label="定向抽取" class="draw-form" @submit.prevent="draw">
+          <dl class="draw-stats">
+            <div><dt>单抽命中率</dt><dd>{{ chance }}%</dd></div>
+            <div><dt>本周剩余</dt><dd>{{ remaining }} / {{ directory.weeklyLimit }}</dd></div>
+            <div><dt>我的积分</dt><dd>{{ player.gear.points.toLocaleString('zh-CN') }}</dd></div>
+          </dl>
+          <small>两件神器共用次数，北京时间周一重置。每抽独立，无保底。</small>
+          <small v-if="drawCount">按当前积分和周额度可抽 {{ drawCount }} 次，至少一次命中约 {{ cumulative.toFixed(2) }}%。</small>
+          <p v-if="confirming" role="status">本次定向{{ selected.name }}，抽取后余额 {{ (player.gear.points - directory.drawPrice).toLocaleString('zh-CN') }} 积分。</p>
+          <div class="cult-actions">
+            <template v-if="confirming">
+              <button ref="cancelButton" type="button" @click="cancelPrice">取消</button>
+              <button class="cult-primary" type="submit" :disabled="locked || !drawCount">确认花 {{ directory.drawPrice }} 积分抽取</button>
+            </template>
+            <button v-else ref="startButton" type="button" :disabled="locked || !drawCount" @click="confirmPrice">抽一次 · {{ directory.drawPrice }} 积分</button>
+            <small v-if="!remaining">下次开放 {{ formatDateTime(state.weekResetsAt) }}</small>
+            <small v-else-if="!affordable">积分不足</small>
+          </div>
+        </form>
+      </div>
+      <div class="artifact-detail">
+        <KeepAlive>
+          <BottleConversion v-if="bottle" :catalog="catalog" :player="player" :locked="locked"
+            @pick="risen = null" @command="emit('command', $event)" />
+          <ArtifactMirror v-else v-model:region="region" :catalog="catalog" :player="player" :locked="locked"
+            @command="emit('command', $event)" @map="emit('map', $event)" />
+        </KeepAlive>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.artifact-room { display: grid; grid-template-columns: minmax(11rem, 1fr) minmax(0, 2.6fr); gap: clamp(.7rem,2vw,1.8rem); color: var(--cult-ink); align-items: start; }
-.artifact-shelf { display: grid; gap: .55rem; border: 0; margin: 0; padding: 0; min-width: 0; }
-.artifact-shelf legend { margin-bottom: .5rem; font-weight: 650; }
-.artifact-shelf label { display: flex; align-items: center; gap: .4rem; padding: .45rem; border: 1px solid var(--cult-line); border-radius: .5rem; cursor: pointer; background: var(--fp-surface-subtle); }
-.artifact-shelf label.selected { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
-.artifact-shelf input { accent-color: var(--cult-jade); }
-.artifact-shelf img { width: clamp(2.5rem,5vw,4.4rem); height: auto; aspect-ratio: 1; object-fit: contain; }
-.artifact-shelf strong, .artifact-shelf small { display: block; }
-.artifact-detail { min-width: 0; }
-.artifact-detail h3 { margin: 0; font: 650 1.55rem/1.3 var(--cult-display); }
-.artifact-detail p { margin: .35rem 0 .55rem; }
-.draw-form, .artifact-work { display: grid; justify-items: start; gap: .5rem; padding-block: .8rem; border-top: 1px solid var(--cult-line); }
-.artifact-work h4 { margin: 0; font: 650 1.1rem var(--cult-display); }
-.draw-stats, .artifact-fields { display: flex; gap: 1rem; flex-wrap: wrap; margin: 0; }
-.draw-stats dt { font-size: .8rem; color: var(--cult-reading); }
-.draw-stats dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
-.artifact-fields select { margin-inline-start: .35rem; }
-@media (max-width: 690px) { .artifact-room { grid-template-columns: 1fr; } .artifact-shelf { grid-template-columns: 1fr 1fr; } }
+.artifact-room { container-type: inline-size; color: var(--cult-ink); }
+.artifact-tabs { display: flex; flex-wrap: wrap; gap: .25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.artifact-tabs label { display: block; position: relative; margin: 0; }
+.artifact-tabs input, .artifact-tabs .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.artifact-tabs label > span { display: block; padding: .55rem .65rem; border-bottom: 2px solid transparent; color: var(--cult-reading); cursor: pointer; }
+.artifact-tabs input:checked + span { color: var(--cult-ink); border-color: #ad884c; font-weight: 650; }
+.artifact-tabs input:focus-visible + span { outline: 2px solid var(--cult-jade); outline-offset: -2px; }
+.artifact-workbench { display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); }
+.artifact-left { min-width: 0; display: flex; flex-direction: column; }
+.artifact-stage { flex: 1; isolation: isolate; position: relative; display: grid; place-items: center; min-height: 21.5rem; overflow: hidden; background: #274e42; }
+.artifact-stage.for-draw { min-height: 10rem; }
+.artifact-landscape { position: absolute; z-index: -3; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .43; }
+.artifact-stage::after { content: ''; position: absolute; z-index: -2; inset: 0; background: radial-gradient(ellipse at 50% 34%, #ffebb12e, transparent 58%), linear-gradient(0deg,#15382ef0,transparent 50%); }
+.artifact-ring { position: absolute; left: 50%; top: 43%; width: min(72%, 15rem); aspect-ratio: 1; transform: translate(-50%, -50%); border: 1px solid #e9ce9599; border-radius: 50%; box-shadow: 0 0 0 4px #f3d39b13; }
+.artifact-portrait { position: absolute; top: 8%; width: 69%; height: 66%; object-fit: contain; filter: drop-shadow(0 .65rem .65rem #123a31a6); }
+.artifact-inscription { position: absolute; inset: auto 1.25rem 1.1rem; color: #fff4d6; text-shadow: 0 1px 4px #103027; pointer-events: none; }
+.artifact-inscription small { margin: 0 0 .1rem; color: #ebdcb2; font-size: .82rem; letter-spacing: .14em; }
+.artifact-inscription h3 { color: inherit; font: 500 clamp(1.45rem, 4.4cqw, 2.25rem)/1.16 var(--cult-display); letter-spacing: .1em; margin: 0; }
+.artifact-unowned { font-size: .78rem; }
+.artifact-stage.for-draw .artifact-portrait { left: 42%; top: 3%; width: 52%; height: 91%; }
+.artifact-stage.for-draw .artifact-ring { left: 68%; top: 46%; width: min(43%,9rem); }
+.artifact-detail { min-width: 0; padding: clamp(.85rem,2.2cqw,1.45rem); }
+.risen-pill { --pill-size: clamp(2.8rem,7cqw,4rem); position: absolute; left: 55%; top: 9%; }
+.artifact-rise-enter-active { transition: transform .65s ease-out, opacity .5s; }
+.artifact-rise-enter-from { transform: translate(-.6rem, 2.3rem) scale(.52); opacity: 0; }
+.draw-form { display: grid; gap: .25rem; padding: .7rem 1rem .85rem; border-block-start: 2px solid var(--cult-line); }
+.draw-form small { margin: 0; color: var(--cult-reading); }
+.draw-form p { margin: .15rem 0; }
+.draw-stats { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin: 0 0 .25rem; }
+.draw-stats dt { font-size: .79rem; color: var(--cult-reading); }
+.draw-stats dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+@container (max-width: 35rem) {
+  .artifact-workbench { grid-template-columns: 1fr; }
+  .artifact-stage, .artifact-stage.for-draw { min-height: 7.75rem; }
+  .artifact-ring, .artifact-stage.for-draw .artifact-ring { left: 68%; top: 48%; width: 6.75rem; }
+  .artifact-portrait, .artifact-stage.for-draw .artifact-portrait { left: 48%; top: 1%; width: 40%; height: 96%; }
+  .risen-pill { left: 72%; top: 4%; }
+}
+@media (prefers-reduced-motion: reduce) { .artifact-rise-enter-active { transition: none; } }
 </style>

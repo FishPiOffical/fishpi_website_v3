@@ -4,79 +4,132 @@ import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main></main>', { pretendToBeVisual: true })
 for (const name of ['window', 'document', 'HTMLElement', 'Element', 'SVGElement', 'Node']) globalThis[name] = window[name]
-const { createApp, h, reactive, nextTick } = await import('vue')
+const { createApp, h, reactive, ref, nextTick } = await import('vue')
 const dir = 'src/components/cultivation/'
 const time = await moduleFrom('src/utils/time.ts')
+const pillIcon = await moduleFrom(dir + 'PillIcon.vue', { './itemArt': await moduleFrom(dir + 'itemArt.ts') })
 const bottle = await moduleFrom(dir + 'BottleConversion.vue', {
   '@/utils/time': time, './inventoryPill': await moduleFrom(dir + 'inventoryPill.ts'),
+  './PillIcon.vue': pillIcon, '@/components/FpPagination.vue': await moduleFrom('src/components/FpPagination.vue'),
 })
-const panel = (await import(await moduleFrom(dir + 'ArtifactPanel.vue', { '@/utils/time': time, './BottleConversion.vue': bottle }))).default
+const mirror = await moduleFrom(dir + 'ArtifactMirror.vue')
+const panel = (await import(await moduleFrom(dir + 'ArtifactPanel.vue', {
+  '@/utils/time': time, './BottleConversion.vue': bottle, './ArtifactMirror.vue': mirror, './PillIcon.vue': pillIcon,
+}))).default
 const catalog = {
   artifacts: { drawPrice: 256, oddsDenominator: 400, weeklyLimit: 5, bottleMaxCharges: 3, bottleChargeHours: 24, bottleFeeUnits: 2,
     items: [{ id: 'bottle', name: '凝霞丹瓶', description: '点化' }, { id: 'mirror', name: '山海留影镜', description: '奇遇' }] },
   grades: ['下品', '中品', '上品', '极品', '神品'],
-  realms: [{ id: 0, name: '炼气', stoneRate: 100 }], pills: [
+  realms: [{ id: 0, name: '炼气', stoneRate: 100 }, { id: 1, name: '筑基', stoneRate: 200 }], pills: [
     { id: 'qi', name: '聚气丹', effectLabels: ['0.25%', '0.5%', '0.75%', '1%', '2%'] },
     { id: 'spirit', name: '聚灵丹', effectLabels: ['8 小时 0.6%', '8 小时 1.2%', '8 小时 1.8%', '8 小时 2.4%', '6 小时 3%'] },
   ],
-  world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }] },
+  world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }, { id: 2, name: '赤霞岭' }] },
 }
 const player = reactive({
-  realm: 0, stones: 200, gear: { points: 1024 }, world: { region: 0 },
+  realm: 1, realmName: '筑基', stones: 400, gear: { points: 1024 }, world: { region: 0 },
   previews: [{ pill: 'qi', grade: 4, detail: '当前额度可补本境 0.6%' }],
-  inventory: [{ realm: 0, pill: 'qi', grade: 2, quantity: 1 }],
+  inventory: [{ realm: 1, pill: 'qi', grade: 2, quantity: 2 }, { realm: 0, pill: 'qi', grade: 3, quantity: 1 },
+    { realm: 1, pill: 'spirit', grade: 1, quantity: 4 }, { realm: 1, pill: 'spirit', grade: 2, quantity: 0 }],
   artifacts: { owned: [], weekResetsAt: 1800000000000, weeklyUsed: 3, bottleCharges: 0, nextBottleChargeAt: 0, mirrorAvailable: false, mirrorPending: null },
 })
-const writes = []
-const app = createApp(() => h(panel, { player, catalog, locked: false, initialArtifact: 'bottle', onCommand: input => writes.push(input) }))
+const locked = ref(false)
+const writes = [], trips = []
+const previousConversion = { realm: 1, pill: 'qi', grade: 4, quantity: 1 }
+const app = createApp(() => h(panel, { player, catalog, locked: locked.value, initialArtifact: 'bottle', initialRegion: 1,
+  converted: previousConversion,
+  onCommand: input => writes.push(input), onMap: region => trips.push(region) }))
 app.mount('main')
-const select = async choice => { document.querySelector('input[value="' + choice + '"]').click(); await nextTick() }
-const btn = name => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name)
-const click = async name => { assert.ok(btn(name), name); btn(name).click(); await nextTick() }
+const one = s => document.querySelector(s)
+const option = id => one('[data-source-key="' + id + '"]')
+const button = name => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+async function click(el) { assert.ok(el, '找不到控件'); el.click(); await nextTick() }
+const selectTool = target => click(one('input[name=cult-artifact][value=' + target + ']'))
+const omen = event => one('input[name=artifact-omen][value=' + event + ']')
 try {
+  assert.equal(one('.risen-pill'), null, '打开弹窗不重播旧点化回执')
   assert.match(document.body.textContent, /可抽 2 次，至少一次命中约 0.50%/)
-  assert.match(document.body.textContent, /神品聚气丹2%/)
-  assert.match(document.body.textContent, /当前角色 · 神品聚气丹 · 当前额度可补本境 0.6%/)
-  const source = document.querySelector('select[name=source]')
-  source.value = '0/spirit/3'
-  source.dispatchEvent(new window.Event('change', { bubbles: true }))
-  await nextTick()
-  assert.match(document.body.textContent, /极品8 小时 2.4%.*神品聚灵丹6 小时 3%/s)
-  await click('抽一次 · 256 积分')
-  assert.equal(document.activeElement, btn('取消'))
-  await select('mirror')
-  assert.equal(btn('确认花 256 积分抽取'), undefined)
+  assert.equal(one('[data-convert]'), null)
+  await click(option('1/qi/2'))
+  assert.match(document.body.textContent, /2%/)
+  assert.match(document.body.textContent, /当前额度可补本境 0.6%/)
+  await click(option('1/spirit/3'))
+  assert.match(document.body.textContent, /8 小时 2.4%/)
+  assert.match(document.body.textContent, /6 小时 3%/)
+  await click(button('下一页'))
+  await click(option('0/qi/3'))
+  assert.match(document.body.textContent, /成丹仅适用于炼气境/)
+  await click(button('上一页'))
+  await click(button('抽一次 · 256 积分'))
+  assert.equal(document.activeElement, button('取消'))
+  await selectTool('mirror')
+  assert.equal(button('确认花 256 积分抽取'), undefined)
+  await click(omen('ore'))
+  assert.equal(button('照见此缘'), undefined, '预演保留镜面选项，不发指定命令')
   assert.deepEqual(writes, [])
-  await click('抽一次 · 256 积分')
-  await click('确认花 256 积分抽取')
+  await click(button('抽一次 · 256 积分'))
+  await click(button('确认花 256 积分抽取'))
   assert.deepEqual(writes.pop(), { action: 'artifact-draw', artifact: 'mirror', price: 256 })
   player.artifacts.weeklyUsed = 5
   await nextTick()
-  assert.ok(btn('抽一次 · 256 积分').disabled)
+  assert.ok(button('抽一次 · 256 积分').disabled)
   player.artifacts.owned.push('mirror', 'bottle')
   player.artifacts.mirrorAvailable = true
   player.artifacts.bottleCharges = 3
   await nextTick()
-  assert.equal(btn('抽一次 · 256 积分'), undefined)
-  assert.equal(document.querySelector('select[name=region]').options.length, 1)
-  const event = document.querySelector('select[name=event]')
-  event.value = 'ore'
-  event.dispatchEvent(new window.Event('change', { bubbles: true }))
-  await click('确认指定奇遇')
+  assert.equal(button('抽一次 · 256 积分'), undefined)
+  await click(button('换地图'))
+  assert.equal(one('button[data-region="2"]'), null, '未解锁的地图不能选择')
+  await click(one('button[data-region="0"]'))
+  await click(omen('ore'))
+  assert.deepEqual(writes, [])
+  locked.value = true
+  await nextTick()
+  assert.ok(button('照见此缘').disabled)
+  locked.value = false
+  await nextTick()
+  await click(button('照见此缘'))
   assert.deepEqual(writes.pop(), { action: 'artifact-designate', region: 0, event: 'ore' })
-  player.artifacts.mirrorPending = { region: 0, event: 'ore' }
+  player.artifacts.mirrorPending = { region: 1, event: 'healer' }
   player.artifacts.mirrorAvailable = false
   await nextTick()
-  assert.match(document.body.textContent, /青竹谷 · 灵石矿脉/)
-  await select('bottle')
-  assert.match(document.body.textContent, /2 次瓶息和 200 灵石/)
-  await click('确认点化一枚')
-  assert.deepEqual(writes.pop(), { action: 'artifact-convert', realm: 0, pill: 'qi', grade: 2 })
+  assert.ok(omen('healer').checked, '镜面须显示服务端待兑现事件')
+  await click(button('去这张地图历练'))
+  assert.deepEqual(trips, [1], '前往待兑现的真实地图')
+  assert.equal(button('照见此缘'), undefined)
+  player.artifacts.mirrorPending = null
+  await nextTick()
+  assert.ok(!button('照见此缘') || button('照见此缘').disabled, '当日已兑现禁止指定')
+
+  await selectTool('bottle')
+  const sources = [...document.querySelectorAll('[data-source-key]')].map(el => el.dataset.sourceKey)
+  assert.deepEqual(sources.sort(), ['0/qi/3', '1/qi/2'])
+  await click(option('0/qi/3'))
+  assert.equal(option('0/qi/3').getAttribute('aria-pressed'), 'true')
+  assert.ok(!document.body.textContent.includes('当前额度可补本境 0.6%'), '旧境原丹不能显示本境预估')
+  await click(one('[data-convert]'))
+  assert.deepEqual(writes.pop(), { action: 'artifact-convert', realm: 0, pill: 'qi', grade: 3 })
+  player.inventory[1].quantity = 0
+  await nextTick()
+  assert.ok(!one('[data-convert]') || one('[data-convert]').disabled, '所选库存消失后不能改扣其他原丹')
+  await click(option('1/qi/2'))
   player.artifacts.bottleCharges = 1
   await nextTick()
-  assert.ok(btn('瓶息不足').disabled)
+  assert.ok(one('[data-convert]').disabled)
+  player.artifacts.bottleCharges = 2
+  player.stones = 399
+  await nextTick()
+  assert.ok(one('[data-convert]').disabled, '按原丹境阶计算点化消耗')
+  player.stones = 400
+  await nextTick()
+  await click(one('[data-convert]'))
+  assert.deepEqual(writes.pop(), { action: 'artifact-convert', realm: 1, pill: 'qi', grade: 2 })
+  player.inventory = []
+  await nextTick()
+  assert.match(document.body.textContent, /还没有上品或极品丹药/)
+  assert.deepEqual(writes, [])
 } finally {
   app.unmount()
   window.close()
 }
-console.log('PASS 神器选择免费预演、定向扣分确认与取消、周共享限额、点化与镜中奇遇')
+console.log('PASS 神器免费预演与抽取确认、丹匣选丹与库存变化、镜面选图与服务端留印')
