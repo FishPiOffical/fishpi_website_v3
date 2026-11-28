@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict'
+import { JSDOM } from 'jsdom'
+import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+
+const { window } = new JSDOM('<dialog open><main id="app"></main><div id="hints"></div></dialog>', { pretendToBeVisual: true })
+for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController', 'innerWidth', 'innerHeight']) {
+  globalThis[key] = window[key]
+}
+const { createApp, h, nextTick, ref } = await import('vue')
+const file = name => 'src/components/cultivation/' + name
+const material = { './materialDescription': await moduleFrom(file('materialDescription.ts')) }
+const Guild = (await import(await moduleFrom(file('GuildPanel.vue'), material))).default
+const Hint = (await import(await moduleFrom(file('CultivationItemHint.vue')))).default
+const themes = [
+  { id: 0, name: '百草堂', recipe: '青叶留香丹' },
+  { id: 1, name: '听涛阁', recipe: '沧浪凝珠丹' },
+  { id: 2, name: '观星台', recipe: '星纹夜明丹' },
+].map(row => ({ ...row, costHerb: 48, costBeast: 24, feeUnits: row.id === 1 ? 23 : 24 }))
+const realms = [
+  { id: 0, name: '炼气', herbName: '青节竹髓', beastName: '青狼牙', stoneRate: 100 },
+  { id: 1, name: '筑基', herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 },
+  { id: 2, name: '结丹', herbName: '赤霞果', beastName: '火狐尾', stoneRate: 400 },
+]
+const catalog = { realms, world: { themes, regions: ['青竹谷', '云栖山', '赤霞岭'].map((name, id) => ({ id, name })) } }
+const guild = { id: '90172', name: '望海', theme: 1, members: 3 }
+const old = { realm: 0, theme: 0, name: '旧名青叶丹' }
+const player = ref({
+  realm: 1, stones: 4600,
+  materials: realms.map(({ id }) => ({ realm: id, herb: 47, beast: 23, legacyMain: 1 })),
+  world: { guild, guilds: [guild], collection: [old] },
+})
+const locked = ref(false), writes = []
+const app = createApp(() => h(Guild, { player: player.value, catalog, locked: locked.value, onCommand: input => writes.push(input) }))
+app.mount('#app')
+const hints = createApp(() => h(Hint, { host: document.getElementById('app') }))
+hints.mount('#hints')
+await nextTick()
+const panel = document.querySelector('#app')
+const button = name => [...panel.querySelectorAll('button')].find(el => el.textContent.trim() === name)
+async function click(el) {
+  assert.ok(el, '操作控件已显示')
+  el.click()
+  await nextTick()
+}
+async function fill(el, value) {
+  assert.ok(el)
+  el.value = value
+  el.dispatchEvent(new window.Event(el.matches('select') ? 'change' : 'input', { bubbles: true }))
+  await nextTick()
+}
+async function showHint(item, byKeyboard) {
+  assert.ok(item, '对应图标可见')
+  assert.ok(item.querySelector('img,svg'), '有可辨认的物品图标')
+  // jsdom 无排版，仅为实际挂载的提示点提供可见几何信息。
+  item.getClientRects = () => item.isConnected ? [item.getBoundingClientRect()] : []
+  if (byKeyboard) {
+    item.focus()
+    assert.equal(document.activeElement, item)
+  } else {
+    item.dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise(resolve => setTimeout(resolve, 220))
+  }
+  await nextTick()
+  const tip = document.querySelector('[role=tooltip]')
+  assert.notEqual(tip.style.display, 'none')
+  return tip.textContent
+}
+
+try {
+  const recipes = () => panel.querySelector('[aria-label="宗门丹方"]')
+  const shelf = () => panel.querySelector('[aria-label="我的宗门收藏"]')
+  const recipe = id => recipes().querySelector('[data-item-name="' + themes[id].recipe + '"]')
+  const craft = () => button('炼制宗门收藏')
+  assert.match(panel.textContent, /望海/)
+  assert.match(shelf().textContent, /旧名青叶丹/, '即使已换门派，首屏也能看到本人收藏中的原名')
+  assert.equal(recipes().querySelectorAll('button[data-item-name]').length, themes.length)
+  assert.equal(recipe(1).getAttribute('aria-pressed'), 'true')
+  assert.doesNotMatch(recipes().textContent, /卧云芝/, '用料弹出后再读')
+  const detail = await showHint(recipe(1), false)
+  assert.match(detail, /听涛阁/)
+  assert.match(detail, /收藏/)
+  assert.match(detail, /卧云芝/)
+  assert.match(detail, /云纹灵骨/)
+  assert.match(detail, /4,?600/, '炉费按目录下发的丹方倍率和所选境阶计算')
+  const oldItem = shelf().querySelector('li[data-item-name]')
+  const oldDetail = await showHint(oldItem, true)
+  assert.match(oldDetail, /旧名青叶丹/)
+  assert.match(oldDetail, /百草堂/)
+  assert.match(oldDetail, /炼气/)
+
+  const realm = panel.querySelector('select[name=realm]')
+  assert.equal(realm.value, '1')
+  assert.deepEqual([...realm.options].map(option => option.value), ['0', '1'], '只提供已解锁的收藏境阶')
+  await click(craft())
+  assert.deepEqual(writes, [], '旧主材不足以填补两份缺口')
+  player.value.materials[1].legacyMain = 2
+  player.value.stones--
+  await nextTick()
+  await click(craft())
+  assert.deepEqual(writes, [], '按当前选择的境阶计算灵石，差一枚也不能炼制')
+  player.value.stones++
+  await nextTick()
+  await click(recipe(2))
+  assert.ok(!craft() || craft().disabled, '查看其他主题丹方不会切换宗门或取得炼制权限')
+  await click(recipe(1))
+  await fill(realm, '0')
+  assert.match(await showHint(recipe(1), true), /青节竹髓/)
+  await fill(realm, '1')
+  locked.value = true
+  await nextTick()
+  await click(craft())
+  assert.deepEqual(writes, [], '切换、查看条件及待确认时都不会发出炼制')
+  locked.value = false
+  await nextTick()
+  await click(craft())
+  assert.deepEqual(writes, [{ action: 'guild-craft', realm: 1 }])
+  assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 1, '实际状态回读前不提前发收藏')
+  player.value.world.collection.push({ realm: 1, theme: 1, name: themes[1].recipe })
+  await nextTick()
+  assert.match(shelf().textContent, /沧浪凝珠丹/)
+  assert.ok(button('本境已收藏').disabled)
+  await click(button('本境已收藏'))
+  assert.equal(writes.length, 1)
+
+  await click(button('退出宗门'))
+  assert.equal(writes.length, 1, '退出需要明确确认')
+  await click(button('确认退出'))
+  assert.deepEqual(writes.pop(), { action: 'guild-leave' })
+  player.value.world.guild = null
+  await nextTick()
+  assert.match(shelf().textContent, /旧名青叶丹/)
+  assert.match(shelf().textContent, /沧浪凝珠丹/)
+  assert.ok(!craft() || craft().disabled, '离开宗门后能看旧藏，不能再用原宗门炼制')
+
+  player.value.world.collection = realms.flatMap(r => themes.map(t => ({ realm: r.id, theme: t.id, name: r.name + t.recipe })))
+  await nextTick()
+  assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 6)
+  await click(button('下一页'))
+  assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 3)
+  assert.match(shelf().textContent, /炼气青叶留香丹/)
+  assert.ok(button('下一页').disabled)
+  player.value.world.collection = [old]
+  await nextTick()
+  assert.match(shelf().textContent, /旧名青叶丹/, '回读后只剩一页时位置随当前收藏调整')
+
+  await click(button('加入宗门'))
+  await fill(panel.querySelector('input[name=guildId]'), '85001')
+  await click(button('按号加入'))
+  assert.deepEqual(writes.pop(), { action: 'guild-join', guildId: '85001' })
+  await click(button('加入'))
+  assert.deepEqual(writes.pop(), { action: 'guild-join', guildId: guild.id })
+  await click(button('返回丹坊'))
+  await click(button('创建宗门'))
+  await fill(panel.querySelector('input[name=guildName]'), '云水')
+  await fill(panel.querySelector('select[name=theme]'), '2')
+  await click(button('返回丹坊'))
+  player.value.world.collection = []
+  await nextTick()
+  assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 0)
+  assert.match(shelf().textContent, /还没有|尚无|暂无|尚未/)
+  await click(button('创建宗门'))
+  assert.equal(panel.querySelector('input[name=guildName]').value, '云水', '查看收藏后保留建宗草稿')
+  assert.equal(panel.querySelector('select[name=theme]').value, '2')
+  await click(button('创建'))
+  assert.deepEqual(writes.pop(), { action: 'guild-create', name: '云水', theme: 2 })
+  player.value.world.guild = { ...guild, theme: 9 }
+  player.value.world.collection = [{ realm: 4, theme: 9, name: '旧藏残卷' }]
+  await nextTick()
+  assert.match(panel.textContent, /望海/)
+  assert.ok(!button('加入宗门') && !craft(), '目录未识别的主题仍属于已加入的宗门')
+  assert.match(shelf().textContent, /旧藏残卷/)
+  assert.equal(shelf().querySelector('img'), null, '未识别的旧藏保留原名，不借用其他主题的图')
+  assert.match(shelf().querySelector('li').getAttribute('aria-description'), /目录未提供/)
+  assert.equal(writes.length, 1)
+} finally {
+  hints.unmount()
+  app.unmount()
+  window.close()
+}
+console.log('PASS 宗门丹方和旧藏首屏、悬停与键盘、跨境用料、同主题限炼、入宗创宗与确认退出')

@@ -4,7 +4,7 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
-import MaterialCost from './MaterialCost.vue'
+import GuildPanel from './GuildPanel.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
@@ -22,7 +22,6 @@ const props = defineProps<{
   practiceVisit?: PetPracticeVisit
   initialRegion?: number; initialPath?: 'footprints' | 'scent'; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
-const guildPattern = '[\\p{Script=Han}A-Za-z0-9·]{2,12}'
 const emit = defineEmits<{ command: [input: CultivationInput]; 'show-trip': [region: number, route: string] }>()
 const world = computed(() => props.player.world)
 const playerLook = computed(() => playerLookFromGear(props.player.gear))
@@ -52,7 +51,6 @@ const resting = computed(() => props.player.hp <= 0 || props.player.serverNow < 
 const canFeedBoss = computed(() => props.player.expedition?.path === 'scent'
   && !!world.value.companion && props.player.expedition.companion?.id === world.value.companion.id)
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
-const guildName = ref(''), themeId = ref(0), joinId = ref('')
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
 const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
 const onMap = computed(() => destination.value === world.value.region)
@@ -68,8 +66,6 @@ type MapSection = typeof mapTools[number][0]
 const section = ref<MapSection>('terrain')
 const toolPane = ref<HTMLElement | null>(null)
 watch(section, () => { if (toolPane.value) toolPane.value.scrollTop = 0 })
-const guildSection = ref<'home' | 'create' | 'collection'>('home')
-watch(() => world.value.guild?.id, () => { guildSection.value = 'home' })
 
 async function openInitialSection() {
   if (props.mode !== '大地图' || props.practiceVisit) return
@@ -137,15 +133,13 @@ const gatherStatus = computed(() => {
   if (props.player.journey.seeds.includes(flower.region)) return '已采种，可回洞府种下'
   return ''
 })
-const selectedMode = ref<'reward' | 'assist'>('reward'), feed = ref(false), craftRealm = ref(props.player.realm)
+const selectedMode = ref<'reward' | 'assist'>('reward'), feed = ref(false)
 watch([() => world.value.region, () => boss.value?.generation], () => {
   selectedMode.value = 'reward'
   feed.value = false
 })
 watch([() => world.value.companion?.id, () => props.player.expedition?.companion?.id], () => { feed.value = false })
 watch(() => world.value.region, id => { destination.value = id })
-const collectionOwned = computed(() => world.value.collection.some(item => item.realm === craftRealm.value && item.theme === world.value.guild?.theme))
-const guildTheme = computed(() => props.catalog.world.themes.find(t => t.id === world.value.guild?.theme))
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
 function joinBoss() {
   const m = boss.value
@@ -354,41 +348,7 @@ function enterRegion() {
       </section>
     </div>
   </div>
-  <div v-else-if="mode === '宗门'" class="guild-workspace">
-    <div class="cult-tools" role="group" aria-label="宗门事务">
-      <button type="button" :aria-pressed="guildSection === 'home'" @click="guildSection = 'home'">{{ world.guild ? '宗门丹坊' : '加入宗门' }}</button>
-      <button v-if="!world.guild" type="button" :aria-pressed="guildSection === 'create'" @click="guildSection = 'create'">创建宗门</button>
-      <button type="button" :aria-pressed="guildSection === 'collection'" @click="guildSection = 'collection'">我的收藏</button>
-    </div>
-    <section v-if="guildSection === 'home'" class="guild-pane">
-      <h2 v-if="world.guild">{{ world.guild.name }}</h2>
-      <template v-if="world.guild && guildTheme">
-        <p>宗门号 {{ world.guild.id }} · {{ guildTheme.name }} · {{ world.guild.members }} 名成员</p>
-        <div class="guild-recipe"><img :src="'/images/cultivation/guild-' + guildTheme.id + '.webp'" width="88" height="88" alt=""><h3>{{ guildTheme.recipe }}</h3></div>
-        <label>收藏境阶<select v-model="craftRealm"><option v-for="r in catalog.realms.filter(r => r.id <= player.realm)" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
-        <MaterialCost :player="player" :catalog="catalog" :realm="craftRealm" :herb="guildTheme.costHerb" :beast="guildTheme.costBeast" :fee-units="guildTheme.feeUnits" v-slot="{ affordable }">
-          <button class="cult-primary" :disabled="locked || collectionOwned || !affordable" @click="emit('command', { action: 'guild-craft', realm: craftRealm })">{{ collectionOwned ? '本境已收藏' : '炼制宗门收藏' }}</button>
-        </MaterialCost>
-        <details><summary>退出宗门</summary><button :disabled="locked" @click="emit('command', { action: 'guild-leave' })">确认退出</button></details>
-      </template>
-      <template v-else>
-        <form class="cult-inline" @submit.prevent="emit('command', { action: 'guild-join', guildId: joinId.trim() })"><label>宗门号<input v-model="joinId" inputmode="numeric" pattern="[0-9]+" required></label><button :disabled="locked || !joinId.trim()">按号加入</button></form>
-        <ul class="cult-list"><li v-for="g in world.guilds" :key="g.id"><span>{{ g.name }} · {{ g.members }} 人</span><button :disabled="locked" @click="emit('command', { action: 'guild-join', guildId: g.id })">加入</button></li></ul>
-      </template>
-    </section>
-    <section v-else-if="guildSection === 'create'" class="guild-pane">
-      <form @submit.prevent="emit('command', { action: 'guild-create', name: guildName.trim(), theme: themeId })">
-        <label>宗门名（2 至 12 个汉字、英文字母、数字或 ·）<input v-model="guildName" required minlength="2" maxlength="24" :pattern="guildPattern"></label>
-        <label>丹坊主题<select v-model="themeId"><option v-for="t in catalog.world.themes" :key="t.id" :value="t.id">{{ t.name }} · {{ t.recipe }}</option></select></label>
-        <div v-if="catalog.world.themes.some(t => t.id === themeId)" class="guild-recipe"><img :src="'/images/cultivation/guild-' + themeId + '.webp'" width="72" height="72" loading="lazy" alt=""><strong>{{ catalog.world.themes.find(t => t.id === themeId)?.recipe }}</strong></div>
-        <button :disabled="locked || !guildName.trim()">创建</button>
-      </form>
-    </section>
-    <section v-else class="guild-pane"><h2>我的宗门收藏</h2>
-      <p v-if="!world.collection.length">还没有炼制过宗门收藏。</p>
-      <ul v-else class="cult-list"><li v-for="c in world.collection" :key="c.realm + '-' + c.theme"><span class="guild-item"><img :src="'/images/cultivation/guild-' + c.theme + '.webp'" width="48" height="48" loading="lazy" alt="">{{ catalog.realms.find(r => r.id === c.realm)?.name }}阶 · {{ c.name }}</span></li></ul>
-    </section>
-  </div>
+  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" @command="emit('command', $event)" />
 </template>
 <style scoped>
 .world-workspace { container-type: inline-size; }
@@ -399,18 +359,15 @@ function enterRegion() {
 }
 .world-terrain { min-width: 0; }
 .world-tool { max-height: max(18rem, calc(100dvh - 14rem)); overflow: auto; overscroll-behavior: contain; padding: .2rem; }
-.world-tool, .guild-pane { min-width: 0; overflow-wrap: anywhere; }
-.world-tool h2, .guild-pane h2 { margin-block: .25rem .5rem; }
+.world-tool { min-width: 0; overflow-wrap: anywhere; }
+.world-tool h2 { margin-block: .25rem .5rem; }
 .world-tool :deep(.cult-choices) { margin-top: 0; }
 .world-workspace .region-picker { margin: 0; gap: .4rem; }
-.world-workspace .region-picker label, .guild-pane .cult-inline label { display: flex; gap: .55rem; align-items: center; margin: 0; }
+.world-workspace .region-picker label { display: flex; gap: .55rem; align-items: center; margin: 0; }
 .world-workspace .region-picker select { min-width: 0; }
 .world-workspace .cult-tools { margin: 0; gap: .15rem; padding: .15rem; border: 1px solid var(--cult-line); border-radius: .45rem; }
 .world-workspace .cult-tools button { min-height: 2.15rem; padding: .3rem .6rem; border-color: transparent; background: transparent; }
 .world-workspace .cult-tools button[aria-pressed=true] { color: var(--cult-ink); background: var(--fp-primary-soft); }
-.guild-workspace .cult-tools { margin-block-end: 1rem; }
-.guild-pane { max-width: 42rem; }
-.guild-pane .cult-inline { justify-content: flex-start; }
 .map-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .65rem; padding: .5rem .1rem 0; }
 .map-toolbar > span { font-size: .87rem; }
 .map-modes { display: inline-flex; align-items: stretch; border: 1px solid var(--cult-jade); border-radius: .35rem; overflow: hidden; }
@@ -425,7 +382,7 @@ function enterRegion() {
 .visitor-cards :deep(.dress-art), .visitor-cards :deep(.cult-avatar) { width: 96px; }
 .visitor-cards :deep(.cult-avatar) { height: 96px; }
 .visitor-cards :deep(.dress-name), .visitor-cards small { font-size: .8rem; line-height: 1.45; }
-.seed-gather, .guild-recipe, .guild-item, .map-preview { display: flex; gap: .8rem; align-items: center; }
+.seed-gather, .map-preview { display: flex; gap: .8rem; align-items: center; }
 .map-bestiary { background: #243f36; color: #fbf4de; padding: 1rem; border-radius: .5rem; }
 .boss-profile, .quarry-profile, .map-encounters { display: flex; align-items: center; gap: .75rem; }
 .boss-profile > div { flex: 1; min-width: 0; }
@@ -451,8 +408,7 @@ function enterRegion() {
 @media (pointer: coarse) {
   .seed-gather button, .map-modes button { min-height: 44px; }
 }
-.guild-recipe { padding-block: .75rem; }
-.guild-recipe img, .guild-item img, .seed-gather img { object-fit: contain; flex: none; }
+.seed-gather img { object-fit: contain; flex: none; }
 .map-preview { position: relative; }
 .map-preview img { width: 100%; height: auto; border-radius: .45rem; }
 .map-preview strong { position: absolute; bottom: .6rem; left: .6rem; background: var(--cult-paper); color: var(--cult-ink); border-radius: .3rem; padding: .25rem .5rem; }

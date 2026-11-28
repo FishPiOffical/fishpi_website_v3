@@ -72,13 +72,13 @@ const catalog = {
   journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
 }
 const trip = ref(undefined), hunting = ref(false), realm = ref(0)
-const practiceVisit = ref(), initialSection = ref(), mode = ref('大地图')
+const practiceVisit = ref(), initialSection = ref()
 const actor = ref('A'), locked = ref(false), writes = []
 const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, fusion: {}, collection: [], recent: [] })
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
 const app = createApp({ render: () => h(WorldPanel, {
-  key: actor.value, catalog, mode: mode.value, locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
+  key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
   player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value } } },
   onCommand(input) { locked.value = true; writes.push(input) },
 }) })
@@ -475,16 +475,6 @@ try {
   await new Promise(resolve => setImmediate(resolve))
   assert.match(document.activeElement.textContent, /当前同行灵宠已变更/)
   assert.equal(writes.length, beforeVisit, '从家园定位首领、奇遇或查看过期链接都不自动出发')
-  mode.value = '宗门'; await nextTick()
-  assert.equal(modeButton('加入宗门').getAttribute('aria-pressed'), 'true')
-  modeButton('创建宗门').click(); await nextTick()
-  const nameInput = document.querySelector('input[minlength]')
-  nameInput.value = '云水'; nameInput.dispatchEvent(new window.Event('input'))
-  modeButton('我的收藏').click(); await nextTick()
-  assert.match(document.body.textContent, /还没有炼制过宗门收藏/)
-  modeButton('创建宗门').click(); await nextTick()
-  assert.equal(document.querySelector('input[minlength]').value, '云水', '切换收藏后保留建宗草稿')
-  assert.equal(writes.length, beforeVisit)
 } finally {
   hintApp.unmount()
   app.unmount()

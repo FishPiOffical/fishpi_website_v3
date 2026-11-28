@@ -30,11 +30,14 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     const below = trigger.bottom + gap
     let x = trigger.left
     let y = below + bounds.height > innerHeight - gap && above >= gap ? above : below
-    // Place the illustrated preview beside the entire route picker so the next route stays clickable.
-    const group = info.value?.image && anchor.closest('[data-hint-group]')?.getBoundingClientRect()
-    if (group && group.left >= bounds.width + 2 * gap) {
+    const group = anchor.closest('[data-hint-group]')?.getBoundingClientRect()
+    if (group && info.value?.image && group.left >= bounds.width + 2 * gap) {
+      // Wide, illustrated previews sit beside the route picker.
       x = group.left - gap - bounds.width
       y = group.top
+    } else if (group && group.top >= bounds.height + 2 * gap) {
+      // Keep the other icons and the action immediately below their shelf accessible.
+      y = group.top - gap - bounds.height
     }
     box.style.left = Math.max(gap, Math.min(x, innerWidth - bounds.width - gap)) + 'px'
     box.style.top = Math.max(gap, Math.min(y, innerHeight - bounds.height - gap)) + 'px'

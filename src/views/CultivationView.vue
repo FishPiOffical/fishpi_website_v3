@@ -41,6 +41,7 @@ const mounted = ref(false)
 const workspace = computed(() => tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<typeof tab.value, string>> = {
   大地图: '悬停魔兽看掉落', 炼器坊: '悬停装备看属性和用料', 山海驿站: '悬停路线看条件和画页',
+  宗门: '悬停丹方和收藏看用途与获取条件',
 }
 const toolGroup = computed(() => homeTools.some(tool => tool === homeTool.value) ? homeTools : journals)
 const workspaceTitle = computed(() => {
