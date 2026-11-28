@@ -13,7 +13,7 @@ const features = 'src/components/cultivation/'
 const load = (name, aliases) => moduleFrom(features + name + '.vue', aliases)
 const art = new URL('../src/components/cultivation/itemArt.ts', import.meta.url).href
 const formationLevel = new URL('../src/components/cultivation/formationArt.ts', import.meta.url).href
-const stone = await load('FormationStone', { './formationArt': formationLevel })
+const stone = await load('FormationStone', { './formationArt': formationLevel, './FormationRim.vue': await load('FormationRim') })
 const paperDoll = await moduleFrom(features + 'paperDoll.ts')
 const avatar = await load('CultivationAvatar', {
   './paperDoll': paperDoll,
@@ -666,8 +666,10 @@ try {
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
   const seated = () => [...document.querySelectorAll('.meditation-dais [data-pose="meditate"]')]
   const auras = () => [...document.querySelectorAll('.meditation-aura')]
+  const motes = () => [...document.querySelectorAll('.rim-motes')]
   assert.equal(seated().length, 0, '发出打坐指令后，先等待服务端确认角色状态')
   assert.equal(auras().length, 0)
+  assert.equal(motes().length, 0)
   const savedFace = { shape: 'heart', skin: 'rose', hair: 'braid', eyes: 'smile', hairColor: '#784c41' }
   game.state.gear.paperDoll = { robe: true, hat: true, basket: true, sword: true, face: savedFace }
   game.state.gear.equipped.dye = 'rose-dye'
@@ -682,11 +684,14 @@ try {
     await nextTick()
     const stones = [...document.querySelectorAll('.formation-stone')]
     assert.equal(stones.length, 3, '入口、洞府人物脚下与面板均有阵盘')
+    assert.equal(motes().length, 3, '打坐时三处共用当前阵法的粒子')
     for (const el of stones) {
       assert.equal(el.dataset.level, String(level))
       assert.equal(el.querySelector('img').getAttribute('src'), '/images/cultivation/spirit-array.webp')
       assert.deepEqual([...el.querySelectorAll('[data-unlock]')].map(g => Number(g.dataset.unlock)),
         Array.from({length: level}, (_, i) => i + 1), '升级保留先前所有阵纹')
+      assert.deepEqual([...el.querySelectorAll('[data-rim-tier]')].map(g => Number(g.dataset.rimTier)),
+        Array.from({length: level}, (_, i) => i + 1), '盘沿装饰随同一重阵纹逐层累加')
     }
     assert.ok(auras().every(el => el.querySelectorAll('.qi-stream').length === (level >= 7 ? 5 : level >= 4 ? 4 : 3)))
   }
@@ -706,6 +711,7 @@ try {
   game.state.formation.mode = 'idle'
   await nextTick()
   assert.equal(auras().length, 0, '暂停后两处都移除灵气动画')
+  assert.equal(motes().length, 0, '停止打坐后入口和空阵盘都收起光点')
   await click(action('开始打坐'))
   game.state.formation.mode = 'meditate'
   await nextTick()
@@ -715,6 +721,7 @@ try {
   game.state.formation.mode = 'hunt'
   await nextTick()
   assert.equal(seated().length, 0, '服务端确认转入巡猎后两处同步离开阵盘')
+  assert.equal(motes().length, 0)
   assert.equal(auras().length, 0)
   await click(action('转为打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })

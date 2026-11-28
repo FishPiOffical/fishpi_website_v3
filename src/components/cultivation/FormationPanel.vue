@@ -59,7 +59,7 @@ function upgrade() {
 <template>
   <template v-if="formation && catalog.formation">
     <button v-if="compact" type="button" class="formation-entry" aria-haspopup="dialog" @click="emit('open')">
-      <FormationStone class="formation-icon" :level="formation.level" />
+      <FormationStone class="formation-icon" :level="formation.level" :active="formation.mode === 'meditate'" />
       <span><strong>{{ formation.level ? tierName(formation.level) : '' }}聚灵阵</strong><small>{{ remaining }}</small></span>
     </button>
     <div v-else class="formation-room">

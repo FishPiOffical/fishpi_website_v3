@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { formationArtLevel } from './formationArt'
+import FormationRim from './FormationRim.vue'
 
-const props = defineProps<{ level: number; seated?: boolean }>()
+const props = withDefaults(defineProps<{ level: number; seated?: boolean; active?: boolean }>(), { active: false })
 const tier = computed(() => formationArtLevel(props.level))
 const id = useId()
 const jade = 'url(#' + id + '-jade)'
@@ -83,14 +84,15 @@ const gold = 'url(#' + id + '-gold)'
           <path d="M-15 255 Q-5 252 0 245 Q5 252 15 255 Q5 258 0 263 Q-5 258 -15 255Z" fill="#eed698" stroke-width="1.4"/>
         </g>
       </g>
+      <FormationRim :level="tier" :active="active" :prefix="id" />
     </svg>
   </span>
 </template>
 
 <style scoped>
 .formation-stone { display: block; position: relative; aspect-ratio: 5 / 4; }
-.formation-stone img, .stone-inlay { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.formation-stone img, .stone-inlay { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform: scale(.88); }
 .formation-stone img { object-fit: contain; }
 .formation-stone.stone-seated img { object-fit: fill; }
-.stone-inlay { pointer-events: none; }
+.stone-inlay { overflow: visible; pointer-events: none; }
 </style>
