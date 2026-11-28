@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
+import { gearItemDescription } from './gearDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string }>()
@@ -9,6 +10,7 @@ const items = computed(() => props.catalog.gear.items.filter(i => ['weapon','rob
 const item = ref(items.value.find(i => i.id === props.initial)?.id ?? items.value[0]?.id ?? '')
 const target = ref('normal'), seal = ref('attack'), result = shallowRef<CultivationSpar | null>(null)
 const candidate = computed(() => items.value.find(i => i.id === item.value))
+const candidateDetail = computed(() => candidate.value && gearItemDescription(props.catalog, props.player, candidate.value))
 const region = computed(() => props.catalog.world.regions.find(r => r.id === props.player.realm))
 const trialTier = computed(() => {
   const i = candidate.value
@@ -39,9 +41,9 @@ async function compare() {
     <p>同一只模拟魔兽，分别用当前装配和试用装备从满血开打。两次都可按自己的设置使用模拟回春丹，试打不消耗库存。</p>
     <form aria-label="试剑配置" @submit.prevent="compare">
       <div class="contenders">
-        <div><label :data-item-name="candidate?.name" :data-item-detail="candidate?.description">
+        <div><label :data-item-name="candidate?.name" :data-item-detail="candidateDetail">
           <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :catalog="catalog" /></span>
-          试用器物<select v-model="item" name="item" :aria-description="candidate?.description"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
+          试用器物<select v-model="item" name="item" :aria-description="candidateDetail"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
         <div><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">本境普通魔兽</option><option value="elite">本境区域精英</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>

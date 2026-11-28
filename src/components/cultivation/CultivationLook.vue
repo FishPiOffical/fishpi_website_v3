@@ -5,12 +5,12 @@ import { dyeColor, outfitArtBase } from './itemArt'
 import CultivationAvatar from './CultivationAvatar.vue'
 import { outfitDye, paperDollDescription, wearOutfit, wornOutfit } from './paperDoll'
 
-const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean; marker?: boolean; paperDoll?: CultivationPaperDoll | null }>()
+const props = defineProps<{ catalog: CultivationCatalog; outfit: string; dye: string; large?: boolean; marker?: boolean; paperDoll?: CultivationPaperDoll | null; previewCloth?: string }>()
 const name = (id: string) => props.catalog.gear.items.find(item => item.id === id)?.name
 const base = computed(() => outfitArtBase(props.outfit))
 const dressed = computed(() => props.paperDoll ? wearOutfit(props.paperDoll, wornOutfit(props.paperDoll)) : null)
 const visibleDye = computed(() => dressed.value ? outfitDye(props.catalog, wornOutfit(dressed.value), props.dye) : props.dye)
-const shade = computed(() => dyeColor(props.catalog, visibleDye.value))
+const shade = computed(() => props.previewCloth ?? dyeColor(props.catalog, visibleDye.value))
 </script>
 <template>
   <span class="cult-look dress" :class="{ 'dress--large': large, 'dress--marker': marker }">

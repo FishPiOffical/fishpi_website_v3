@@ -7,6 +7,7 @@ const info = ref<{ name: string; detail: string } | null>(null)
 
 function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   let anchor: HTMLElement | null = null
+  let activated: HTMLElement | null = null
   let timer: ReturnType<typeof setTimeout>
   const gap = 6
 
@@ -53,6 +54,8 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     if (event.target instanceof Node && box.contains(event.target)) { clearTimeout(timer); return }
     const el = item(event.target)
     if (!el) return
+    if (el === activated && item(event.relatedTarget) === el) return
+    activated = null
     clearTimeout(timer)
     if (el === anchor && info.value) return
     if (event.type === 'focusin' || info.value) void show(el)
@@ -67,7 +70,7 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     if (event.type === 'focusout') dismiss()
     else timer = setTimeout(() => {
       const focused = item(document.activeElement)
-      if (focused && document.activeElement?.matches(':focus-visible')) void show(focused)
+      if (focused && focused !== activated && document.activeElement?.matches(':focus-visible')) void show(focused)
       else dismiss()
     }, 160)
   }
@@ -84,6 +87,13 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   dialog.addEventListener('pointerout', leave, { signal })
   dialog.addEventListener('focusin', enter, { signal })
   dialog.addEventListener('focusout', leave, { signal })
+  host.addEventListener('click', event => {
+    const el = item(event.target)
+    if (el?.hasAttribute('data-dismiss-hint')) {
+      activated = el
+      dismiss()
+    }
+  }, { signal })
   document.addEventListener('keydown', escape, { capture: true, signal })
   host.addEventListener('scroll', dismiss, { capture: true, signal })
   window.addEventListener('resize', dismiss, { signal })

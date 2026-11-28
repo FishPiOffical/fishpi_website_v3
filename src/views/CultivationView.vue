@@ -295,7 +295,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         <template v-if="workspace">
           <header class="workspace-head">
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspaceTitle }}</h2>
-            <small class="item-hint-instruction" aria-hidden="true">{{ workspace === '大地图' ? '悬停魔兽看掉落' : '悬停物品看详情' }}</small>
+            <small class="item-hint-instruction" aria-hidden="true">{{ workspace === '大地图' ? '悬停魔兽看掉落' : workspace === '炼器坊' ? '悬停装备看属性和用料' : '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
           <CultivationFeedback @refresh="refresh" />

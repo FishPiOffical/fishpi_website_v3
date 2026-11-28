@@ -1,6 +1,16 @@
-import type { CultivationCatalog } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 
 export type MaterialKind = 'herb' | 'beast' | 'catalyst' | 'stones' | 'food' | 'legacy'
+
+export function craftMaterialCost(catalog: CultivationCatalog, player: CultivationState, realm: number,
+  recipe: Pick<CultivationCatalog['gear'], 'herb' | 'beast' | 'feeUnits'>) {
+  const tier = catalog.realms.find(row => row.id === realm)
+  const stock = player.materials.find(row => row.realm === realm)
+  const fee = recipe.feeUnits * (tier?.stoneRate ?? 0)
+  const short = Math.max(0, recipe.herb - (stock?.herb ?? 0)) + Math.max(0, recipe.beast - (stock?.beast ?? 0))
+  const credit = Math.min(stock?.legacyMain ?? 0, short)
+  return { tier, stock, fee, short, credit, affordable: !!tier && !!stock && short === credit && player.stones >= fee }
+}
 
 export function materialDescription(catalog: CultivationCatalog, kind: MaterialKind, realm: number, grade?: number) {
   switch (kind) {
