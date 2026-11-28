@@ -63,8 +63,18 @@ function oneOf<const T extends readonly string[]>(...options: T) {
   return (v: unknown): T[number] => typeof v === 'string' && options.includes(v) ? v : invalid()
 }
 const slot = oneOf('weapon','robe','relic','crown','bracer','boots','outfit','dye')
+const discipline = oneOf('', 'body', 'qi')
+const oath = oneOf('', 'immortal', 'demon')
+export type CultivationDiscipline = Exclude<ReturnType<typeof discipline>, ''>
+export type CultivationOath = Exclude<ReturnType<typeof oath>, ''>
+const pathLevel = fields({ level: natural, realm: natural, percent: natural, herb: natural, beast: natural, stones: natural })
+const pathDirectory = fields({ disciplineRealm: natural, oathRealm: natural, levels: array(pathLevel) })
+const pathState = fields({ discipline, oath, level: natural })
+const roll = fields({ grade: natural, chance: natural, min: natural, max: natural })
+const affixRecipe = fields({ id: string, name: string, description: string, chance: natural })
 const item = fields({ id: string, name: string, slot, source: oneOf('craft','points','garden','draw'), minRealm: natural, price: natural,
-  revision: natural, requires: string, description: string, technique: string })
+  revision: natural, requires: string, description: string, technique: string, forgeRealm: optional(natural), discipline: optional(discipline), oath: optional(oath),
+  rolls: optional(array(roll)), affixes: optional(array(affixRecipe)), powerEffect: optional(string) })
 const faceChoices = fields({ shape: oneOf('oval', 'square', 'round', 'heart'), skin: oneOf('wheat', 'fair', 'umber', 'honey', 'rose'),
   hair: oneOf('knot', 'short', 'silver', 'twin', 'braid', 'pony', 'wave'), eyes: oneOf('calm', 'keen', 'apricot', 'smile', 'peach') })
 function readFace(value: unknown): CultivationFace {
@@ -81,11 +91,11 @@ const faceOptions = fields({ shape: array(string), skin: array(string), hair: ar
 const markId = oneOf('edge', 'guard')
 export type CultivationMark = ReturnType<typeof markId>
 const markRecipe = fields({ id: markId, name: string, slot: oneOf('weapon', 'robe'), description: string, realm: natural, cost: reagentCounts })
-const readGearDirectory = fields({ items: array(item), drawItems: optional(array(item)), accessoryItems: optional(array(item)), marks: optional(array(markRecipe)), herb: natural, beast: natural, feeUnits: natural,
+const readGearDirectory = fields({ items: array(item), pathItems: optional(array(item)), drawItems: optional(array(item)), accessoryItems: optional(array(item)), marks: optional(array(markRecipe)), herb: natural, beast: natural, feeUnits: natural,
   faceOptions: optional(faceOptions), customFaceColors: optional(boolean) })
 function gearDirectory(value: unknown) {
-  const {items, drawItems, accessoryItems, ...directory} = readGearDirectory(value)
-  return { ...directory, items: items.concat(drawItems ?? [], accessoryItems ?? []) }
+  const {items, drawItems, accessoryItems, pathItems, ...directory} = readGearDirectory(value)
+  return { ...directory, items: items.concat(drawItems ?? [], accessoryItems ?? [], pathItems ?? []) }
 }
 const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
 function readLook(value: unknown): CultivationPaperDoll {
@@ -96,7 +106,12 @@ function readLook(value: unknown): CultivationPaperDoll {
   return layers
 }
 const paperDoll = optional(value => value === null ? null : readLook(value))
-const gearState = fields({ points: integer, owned: array(fields({ id: string, realm: natural, mark: optional(string) })),
+const ownedGear = fields({ id: string, realm: natural, mark: optional(string), instanceId: optional(string),
+  grade: optional(natural), power: optional(natural), affix: optional(string) })
+export type CultivationOwnedGear = ReturnType<typeof ownedGear>
+const equippedInstances = fields({ weapon: optional(string), robe: optional(string), relic: optional(string),
+  crown: optional(string), bracer: optional(string), boots: optional(string) })
+const gearState = fields({ points: integer, owned: array(ownedGear), equippedInstances: optional(equippedInstances), activeInstance: optional(string),
   equipped: fields({ weapon: string, robe: string, relic: string, crown: optional(string), bracer: optional(string), boots: optional(string),
     outfit: string, dye: string }), active: string, paperDoll,
   face: optional(readFace) })
@@ -163,15 +178,23 @@ function homeGrowth(value: unknown) {
   return receipt
 }
 export type CultivationHomeGrowth = ReturnType<typeof homeGrowth>
-const combatStats = { hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
+const pathReport = fields({ discipline: oneOf('body', 'qi'), oath, level: natural, triggers: natural, damage: natural, blocked: natural,
+  lastDamageHit: optional(natural), lastBlockCounter: optional(natural) })
+export type CultivationPathReport = ReturnType<typeof pathReport>
+const contribution = { pathReport: optional(pathReport), affixDamage: optional(natural), affixBlocked: optional(natural),
+  markDamage: optional(natural), markBlocked: optional(natural) }
+const combatStats = { ...contribution, hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
   won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
-const battleReport = fields({ ...combatStats, markDamage: optional(natural), markBlocked: optional(natural),
+const battleReport = fields({ ...combatStats,
   markTriggers: optional(natural), edgeTriggers: optional(natural), guardTriggers: optional(natural),
   techniqueDamage: optional(natural), techniqueBlocked: optional(natural), accessoryDamage: optional(natural), accessoryBlocked: optional(natural) })
 const sparSpecies = oneOf('solo', 'momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu')
 const sparScenario = oneOf('normal', 'full', 'wounded')
 const sparTarget = { region: natural, scenario: sparScenario, target: oneOf('normal', 'elite'),
   monsterName: string, monsterHp: natural, monsterMaxHp: natural }
+const pathSpar = fields({ ...sparTarget, comparison: oneOf('path'), loanItem: optional(string), discipline: oneOf('body','qi'), oath, level: natural,
+  current: battleReport, candidate: battleReport })
+export type CultivationPathSpar = ReturnType<typeof pathSpar>
 const petSpar = fields({ ...sparTarget, reports: array(fields({ species: sparSpecies, ...combatStats })) })
 export type CultivationPetSpar = ReturnType<typeof petSpar>
 export type CultivationSparScenario = ReturnType<typeof sparScenario>
@@ -219,7 +242,7 @@ const artifactState = fields({
 const catalog = fields({
   artifacts: optional(artifactDirectory),
   formation: optional(fields({ dailyMs: natural, levels: array(fields(formationLevel)) })),
-  gear: gearDirectory, journey: journeyDirectory, petSpecialties: optional(array(petSpecialty)),
+  path: optional(pathDirectory), gear: gearDirectory, journey: journeyDirectory, petSpecialties: optional(array(petSpecialty)),
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
   synthesisRatio: catalogInteger(2, 4), offlineHours: catalogInteger(1, 24),
   rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
@@ -258,7 +281,7 @@ const expedition = fields({
   region: natural, path: trail, companion: homeCompanion, feed: boolean, suppliesOnlyWhenRewarded: optional(boolean),
   preferHerbs: optional(boolean), tideReady: optional(boolean), startedAt: natural, elapsedMs: natural,
   battles: natural, encounters: natural, recent: array(fields({
-    at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean,
+    ...contribution, at: natural, region: natural, kind: oneOf('battle', 'encounter'), message: string, rewarded: boolean,
     reward: optional(loot), petReport: optional(petReport), homeGrowth: optional(homeGrowth),
   })),
 })
@@ -279,9 +302,9 @@ function encounterJournal(value: unknown) {
 const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, relic: optional(string), paperDoll })),
   bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
-    outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth),
+    ...contribution, outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth),
     wardBlocked: optional(natural) }))),
-  monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
+  monsters: array(fields({ ...contribution, target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,
     autoBattle: optional(boolean), petReport: optional(petReport), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
@@ -325,7 +348,7 @@ function realmHistory(value: unknown) {
 }
 const readState = fields({
   artifacts: optional(artifactState),
-  gear: gearState, journey: journeyState, formation: optional(formation),
+  path: optional(pathState), gear: gearState, journey: journeyState, formation: optional(formation),
   realmHistory,
   realm: number, realmName: string, stage: number, stageName: string, xp: number, threshold: number, daily: number,
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
@@ -346,6 +369,9 @@ export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>
 export type CultivationInput =
+  | { action: 'path-discipline'; discipline: CultivationDiscipline }
+  | { action: 'path-oath'; oath: CultivationOath }
+  | { action: 'path-refine'; level: number }
   | { action: 'artifact-draw'; artifact: CultivationArtifact; price: number }
   | { action: 'artifact-convert'; realm: number; pill: string; grade: number }
   | { action: 'artifact-designate'; region: number; event: CultivationMirrorEvent }
@@ -400,6 +426,16 @@ export async function readCultivationSpar(itemId: string, target: string, seal: 
       (mark === 'edge' ? side.edgeTriggers : side.guardTriggers) === undefined))) return invalid()
   return result.itemId === itemId && result.target === target ? result : invalid()
 }
+export async function readCultivationPathSpar(region: number, scenario: CultivationSparScenario, method: CultivationDiscipline,
+  direction: CultivationOath | '', signal: AbortSignal) {
+  const query = new URLSearchParams({ comparison: 'path', region: String(region), scenario, discipline: method })
+  if (direction) query.set('oath', direction)
+  const result = pathSpar(await data(base + '/spar?' + query, { signal }))
+  if (result.discipline !== method || result.oath !== direction || result.region !== region || result.scenario !== scenario
+    || result.target !== (scenario === 'normal' ? 'normal' : 'elite') || result.candidate.pathReport?.discipline !== method
+    || result.candidate.pathReport.oath !== direction || result.candidate.pathReport.level !== result.level) return invalid()
+  return result
+}
 export async function readCultivationPetSpar(region: number, scenario: CultivationSparScenario, signal: AbortSignal) {
   const query = new URLSearchParams({ region: String(region), scenario })
   const result = petSpar(await data(base + '/spar?' + query, { signal }))
@@ -426,6 +462,10 @@ export async function writeCultivationReceipt(input: CultivationInput, key: stri
   }))
   if (result.action !== action) return invalid()
   const message = string(result.message)
+  if (input.action === 'gear-forge' && result.instanceId !== undefined) {
+    if (result.item !== input.item || result.realm !== input.realm || !string(result.instanceId)) return invalid()
+    return { message, refined: null, instanceId: string(result.instanceId) }
+  }
   if (input.action === 'artifact-draw') {
     if (result.artifact !== input.artifact || typeof result.won !== 'boolean'
       || result.paidPoints !== input.price || !natural(result.weeklyUsed)) return invalid()

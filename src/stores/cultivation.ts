@@ -15,6 +15,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const loading = ref(false), busy = ref(false), readError = ref(''), message = ref('')
   const refined = shallowRef<CultivationRefinedPill | null>(null)
   const converted = shallowRef<CultivationRefinedPill | null>(null)
+  const forgedItem = ref('')
   const noticeAction = ref<CultivationInput['action']>()
   const refining = computed(() => busy.value && pending.value?.input.action === 'refine')
   let sequence = 0, uncertain = false
@@ -25,6 +26,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     state.value = catalog.value = pending.value = null
     refined.value = null
     converted.value = null
+    forgedItem.value = ''
     noticeAction.value = undefined
     busy.value = loading.value = uncertain = false
     readError.value = message.value = ''
@@ -67,11 +69,26 @@ export const useCultivationStore = defineStore('cultivation', () => {
       noticeAction.value = command.input.action
       if (command.input.action === 'refine') refined.value = result.refined
       if (result.converted) converted.value = result.converted
+      if (command.input.action === 'gear-forge') forgedItem.value = result.instanceId ?? ''
       uncertain = false
       await load()
     } catch (e) {
       if (command !== pending.value) return
       const purchase = command.input
+      if (uncertain && (purchase.action === 'path-discipline' || purchase.action === 'path-oath' || purchase.action === 'path-refine')
+          && e instanceof ApiError && e.status === 409 && e.code === 'cultivation_unavailable') {
+        await load()
+        const path = state.value?.path
+        if (pending.value !== command || !path) return
+        const settled = purchase.action === 'path-discipline' ? !!path.discipline
+          : purchase.action === 'path-oath' ? !!path.oath : path.level >= purchase.level
+        if (settled) {
+          pending.value = null
+          uncertain = false
+          message.value = '已核对角色当前的修行路线与功法。'
+        }
+        return
+      }
       if (uncertain && purchase.action === 'formation-upgrade' && e instanceof ApiError
           && e.status === 409 && e.code === 'cultivation_unavailable') {
         await load({ refreshCatalog: true })
@@ -120,11 +137,12 @@ export const useCultivationStore = defineStore('cultivation', () => {
       : { ...input }
     pending.value = { input: snapshot, key: profileOperationKey() }
     if (input.action === 'refine') refined.value = null
+    forgedItem.value = ''
     converted.value = null
     noticeAction.value = undefined
     message.value = ''
     uncertain = false
     return retry()
   }
-  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, refined, converted, refining, noticeAction, load, submit, retry }
+  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, refined, converted, forgedItem, refining, noticeAction, load, submit, retry }
 })

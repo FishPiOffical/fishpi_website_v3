@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { readCultivationMyPetSpar, readCultivationPetSpar, type CultivationCatalog, type CultivationState,
   type CultivationMyPetSpar, type CultivationPetSpar, type CultivationSparScenario } from '@/api/v3-cultivation'
+import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetGrowthDetails from './PetGrowthDetails.vue'
 
@@ -37,7 +38,7 @@ function clear() {
 const loadout = computed(() => {
   const { realm, maxHp, gear, autoheal, inventory } = props.player
   return JSON.stringify([realm, maxHp, gear.equipped.weapon, gear.equipped.robe, gear.equipped.relic,
-    gear.active, gear.owned.filter(i => [gear.equipped.weapon, gear.equipped.robe, gear.equipped.relic].includes(i.id)),
+    props.player.path, gear.activeInstance, gear.equippedInstances, gear.equipped, gear.active, gear.owned.filter(i => Object.values(gear.equipped).includes(i.id)),
     autoheal, inventory.filter(i => i.pill === 'heal')])
 })
 const homeState = computed(() => comparison.value === 'mine' ? JSON.stringify(props.player.world.companion) : '')
@@ -96,7 +97,7 @@ function speciesName(species: string) {
           <th scope="col">反击</th><th scope="col">有效伤害</th><th scope="col">承伤</th><th scope="col">人物余血</th><th scope="col">魔兽余血</th></tr></thead>
         <tbody><tr v-for="{ label, stats, solo } in rows" :key="label">
           <th scope="row">{{ label }}</th>
-          <td><PetBattleHelp v-if="stats.petReport" :report="stats.petReport" :realm="tier" omit-name /><span v-else>{{ solo ? '独行基准' : '未记录' }}</span></td>
+          <td><PetBattleHelp v-if="stats.petReport" :report="stats.petReport" :realm="tier" omit-name /><span v-else>{{ solo ? '独行基准' : '未记录' }}</span><PathBattleHelp v-if="stats.pathReport" :report="stats.pathReport" /></td>
           <td>{{ stats.won ? '击败' : '力竭' }}</td><td>{{ stats.hits }}</td><td>{{ stats.counters }}</td><td>{{ stats.totalDamage }}</td>
           <td>{{ stats.damageTaken }}</td><td>{{ stats.remainingHp }}</td><td>{{ stats.monsterRemainingHp }}</td>
         </tr></tbody>

@@ -99,7 +99,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
   '@/components/cultivation/AlchemyPanel.vue': alchemy,
   '@/components/cultivation/InventoryPanel.vue': await inventoryPanelModule(),
-  '@/components/cultivation/EquipmentPanel.vue': await equipmentPanelModule(moduleUrl('export const readCultivationSpar = () => { throw Error("预览不应发起试打") }; export { readCultivationSpar as readCultivationPetSpar, readCultivationSpar as readCultivationMyPetSpar }')),
+  '@/components/cultivation/EquipmentPanel.vue': await equipmentPanelModule(moduleUrl('export const readCultivationSpar = () => { throw Error("预览不应发起试打") }; export { readCultivationSpar as readCultivationPetSpar, readCultivationSpar as readCultivationMyPetSpar, readCultivationSpar as readCultivationPathSpar }')),
   '@/components/cultivation/ArtifactPanel.vue': await load('ArtifactPanel', { './itemArt': art, '@/utils/time': time }),
 }))).default
 const app = createApp(View)

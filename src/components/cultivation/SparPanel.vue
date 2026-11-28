@@ -3,22 +3,32 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
 import { combatItem, gearItemDescription } from './gearDetails'
+import PathBattleHelp from './PathBattleHelp.vue'
+import { pathAllows, pieceLabel } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string; initialMark?: CultivationMark }>()
-const items = computed(() => props.catalog.gear.items.filter(i => combatItem(i) && i.minRealm <= props.player.realm))
+const items = computed(() => props.catalog.gear.items.filter(i => combatItem(i) && i.minRealm <= props.player.realm && pathAllows(i, props.player.path)).flatMap(blueprint => {
+  const pieces = props.player.gear.owned.filter(o => o.id === blueprint.id)
+  if (!pieces.length) return [{ id: blueprint.id, name: blueprint.name, blueprint, piece: undefined as typeof pieces[number] | undefined }]
+  return pieces.map((piece, index) => ({
+    id: piece.instanceId || piece.id, blueprint, piece,
+    name: [blueprint.name, pieceLabel(piece, blueprint), pieces.length > 1 ? '第' + (index + 1) + '件' : ''].filter(Boolean).join(' · '),
+  }))
+}))
 const item = ref(items.value.find(i => i.id === props.initial)?.id ?? items.value[0]?.id ?? '')
 const target = ref(props.initialMark ? 'elite' : 'normal'), seal = ref('attack'), result = shallowRef<CultivationSpar | null>(null)
-const candidate = computed(() => items.value.find(i => i.id === item.value))
+const option = computed(() => items.value.find(i => i.id === item.value))
+const candidate = computed(() => option.value?.blueprint)
 const recipe = computed(() => props.catalog.gear.marks?.find(row => row.slot === candidate.value?.slot))
 const compareMark = ref(!!props.initialMark && props.initialMark === recipe.value?.id)
 const mark = computed(() => compareMark.value ? recipe.value?.id : undefined)
-const candidateDetail = computed(() => candidate.value && gearItemDescription(props.catalog, props.player, candidate.value))
+const candidateDetail = computed(() => candidate.value && gearItemDescription(props.catalog, props.player, candidate.value, props.player.realm, option.value?.piece))
 const region = computed(() => props.catalog.world.regions.find(r => r.id === (mark.value ? recipe.value?.realm : props.player.realm)))
 const trialTier = computed(() => {
   const i = candidate.value
   if (!i) return ''
-  const held = props.player.gear.owned.find(o => o.id === i.id)
+  const held = option.value?.piece
   const tier = held?.realm ?? (i.source === 'craft' ? props.player.realm : i.minRealm)
   return props.catalog.realms.find(r => r.id === tier)?.name
 })
@@ -80,6 +90,8 @@ async function compare() {
           <tr v-if="result.current.techniqueBlocked || result.candidate.techniqueBlocked"><th scope="row">战技抵挡伤害</th><td>{{ result.current.techniqueBlocked }}</td><td>{{ result.candidate.techniqueBlocked }}</td></tr>
           <tr><th scope="row">剩余气血</th><td>{{ result.current.remainingHp }}</td><td>{{ result.candidate.remainingHp }}</td></tr>
           <tr><th scope="row">魔兽余血</th><td>{{ result.current.monsterRemainingHp }}</td><td>{{ result.candidate.monsterRemainingHp }}</td></tr>
+          <tr v-if="result.current.pathReport || result.candidate.pathReport"><th scope="row">修行功法</th><td v-for="side in [result.current, result.candidate]"><PathBattleHelp v-if="side.pathReport" :report="side.pathReport" /><span v-else>未定主修</span></td></tr>
+          <tr v-if="result.candidate.affixDamage !== undefined"><th scope="row">词缀加伤／减伤</th><td v-for="side in [result.current, result.candidate]">{{ side.affixDamage }} / {{ side.affixBlocked }}</td></tr>
           <tr v-if="result.current.petReport || result.candidate.petReport"><th scope="row">灵宠特长</th>
             <td><PetBattleHelp v-if="result.current.petReport" :report="result.current.petReport" /></td>
             <td><PetBattleHelp v-if="result.candidate.petReport" :report="result.candidate.petReport" /></td></tr>

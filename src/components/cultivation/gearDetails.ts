@@ -1,7 +1,7 @@
-import type { CultivationCatalog, CultivationGearItem, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationGearItem, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
 
-export type EquipmentArea = 'forge' | 'gear' | 'wardrobe' | 'shop' | 'spar'
+export type EquipmentArea = 'forge' | 'gear' | 'wardrobe' | 'shop' | 'spar' | 'path'
 export const battleSlots = ['weapon', 'robe', 'relic', 'crown', 'bracer', 'boots'] as const
 export type BattleSlot = typeof battleSlots[number]
 export const slotNames = { weapon: '主手', robe: '法衣', relic: '本命法宝', crown: '发冠', bracer: '护腕', boots: '战靴', outfit: '时装', dye: '配色' } as const
@@ -16,10 +16,18 @@ export function gearForgeCost(catalog: CultivationCatalog, player: CultivationSt
 
 const amount = (value: number) => value.toLocaleString('zh-CN')
 
+export function gearEffect(item: CultivationGearItem, piece?: CultivationOwnedGear | null) {
+  const rolls = item.rolls
+  if (!item.powerEffect || !rolls?.length || (piece && piece.power === undefined)) return item.description
+  const power = piece ? String(piece.power) : Math.min(...rolls.map(r => r.min)) + '～' + Math.max(...rolls.map(r => r.max))
+  const effect = item.powerEffect.replace('{power}', power)
+  return item.discipline ? effect + ' ' + item.description : effect
+}
+
 export function gearItemDescription(catalog: CultivationCatalog, player: CultivationState,
-  item: CultivationGearItem, forgeRealm = player.realm) {
-  const owned = player.gear.owned.find(row => row.id === item.id)
-  const lines = [item.description]
+  item: CultivationGearItem, forgeRealm = player.realm, piece?: CultivationOwnedGear | null) {
+  const owned = piece === undefined ? player.gear.owned.find(row => row.id === item.id) : piece
+  const lines = [gearEffect(item, owned)]
   if (item.technique) {
     // 专属器物的目录文案有时只引用普通器物；依据明确的引用展开同阶属性。
     const base = catalog.gear.items.find(row => row.source === 'craft' && row.slot === item.slot
@@ -29,8 +37,11 @@ export function gearItemDescription(catalog: CultivationCatalog, player: Cultiva
       lines[0] = base.description
       if (skill) lines.push('战技 · ' + skill)
     }
-    lines.push(player.gear.active === item.id ? '出战战技已激活。' : '装备后可激活此战技。')
+    const activeId = player.gear.activeInstance || player.gear.active
+    lines.push(owned && activeId === (owned.instanceId || owned.id) ? '出战战技已激活。' : '装备后可激活此战技。')
   }
+  const affix = owned?.affix && item.affixes?.find(a => a.id === owned.affix)
+  if (affix) lines.push(affix.name + ' · ' + affix.description)
   if (item.source === 'points' && !owned) lines.push('首次兑换 · ' + amount(item.price) + ' 社区积分')
   if (item.source === 'draw' && !owned) lines.push('洞府神器 · 定向抽取')
   const mark = owned?.mark && catalog.gear.marks?.find(recipe => recipe.id === owned.mark)

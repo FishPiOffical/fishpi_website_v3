@@ -20,9 +20,17 @@ const player = { realm: 1, stones: 800, inventory: [], world: { companion: null 
   gear: { owned: [{ id: robe.id, realm: 0 }], equipped: { weapon: '', robe: robe.id, relic: '', outfit: '', dye: '' },
     points: 900, active: '', paperDoll: null } }
 const writes = [], sparReads = []
-let receipt, keyNumber = 0
+let receipt, nextReadError, keyNumber = 0
 globalThis.equipmentFixture = {
-  player: () => structuredClone(player), catalog: () => structuredClone(catalog), key: () => 'test-' + ++keyNumber,
+  player() {
+    if (nextReadError) {
+      const error = nextReadError
+      nextReadError = undefined
+      throw error
+    }
+    return structuredClone(player)
+  },
+  catalog: () => structuredClone(catalog), key: () => 'test-' + ++keyNumber,
   write(input, key) { writes.push({ input, key }); receipt = Promise.withResolvers(); return receipt.promise },
   spar(...args) { sparReads.push(args); throw new Error('预览不应自行发起试打') },
 }
@@ -32,18 +40,20 @@ const api = moduleUrl(`
   export const useAuthStore = () => ({ account: { oId: 'owner' }, accessToken: 'test', isLoggedIn: true })
   export const { key: profileOperationKey, catalog: readCultivationCatalog, player: readCultivation,
     write: writeCultivationReceipt } = globalThis.equipmentFixture
-  export const { spar: readCultivationSpar, spar: readCultivationPetSpar, spar: readCultivationMyPetSpar } = globalThis.equipmentFixture
+  export const { spar: readCultivationSpar, spar: readCultivationPetSpar, spar: readCultivationMyPetSpar, spar: readCultivationPathSpar } = globalThis.equipmentFixture
 `)
 const { useCultivationStore } = await import(await moduleFrom('src/stores/cultivation.ts', {
   '@/api/http': api, '@/api/v3-profile': api, '@/api/v3-cultivation': api, './auth': api,
 }))
+const { ApiError } = await import(api)
 const panel = (await import(await equipmentPanelModule(api))).default
 const pinia = createPinia(), game = useCultivationStore(pinia)
 await game.load()
 const destination = shallowRef({ area: 'forge' })
 const visit = (area, initialItem, initialMark) => { destination.value = { area, initialItem, initialMark } }
-const app = createApp({ render: () => h(panel, { ...destination.value, key: destination.value.area, catalog: game.catalog, player: game.state,
-  locked: game.busy || !!game.pending || game.loading, onCommand: game.submit, onNavigate: visit }) })
+const app = createApp({ render: () => game.catalog && game.state ? h(panel, { ...destination.value, key: destination.value.area,
+  catalog: game.catalog, player: game.state, locked: game.busy || !!game.pending || game.loading,
+  forgedItem: game.forgedItem, onCommand: game.submit, onNavigate: visit }) : null })
 app.use(pinia)
 app.component('RouterLink', { render: () => null })
 app.mount('#app')
@@ -53,7 +63,7 @@ const tile = name => document.querySelector('.item-rack [data-item-name="' + nam
 const preview = () => document.querySelector('.gear-mirror')?.dataset.preview
 const slots = () => document.querySelector('.equipped-slots').textContent
 const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
-const save = async () => { receipt.resolve({ message: '已确认' }); await settle(); assert.equal(game.pending, null) }
+const save = async (result = {}) => { receipt.resolve({ message: '已确认', ...result }); await settle(); assert.equal(game.pending, null) }
 async function pressTwice(name, input) {
   const count = writes.length, el = button(name)
   assert.ok(el && !el.disabled, name)
@@ -63,6 +73,138 @@ async function pressTwice(name, input) {
   assert.equal(writes.length, count + 1, '同一轮点击只产生一个请求')
   assert.deepEqual(writes.at(-1).input, input)
   assert.ok(writes.at(-1).key)
+}
+
+async function sameKeyConflict(original) {
+  const retry = game.retry()
+  assert.deepEqual(writes.at(-1), original, '核对时沿用原操作和原键')
+  receipt.reject(Object.assign(new ApiError('功法状态已变化'), { status: 409, code: 'cultivation_unavailable' }))
+  await retry
+  await settle()
+}
+
+async function permanentPaths() {
+  const qiSword = { ...sword, id: 'verdant-blade', name: '青篁法剑', discipline: 'qi', minRealm: 1 }
+  const fist = { ...sword, id: 'bamboo-gauntlet', name: '竹牙拳套', discipline: 'body', minRealm: 1 }
+  const banner = { ...sword, id: 'ember-banner', name: '烬魂幡', discipline: 'qi', oath: 'demon', slot: 'relic', minRealm: 4 }
+  catalog.gear.items.push(qiSword, fist, banner)
+  catalog.path = { disciplineRealm: 1, oathRealm: 4, levels: [
+    { level: 1, realm: 1, percent: 12, herb: 0, beast: 0, stones: 0 },
+    { level: 2, realm: 2, percent: 14, herb: 12, beast: 8, stones: 1600 },
+    { level: 3, realm: 4, percent: 16, herb: 12, beast: 8, stones: 4800 },
+  ] }
+  catalog.realms.push({ id: 2, name: '结丹', herbName: '丹霞花', beastName: '赤焰翎', stoneRate: 400 },
+    { id: 4, name: '化神', herbName: '逐日葵', beastName: '流光兽血', stoneRate: 1200 })
+  player.path = { discipline: '', oath: '', level: 0 }
+  player.realm = 0
+  await game.load({ refreshCatalog: true })
+  visit('gear'); await nextTick()
+  const initialWrites = writes.length
+  await click(button('定主修'))
+  assert.equal(destination.value.area, 'path')
+  assert.match(document.querySelector('.path-book').textContent, /达到筑基/)
+  assert.equal(button('定主修 · 体修'), undefined, '炼气期只能体验')
+  player.realm = 1; await game.load(); await nextTick()
+  await click(button('定主修 · 体修'))
+  const confirm = () => document.querySelector('[aria-label="永久选择确认"]')
+  assert.match(confirm().textContent, /竹牙拳套.*无法修炼气修/)
+  assert.equal(document.activeElement, button('再想想'), '第一次弹出永久确认时焦点在取消')
+  await click(button('再想想'))
+  assert.equal(confirm(), null)
+  assert.equal(document.activeElement, button('定主修 · 体修'))
+  await click(button('定主修 · 体修'))
+  await click(button('气修'))
+  assert.equal(confirm(), null, '选择另一路后原确认失效')
+  await click(button('定主修 · 气修'))
+  assert.match(confirm().textContent, /青篁法剑.*无法修炼体修/)
+  assert.equal(writes.length, initialWrites, '选择、预览、取消均未提交永久决定')
+  await pressTwice('永久确认气修', { action: 'path-discipline', discipline: 'qi' })
+  const decision = writes.at(-1)
+  receipt.reject(new Error('已提交但回执中断')); await settle()
+  player.path = { discipline: 'qi', oath: '', level: 1 }
+  nextReadError = new Error('本人状态暂不可读')
+  await sameKeyConflict(decision)
+  assert.equal(game.pending?.key, decision.key, '核对读失败，永久选择仍保留原键')
+  await sameKeyConflict(decision)
+  assert.equal(game.pending, null)
+  assert.equal(button('体修').disabled, true)
+  assert.equal(button('魔道'), undefined, '筑基尚不能立仙魔道')
+  assert.equal(button('境界尚未达到').disabled, true)
+
+  player.realm = 4; player.stones = 1599
+  player.materials.push({ realm: 2, herb: 12, beast: 8, legacyMain: 0 })
+  await game.load(); await nextTick()
+  assert.equal(button('材料或灵石不足').disabled, true)
+  assert.match(document.querySelector('.path-refine').textContent, /丹霞花.*12.*赤焰翎.*8.*1,600/,
+    '老玩家补练结丹功法使用解锁境阶的材料和炉费')
+  player.stones = 1600; await game.load(); await nextTick()
+  await pressTwice('消耗材料精修', { action: 'path-refine', level: 2 })
+  const refine = writes.at(-1)
+  receipt.reject(new Error('精修回执中断')); await settle()
+  player.path.level = 2; player.stones = 0
+  await sameKeyConflict(refine)
+  assert.equal(game.pending, null, '已达到申请的功法等级，不再消耗材料')
+  assert.match(document.querySelector('.path-book header').textContent, /功法第 2 重/)
+  await click(button('魔道'))
+  await click(button('立仙魔道 · 魔道'))
+  assert.match(confirm().textContent, /烬魂幡.*无法修炼仙道/)
+  await click(button('再想想'))
+  assert.equal(player.path.oath, '')
+  await click(button('立仙魔道 · 魔道'))
+  await pressTwice('永久确认魔道', { action: 'path-oath', oath: 'demon' })
+  player.path.oath = 'demon'
+  await save()
+  assert.equal(button('仙道').disabled, true)
+  assert.equal(button('立仙魔道 · 魔道'), undefined)
+  player.path.oath = ''
+  await game.load(); await nextTick()
+  await click(button('魔道'))
+  await click(button('立仙魔道 · 魔道'))
+  await pressTwice('永久确认魔道', { action: 'path-oath', oath: 'demon' })
+  const competingOath = writes.at(-1)
+  receipt.reject(new Error('立道回执中断')); await settle()
+  player.path.oath = 'immortal'
+  await sameKeyConflict(competingOath)
+  assert.equal(game.pending, null, '另一个页面已立道，当前请求可结束核对')
+  assert.equal(button('仙道').getAttribute('aria-pressed'), 'true')
+  assert.equal(button('魔道').disabled, true, '应展示真正生效的仙道')
+  assert.deepEqual(sparReads, [], '永久选择的确认操作不会隐式发起试打')
+}
+
+async function independentPieces() {
+  sword.rolls = [{ grade: 0, chance: 55, min: 8, max: 10 }, { grade: 1, chance: 30, min: 10, max: 12 },
+    { grade: 2, chance: 13, min: 12, max: 14 }, { grade: 3, chance: 2, min: 14, max: 15 }]
+  sword.affixes = [{ id: 'strike', name: '连击', description: '第三次出招加伤', chance: 50 },
+    { id: 'guard', name: '护身', description: '第三次反击减伤', chance: 50 }]
+  const first = player.gear.owned.find(item => item.id === sword.id)
+  const second = { id: sword.id, instanceId: 'f-2', grade: 2, power: 12, affix: 'strike', realm: 0 }
+  player.gear.owned.push(second)
+  player.gear.equippedInstances = { weapon: first.id }
+  player.realm = 1; player.stones = 2400
+  await game.load({ refreshCatalog: true })
+  visit('gear', sword.id); await nextTick()
+  const pieces = () => [...document.querySelectorAll('[aria-label="同名成品"] button')]
+  const current = () => pieces().find(el => el.getAttribute('aria-pressed') === 'true')
+  assert.match(current().textContent, /原有成品.*在穿/)
+  await click(pieces()[1])
+  assert.match(current().textContent, /上品.*12%.*连击/)
+  await pressTwice('换上青竹飞剑', { action: 'gear-equip', slot: 'weapon', item: second.instanceId })
+  player.gear.equippedInstances.weapon = second.instanceId
+  await save()
+  assert.match(current().textContent, /12%.*在穿/)
+  visit('forge', second.instanceId); await nextTick()
+  await pressTwice('重铸筑基阶青竹飞剑', { action: 'gear-reforge', item: second.instanceId, realm: 1 })
+  second.realm = 1; await save()
+  assert.match(current().textContent, /筑基.*12%.*在穿/)
+  assert.equal(first.mark, 'edge', '原成品仍有原来的器纹')
+  await click(button('炼制新件'))
+  await pressTwice('打造筑基阶青竹飞剑', { action: 'gear-forge', item: sword.id, realm: 1 })
+  const third = { ...second, instanceId: 'f-3', grade: 3, power: 15 }
+  const otherTab = { ...second, instanceId: 'f-4', power: 13 }
+  player.gear.owned.push(third, otherTab)
+  await save({ instanceId: third.instanceId })
+  assert.match(current().textContent, /极品.*15%/, '回读同时多出两件，仅选中本次打造回执对应的一件')
+  assert.doesNotMatch(current().textContent, /在穿/, '新成品不会自动挤掉已经穿戴的同名装备')
 }
 
 try {
@@ -185,8 +327,10 @@ try {
   assert.equal(button('捏脸').getAttribute('aria-selected'), 'true')
   assert.equal(writes.length, afterSwap)
   assert.deepEqual(sparReads, [], '进试剑台、切灵宠页和选择刻纹都要等玩家点击才请求战报')
+  await permanentPaths()
+  await independentPieces()
 } finally {
   app.unmount()
   delete globalThis.equipmentFixture
 }
-console.log('PASS 分区打造与装配、试穿和试打、积分改价确认、刻纹、跨境用料及同键恢复')
+console.log('PASS 炼器与装配、永久定修立道、精修同键核对、同名装备实例、出炉回执与跨境用料')

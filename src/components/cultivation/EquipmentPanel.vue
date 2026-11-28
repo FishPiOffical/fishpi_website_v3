@@ -4,16 +4,18 @@ import type { CultivationCatalog, CultivationDrawGear, CultivationGearItem, Cult
 import GearFittingMirror from './GearFittingMirror.vue'
 import GearIcon from './GearIcon.vue'
 import PaperDollWardrobe from './PaperDollWardrobe.vue'
+import CultivationPathPanel from './CultivationPathPanel.vue'
+import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames } from './pathDetails'
 import SparPanel from './SparPanel.vue'
 import PetSparPanel from './PetSparPanel.vue'
-import { battleSlots, combatItem, gearForgeCost, gearItemDescription, slotNames, type BattleSlot, type EquipmentArea } from './gearDetails'
+import { battleSlots, combatItem, gearEffect, gearForgeCost, gearItemDescription, slotNames, type BattleSlot, type EquipmentArea } from './gearDetails'
 import WorkshopTabs from './WorkshopTabs.vue'
 import { craftMaterialCost } from './materialDescription'
 import MaterialIcon from './MaterialIcon.vue'
 
 const props = defineProps<{
   area: EquipmentArea; catalog: CultivationCatalog; player: CultivationState; locked: boolean
-  initialItem?: string; initialMark?: CultivationMark; initialSlot?: BattleSlot | ''; initialForgeRealm?: number
+  initialItem?: string; initialMark?: CultivationMark; initialSlot?: BattleSlot | ''; initialForgeRealm?: number; forgedItem?: string
 }>()
 const emit = defineEmits<{
   command: [input: CultivationInput]
@@ -23,9 +25,14 @@ const emit = defineEmits<{
 const outfitSections = ['outfit', 'face'] as const
 const outfitNames = { outfit: '换装', face: '捏脸' }
 const outfitView = ref<typeof outfitSections[number]>('outfit')
-const sparSections = ['gear', 'pet'] as const
-const sparNames = { gear: '装备试打', pet: '灵宠试打' }
-const sparView = ref<typeof sparSections[number]>('gear')
+const hasPath = computed(() => !!props.catalog.path && !!props.player.path)
+const sparSections = computed(() => (['gear', 'pet', 'path'] as const)
+  .filter(view => view === 'gear' || (view === 'pet' ? props.catalog.petSpecialties?.length : hasPath.value)))
+const sparNames = { gear: '装备试打', pet: '灵宠试打', path: '路线试修' }
+const sparView = ref<'gear' | 'pet' | 'path'>('gear')
+const showOtherPaths = ref(false)
+const pieceId = ref('')
+const makingAnother = ref(false)
 const selectedId = ref('')
 const rackSlot = ref<BattleSlot | ''>('weapon')
 const forgeRealm = ref(props.player.realm)
@@ -44,22 +51,42 @@ const tierName = (n: number) => props.catalog.realms.find(r => r.id === n)?.name
 const equippedSlots = computed(() => battleSlots.filter(slot => gear.value.equipped[slot] !== undefined ||
   directory.value.some(i => i.slot === slot)).map(slot => {
   const id = gear.value.equipped[slot]
-  return { slot, id, item: entry(id), icon: entry(id) ?? directory.value.find(i => i.slot === slot) }
+  const instanceId = gear.value.equippedInstances?.[slot] || id
+  const piece = gear.value.owned.find(p => (p.instanceId || p.id) === instanceId)
+  return { slot, id, item: entry(id), piece, icon: entry(id) ?? directory.value.find(i => i.slot === slot) }
 }))
 const items = computed(() => {
   if (props.area === 'shop') return directory.value.filter(i => i.source === 'points')
   if (props.area !== 'forge' && props.area !== 'gear') return []
   return directory.value.filter(i => combatItem(i) && (!rackSlot.value || i.slot === rackSlot.value)
-    && (held(i.id) || (props.area === 'forge' && i.source === 'craft')))
+    && (held(i.id) || (props.area === 'forge' && i.source === 'craft'))
+    && (props.area !== 'forge' || showOtherPaths.value || pathAllows(i, props.player.path)))
 })
 const selected = computed(() => items.value.find(i => i.id === selectedId.value))
-const owned = computed(() => selected.value && held(selected.value.id))
+const pieces = computed(() => gear.value.owned.filter(i => i.id === selected.value?.id))
+let awaitingBlueprint = ''
+watch(() => props.forgedItem && pieces.value.find(p => p.instanceId === props.forgedItem), (piece) => {
+  if (piece && awaitingBlueprint === piece.id) {
+    pieceId.value = piece.instanceId || piece.id
+    makingAnother.value = false
+    awaitingBlueprint = ''
+  }
+})
+const wornPieceId = computed(() => {
+  const slot = battleSlots.find(s => s === selected.value?.slot)
+  return slot && (gear.value.equippedInstances?.[slot] || gear.value.equipped[slot])
+})
+const owned = computed(() => makingAnother.value ? undefined : pieces.value.find(i => (i.instanceId || i.id) === pieceId.value)
+  ?? pieces.value.find(i => (i.instanceId || i.id) === wornPieceId.value) ?? pieces.value[0])
+const commandItem = computed(() => owned.value?.instanceId || selected.value?.id || '')
+const allowed = computed(() => !!selected.value && pathAllows(selected.value, props.player.path))
+const attuned = computed(() => (gear.value.activeInstance || gear.value.active) === commandItem.value)
 const markRecipe = computed(() => props.catalog.gear.marks?.find(row => row.slot === selected.value?.slot))
 const markCost = computed(() => markRecipe.value && craftMaterialCost(props.catalog, props.player, markRecipe.value.realm,
   { herb: 0, beast: 0, feeUnits: 0, reagents: markRecipe.value.cost }))
-const isWorn = computed(() => !!selected.value && gear.value.equipped[selected.value.slot] === selected.value.id)
+const isWorn = computed(() => !!selected.value && wornPieceId.value === commandItem.value && !!owned.value)
 const forgeable = computed(() => props.area === 'forge' && !!selected.value && (owned.value || selected.value.source === 'craft'))
-const targetRealm = computed(() => owned.value ? owned.value.realm + 1 : forgeRealm.value)
+const targetRealm = computed(() => owned.value ? owned.value.realm + 1 : selected.value?.forgeRealm ?? forgeRealm.value)
 const targetTier = computed(() => tierName(targetRealm.value))
 const cost = computed(() => forgeable.value && targetTier.value ? gearForgeCost(props.catalog, props.player, targetRealm.value) : undefined)
 const forgeMaterials = computed(() => {
@@ -71,19 +98,19 @@ const forgeMaterials = computed(() => {
     { kind: 'stones', name: '灵石', amount: recipe.fee, held: props.player.stones },
   ] as const
 })
-const atForge = computed(() => forgeable.value && !!targetTier.value && targetRealm.value <= props.player.realm
+const atForge = computed(() => allowed.value && forgeable.value && !!targetTier.value && targetRealm.value <= props.player.realm
   && !!selected.value && targetRealm.value >= selected.value.minRealm)
 function getSelection() {
   return {
-    item: props.area === 'wardrobe' ? wardrobe.value?.getSelection() : props.area === 'spar' ? props.initialItem : selected.value?.id,
+    item: props.area === 'wardrobe' ? wardrobe.value?.getSelection() : props.area === 'spar' ? props.initialItem : commandItem.value || undefined,
     mark: props.initialMark, slot: rackSlot.value, forgeRealm: forgeRealm.value,
   }
 }
 defineExpose({ getSelection })
 function detail(i: CultivationGearItem) {
-  return gearItemDescription(props.catalog, props.player, i, Math.max(i.minRealm, forgeRealm.value))
+  return gearItemDescription(props.catalog, props.player, i, i.forgeRealm ?? Math.max(i.minRealm, forgeRealm.value), selected.value?.id === i.id ? owned.value ?? null : undefined)
 }
-function resetPreview() { selectedId.value = ''; quote.value = null; previewTrigger = null }
+function resetPreview() { makingAnother.value = false; pieceId.value = ''; selectedId.value = ''; quote.value = null; previewTrigger = null }
 function preferredItem(slot: BattleSlot) {
   return items.value.find(i => i.id === gear.value.equipped[slot]) ?? items.value.find(i => i.slot === slot && held(i.id))
     ?? items.value.find(i => i.slot === slot)
@@ -95,7 +122,9 @@ function undoPreview(event: MouseEvent) {
 }
 watch([() => props.area, () => props.initialItem, () => props.initialSlot, () => props.initialForgeRealm], ([area, id, slot, realm]) => {
   resetPreview()
-  const initial = entry(id)
+  const instance = id && gear.value.owned.find(row => row.instanceId === id)
+  const initial = entry(instance ? instance.id : id)
+  pieceId.value = id ?? ''
   const initialSlot = slot ?? battleSlots.find(key => key === initial?.slot)
   if (area === 'gear') {
     rackSlot.value = initialSlot ?? battleSlots.find(key => gear.value.equipped[key])
@@ -105,12 +134,14 @@ watch([() => props.area, () => props.initialItem, () => props.initialSlot, () =>
   }
   forgeRealm.value = realm !== undefined && props.catalog.realms.some(row => row.id === realm)
     && realm <= props.player.realm && realm >= (initial?.minRealm ?? 0) ? realm : props.player.realm
-  selectedId.value = items.value.find(i => i.id === id)?.id
+  selectedId.value = items.value.find(i => i.id === initial?.id)?.id
     ?? (rackSlot.value ? preferredItem(rackSlot.value)?.id : items.value[0]?.id) ?? ''
 }, { flush: 'sync', immediate: true })
 watch(() => props.catalog, () => { quote.value = null }, { flush: 'sync' })
 watch([() => selected.value?.price, () => selected.value?.revision], () => { quote.value = null }, { flush: 'sync' })
 function select(i: CultivationGearItem, event: MouseEvent) {
+  awaitingBlueprint = ''
+  pieceId.value = ''; makingAnother.value = false
   quote.value = null
   previewTrigger = event.currentTarget as HTMLButtonElement
   if (i.source === 'craft' && !held(i.id)) forgeRealm.value = Math.min(props.player.realm, Math.max(i.minRealm, forgeRealm.value))
@@ -123,12 +154,12 @@ function selectSlot(slot: BattleSlot | '', event: MouseEvent) {
   if (current) select(current, event)
 }
 function tryBattle(i: CultivationGearItem, mark?: CultivationMark) {
-  emit('navigate', 'spar', i.id, mark)
+  emit('navigate', 'spar', selected.value?.id === i.id ? commandItem.value : i.id, mark)
 }
 function engrave() {
   const recipe = markRecipe.value
-  if (props.area !== 'forge' || props.locked || !selected.value || !owned.value || owned.value.mark || !recipe || !markCost.value?.affordable) return
-  emit('command', { action: 'gear-engrave', item: selected.value.id, mark: recipe.id })
+  if (props.area !== 'forge' || props.locked || !allowed.value || !selected.value || !owned.value || owned.value.mark || !recipe || !markCost.value?.affordable) return
+  emit('command', { action: 'gear-engrave', item: commandItem.value, mark: recipe.id })
 }
 function buyReason(i: CultivationGearItem) {
   if (held(i.id)) return '已拥有'
@@ -157,17 +188,18 @@ function buy() {
 }
 function forge() {
   if (props.locked || !selected.value || !atForge.value || !cost.value?.affordable) return
-  emit('command', { action: owned.value ? 'gear-reforge' : 'gear-forge', item: selected.value.id, realm: targetRealm.value })
+  awaitingBlueprint = owned.value ? '' : selected.value.id
+  emit('command', { action: owned.value ? 'gear-reforge' : 'gear-forge', item: commandItem.value, realm: targetRealm.value })
 }
 function equip(i: CultivationGearItem) {
-  if (props.area !== 'gear' || props.locked || !held(i.id) || !combatItem(i)) return
-  emit('command', { action: 'gear-equip', slot: i.slot, item: isWorn.value ? '' : i.id })
+  if (props.area !== 'gear' || props.locked || !owned.value || !allowed.value || !combatItem(i)) return
+  emit('command', { action: 'gear-equip', slot: i.slot, item: isWorn.value ? '' : commandItem.value })
 }
 </script>
 
 <template>
   <div class="equipment-workspace" :data-area="area">
-    <header v-if="area === 'wardrobe' || (area === 'spar' && catalog.petSpecialties?.length)" class="equipment-head">
+    <header v-if="area === 'wardrobe' || (area === 'spar' && sparSections.length > 1)" class="equipment-head">
       <WorkshopTabs v-if="area === 'wardrobe'" v-model="outfitView" :options="outfitSections" :names="outfitNames" label="衣橱操作" />
       <WorkshopTabs v-else v-model="sparView" :options="sparSections" :names="sparNames" label="试剑项目" />
     </header>
@@ -175,14 +207,16 @@ function equip(i: CultivationGearItem) {
     <section v-if="area === 'forge' || area === 'gear' || area === 'shop'" class="equipment-bench" :class="'bench-' + area">
       <div v-if="area === 'gear'" class="fitting-side" :class="{ 'six-slots': equippedSlots.length > 3 }">
         <GearFittingMirror :catalog="catalog" :gear="gear" />
+        <p v-if="player.path?.discipline" class="figure-path">{{ player.stageName }} · {{ pathName(player.path.discipline, player.path.oath) }}</p>
         <div class="equipped-slots" role="group" aria-label="当前战斗装配">
-          <button v-for="{ slot, id, item, icon } in equippedSlots" :key="slot" class="gear-socket" :class="{ empty: !id }" type="button"
-            data-dismiss-hint :data-slot="slot" :data-item-name="item?.name" :aria-description="item && detail(item)"
+          <button v-for="{ slot, id, item, piece, icon } in equippedSlots" :key="slot" class="gear-socket" :class="{ empty: !id }" type="button"
+            data-dismiss-hint :data-slot="slot" :data-item-name="item?.name" :aria-description="item && gearItemDescription(catalog, player, item, player.realm, piece)"
             :aria-label="slotNames[slot] + ' · ' + (item?.name ?? (id || '未装备'))" :aria-pressed="rackSlot === slot" @click="selectSlot(slot, $event)">
             <GearIcon v-if="icon" :catalog="catalog" :item="icon" /><b>{{ slotNames[slot] }}</b><small>{{ item?.name ?? (id || '空位') }}</small>
           </button>
         </div>
-        <button id="equipment-wardrobe" type="button" class="mirror-door" @click="emit('navigate', 'wardrobe')">进入衣橱</button>
+        <div class="figure-doors"><button v-if="hasPath" id="equipment-path" type="button" @click="emit('navigate', 'path')">{{ player.path?.discipline ? player.path.oath ? '修习功法' : '功法与立道' : '定主修' }}</button>
+        <button id="equipment-wardrobe" type="button" class="mirror-door" @click="emit('navigate', 'wardrobe')">进入衣橱</button></div>
       </div>
 
       <div class="rack-side">
@@ -191,6 +225,7 @@ function equip(i: CultivationGearItem) {
           <span v-if="area === 'shop'" class="wallet">社区积分 <strong>{{ gear.points.toLocaleString('zh-CN') }}</strong></span>
           <button v-if="area === 'gear' && rackSlot" class="shelf-reset" type="button" @click="selectSlot('', $event)">查看全部</button>
         </div>
+        <label v-if="area === 'forge' && hasPath" class="route-filter"><input v-model="showOtherPaths" type="checkbox" @change="resetPreview(); selectedId = items[0]?.id ?? ''"> 查看其他路线图纸</label>
         <div v-if="area === 'forge'" class="slot-filter" role="group" aria-label="图纸部位">
           <button type="button" :aria-pressed="!rackSlot" @click="selectSlot('', $event)">全部</button>
           <button v-for="{ slot } in equippedSlots" :key="slot" type="button" :data-slot="slot" :aria-pressed="rackSlot === slot"
@@ -218,13 +253,26 @@ function equip(i: CultivationGearItem) {
           <small v-if="owned && combatItem(selected)">{{ tierName(owned.realm) }}阶</small>
           <button v-if="area === 'shop' && !combatItem(selected)" type="button" class="untry" @click="undoPreview">还原试穿</button>
         </div>
+        <p v-if="selected.discipline" class="route-label">{{ disciplines[selected.discipline] }}{{ selected.oath ? ' · ' + oaths[selected.oath] : '' }} · {{ tierName(selected.minRealm) }}可用</p>
+        <div v-if="pieces.length && selected.rolls && (area === 'forge' || area === 'gear')" class="piece-list" role="group" aria-label="同名成品">
+          <button v-for="(piece, index) in pieces" :key="piece.instanceId || piece.id" type="button"
+            :data-item-name="selected.name" :aria-description="gearItemDescription(catalog, player, selected, forgeRealm, piece)"
+            :aria-pressed="owned === piece" @click="makingAnother = false; pieceId = piece.instanceId || piece.id">
+            {{ index + 1 }} · {{ tierName(piece.realm) }} · {{ pieceLabel(piece,selected) || '原有成品' }}{{ (piece.instanceId || piece.id) === wornPieceId ? ' · 在穿' : '' }}
+          </button>
+          <button v-if="area === 'forge'" type="button" :aria-pressed="makingAnother" @click="makingAnother = true">炼制新件</button>
+        </div>
+        <details v-if="area === 'forge' && selected.rolls?.length" class="roll-preview"><summary>出炉品质与词缀</summary>
+          <ul><li v-for="r in selected.rolls" :key="r.grade"><b>{{ qualityNames[r.grade] }}</b> {{ r.chance }}% · 属性 {{ r.min }}%～{{ r.max }}%</li></ul>
+          <small v-if="selected.affixes?.length">上品、极品附一条词缀。<span v-for="a in selected.affixes" :key="a.id"> {{ a.name }} {{ a.chance }}%（{{ a.description }}）</span></small>
+        </details>
         <form v-if="quote?.id === selected.id" class="purchase" aria-label="确认积分兑换" @submit.prevent="buy">
           <p>永久兑换{{ selected.name }}，支付 {{ quote.price }} 积分，余额将为 {{ gear.points - quote.price }}。</p>
           <button type="submit" class="cult-primary" :disabled="locked || !!buyReason(selected)">确认支付 {{ quote.price }} 积分</button>
           <button ref="cancelPayment" type="button" @click="cancelPrice">取消</button>
         </form>
         <template v-else>
-          <p v-if="combatItem(selected)" class="selection-effect">{{ selected.description }}</p>
+          <p v-if="combatItem(selected)" class="selection-effect">{{ gearEffect(selected, owned) }}</p>
           <ul v-if="forgeMaterials.length" class="forge-cost" aria-label="炼器用料">
             <li v-for="row in forgeMaterials" :key="row.kind" tabindex="0" :data-item-name="row.name"
               :aria-label="row.name + ' ×' + row.amount" :aria-description="'需要 ' + row.amount.toLocaleString('zh-CN') + '，持有 ' + row.held.toLocaleString('zh-CN')">
@@ -233,7 +281,7 @@ function equip(i: CultivationGearItem) {
           </ul>
           <div class="bench-controls">
             <template v-if="forgeable">
-              <label v-if="!owned && selected.minRealm <= player.realm">打造境阶
+              <label v-if="!owned && selected.forgeRealm === undefined && selected.minRealm <= player.realm">打造境阶
                 <select v-model="forgeRealm">
                   <option v-for="r in catalog.realms.filter(r => r.id >= selected!.minRealm && r.id <= player.realm)" :key="r.id" :value="r.id">{{ r.name }}</option>
                 </select>
@@ -244,15 +292,15 @@ function equip(i: CultivationGearItem) {
               :disabled="locked || !!buyReason(selected)" @click="confirmPrice(selected)">{{ buyReason(selected) || '兑换 · ' + selected.price.toLocaleString('zh-CN') + ' 积分' }}</button>
             <button v-if="area === 'gear' && owned" type="button" class="cult-primary" :disabled="locked" @click="equip(selected)">{{ isWorn ? '卸下' : gear.equipped[selected.slot] ? '换上' : '装备' }}{{ selected.name }}</button>
             <button v-if="area === 'gear' && selected.technique && isWorn && owned" type="button" :disabled="locked"
-              @click="emit('command', { action: 'gear-attune', item: gear.active === selected.id ? '' : selected.id })">{{ gear.active === selected.id ? '关闭战技' : '激活战技' }}</button>
-            <button v-if="combatItem(selected) && selected.minRealm <= player.realm" id="equipment-try" type="button" @click="tryBattle(selected)">去试剑台试打</button>
+              @click="emit('command', { action: 'gear-attune', item: attuned ? '' : commandItem })">{{ attuned ? '关闭战技' : '激活战技' }}</button>
+            <button v-if="allowed && combatItem(selected) && selected.minRealm <= player.realm" id="equipment-try" type="button" @click="tryBattle(selected)">去试剑台试打</button>
             <button v-if="area !== 'gear' && owned" id="equipment-wear" type="button"
-              @click="emit('navigate', combatItem(selected) ? 'gear' : 'wardrobe', selected.id)">{{ combatItem(selected) ? '去人物装配' : '去衣橱换装' }}</button>
+              @click="emit('navigate', combatItem(selected) ? 'gear' : 'wardrobe', commandItem)">{{ combatItem(selected) ? '去人物装配' : '去衣橱换装' }}</button>
           </div>
-          <small v-if="forgeable && !atForge">{{ owned && !targetTier ? '已达最高境阶。' : '达到' + (tierName(Math.max(targetRealm, selected.minRealm)) ?? '相应境阶') + '后可继续。' }}</small>
+          <small v-if="forgeable && !atForge">{{ !allowed ? '仅限对应修行路线。' : owned && !targetTier ? '已达最高境阶。' : '达到' + (tierName(Math.max(targetRealm, selected.minRealm)) ?? '相应境阶') + '后可继续。' }}</small>
           <small v-else-if="atForge && !cost">当前境阶的用料信息缺失，请刷新洞府。</small>
           <small v-else-if="atForge && !cost?.affordable">材料或灵石不足，悬停装备可查看缺口。</small>
-          <section v-if="area === 'forge' && markRecipe && markCost" class="engraving" aria-label="青竹谷刻纹">
+          <section v-if="area === 'forge' && allowed && selected.minRealm <= player.realm && markRecipe && markCost" class="engraving" aria-label="青竹谷刻纹">
             <header><h4 :data-item-name="markRecipe.name" :data-item-detail="markRecipe.description" tabindex="0">{{ markRecipe.name }}纹</h4>
               <small>{{ owned?.mark === markRecipe.id ? '已刻入 · 重铸保留' : '青竹谷器纹' }}</small>
               <button id="equipment-try-mark" type="button" @click="tryBattle(selected, markRecipe.id)">试打刻纹前后</button>
@@ -270,17 +318,27 @@ function equip(i: CultivationGearItem) {
       <GearFittingMirror v-else-if="area === 'shop'" :catalog="catalog" :gear="gear" />
       <div v-else-if="area === 'forge'" class="empty-detail">选择图纸查看用料。</div>
     </section>
+    <CultivationPathPanel v-if="area === 'path' && hasPath" :catalog="catalog" :player="player" :locked="locked" @command="emit('command',$event)" />
     <PaperDollWardrobe v-if="area === 'wardrobe'" ref="wardrobe" role="tabpanel" :aria-label="outfitNames[outfitView]" :view="outfitView" :initial-item="initialItem"
       :catalog="catalog" :gear="gear" :locked="locked" @command="emit('command', $event)" @draw-outfit="emit('draw', 'bamboo-traveler')" />
     <template v-if="area === 'spar'">
-      <SparPanel v-show="sparView === 'gear' || !catalog.petSpecialties?.length" :role="catalog.petSpecialties?.length ? 'tabpanel' : undefined" :aria-label="sparNames.gear"
+      <SparPanel v-show="sparView === 'gear'" :role="sparSections.length > 1 ? 'tabpanel' : undefined" :aria-label="sparNames.gear"
         :catalog="catalog" :player="player" :initial="initialItem ?? ''" :initial-mark="initialMark" />
+      <CultivationPathPanel v-if="sparView === 'path' && hasPath" practice-only role="tabpanel" :aria-label="sparNames.path" :catalog="catalog" :player="player" :locked="locked" />
       <PetSparPanel v-if="catalog.petSpecialties?.length" v-show="sparView === 'pet'" role="tabpanel" :aria-label="sparNames.pet" :catalog="catalog" :player="player" />
     </template>
   </div>
 </template>
 
 <style scoped>
+.figure-doors button { background: #faf6e7; color:#304b3f }
+.figure-path { text-align:center; color:var(--cult-jade); margin:.4rem 0 }
+.piece-list, .roll-preview ul { display:flex; flex-wrap:wrap; gap:.35rem; margin:.45rem 0; max-height:8rem; overflow:auto }
+.piece-list button[aria-pressed=true] { border-color:var(--cult-jade); background:var(--fp-primary-soft) }
+.roll-preview { margin:.4rem 0; font-size:.86rem }
+.roll-preview ul { list-style:none; padding:0; gap:.2rem .7rem }
+.route-filter,.route-label { font-size:.85rem; color:var(--cult-reading) }
+.equipment-workspace .route-filter { display:flex; align-items:center; gap:.4rem; margin-bottom:.4rem }
 .equipment-workspace { container-type: inline-size; }
 .equipment-head, .rack-heading, .chosen-heading, .bench-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .42rem .6rem; }
 .equipment-head { padding-bottom: .65rem; }
@@ -301,8 +359,9 @@ function equip(i: CultivationGearItem) {
 .forge-cost { display: flex; flex-wrap: wrap; gap: .7rem; padding: 0; margin: .45rem 0 .55rem; list-style: none; }
 .forge-cost li { display: inline-flex; align-items: center; gap: .2rem; color: var(--cult-reading); font-size: .86rem; font-variant-numeric: tabular-nums; }
 .empty-detail, .empty-shelf { color: var(--cult-reading); }
-.fitting-side .mirror-door { position: absolute; inset: auto auto .65rem 50%; transform: translateX(-50%); z-index: 1; white-space: nowrap; background: #faf6e7f2; color: #304b3f; }
-.fitting-side:not(.six-slots) .mirror-door { position: static; transform: none; margin-top: .5rem; }
+.figure-doors {display:flex; gap:.4rem; justify-content:center;}
+.fitting-side .figure-doors { position: absolute; inset: auto auto .65rem 50%; transform: translateX(-50%); z-index: 1; white-space: nowrap; background: #faf6e7f2; color: #304b3f; }
+.fitting-side:not(.six-slots) .figure-doors { position: static; transform: none; margin-top: .5rem; }
 .fitting-side { position: relative; }
 .equipped-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin-top: .45rem; }
 .equipped-slots .gear-socket { display: grid; justify-items: center; align-content: center; text-align: center; min-height: 3.2rem; padding: .25rem; line-height: 1.15; font-size: .82rem; color: var(--cult-ink); border: 1px solid var(--cult-line); border-radius: .35rem; --gear-width: 2.25rem; }

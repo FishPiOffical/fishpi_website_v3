@@ -6,7 +6,8 @@ export const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(
 const components = moduleUrl('export default { inheritAttrs: false, render: () => null }')
 const itemHint = new URL('../../src/components/cultivation/itemHint.ts', import.meta.url).href
 export async function moduleFrom(file, aliases = {}) {
-  const imports = { './itemHint': itemHint, ...aliases }
+  const paths = new URL('../../src/components/cultivation/pathDetails.ts', import.meta.url).href
+  const imports = { './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths, ...aliases }
   let source = await readFile(file, 'utf8')
   if (file.endsWith('.vue')) {
     const { descriptor } = parse(source, { filename: file })
@@ -37,6 +38,7 @@ export async function equipmentPanelModule(api) {
   const materials = await moduleFrom(dir + 'materialDescription.ts')
   const details = await moduleFrom(dir + 'gearDetails.ts', { './materialDescription': materials })
   return moduleFrom(dir + 'EquipmentPanel.vue', {
+    './CultivationPathPanel.vue': await moduleFrom(dir + 'CultivationPathPanel.vue', { '@/api/v3-cultivation': api }),
     './WorkshopTabs.vue': await moduleFrom(dir + 'WorkshopTabs.vue'),
     './gearDetails': details, './materialDescription': materials,
     './GearFittingMirror.vue': await moduleFrom(dir + 'GearFittingMirror.vue', {

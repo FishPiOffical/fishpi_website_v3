@@ -19,6 +19,7 @@ import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
 import FormationPanel from '@/components/cultivation/FormationPanel.vue'
 import MeditationDais from '@/components/cultivation/MeditationDais.vue'
 import CultivationLook from '@/components/cultivation/CultivationLook.vue'
+import { pathName } from '@/components/cultivation/pathDetails'
 import { playerLookFromGear } from '@/components/cultivation/paperDoll'
 import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
 import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
@@ -46,7 +47,7 @@ const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const artifactTarget = ref<CultivationArtifact>('bottle')
 const artifactRegion = ref<number>()
-const equipmentNames = { forge: '炼器坊', gear: '人物装备', wardrobe: '衣橱', shop: '积分坊市', spar: '试剑台' } as const satisfies Record<EquipmentArea, string>
+const equipmentNames = { forge: '炼器坊', gear: '人物装备', path: '修行功法', wardrobe: '衣橱', shop: '积分坊市', spar: '试剑台' } as const satisfies Record<EquipmentArea, string>
 type EquipmentScreen = { area: EquipmentArea; item?: string; mark?: CultivationMark; slot?: BattleSlot | ''; forgeRealm?: number }
 type WorkshopScreen = EquipmentScreen | { area: 'artifact'; target: CultivationArtifact; region?: number }
 const equipment = ref<EquipmentScreen>({ area: 'forge' })
@@ -362,6 +363,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               <div class="abode-realm">
                 <span class="abode-seal">洞府</span>
                 <h2>{{ game.state.ascended ? '飞升' : game.state.stageName }}</h2>
+                <span v-if="game.state.path?.discipline">{{ pathName(game.state.path.discipline, game.state.path.oath) }}</span>
               </div>
               <p v-if="game.state.hunting && trip">{{ trip.companion ? trip.companion.name + '与你同行' : '独行历练' }}</p>
               <p v-else-if="game.state.formation?.mode === 'meditate'">洞府打坐中</p>
@@ -458,7 +460,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
-              :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
+              :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm" :forged-item="game.forgedItem"
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"

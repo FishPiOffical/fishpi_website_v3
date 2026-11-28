@@ -10,6 +10,7 @@ import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
 import { monsterDropDescription } from './monsterDrops'
 import { materialDescription } from './materialDescription'
+import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
@@ -307,6 +308,7 @@ function enterRegion() {
               </template>
             </template>
             <p v-else-if="boss.hp > 0">当前服务尚未开放自动迎战。</p>
+            <PathBattleHelp v-if="boss.pathReport" :report="boss.pathReport" />
             <details v-if="boss.petReport"><summary>{{ boss.petReport.name }}的助战表现</summary>
               <PetBattleHelp :report="boss.petReport" :realm="tier(region.id)" omit-name />
             </details>
@@ -323,6 +325,9 @@ function enterRegion() {
             <ol v-else class="cult-list"><li v-for="entry in [...player.expedition.recent].reverse()" :key="entry.at + '/' + entry.kind">
                 <div><small>{{ catalog.world.regions.find(r => r.id === entry.region)?.name }} · {{ entry.kind === 'battle' ? '遇怪' : '奇遇' }} · {{ formatDateTime(entry.at) }}</small>
                   {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+                  <PathBattleHelp v-if="entry.pathReport" :report="entry.pathReport" />
+                  <small v-if="entry.markDamage || entry.markBlocked">器纹多打 {{ entry.markDamage }} 点、少挨 {{ entry.markBlocked }} 点。</small>
+                  <small v-if="entry.affixDamage || entry.affixBlocked">词缀多打 {{ entry.affixDamage }} 点、少挨 {{ entry.affixBlocked }} 点。</small>
                   <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
                   <PetHomeGrowth v-if="entry.rewarded && entry.homeGrowth" :receipt="entry.homeGrowth" />
                   <small v-if="entry.reward"><RegionLoot :catalog="catalog" :region-id="entry.region" :source="entry.message" :reward="entry.reward" /></small></div>
@@ -333,6 +338,9 @@ function enterRegion() {
                 <div><strong>{{ catalog.world.regions.find(r => r.id === battle.region)?.eliteName }} · {{ battle.outcome === 'victory' ? '首领已击败' : '力竭退场' }}</strong>
                   <small>{{ formatDateTime(battle.at) }} · {{ battle.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
                   <small v-if="battle.wardBlocked">金甲丹抵挡 {{ battle.wardBlocked }} 点反击伤害</small>
+                  <PathBattleHelp v-if="battle.pathReport" :report="battle.pathReport" />
+                  <small v-if="battle.markDamage || battle.markBlocked">器纹多打 {{ battle.markDamage }} 点、少挨 {{ battle.markBlocked }} 点。</small>
+                  <small v-if="battle.affixDamage || battle.affixBlocked">词缀多打 {{ battle.affixDamage }} 点、少挨 {{ battle.affixBlocked }} 点。</small>
                   <PetBattleHelp v-if="battle.petReport" :report="battle.petReport" :realm="tier(battle.region)" />
                   <PetHomeGrowth v-if="battle.rewarded && battle.homeGrowth" :receipt="battle.homeGrowth" />
                 </div>
