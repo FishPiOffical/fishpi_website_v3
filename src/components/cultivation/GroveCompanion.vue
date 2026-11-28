@@ -45,7 +45,7 @@ const destination = computed(() => props.catalog.world.regions.find(r => r.id ==
     </div>
     <p v-else>你可以独自出门寻踪，也可以先到<RouterLink to="/pets">宠物家园领养灵宠</RouterLink>。</p>
     <button v-if="destination" type="button" @click="$emit('visit', destination.id)">前往{{ destination.name }}</button>
-    <details><summary>{{ allRegions ? '九境奇遇手记' : '青竹谷奇遇手记' }}（{{ pages.length }} / {{ allRegions ? 18 : 2 }}）</summary>
+    <details id="cultivation-pet-journal"><summary>{{ allRegions ? '九境奇遇手记' : '青竹谷奇遇手记' }}（{{ pages.length }} / {{ allRegions ? 18 : 2 }}）</summary>
       <label class="cult-check"><input v-model="missingOnly" type="checkbox">只看未收录</label>
       <p v-if="missingOnly && !groups.length">当前路线目录里没有未收录的手记。</p>
       <details v-for="group in groups" :key="group.area.id" class="journal-region">

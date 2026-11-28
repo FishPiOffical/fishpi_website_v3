@@ -76,7 +76,6 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
 .cultivation .cult-heading span { color: var(--cult-reading); }
 .cultivation :is(h2,h3) { font-family: var(--cult-display); }
 .cultivation .cult-panel { border-radius: .4rem; }
-.cultivation .abode-look > h2 { margin-bottom: .5rem; }
 .cultivation .realm-history ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(6.5rem,1fr)); gap: .7rem; margin-bottom: 0; }
 .cultivation .realm-history li { border-top: 2px solid var(--cult-line); padding: .5rem 0; color: var(--cult-reading); }
 .cultivation .realm-history li.reached { border-color: var(--cult-jade); color: var(--cult-ink); }
@@ -165,6 +164,39 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
 .cultivation .cult-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .75rem; }
 .cultivation .cult-tools button { min-height: 2.6rem; border: 1px solid var(--cult-line); color: var(--cult-reading); background: var(--fp-card); }
 .cultivation .cult-tools button[aria-pressed="true"] { font-weight: 650; color: var(--cult-ink); border-color: var(--cult-jade); background: var(--fp-primary-soft); }
+
+/* 洞府事务：画架占主位，灵宠与灵圃并列在画架一侧。 */
+.abode-affairs { container: affairs / inline-size; }
+.abode-rooms { display: grid; grid-template-columns: minmax(0,1.23fr) minmax(0,1fr); gap: .75rem; }
+.abode-side { display: grid; grid-template-rows: repeat(2, minmax(0,1fr)); gap: .65rem; }
+.abode-detail-card {
+  display: grid; grid-template-columns: clamp(4.2rem, 9vw, 7rem) minmax(0,1fr); align-items: center;
+  gap: .85rem; padding: .8rem; min-width: 0; border: 1px solid var(--cult-line); border-radius: .5rem; background: var(--fp-card);
+}
+.abode-specimen { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--fp-surface-subtle); color: var(--cult-reading); }
+.abode-specimen img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.abode-specimen > svg { width: 40%; height: 40%; stroke-width: 1.3; }
+.cultivation .abode-specimen-copy h3 { margin: 0 0 .15rem; font-family: inherit; font-size: .85rem; font-weight: 500; color: var(--cult-reading); }
+.abode-specimen-copy > strong { display: block; color: var(--cult-ink); font: 650 1.35rem/1.25 var(--cult-display); overflow-wrap: anywhere; }
+.cultivation .abode-specimen-copy small { margin: .2rem 0 0; }
+.abode-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; margin-top: .5rem; }
+.abode-card-actions:empty { display: none; }
+.cultivation .abode-card-actions :is(button,a) { font-size: .86rem; color: var(--cult-jade); }
+.cultivation .abode-card-actions button { padding: .3rem .6rem; border-color: var(--cult-line); min-height: 2rem; }
+.cultivation .abode-card-actions .cult-primary { color: #fff; }
+.affairs-back { margin-block-end: .65rem; }
+.cultivation .affairs-back button { color: var(--cult-jade); padding: .25rem .5rem; }
+#cultivation-garden .garden-plot { margin-bottom: .8rem; }
+@container affairs (max-width: 44rem) {
+  .abode-rooms { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); gap: .5rem; }
+  .abode-detail-card { grid-template-columns: 4.8rem minmax(0,1fr); padding: .6rem; gap: .6rem; }
+}
+@container affairs (max-width: 34rem) {
+  .abode-rooms { grid-template-columns: 1fr; }
+  .abode-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto; }
+  .abode-detail-card { grid-template-columns: 1fr; align-content: start; }
+  .abode-specimen { width: 3.5rem; }
+}
 
 /* 所有玩法共用一个操作窗口，标题和返回键始终可见。 */
 .cultivation .cult-workspace {

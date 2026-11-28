@@ -20,6 +20,18 @@ const alchemy = await load('AlchemyPanel', {
   './MaterialCost.vue': await load('MaterialCost', { './materialDescription': materialDescription }),
   './PillIcon.vue': pillIcon,
 })
+const petArt = {
+  '@/components/pets/animations': await moduleFrom('src/components/pets/animations.ts'),
+  '@/components/pets/species': await moduleFrom('src/components/pets/species.ts'),
+}
+const journeyPage = await load('JourneyPage', {
+  ...petArt, '@/utils/time': time, '@/utils/mounts': await moduleFrom('src/utils/mounts.ts'),
+})
+const abode = await load('AbodeAffairsPanel', {
+  ...petArt, '@/utils/time': time,
+  './AbodeGallery.vue': await load('AbodeGallery', { './JourneyPage.vue': journeyPage }),
+  './AbodeGardenPlot.vue': await load('AbodeGardenPlot', { '@/utils/time': time }),
+})
 const names = ['炼气','筑基','结丹','元婴','化神','炼虚','合体','大乘','渡劫','飞升']
 const entryNames = ['筑基丹','结金丹','凝婴丹','化神丹','炼虚丹','合体丹','大乘丹','渡劫丹','飞升丹']
 const realms = entryNames.map((entryName, id) => ({ id, name: names[id], entryName, stoneRate: 100, daily: 100, threshold: 4000, stages: 12, base: 85 }))
@@ -57,6 +69,8 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/CultivationPath.vue': await load('CultivationPath', { './alchemyPreparation': alchemyPreparation, '@/utils/time': time }),
   '@/components/cultivation/RealmHistory.vue': await load('RealmHistory', { '@/utils/time': time }),
   '@/components/cultivation/CultivationAtlas.vue': await load('CultivationAtlas'),
+  '@/components/cultivation/AbodeAffairsPanel.vue': abode,
+  '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
   '@/components/cultivation/AlchemyPanel.vue': alchemy,
@@ -223,7 +237,14 @@ try {
   await click(collection.querySelector('button'))
   assert.equal(document.activeElement.id, 'cultivation-collection-region')
   assert.match(document.querySelector('.region-atlas').textContent, /旧谷脚印/)
-
+  game.catalog.journey.seeds.push({ region: 7, name: '云兰', dye: 'cloud-dye' })
+  game.state.journey.seeds.push(7)
+  const collectionRegion = document.getElementById('cultivation-collection-region')
+  collectionRegion.value = '7'
+  collectionRegion.dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
+  await click([...document.querySelectorAll('.region-atlas button')].find(b => b.textContent === '查看灵圃'))
+  assert.equal(document.querySelector('#cultivation-garden select').value, '7', '从收藏找染方时应定位对应地图的种子')
 
   await openHome()
   game.state = { ...player(), xp: 4000, hunting: true }
@@ -405,9 +426,102 @@ try {
   await click(pack())
   assert.equal(document.querySelector('article[id^="cultivation-stock-"]'), null, '新账号打开行囊不沿用旧账号的选药或服用确认')
   assert.ok(!document.querySelector('[data-stock-key="1-entry-3"]'))
+
+  await openHome()
+  const enterAffairs = () => click([...document.querySelectorAll('.abode-links button')].find(b => b.textContent === '洞府事务'))
+  const dialog = () => document.querySelector('dialog[open]')
+  const action = text => [...dialog().querySelectorAll('button')].find(b => b.textContent.trim() === text)
+  const wall = () => dialog().querySelector('.gallery-wall')
+  const pages = [{ region: 0, route: 'foot', story: '苔痕里的小径', pet: '', mount: '' },
+    { region: 1, route: 'cart', story: '雨后的山道', pet: '', mount: '', travelers: { hostName: '子云', guestName: '青芷' } }]
+  const state = player()
+  state.realm = 1
+  Object.assign(state.world, { groveJournal: [], companion: { id: 'pet-1', species: 'hexiaotun', name: '圆栗' } })
+  Object.assign(state.journey, { framed: '0/foot', pages, plot: { region: 0, readyAt: start + 4000 } })
+  game.catalog.journey.seeds = [{ region: 0, name: '青竹芽', dye: 'grove-dye' }]
+  game.state = state
+  const beforeAffairs = writes.length
+  await enterAffairs()
+  assert.equal(dialog().querySelector('#cult-workspace-title').textContent, '洞府事务')
+  assert.match(wall().querySelector('img').getAttribute('src'), /page-0-foot\.webp$/)
+  assert.match(dialog().textContent, /圆栗/)
+  assert.match(dialog().textContent, /青竹芽/)
+  await click(action('换画'))
+  assert.deepEqual([...dialog().querySelectorAll('[data-page-key]')].map(b => b.dataset.pageKey).sort(), ['0/foot','1/cart'])
+  await click(dialog().querySelector('[data-page-key="0/foot"]'))
+  game.pending = { input: { action: 'garden-harvest' } }
+  await nextTick()
+  await click(dialog().querySelector('[data-page-key="1/cart"]'))
+  assert.equal(writes.length, beforeAffairs, '浏览、点已挂画页或待核对时换画都不能写入')
+  game.pending = null
+  await nextTick()
+  await click(dialog().querySelector('[data-page-key="1/cart"]'))
+  assert.deepEqual(writes.slice(beforeAffairs), [{ action: 'trip-frame', page: '1/cart' }])
+  assert.equal(game.state.journey.framed, '0/foot')
+  assert.match(wall().querySelector('img').getAttribute('src'), /page-0-foot\.webp$/, '收回当前状态前仍展示原挂画')
+  game.state.journey.framed = '1/cart'
+  await nextTick()
+  assert.match(wall().querySelector('img').getAttribute('src'), /page-1-cart\.webp$/)
+  assert.match(wall().getAttribute('aria-description'), /青芷/, '悬停详情保留实际同行记录')
+  const plot = () => dialog().querySelector('[aria-label="洞府灵圃"]')
+  const harvest = () => [...plot().querySelectorAll('button')].find(b => b.textContent.trim() === '收获染方')
+  assert.ok(!harvest() || harvest().disabled, '灵圃未熟时不能提前收取')
+  game.state.serverNow = game.state.journey.plot.readyAt
+  game.pending = { input: { action: 'trip-frame', page: '1/cart' } }
+  await nextTick()
+  assert.ok(harvest().disabled, '上一笔挂画回执待核对时不能领取染方')
+  await click(harvest())
+  assert.equal(writes.length, beforeAffairs + 1)
+  game.pending = null
+  await nextTick()
+  await click(harvest())
+  assert.deepEqual(writes.slice(beforeAffairs + 1), [{ action: 'garden-harvest' }])
+  assert.match(plot().textContent, /青竹芽/, '收获后等待服务端回读再改变种植状态')
+  game.state.journey.plot = null
+  await nextTick()
+  assert.equal(harvest(), undefined)
+  await click(action('选择染种'))
+  assert.ok(document.querySelector('#cultivation-garden'))
+  await click(action('返回洞府事务'))
+  await click(action('奇遇手记'))
+  assert.match(dialog().textContent, /青竹谷奇遇手记/)
+  assert.equal(dialog().querySelector('#cultivation-pet-journal').open, true)
+  await click(action('返回洞府事务'))
+  const companion = () => dialog().querySelector('[aria-label="洞府灵宠"]')
+  game.state.world.companion = { id: 'other-pet', name: '小井', species: 'future-species' }
+  await nextTick()
+  assert.match(companion().textContent, /小井/)
+  assert.equal(companion().querySelector('img'), null, '未知物种不借用其他宠物的形象')
+  game.state.world.companion = undefined
+  game.state.world.groveJournal = undefined
+  await nextTick()
+  const oldHome = companion().textContent
+  assert.doesNotMatch(oldHome, /小井|圆栗|尚未领养/)
+  game.state.world.companion = null
+  game.state.world.groveJournal = []
+  await nextTick()
+  assert.notEqual(companion().textContent, oldHome, '未提供灵宠资料和已确认无宠使用不同状态')
+  game.state.journey.pages = realms.flatMap(r => ['foot','pet','cart'].map(route => ({ ...pages[0], region: r.id, route })))
+  game.state.journey.framed = '8/cart'
+  await nextTick()
+  await click(action('换画'))
+  assert.equal(dialog().querySelectorAll('[data-page-key]').length, 3, '27 页收藏分页，不撑开洞府首屏')
+  assert.equal(dialog().querySelector('[data-page-key][aria-current=true]').dataset.pageKey, '8/cart')
+  await click(dialog().querySelector('[aria-label="上一组画页"]'))
+  assert.ok(dialog().querySelector('[data-page-key="7/foot"]'))
+  await click(action('返回画架'))
+  assert.equal(writes.length, beforeAffairs + 2)
+  await click(action('收起画页'))
+  assert.deepEqual(writes.at(-1), { action: 'trip-frame', page: '' }, '收起挂画沿用既有空画页键')
+  game.state.journey.pages = []
+  await nextTick()
+  assert.equal(wall(), null, '挂画记录与收藏不一致时不能展示假画页')
+  await click(action('前往山海驿站'))
+  assert.equal(document.querySelector('.workspace-head h2').textContent, '山海驿站')
+  assert.equal(writes.length, beforeAffairs + 3, '其余洞府导航与读取都没有写入')
 } finally {
   app.unmount()
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府六个玩法入口、修行指引、选丹与渡劫保底、焦点导航、旧档及飞升历程')
+console.log('PASS 洞府玩法入口与事务、换画和收获、修行指引、选丹与渡劫保底、焦点导航、旧档及飞升历程')

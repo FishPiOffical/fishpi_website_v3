@@ -13,13 +13,30 @@ const species = computed(() => petSpeciesChoices.find(s => s.id === props.page.p
 const portrait = computed(() => petPortrait(props.page.pet))
 const mountArt = computed(() => Object.hasOwn(mountAssets, props.page.mount) ? mountAssets[props.page.mount] : undefined)
 const mountNames = new Map([['paipai-scooter', '派派小电驴'], ['paper-plane', '摸鱼纸飞机'], ['deepsea-submarine', '深海潜艇']])
+const title = computed(() => [mapName.value ?? '地图 ' + props.page.region, routeName.value].join(' · '))
+const art = computed(() => mapName.value && props.page.region >= 0 && props.page.region < 9 && ['foot','pet','cart'].includes(props.page.route)
+  ? '/images/cultivation/page-' + props.page.region + '-' + props.page.route + '.webp' : undefined)
+const petRole = computed(() => props.page.route === 'cart' ? '随车灵宠' : '引路灵宠')
+const petName = computed(() => [props.page.petName, species.value].filter(Boolean).join(' · '))
+const mountName = computed(() => mountNames.get(props.page.mount) ?? props.page.mount)
+const detail = computed(() => {
+  const p = props.page
+  return [
+    p.story,
+    p.travelers && '发起人 ' + p.travelers.hostName + ' · 应邀搭子 ' + p.travelers.guestName,
+    p.pet && petRole.value + ' ' + petName.value,
+    p.vehicle && '驿车 ' + p.vehicle.name,
+    p.mount && '坐骑外观 ' + mountName.value,
+    p.completedAt !== undefined ? '成行于 ' + formatDateTime(p.completedAt) : '成行时间未记录',
+  ].filter(Boolean).join('\n')
+})
 </script>
 
 <template>
-  <figure class="journey-page">
-    <img v-if="mapName && ['foot','pet','cart'].includes(page.route)" class="page-art"
-      :src="'/images/cultivation/page-' + page.region + '-' + page.route + '.webp'" width="640" height="320" alt="" loading="lazy">
-    <figcaption><strong><template v-if="mapName">{{ mapName }} · </template>{{ routeName }}</strong>
+  <slot v-if="$slots.default" :title="title" :art="art" :detail="detail" />
+  <figure v-else class="journey-page">
+    <img v-if="art" class="page-art" :src="art" width="640" height="320" alt="" loading="lazy">
+    <figcaption><strong>{{ title }}</strong>
       <small v-if="page.completedAt !== undefined">成行于 <time :datetime="timeISO(page.completedAt)">{{ formatDateTime(page.completedAt) }}</time></small>
     </figcaption>
     <p>{{ page.story }}</p>
@@ -31,11 +48,11 @@ const mountNames = new Map([['paipai-scooter', '派派小电驴'], ['paper-plane
       <template v-if="page.vehicle"><dt>驿车</dt><dd>{{ page.vehicle.name }}</dd></template>
       <template v-if="page.mount"><dt>坐骑外观</dt><dd>
         <img v-if="mountArt" :src="mountArt" width="36" height="36" alt="">
-        {{ mountNames.get(page.mount) ?? page.mount }}
+        {{ mountName }}
       </dd></template>
-      <template v-if="page.pet"><dt>{{ page.route === 'cart' ? '随车灵宠' : '引路灵宠' }}</dt><dd>
+      <template v-if="page.pet"><dt>{{ petRole }}</dt><dd>
         <img v-if="portrait" :src="portrait" width="36" height="36" alt="">
-        {{ page.petName ? page.petName + ' · ' : '' }}{{ species }}
+        {{ petName }}
       </dd></template>
     </dl>
   </figure>

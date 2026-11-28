@@ -431,9 +431,11 @@ assert.equal(furnaceKeys.at(-1), furnaceKeys.at(-2))
 assert.deepEqual(game.refined, product)
 globalThis.cultivationTest.request = requestState
 
-for (const chosen of [
-  { action: 'use', realm: 0, pill: 'qi', grade: 3 },
-  { action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 },
+for (const [chosen, nextChoice] of [
+  [{ action: 'use', realm: 0, pill: 'qi', grade: 3 }, { action: 'use', realm: 0, pill: 'qi', grade: 0 }],
+  [{ action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 }, { action: 'breakthrough', realm: 8 }],
+  [{ action: 'trip-frame', page: '1/cart' }, { action: 'trip-frame', page: '0/foot' }],
+  [{ action: 'garden-harvest' }, { action: 'garden-harvest' }],
 ]) {
   const attempts = []
   const { action, ...expectedBody } = chosen
@@ -444,8 +446,8 @@ for (const chosen of [
     return { code: 0, data: { action, message: '已结算' } }
   }
   await game.submit(chosen)
-  await game.submit({ ...chosen, grade: 0 })
-  assert.equal(attempts.length, 1, '结果未知时不能改用另一品丹')
+  await game.submit(nextChoice)
+  assert.equal(attempts.length, 1, '结果未知时不发起新操作')
   assert.deepEqual(game.pending.input, chosen)
   await game.retry()
   assert.ok(attempts[0].key)

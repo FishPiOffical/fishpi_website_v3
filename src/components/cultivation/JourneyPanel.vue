@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { formatDateTime } from '@/utils/time'
+import AbodeGardenPlot from './AbodeGardenPlot.vue'
 import JourneyPage from './JourneyPage.vue'
 import JourneyInvitations from './JourneyInvitations.vue'
 import StationRouteIcon from './StationRouteIcon.vue'
@@ -23,7 +23,6 @@ const routeName = (id: string) => guide.value.routes.find(i => i.id === id)?.nam
 const routeLabel = (region: number, route: string) => [mapName(region), routeName(route) ?? route].filter(Boolean).join(' · ')
 const realmName = (id: number) => props.catalog.realms.find(i => i.id === id)?.name
 const dyeName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name ?? id
-const seedName = (region: number) => guide.value.seeds.find(i => i.region === region)?.name
 const owned = computed(() => new Set(props.player.gear.owned.map(item => item.id)))
 const dyesCollected = computed(() => guide.value.seeds.filter(s => owned.value.has(s.dye)).length)
 
@@ -99,16 +98,13 @@ function planRoute(id: string) {
 <template>
   <details v-if="garden" id="cultivation-garden" class="cult-panel" open><summary>洞府灵圃与染坊</summary>
     <p>已掌握 {{ dyesCollected }} / {{ guide.seeds.length }} 种染方 · 每株培育 {{ guide.growHours }} 小时</p>
-    <p v-if="journal.plot" class="planting-now">
-      <img v-if="journal.plot.region !== gardenSeed?.region && journal.plot.region >= 0 && journal.plot.region < 9 && seedName(journal.plot.region)"
-        :src="'/images/cultivation/' + (player.serverNow >= journal.plot.readyAt ? 'flower-' : 'seed-') + journal.plot.region + '.webp'" width="36" height="36" alt="" loading="lazy">
-      <span>{{ seedName(journal.plot.region) }} · {{ formatDateTime(journal.plot.readyAt) }} 成熟</span>
-      <button type="button" :disabled="locked || player.serverNow < journal.plot.readyAt" @click="emit('command', { action: 'garden-harvest' })">收取染方</button></p>
+    <AbodeGardenPlot v-if="journal.plot" :catalog="catalog" :player="player" :locked="locked"
+      @harvest="emit('command', { action: 'garden-harvest' })" />
     <template v-if="gardenSeed">
       <label class="station-field">地图染方<select :value="gardenSeed.region" @change="gardenRegion = Number(($event.target as HTMLSelectElement).value)">
         <option v-for="s in guide.seeds" :key="s.region" :value="s.region">{{ mapName(s.region) }} · {{ dyeName(s.dye) }}{{ owned.has(s.dye) ? '（已掌握）' : '' }}</option>
       </select></label>
-      <div class="garden-entry"><img v-if="gardenSeed.region >= 0 && gardenSeed.region < 9" :src="'/images/cultivation/' + (owned.has(gardenSeed.dye) || (journal.plot?.region === gardenSeed.region && player.serverNow >= journal.plot.readyAt) ? 'flower-' : 'seed-') + gardenSeed.region + '.webp'"
+      <div class="garden-entry"><img v-if="gardenSeed.region !== journal.plot?.region && gardenSeed.region >= 0 && gardenSeed.region < 9" :src="'/images/cultivation/' + (owned.has(gardenSeed.dye) ? 'flower-' : 'seed-') + gardenSeed.region + '.webp'"
         width="72" height="72" loading="lazy" alt="">
         <div><strong>{{ gardenSeed.name }}</strong>
           <small><span class="cult-look"><i v-if="gardenSeed.swatch" aria-hidden="true" :style="{ backgroundColor: gardenSeed.swatch }"></i>{{ dyeName(gardenSeed.dye) }}</span> · 基础道袍与时装可用</small>
@@ -216,10 +212,7 @@ function planRoute(id: string) {
 .dispatch .cult-primary { min-width: 7em; color: var(--cult-paper); background: var(--cult-jade); }
 .dispatch small { margin: 0; }
 .dispatch a { font-size: .85rem; }
-.garden-entry, .planting-now { display: flex; align-items: center; gap: .75rem; }
-.garden-entry { margin: .75rem 0; }
-.planting-now { flex-wrap: wrap; gap: .35rem .65rem; }
-.planting-now img { object-fit: contain; }
+.garden-entry { display: flex; align-items: center; gap: .75rem; margin: .75rem 0; }
 .garden-entry img { flex: none; object-fit: contain; }
 .arrange-trip, .station-journal .cult-actions { margin-top: .65rem; }
 .station-journal :deep(.page-art) { max-height: 11rem; }
