@@ -388,6 +388,12 @@ try {
 
   serverState = adopted('pet-b', '小伙伴'); await pets.refresh(); await settle()
   await click(document.querySelector('[data-pet-section="activities"]'))
+  const craftRow = () => [...document.querySelectorAll('.pet-skill')].find(row => row.querySelector('th').textContent.includes('手作'))
+  assert.deepEqual([...craftRow().querySelectorAll('td')].map(cell => cell.textContent.trim()), ['—', '—', '—'])
+  const craft = serverState.pet.skills.find(skill => skill.id === 'crafting')
+  Object.assign(craft, { experience: 23, experienceBreakdown: { home: 20, practice: 3, remaining: 1, source: 'boss' } })
+  await pets.refresh(); await settle()
+  assert.deepEqual([...craftRow().querySelectorAll('td')].map(cell => cell.textContent.trim()), ['20', '3', '1首领奖励'])
   const beforeTabs = calls.length
   assert.equal(document.querySelectorAll('.activity-option').length, 6)
   assert.equal(document.querySelectorAll('.activity-group-heading').length, 2)

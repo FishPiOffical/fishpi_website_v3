@@ -34,6 +34,7 @@ const entryGroups = computed(() => tab.value === 'work' ? [{ name: '', entries: 
 const skills = computed(() => pets.catalog
   ? pets.catalog.skills.map(skill => ({ ...skill, progress: pets.pet?.skills.find(value => value.id === skill.id) }))
   : pets.pet?.skills.map(progress => ({ id: progress.id, name: petSkillNames[progress.id], description: '', progress })) ?? [])
+const practiceSourceNames = { boss: '首领奖励', encounter: '有奖奇遇' } as const
 const jobs = computed(() => pets.catalog
   ? pets.catalog.jobs.map(job => ({ id: job.id, name: job.name, progress: pets.pet?.jobs.find(value => value.id === job.id) }))
   : pets.pet?.jobs.map(progress => ({ id: progress.id, name: petJobNames[progress.id] || progress.id, progress })) ?? [])
@@ -134,6 +135,30 @@ watch([now, () => pets.state?.today, () => pets.loading, () => pets.busy], () =>
     </div>
     <p v-if="pets.pet.activity" class="occupied-note"><PetIcon :name="pets.pet.activity.kind === 'rest' ? 'rest' : 'clock'" />{{ occupiedText }}</p>
 
+    <section class="pet-skills">
+      <h3 id="pet-skills-title"><PetIcon name="growth" />技能经验</h3>
+      <p>标有首领或奇遇的技能，在家园每学满 10 点，就能在历练中再涨 2 点。</p>
+      <p v-if="skills.some(skill => !skill.progress?.experienceBreakdown)">部分经验明细暂不可用，以已显示的总经验为准。</p>
+      <div class="skill-table-wrap" tabindex="0" role="region" aria-labelledby="pet-skills-title">
+        <table class="skill-table" aria-labelledby="pet-skills-title">
+          <thead><tr><th scope="col">技能</th><th scope="col">家园学得</th><th scope="col">历练已涨</th><th scope="col">历练还能涨</th></tr></thead>
+          <tbody>
+            <tr v-for="skill in skills" :key="skill.id" class="pet-skill">
+              <th scope="row" :title="skill.description">{{ skill.name }}
+                <small v-if="skill.progress">Lv. {{ skill.progress.level }} · 共 {{ skill.progress.experience }} 点</small>
+              </th>
+              <td>{{ skill.progress?.experienceBreakdown?.home ?? '—' }}</td>
+              <td>{{ skill.progress?.experienceBreakdown?.practice ?? '—' }}</td>
+              <td><template v-if="skill.progress?.experienceBreakdown">
+                <strong>{{ skill.progress.experienceBreakdown.remaining }}</strong>
+                <small>{{ skill.progress.experienceBreakdown.source ? practiceSourceNames[skill.progress.experienceBreakdown.source] : '仅家园学习' }}</small>
+              </template><template v-else>—</template></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <div v-if="pets.catalog" class="activity-tabs fp-tabs" role="tablist" aria-label="活动类型" @keydown="moveTab">
       <button v-for="item in tabs" :id="`pet-${item.id}-tab`" :key="item.id" type="button" role="tab" class="fp-tab" :aria-selected="tab === item.id" :tabindex="tab === item.id ? 0 : -1" aria-controls="pet-activity-options" @click="tab = item.id"><PetIcon :name="item.id" />{{ item.name }}<span>{{ item.id === 'outing' ? pets.catalog.places.length : item.id === 'course' ? pets.catalog.courses.length : pets.catalog.jobs.length }}</span></button>
     </div>
@@ -155,7 +180,6 @@ watch([now, () => pets.state?.today, () => pets.loading, () => pets.busy], () =>
 
     <section v-if="tab === 'work'" class="job-progress" aria-labelledby="pet-jobs-title"><header><h3 id="pet-jobs-title"><PetIcon name="work" />职业熟练度</h3><span>工作经历单独积累，不消耗已有技能</span></header><div class="jobs-grid"><div v-for="job in jobs" :key="job.id" class="pet-job"><header><span>{{ job.name }}</span><strong>{{ job.progress ? `Lv. ${job.progress.level}` : '—' }}</strong></header><p v-if="job.progress"><b>{{ job.progress.experience }}</b> 熟练度<span>完成 {{ job.progress.completed }} 次</span></p><p v-else>暂不可用</p></div></div></section>
 
-    <section class="pet-skills" aria-labelledby="pet-skills-title"><header><h3 id="pet-skills-title"><PetIcon name="growth" />正在积累的本领</h3><span>每一点进步都记在这里</span></header><div class="skills-grid"><div v-for="skill in skills" :key="skill.id" class="pet-skill" :title="skill.description"><div><span>{{ skill.name }}</span><strong>{{ skill.progress ? `Lv. ${skill.progress.level}` : '—' }}</strong></div><span>{{ skill.progress ? `${skill.progress.experience} 经验` : '暂不可用' }}</span></div></div></section>
   </section>
 </template>
 
@@ -170,7 +194,21 @@ watch([now, () => pets.state?.today, () => pets.loading, () => pets.busy], () =>
 .activity-group-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; grid-column: 1 / -1; margin: 8px 0 0; color: var(--fp-title); font-size: 13px; }.activity-group-heading:not(:first-child) { margin-top: 16px; }.activity-group-heading > span { color: var(--fp-muted); font-size: 11px; font-weight: 400; }
 .activity-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }.activity-option { display: flex; flex-direction: column; padding: 18px; border: 1px solid var(--fp-border); border-radius: 11px; background: var(--fp-card); min-width: 0; }.activity-option > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }.activity-option h3 { color: var(--fp-title); margin: 0; font-size: 15px; }.activity-option > header > span { display: flex; align-items: center; gap: 4px; color: var(--fp-muted); font-size: 11px; white-space: nowrap; }.activity-option > header svg { width: 13px; height: 13px; }.activity-description { min-height: 40px; margin: 10px 0 16px; color: var(--fp-muted); font-size: 12px; line-height: 1.7; }
 .detail-label { color: var(--fp-muted); font-size: 11px; }.activity-rewards, .activity-costs { display: flex; gap: 12px; align-items: flex-start; }.activity-rewards > span, .activity-costs > span { flex: none; line-height: 1.8; }.activity-rewards p, .activity-costs p { display: flex; flex-wrap: wrap; gap: 3px 10px; margin: 0; font-size: 11px; line-height: 1.8; }.activity-rewards { min-height: 40px; margin-bottom: 7px; }.activity-rewards p { color: var(--fp-primary); }.activity-costs p { color: var(--fp-muted); }.activity-option footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 16px; margin-top: auto; }.activity-price { display: flex; align-items: center; gap: 4px; color: var(--fp-muted); font-size: 11px; }.activity-price svg { color: var(--fp-accent); width: 15px; height: 15px; }.activity-price b { color: var(--fp-text); font-size: 14px; margin-right: 2px; }.activity-option footer button { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 8px 12px; border: 1px solid var(--fp-border); border-radius: 8px; color: var(--fp-primary); background: var(--fp-primary-soft); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color .16s, transform .16s; }.activity-option footer button:not(:disabled):hover { border-color: var(--fp-primary); transform: translateY(-1px); }.shortage { color: var(--fp-muted); font-size: 11px; margin: 8px 0 0; }
-.pet-skills { border-top: 1px solid var(--fp-border); padding-top: 20px; margin-top: 24px; }.pet-skills > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }.pet-skills h3 { display: flex; align-items: center; gap: 7px; color: var(--fp-title); font-size: 14px; margin: 0; }.pet-skills h3 svg { color: var(--fp-primary); width: 17px; height: 17px; }.pet-skills > header > span { color: var(--fp-muted); font-size: 11px; }.skills-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }.pet-skill > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; margin-bottom: 6px; }.pet-skill strong { color: var(--fp-primary); font-size: 11px; font-weight: 500; white-space: nowrap; }.pet-skill > span { color: var(--fp-muted); font-size: 11px; }
+.pet-skills { margin: 20px 0 24px; }
+.pet-skills h3 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--fp-title); font-size: 16px; }
+.pet-skills h3 svg { width: 17px; height: 17px; color: var(--fp-primary); }
+.pet-skills p { margin: 6px 0 10px; color: var(--fp-muted); font-size: 13px; }
+.skill-table-wrap { overflow-x: auto; }
+.skill-table-wrap:focus-visible { outline: 2px solid var(--fp-primary); outline-offset: 2px; }
+.skill-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.skill-table th, .skill-table td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--fp-border); }
+.skill-table thead th { font-size: 12px; font-weight: 500; color: var(--fp-muted); background: var(--fp-bg); }
+.skill-table th:first-child { text-align: left; }
+.skill-table small { display: block; color: var(--fp-muted); font-size: 12px; font-weight: 400; }
+.skill-table tbody th, .skill-table strong { color: var(--fp-title); font-weight: 600; }
+@media (max-width: 600px) {
+  .skill-table th, .skill-table td { padding-inline: 4px; }
+}
 .current-cap { flex-basis: 100%; margin: -10px 0 0; color: var(--fp-muted); font-size: 11px; }
 .work-income { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; padding: 12px 14px; border-radius: 9px; background: var(--fp-bg); }.work-income > div { display: flex; align-items: center; gap: 7px; font-size: 12px; }.work-income svg { width: 17px; height: 17px; color: var(--fp-accent); }.work-income strong { font-size: 15px; font-variant-numeric: tabular-nums; }.work-income small { font-size: 11px; font-weight: 400; color: var(--fp-muted); }.work-income p { margin: 0; font-size: 11px; color: var(--fp-muted); line-height: 1.6; }
 .activity-requirement { margin: -5px 0 12px; color: var(--fp-muted); font-size: 11px; line-height: 1.6; }
@@ -179,9 +217,9 @@ button:disabled { opacity: .45; cursor: default; }button:focus-visible { outline
 .activity-option:has(h3:focus-visible) { border-color: var(--fp-primary); background: var(--fp-primary-soft); }
 :is(h2, h3)[tabindex="-1"]:focus-visible { outline: 2px solid var(--fp-primary-ink, var(--fp-primary)); outline-offset: 4px; border-radius: 2px; }
 :is(h2, h3)[tabindex="-1"] { scroll-margin-block: calc(var(--fp-nav-h, 58px) + 16px) 24px; }
-@media (max-width: 950px) { .activity-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }.skills-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; } }
-@media (max-width: 600px) { .pet-activities { padding: 20px; }.activity-options { grid-template-columns: 1fr; }.activity-description, .activity-rewards { min-height: 0; }.activity-description { margin-bottom: 12px; }.activity-option { padding: 16px; }.activity-option footer { padding-top: 14px; }.current-activity { padding: 16px; gap: 12px; }.current-icon { width: 40px; height: 40px; }.current-duration { flex-basis: 100%; }.activities-heading h2 { font-size: 18px; }.skills-grid { gap: 18px 16px; }.activity-tabs button { min-height: 44px; }.activity-option footer button, .activity-primary { min-height: 44px; } }
+@media (max-width: 950px) { .activity-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .pet-activities { padding: 20px; }.activity-options { grid-template-columns: 1fr; }.activity-description, .activity-rewards { min-height: 0; }.activity-description { margin-bottom: 12px; }.activity-option { padding: 16px; }.activity-option footer { padding-top: 14px; }.current-activity { padding: 16px; gap: 12px; }.current-icon { width: 40px; height: 40px; }.current-duration { flex-basis: 100%; }.activities-heading h2 { font-size: 18px; }.activity-tabs button { min-height: 44px; }.activity-option footer button, .activity-primary { min-height: 44px; } }
 @media (max-width: 600px) { .jobs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }.pet-job p > span { flex-basis: 100%; margin: 0; } }
-@media (max-width: 390px) { .pet-activities { padding: 16px; }.current-activity .activity-primary { width: 100%; }.pet-skill > div { align-items: flex-start; flex-direction: column; gap: 3px; }.activity-tabs button { padding-inline: 6px; }.activity-tabs button > span, .activity-tabs button > svg { display: none; } }
+@media (max-width: 390px) { .pet-activities { padding: 16px; }.current-activity .activity-primary { width: 100%; }.activity-tabs button { padding-inline: 6px; }.activity-tabs button > span, .activity-tabs button > svg { display: none; } }
 @media (prefers-reduced-motion: reduce) { .activity-progress > span, .activity-option footer button { transition: none; } }
 </style>

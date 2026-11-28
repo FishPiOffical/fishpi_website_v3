@@ -123,6 +123,13 @@ export interface PetCatalog {
     waterGain?: number; petMood?: number; playMood?: number; playEnergy?: number
   }
 }
+interface PetSkillProgress {
+  id: PetSkillId
+  experience: number
+  level: number
+  experienceBreakdown?: { home: number; practice: number; remaining: number; source: 'encounter' | 'boss' | null }
+}
+
 export interface Pet {
   id: string
   speciesId: PetSpeciesId
@@ -136,7 +143,7 @@ export interface Pet {
   friendship: number
   adoptedAt: number
   activity: null | { kind: 'rest'; startedAt: number; endsAt: number } | PetTimedActivity
-  skills: { id: PetSkillId; experience: number; level: number }[]
+  skills: PetSkillProgress[]
   jobs: { id: PetJobId; experience: number; level: number; completed: number }[]
   cooldowns: { pet: number; play: number }
   careAvailableAt?: { feed: number; water: number }
@@ -412,6 +419,18 @@ export function decodePetCatalog(value: unknown): PetCatalog {
   return catalog
 }
 
+function skillProgress(value: unknown): PetSkillProgress {
+  const entry = object(value)
+  const progress: PetSkillProgress = { id: skill(entry.id), experience: integer(entry.experience), level: integer(entry.level, 1, 30) }
+  if (entry.experienceBreakdown === undefined) return progress
+  const detail = object(entry.experienceBreakdown)
+  const home = integer(detail.home), practice = integer(detail.practice), remaining = integer(detail.remaining)
+  const source = detail.source
+  if (source !== 'encounter' && source !== 'boss' && source !== null) throw invalid()
+  if (home + practice !== progress.experience || (source === null && remaining !== 0)) throw invalid()
+  return { ...progress, experienceBreakdown: { home, practice, remaining, source } }
+}
+
 export function decodePetState(value: unknown): PetState {
   const row = object(value), wallet = object(row.wallet), daily = object(row.dailySupply)
   let pet: Pet | null = null
@@ -435,10 +454,7 @@ export function decodePetState(value: unknown): PetState {
       mood: integer(data.mood, 0, 100), energy: integer(data.energy, 0, 100),
       experience: integer(data.experience), level: integer(data.level, 1, MAX_PET_LEVEL),
       friendship: integer(data.friendship, 0, 100), adoptedAt: integer(data.adoptedAt), activity,
-      skills: unique(list(data.skills, 6).map(value => {
-        const entry = object(value)
-        return { id: skill(entry.id), experience: integer(entry.experience), level: integer(entry.level, 1, 30) }
-      }), entry => entry.id),
+      skills: unique(list(data.skills, 6).map(skillProgress), entry => entry.id),
       jobs: unique(list(data.jobs, 6).map(value => {
         const entry = object(value)
         return { id: job(entry.id), experience: integer(entry.experience), level: integer(entry.level, 1, 30), completed: integer(entry.completed) }

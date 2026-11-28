@@ -257,6 +257,16 @@ for (const activity of [{ ...activeTrip, status: 'claimable' }, { ...activeTrip,
 assert.throws(() => api.decodePetState({ ...adopted(), pet: { ...adopted().pet, skills: [] } }))
 assert.throws(() => api.decodePetCatalog({ ...catalog, places: [catalog.places[0], catalog.places[0]] }))
 assert.throws(() => api.decodePetCatalog({ ...catalog, activityVersion: 0 }))
+const skillSnapshot = adopted(), skillRow = skillSnapshot.pet.skills[0]
+skillRow.experience = 12
+assert.equal(api.decodePetState(skillSnapshot).pet.skills[0].experienceBreakdown, undefined)
+const detail = { home: 11, practice: 1, remaining: 1, source: 'boss' }
+skillRow.experienceBreakdown = detail
+assert.deepEqual(api.decodePetState(skillSnapshot).pet.skills[0].experienceBreakdown, detail)
+for (const wrong of [{ ...detail, practice: 0 }, { ...detail, remaining: -1 }, { ...detail, source: null }, { home: 12 }]) {
+  skillRow.experienceBreakdown = wrong
+  assert.throws(() => api.decodePetState(skillSnapshot))
+}
 const oldCatalog = structuredClone(catalog), oldState = adopted()
 for (const field of ['activityVersion', 'skills', 'places', 'courses']) delete oldCatalog[field]
 delete oldState.pet.skills
