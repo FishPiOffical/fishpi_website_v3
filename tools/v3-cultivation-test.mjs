@@ -154,6 +154,20 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+const regional = { id: 'regional', name: '凝露方', herb: 4, beast: 0, feeUnits: 1, reagents: { dew: 2 } }
+catalog.pills = [{ id: 'spirit', name: '聚灵丹', unit: '百分比', effects: [0.6,1.2,1.8,2.4], effectLabels: [],
+  herb: 8, beast: 3, feeUnits: 2, description: '巡猎中逐步补充修为', variants: [regional] }]
+assert.deepEqual((await readCultivationCatalog()).pills[0].variants, [regional])
+regional.reagents.dew = -1
+await assert.rejects(readCultivationCatalog, e => e.code === 'invalid_response', '无效用量不能被算成免费的炉料')
+catalog.pills = []
+Object.assign(fixture.materials[0], { reagents: { dew: 2, grit: 1 }, reagentProgressMs: 1800000 })
+Object.assign(fixture.buffs, { wardPercent: 30, forageHerb: 4 })
+const afterForaging = await readCultivation()
+assert.equal(afterForaging.materials[0].reagentProgressMs, 1800000)
+assert.deepEqual(afterForaging.materials[0].reagents, { dew: 2, grit: 1 })
+assert.equal(afterForaging.buffs.wardPercent, 30)
+assert.equal(afterForaging.buffs.forageHerb, 4)
 assert.equal((await readCultivation()).buffs.spiritRealmPercent, undefined, '旧服务只返回修炼速度')
 fixture.buffs.spiritRealmPercent = 0.6
 assert.equal((await readCultivation()).buffs.spiritRealmPercent, 0.6, '保留聚灵丹的本境百分数')
@@ -387,19 +401,22 @@ await assert.rejects(readCultivation, e => e.code === 'invalid_response')
 delete fixture.world.companion
 delete fixture.world.groveJournal
 
-const batch = { action: 'refine', realm: 0, pill: 'qi', grade: 1 }
-const product = { realm: 0, pill: 'qi', grade: 3, quantity: 1 }
-const refineReceipt = { action: 'refine', ...product, cost: { catalystGrade: 1 }, message: '炼成炼气阶·极品聚气丹' }
+const batch = { action: 'refine', realm: 0, pill: 'spirit', grade: 1 }
+const product = { realm: 0, pill: 'spirit', grade: 3, quantity: 1 }
+const refineReceipt = { action: 'refine', ...product, cost: { catalystGrade: 1 }, message: '炼成炼气阶·极品聚灵丹' }
 const furnaceKeys = []
+const furnaceOrders = []
 let furnaceReply = () => refineReceipt
 globalThis.cultivationTest.request = async (path, init) => {
   if (path !== '/api/v3/me/cultivation/refine') return requestState(path, init)
   furnaceKeys.push(init.headers['Idempotency-Key'])
+  furnaceOrders.push(JSON.parse(init.body))
   return { code: 0, data: await furnaceReply() }
 }
 const late = Promise.withResolvers()
 furnaceReply = () => late.promise
-const started = game.submit(batch)
+const regionalBatch = { ...batch, recipe: 'regional' }
+const started = game.submit(regionalBatch)
 assert.equal(game.refining, true)
 await game.submit(batch)
 assert.equal(furnaceKeys.length, 1)
@@ -412,6 +429,7 @@ furnaceReply = () => refineReceipt
 failRead = true
 await game.retry()
 assert.deepEqual(furnaceKeys, Array(2).fill(furnaceKeys[0]))
+assert.deepEqual(furnaceOrders, Array(2).fill({ realm: 0, pill: 'spirit', grade: 1, recipe: 'regional' }), '重试同一张地方方，不能以原方重发')
 assert.deepEqual(game.refined, product, '展示成品的品质，输入的精制药引是另一种物品')
 assert.equal(game.pending, null, '开炉已经确认，库存读取失败不重复扣料')
 failRead = false

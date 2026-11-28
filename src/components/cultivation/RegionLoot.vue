@@ -3,18 +3,19 @@ import { computed } from 'vue'
 import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import { materialDescription } from './materialDescription'
-import { regionLootItems } from './monsterDrops'
+import { regionLootItems, type RegionReward } from './monsterDrops'
 
 const props = defineProps<{
   catalog: CultivationCatalog
   regionId: number
-  reward: CultivationCatalog['world']['regions'][number]['ordinaryLoot']
+  reward: RegionReward
   ledger?: boolean
   source?: string
 }>()
 const items = computed(() => regionLootItems(props.catalog, props.regionId, props.reward).map(row => ({
   ...row,
-  detail: [props.source, materialDescription(props.catalog, row.kind, props.regionId, row.kind === 'catalyst' ? row.grade : undefined)].filter(Boolean).join('\n'),
+  detail: [props.source, row.kind === 'herb' && props.reward.forageHerb ? '其中 ' + props.reward.forageHerb + ' 份由采芝丹额外获得。' : '',
+    materialDescription(props.catalog, row.kind, props.regionId, row.kind === 'catalyst' ? row.grade : undefined)].filter(Boolean).join('\n'),
 })))
 </script>
 

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
 import { cultivationPillName, inventoryPillName } from './inventoryPill'
 import { planAlchemyPreparation } from './alchemyPreparation'
-import { materialDescription } from './materialDescription'
+import { materialDescription, reagentKinds } from './materialDescription'
 
 type Stack = CultivationState['inventory'][number]
 type Recipe = CultivationCatalog['pills'][number]
@@ -21,6 +21,11 @@ const recipeGroup = useId()
 const cost = ref<InstanceType<typeof MaterialCost> | null>(null)
 const room = ref<'furnace' | 'supplies'>('furnace')
 const recipe = computed(() => props.catalog.pills.find(row => row.id === selected.value))
+const formulaId = ref('')
+const variant = computed(() => recipe.value?.variants?.find(row => row.id === formulaId.value))
+const formula = computed(() => variant.value ?? recipe.value)
+watch([selected, () => props.player.realm], () => { formulaId.value = '' }, { flush: 'sync' })
+watch(variant, current => { if (!current) formulaId.value = '' })
 const guaranteedFoundation = computed(() => props.player.realm === 0 && props.player.trial.guaranteed)
 const refinedStock = computed(() => {
   const result = props.refined
@@ -34,7 +39,7 @@ const refinedDetail = computed(() => {
 })
 const supplies = computed(() => props.player.materials.find(row => row.realm === props.player.realm))
 const region = computed(() => props.catalog.world.regions.find(row => row.id === props.player.realm))
-const preparation = computed(() => recipe.value && planAlchemyPreparation(props.catalog, props.player, recipe.value, grade.value))
+const preparation = computed(() => formula.value && planAlchemyPreparation(props.catalog, props.player, formula.value, grade.value))
 const chances = computed(() => props.catalog.odds[grade.value] ?? [])
 const realmAt = (index: number) => props.catalog.realms.find(row => row.id === index)
 const pillName = (pill: string, realm: number) => cultivationPillName(props.catalog, pill, realm)
@@ -52,6 +57,11 @@ function qualityDetail(item: Recipe, quality: number) {
   return effect
 }
 function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
+function refine() {
+  if (props.locked || props.refining || !cost.value?.affordable || !recipe.value || (formulaId.value && !variant.value)) return
+  emit('command', { action: 'refine', realm: props.player.realm, pill: recipe.value.id, grade: grade.value,
+    ...(variant.value ? { recipe: variant.value.id } : {}) })
+}
 </script>
 
 <template>
@@ -87,8 +97,11 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
               <button v-if="refinedStock" type="button" @click="emit('show-stock', refinedStock.realm, refinedStock.pill, refinedStock.grade)">查看行囊</button>
             </div>
           </section>
-          <div v-if="recipe" class="recipe-work">
+          <div v-if="recipe && formula" class="recipe-work">
             <h3>{{ pillName(recipe.id, player.realm) }}</h3>
+            <label v-if="recipe.variants?.length" class="formula-pick"><span>配方</span>
+              <select v-model="formulaId" aria-label="选择配方"><option value="">原方</option><option v-for="v in recipe.variants" :key="v.id" :value="v.id">{{ v.name }}</option></select>
+            </label>
             <label class="catalyst-pick"><span>投入药引</span>
               <MaterialIcon kind="catalyst" :grade="grade" /><select v-model="grade" aria-label="投入药引"><option v-for="(name, i) in catalog.catalysts" :key="name" :value="i">{{ name }}（持有 {{ stock(i) }}）</option></select>
             </label>
@@ -101,7 +114,7 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
             </div>
             <small v-if="chances.some(n => n > 0)">每炉一枚，保底{{ catalog.grades[chances.findIndex(n => n > 0)] }}。</small>
             <small v-if="recipe.id === 'entry' && guaranteedFoundation">首次筑基，下品即可开启。</small>
-            <MaterialCost ref="cost" compact :catalog="catalog" :player="player" :realm="player.realm" :herb="recipe.herb" :beast="recipe.beast" :fee-units="recipe.feeUnits" :grade="grade" :catalysts="1">
+            <MaterialCost ref="cost" compact :catalog="catalog" :player="player" :realm="player.realm" :herb="formula.herb" :beast="formula.beast" :fee-units="formula.feeUnits" :reagents="formula.reagents" :grade="grade" :catalysts="1">
               <details v-if="preparation" class="prep-detail"><summary>查看备料进度</summary>
                 <p v-if="preparation.highestQuality !== null">计入可合成的药引，现有材料最高可保底<strong>{{ catalog.grades[preparation.highestQuality] }}</strong>。</p>
                 <p v-if="preparation.hours === 0">{{ preparation.steps.length ? '原料已齐，合成所选药引后即可开炉。' : '所选药引已备好，可以直接开炉。' }}</p>
@@ -110,7 +123,7 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
                 <template v-if="preparation.hours || preparation.commonNeeded || preparation.steps.length">
                   <p v-if="preparation.commonNeeded">备齐所选药引还需{{ catalog.catalysts[0] }} {{ preparation.commonNeeded }} 份。</p>
                   <ol v-if="preparation.steps.length"><li v-for="step in preparation.steps" :key="step.fromGrade">{{ catalog.catalysts[step.fromGrade] }} → {{ catalog.catalysts[step.fromGrade + 1] }}，合成 {{ step.count }} 次</li></ol>
-                  <small v-if="preparation.hours">按本境巡猎每整小时的固定产出估算，灵植、兽材、药引和灵石同时积累。单次离线最多累计 {{ catalog.offlineHours }} 小时。{{ player.hunting ? '' : '历练已暂停，可去大地图选择地点出发。' }}</small>
+                  <small v-if="preparation.hours">按在本境地图持续巡猎的保底产出估算。单次离线最多累计 {{ catalog.offlineHours }} 小时。{{ player.hunting ? '' : '历练已暂停，可去大地图选择地点出发。' }}</small>
                 </template>
               </details>
               <small v-else-if="supplies">本炉的备料时间暂时无法估算。</small>
@@ -121,7 +134,7 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
       <footer v-if="recipe" class="refine-action">
         <span v-if="cost && realmAt(player.realm)"><MaterialIcon kind="stones" /> 炉费 {{ cost.fee.toLocaleString('zh-CN') }} <small v-if="!cost.affordable">用料未齐</small></span>
         <button type="button" class="cult-primary" :disabled="refining || locked || !cost?.affordable"
-          @click="emit('command', { action: 'refine', realm: player.realm, pill: selected, grade })">{{ refining ? '正在炼制…' : '开炉炼丹' }}</button>
+          @click="refine">{{ refining ? '正在炼制…' : '开炉炼丹' }}</button>
       </footer>
     </section>
     <section v-else class="cult-panel supplies">
@@ -131,6 +144,9 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
       <div v-if="supplies" class="supply-stocks">
         <span tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" :aria-description="materialDescription(catalog, 'herb', player.realm)"><MaterialIcon kind="herb" :realm="player.realm" /> {{ realmAt(player.realm)?.herbName }} × {{ supplies.herb }}</span>
         <span tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" :aria-description="materialDescription(catalog, 'beast', player.realm)"><MaterialIcon kind="beast" :realm="player.realm" /> {{ realmAt(player.realm)?.beastName }} × {{ supplies.beast }}</span>
+        <template v-for="kind in reagentKinds" :key="kind"><span v-if="realmAt(player.realm)?.reagents?.[kind] && supplies.reagents" tabindex="0"
+          :data-item-name="realmAt(player.realm)?.reagents?.[kind]" :aria-description="materialDescription(catalog, kind, player.realm)">
+          <MaterialIcon :kind="kind" :realm="player.realm" /> {{ realmAt(player.realm)?.reagents?.[kind] }} × {{ supplies.reagents[kind] ?? 0 }}</span></template>
         <span v-if="supplies.legacyMain" tabindex="0" data-item-name="旧主材" :aria-description="materialDescription(catalog, 'legacy', player.realm)"><MaterialIcon kind="legacy" /> 旧主材 × {{ supplies.legacyMain }}</span>
       </div>
       <ul class="cult-list"><li v-for="(name, i) in catalog.catalysts" :key="name">
@@ -181,6 +197,8 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
 .pill-tile:has(:focus-visible) { outline: 2px solid var(--cult-jade); outline-offset: 1px; }
 .tile-name { font-size: .88rem; line-height: 1.25; overflow-wrap: anywhere; }
 .recipe-work { min-width: 0; }
+.formula-pick { display: flex; align-items: center; gap: .5rem; margin-block: .3rem; }
+.formula-pick select { min-width: 0; flex: 1; }
 .recipe-work h3 { margin: 0 0 .45rem; font-size: 1.25rem; }
 .recipe-work h4 { font-size: .88rem; font-weight: 650; margin: .6rem 0 .2rem; }
 .alchemy .catalyst-pick { display: flex; align-items: center; gap: .4rem; margin: 0 0 .45rem; --material-size: 1.8rem; }
@@ -202,7 +220,7 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
 @container (min-width: 34rem) and (max-width: 43.999rem) {
   .furnace-layout { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
   .recipe-shelf { grid-column: 1 / -1; }
-  .recipe-shelf .pill-grid { grid-template-columns: repeat(9,minmax(0,1fr)); }
+  .recipe-shelf .pill-grid { grid-template-columns: repeat(auto-fit,minmax(3.2rem,1fr)); }
   .recipe-shelf .pill-tile { --pill-size: 2.1rem; }
   .recipe-shelf .tile-name { font-size: .76rem; }
 }

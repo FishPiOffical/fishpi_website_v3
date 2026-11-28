@@ -137,6 +137,19 @@ try {
   await click(pill('1-spirit-3'))
   assert.ok(confirm().disabled)
   assert.match(selected().textContent, /本境丹药额度已用尽/)
+  Object.assign(catalog.realms[1], { reagents: { dew: '云露', grit: '云砂', marrow: '云髓' } })
+  catalog.hunt = { dewHours: 2, gritHours: 4 }
+  catalog.pills.push({ ...recipe('mend', '养元丹', '恢复气血'), reagents: { dew: 1 } })
+  player.value.inventory = [stack(1, 'mend', 0, 1)]
+  player.value.materials[1].reagents = { dew: 2, grit: 0, marrow: 1 }
+  player.value.previews = [{ ...preview, pill: 'mend', grade: 0, actual: 10, detail: '恢复 10 点气血' }]
+  await nextTick()
+  const dew = materials().find(element => element.dataset.itemName === '云露')
+  assert.match(dew.textContent, /×2/)
+  assert.match(dew.getAttribute('aria-description'), /云栖山.*2 个有效巡猎小时[\s\S]*养元丹/)
+  assert.ok(!materials().some(element => element.dataset.itemName === '云砂'))
+  await click(pill('1-mend-0'))
+  assert.match(selected().textContent, /恢复 10 点气血/)
   player.value.inventory = catalog.realms.flatMap(r => catalog.pills.flatMap(p => grades.map((_, i) => stack(r.id, p.id, i, i + 1))))
   player.value.materials = catalog.realms.map(r => ({ realm: r.id, herb: 1, beast: 2, legacyMain: 3, catalysts: [4,5,6,7] }))
   await chooseRealm('all')

@@ -5,7 +5,7 @@ import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
 import { inventoryPill } from './inventoryPill'
-import { materialDescription, type MaterialKind } from './materialDescription'
+import { materialDescription, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
@@ -38,6 +38,10 @@ const allMaterials = computed(() => {
     const r = props.catalog.realms.find(r => r.id === stock.realm)
     if (stock.herb > 0) rows.push({ kind: 'herb', realm: stock.realm, name: r?.herbName || '灵植', quantity: stock.herb })
     if (stock.beast > 0) rows.push({ kind: 'beast', realm: stock.realm, name: r?.beastName || '兽材', quantity: stock.beast })
+    for (const kind of reagentKinds) {
+      const quantity = stock.reagents?.[kind] ?? 0
+      if (quantity > 0) rows.push({ kind, realm: stock.realm, name: reagentName(props.catalog, stock.realm, kind), quantity })
+    }
     stock.catalysts.forEach((quantity, grade) => {
       if (quantity > 0) rows.push({ kind: 'catalyst', realm: stock.realm, grade, quantity, name: props.catalog.catalysts[grade] || '药引 ' + grade })
     })

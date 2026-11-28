@@ -66,6 +66,15 @@ assert.equal(plan(0, {}, {}, { ...catalog, hunt: { ...catalog.hunt, common: 0 } 
 assert.equal(plan(0, {}, {}, { ...catalog, hunt: undefined }).hours, null)
 assert.equal(plan(0, { catalysts: [1, 0, 0, 0] }, {}, { ...catalog, hunt: undefined }).hours, 0)
 assert.equal(plan(0, { catalysts: [1, 0, 0, 0] }, {}, { ...catalog, odds: [] }).highestQuality, null)
+const localCatalog = { ...catalog, hunt: { ...catalog.hunt, dewHours: 2, gritHours: 4 } }
+const localCost = { ...recipe, reagents: { dew: 2, grit: 1, marrow: 1 } }
+const localStock = { catalysts: [1, 0, 0, 0], legacyMain: 100, reagents: { dew: 0, grit: 0, marrow: 1 },
+  reagentProgressMs: 3 * 3600000 }
+assert.equal(plan(0, localStock, {}, localCatalog, localCost).hours, 3, '在本图已巡猎三小时，接下来第一和第三小时各得一露，第一小时得一砂')
+const marrowMissing = plan(0, { ...localStock, reagents: { dew: 2, grit: 1, marrow: 0 } }, {}, localCatalog, localCost)
+assert.equal(marrowMissing.hours, null, '兽髓取决于有奖战斗，不能承诺固定巡猎小时')
+assert.equal(marrowMissing.highestQuality, null, '旧主材只能抵扣灵植兽材')
+assert.equal(plan(0, { ...localStock, reagents: { dew: 2, grit: 1, marrow: 1 } }, {}, localCatalog, localCost).hours, 0)
 assert.equal(plan(0, {}, { realm: 7 }), null)
 assert.equal(plan(0, {}, { materials: [] }), null)
 assert.equal(plan(0, { catalysts: [1] }), null)

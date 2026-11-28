@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises'
 // The browser suites deliberately tolerate missing images. Check the shipped art separately.
 const root = new URL('../public/images/cultivation/', import.meta.url)
 const names = ['wardrobe-pavilion','abode','abode-small','furnace','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask']
-const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure']
+const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure','mend','ward','forage']
 const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal']
 names.push(...pills.map(id => 'pill-' + id), ...gear.map(id => 'gear-' + id))
-names.push('materials/stones', 'materials/food', 'materials/legacy')
+names.push('materials/stones', 'materials/food', 'materials/legacy', 'materials/dew', 'materials/grit', 'materials/marrow')
 for (let grade = 0; grade < 4; grade++) names.push('grade-' + grade, 'materials/catalyst-' + grade)
 for (let guild = 0; guild < 3; guild++) names.push('guild-' + guild)
 for (let region = 0; region < 9; region++) {

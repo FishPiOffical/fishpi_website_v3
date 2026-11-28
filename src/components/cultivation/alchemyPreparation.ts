@@ -1,6 +1,6 @@
-import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationReagents, CultivationState } from '@/api/v3-cultivation'
 
-type Recipe = Pick<CultivationCatalog['pills'][number], 'herb' | 'beast' | 'feeUnits'>
+type Recipe = Pick<CultivationCatalog['pills'][number], 'herb' | 'beast' | 'feeUnits'> & { reagents?: CultivationReagents }
 type SynthesisStep = { fromGrade: number; count: number }
 export interface AlchemyPreparation {
   commonNeeded: number
@@ -50,15 +50,24 @@ export function planAlchemyPreparation(
   const legacy = stock.legacyMain
   const herbYield = herb > 0 ? catalog.hunt?.herb : 0
   const beastYield = beast > 0 ? catalog.hunt?.beast : 0
+  let localHours = 0
+  for (const kind of ['dew', 'grit', 'marrow'] as const) {
+    const needed = (pill.reagents?.[kind] ?? 0) - (stock.reagents?.[kind] ?? 0)
+    if (needed <= 0) continue
+    const interval = kind === 'dew' ? catalog.hunt?.dewHours : kind === 'grit' ? catalog.hunt?.gritHours : undefined
+    if (!interval || !stock.reagents) { localHours = Infinity; break }
+    const elapsed = (stock.reagentProgressMs ?? 0) % (interval * 3600000)
+    localHours = Math.max(localHours, Math.ceil(needed * interval - elapsed / 3600000))
+  }
   // 三个条件分别约束灵植、兽材和两种缺口合计，旧主材在同一炉只能抵扣一次。
   const hours = Math.max(
     hoursFor(herb - legacy, herbYield), hoursFor(beast - legacy, beastYield),
     hoursFor(herb + beast - legacy, herbYield + beastYield),
-    hoursFor(fee - player.stones, tier.stoneRate), hoursFor(selected.commonNeeded, catalog.hunt?.common),
+    hoursFor(fee - player.stones, tier.stoneRate), hoursFor(selected.commonNeeded, catalog.hunt?.common), localHours,
   )
 
   let highestQuality: number | null = null
-  if (herb + beast <= legacy && player.stones >= fee) {
+  if (herb + beast <= legacy && player.stones >= fee && localHours === 0) {
     for (let candidate = 0; candidate < stock.catalysts.length; candidate++) {
       const possible = catalystPlan(stock.catalysts, candidate, ratio)
       if (!possible || possible.commonNeeded > 0) continue

@@ -331,6 +331,7 @@ function enterRegion() {
             <ol class="cult-list"><li v-for="battle in [...world.bossReports].reverse()" :key="battle.region + '/' + battle.generation">
                 <div><strong>{{ catalog.world.regions.find(r => r.id === battle.region)?.eliteName }} · {{ battle.outcome === 'victory' ? '首领已击败' : '力竭退场' }}</strong>
                   <small>{{ formatDateTime(battle.at) }} · {{ battle.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+                  <small v-if="battle.wardBlocked">金甲丹抵挡 {{ battle.wardBlocked }} 点反击伤害</small>
                   <PetBattleHelp v-if="battle.petReport" :report="battle.petReport" :realm="tier(battle.region)" />
                   <PetHomeGrowth v-if="battle.rewarded && battle.homeGrowth" :receipt="battle.homeGrowth" />
                 </div>

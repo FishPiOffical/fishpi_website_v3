@@ -25,15 +25,28 @@ function fields<S extends Record<string, Reader<unknown>>>(shape: S) {
   }
 }
 
+export type CultivationReagent = 'dew' | 'grit' | 'marrow'
+export type CultivationReagents = Partial<Record<CultivationReagent, number>>
+function reagentCounts(value: unknown): CultivationReagents {
+  const counts: CultivationReagents = {}
+  for (const [kind, count] of Object.entries(record(value))) {
+    if (kind !== 'dew' && kind !== 'grit' && kind !== 'marrow') return invalid()
+    counts[kind] = natural(count)
+  }
+  return counts
+}
+const formulaCost = { herb: natural, beast: natural, feeUnits: natural, reagents: optional(reagentCounts) }
+const formulaVariant = fields({ id: string, name: string, ...formulaCost, reagents: reagentCounts })
 const realm = fields({ id: number, name: string, threshold: number, daily: number, stages: number, base: number, entryName: string,
-  herbName: string, beastName: string, stoneRate: number })
+  herbName: string, beastName: string, stoneRate: number, reagents: optional(fields({ dew: string, grit: string, marrow: string })) })
 const pill = fields({ id: string, name: string, unit: string, effects: array(number), effectLabels: array(string),
-  herb: number, beast: number, feeUnits: number, description: string })
+  ...formulaCost, variants: optional(array(formulaVariant)), description: string })
 function gridSize(value: unknown) {
   const size = number(value)
   return Number.isInteger(size) && size >= 1 && size <= 32 ? size : invalid()
 }
-const loot = fields({ herb: number, beast: number, catalysts: array(number), stones: number, food: number })
+const loot = fields({ herb: number, beast: number, catalysts: array(number), stones: number, food: number,
+  reagents: optional(reagentCounts), forageHerb: optional(natural) })
 const encounterRoutes = fields({ footprints: string, scent: string })
 const region = fields({ id: number, name: string, width: gridSize, height: gridSize, ordinaryName: string, eliteName: string,
   source: string, ordinaryLoot: loot, eliteLoot: loot,
@@ -172,7 +185,8 @@ const catalog = fields({
   realms: array(realm), grades: array(string), catalysts: array(string), pills: array(pill), odds: array(array(number)),
   synthesisRatio: catalogInteger(2, 4), offlineHours: catalogInteger(1, 24),
   rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
-  hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number }),
+  hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number,
+    dewHours: optional(natural), gritHours: optional(natural) }),
   world: fields({ regions: array(region), themes: array(theme), limits: fields(quotas), exploration: array(exploration),
     normalFoodChance: number, eliteCatalystOdds: array(number), treasureBeast: number }),
 })
@@ -180,7 +194,8 @@ const catalog = fields({
 const inventory = fields({ pill: string, realm: number, grade: number, quantity: number })
 const refinedPill = fields({ realm: natural, pill: string, grade: natural, quantity: natural })
 export type CultivationRefinedPill = ReturnType<typeof refinedPill>
-const materials = fields({ realm: number, herb: number, beast: number, legacyMain: number, catalysts: array(number) })
+const materials = fields({ realm: number, herb: number, beast: number, legacyMain: number, catalysts: array(number),
+  reagents: optional(reagentCounts), reagentProgressMs: optional(natural) })
 const preview = fields({ pill: string, grade: number, actual: number, unit: string, usable: boolean, reason: string, detail: string })
 const protection = fields({ guard: string, grade: number, bonus: number, chance: number, consumes: boolean, quantity: number })
 const trial = fields({
@@ -226,14 +241,15 @@ function encounterJournal(value: unknown) {
 const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, paperDoll })),
   bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
-    outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth) }))),
+    outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth),
+    wardBlocked: optional(natural) }))),
   monsters: array(fields({ target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,
     autoBattle: optional(boolean), petReport: optional(petReport), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
   guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
   collection: array(fields({ realm: number, theme: number, name: string })),
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
-    catalysts: array(number), stones: number, at: number, homeGrowth: optional(homeGrowth) })),
+    catalysts: array(number), stones: number, reagents: optional(reagentCounts), forageHerb: optional(natural), at: number, homeGrowth: optional(homeGrowth) })),
   daily: fields({ date: string, ...quotas }),
   companion: optional(homeCompanion),
   groveJournal: (v: unknown) => v === undefined ? undefined : array(groveEntry)(v),
@@ -276,7 +292,8 @@ const readState = fields({
   bonusUsed: number, bonusLimit: number, stones: number, hp: number, maxHp: number, hunting: boolean, ascended: boolean,
   inventory: array(inventory), materials: array(materials), food: number, rubbings: array(fields({ realm: number, plain: number, color: number })),
   previews: array(preview), trial,
-  buffs: fields({ spiritMs: number, spiritRealmPercent: optional(number), spiritPct: number, treasureMs: number, treasurePct: number }),
+  buffs: fields({ spiritMs: number, spiritRealmPercent: optional(number), spiritPct: number, treasureMs: number, treasurePct: number,
+    wardPercent: optional(number), forageHerb: optional(natural) }),
   autoheal: fields({ grade: number, threshold: number }),
   serverNow: number, world, expedition: optional(expedition), recent: array(log),
 })
@@ -290,7 +307,8 @@ export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>
 export type CultivationInput =
-  | { action: 'refine' | 'use'; realm: number; pill: string; grade: number }
+  | { action: 'refine'; realm: number; pill: string; grade: number; recipe?: string }
+  | { action: 'use'; realm: number; pill: string; grade: number }
   | { action: 'synthesize'; realm: number; grade: number }
   | { action: 'gear-buy'; item: string; revision: number; price: number }
   | { action: 'gear-forge' | 'gear-reforge'; item: string; realm: number }

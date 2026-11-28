@@ -15,6 +15,7 @@ const monsterSource = computed(() => area.value && (source.value === 'elite'
   ? area.value.name + ' · ' + area.value.eliteName + '全队奖池，按有效伤害分配。'
   : area.value.name + ' · ' + area.value.ordinaryName + '的基础掉落。'))
 const monsterLoot = computed(() => source.value === 'elite' ? area.value?.eliteLoot : area.value?.ordinaryLoot)
+const patrolReagents = ['dew', 'grit'] as const
 </script>
 
 <template>
@@ -61,6 +62,13 @@ const monsterLoot = computed(() => source.value === 'elite' ? area.value?.eliteL
       </details>
     </div>
     <p v-else>暂无奇遇掉落资料。</p>
+    <details v-if="tier.reagents" class="drop-rules">
+      <summary>本图巡猎药材</summary>
+      <p v-for="kind in patrolReagents" :key="kind" tabindex="0" :data-item-name="tier.reagents[kind]" :aria-description="materialDescription(catalog, kind, regionId)">
+        <MaterialIcon :kind="kind" :realm="regionId" /> {{ tier.reagents[kind] }}
+        <template v-if="kind === 'dew' ? catalog.hunt.dewHours : catalog.hunt.gritHours"> · 每 {{ kind === 'dew' ? catalog.hunt.dewHours : catalog.hunt.gritHours }} 个有效巡猎小时 1 份</template>
+      </p>
+    </details>
   </div>
   <p v-else>该区域的掉落资料暂不可用。</p>
 </template>

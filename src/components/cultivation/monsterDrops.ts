@@ -1,12 +1,15 @@
 import type { CultivationCatalog } from '@/api/v3-cultivation'
+import { reagentKinds, reagentName } from './materialDescription'
 
-type RegionLoot = CultivationCatalog['world']['regions'][number]['ordinaryLoot']
+type Loot = CultivationCatalog['world']['regions'][number]['ordinaryLoot']
+export type RegionReward = Omit<Loot, 'forageHerb' | 'reagents'> & Partial<Pick<Loot, 'forageHerb' | 'reagents'>>
 
-export function regionLootItems(catalog: CultivationCatalog, regionId: number, reward: RegionLoot) {
+export function regionLootItems(catalog: CultivationCatalog, regionId: number, reward: RegionReward) {
   const tier = catalog.realms.find(row => row.id === regionId)
   const rows = [
     { kind: 'herb', name: tier?.herbName ?? '灵植', count: reward.herb },
     { kind: 'beast', name: tier?.beastName ?? '兽材', count: reward.beast },
+    ...reagentKinds.map(kind => ({ kind, name: reagentName(catalog, regionId, kind), count: reward.reagents?.[kind] ?? 0 })),
     ...reward.catalysts.map((count, grade) => ({
       kind: 'catalyst' as const, grade, name: catalog.catalysts[grade] ?? '药引', count,
     })),

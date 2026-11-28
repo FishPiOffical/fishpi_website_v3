@@ -174,6 +174,8 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
           · 还需巡猎 {{ Math.ceil(player.buffs.spiritMs / 60000) }} 分钟
         </p>
         <p v-if="player.buffs.treasureMs > 0"><PillIcon pill="treasure" /> 寻珍抽取率 {{ player.buffs.treasurePct }}% · 剩余 {{ (player.buffs.treasureMs / 3600000).toFixed(1) }} 巡猎小时</p>
+        <p v-if="player.buffs.wardPercent"><PillIcon pill="ward" /> 金甲丹 · 下次本境首领反击减伤 {{ player.buffs.wardPercent }}%</p>
+        <p v-if="player.buffs.forageHerb"><PillIcon pill="forage" /> 采芝丹 · 下次本境有奖奇遇额外获得 {{ player.buffs.forageHerb }} 份灵植</p>
         <details><summary><PillIcon pill="heal" :grade="player.autoheal.grade" /> 自动服用回春丹 · {{ player.autoheal.threshold ? '气血 ≤ ' + player.autoheal.threshold + '%' : '关闭' }}</summary>
           <label>气血降至此百分比或更低时服用（0 关闭）
             <input v-model.number="healThreshold" type="number" min="0" max="99" step="1">

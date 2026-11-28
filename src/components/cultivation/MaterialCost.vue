@@ -2,11 +2,11 @@
 import { computed } from 'vue'
 import MaterialIcon from './MaterialIcon.vue'
 import { craftMaterialCost, materialDescription } from './materialDescription'
-import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationReagents, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; realm: number
-  herb: number; beast: number; feeUnits: number; grade?: number; catalysts?: number; compact?: boolean
+  herb: number; beast: number; feeUnits: number; reagents?: CultivationReagents; grade?: number; catalysts?: number; compact?: boolean
 }>()
 const cost = computed(() => craftMaterialCost(props.catalog, props.player, props.realm, props))
 const fee = computed(() => cost.value.fee)
@@ -18,6 +18,7 @@ const ingredients = computed(() => {
   const rows = [
     { kind: 'herb' as const, name: tier.herbName, amount: props.herb, held: stock.herb },
     { kind: 'beast' as const, name: tier.beastName, amount: props.beast, held: stock.beast },
+    ...cost.value.reagents,
     { kind: 'catalyst' as const, name: props.catalog.catalysts[props.grade ?? 0], amount: props.grade === undefined ? 0 : props.catalysts ?? 0, held: catalystStock.value },
     { kind: 'stones' as const, name: '灵石', amount: fee.value, held: props.player.stones },
   ]
@@ -49,6 +50,7 @@ defineExpose({ affordable, fee })
     <template v-if="cost.short > cost.credit"><template v-if="cost.credit">灵植或兽材合计 {{ cost.short - cost.credit }} 份</template><template v-else>
       <span v-if="herb > cost.stock.herb">{{ cost.tier.herbName }} {{ herb - cost.stock.herb }} 份 </span><span v-if="beast > cost.stock.beast">{{ cost.tier.beastName }} {{ beast - cost.stock.beast }} 份</span>
     </template> </template>
+    <template v-for="row in cost.reagents" :key="row.kind"><span v-if="row.amount > row.held">{{ row.name }} {{ row.amount - row.held }} 份 </span></template>
     <span v-if="grade !== undefined && (catalysts ?? 0) > catalystStock">{{ catalog.catalysts[grade] }} {{ (catalysts ?? 0) - catalystStock }} 份 </span>
     <span v-if="player.stones < fee">灵石 {{ (fee - player.stones).toLocaleString('zh-CN') }} 枚</span>
   </p>

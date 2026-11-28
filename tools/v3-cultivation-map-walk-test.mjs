@@ -41,7 +41,7 @@ const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './
 const material = {
   './MaterialIcon.vue': await moduleFrom(source('MaterialIcon.vue')),
   './materialDescription': await moduleFrom(source('materialDescription.ts')),
-  './monsterDrops': await moduleFrom(source('monsterDrops.ts')),
+  './monsterDrops': await moduleFrom(source('monsterDrops.ts'), { './materialDescription': await moduleFrom(source('materialDescription.ts')) }),
 }
 const rewards = { ...material, './RegionLoot.vue': await moduleFrom(source('RegionLoot.vue'), material) }
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
@@ -54,7 +54,7 @@ const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
 }))).default
 const ItemHint = (await import(await moduleFrom(source('CultivationItemHint.vue')))).default
 const regions = ['青竹谷', '云栖山', '赤霞岭', '碧落泽', '流光原', '太虚境', '星罗海', '九霄台', '天门墟'].map((name, id) => ({ id, name, width: 5, height: 5 }))
-const normalLoot = { herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0 }
+const normalLoot = { herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0, reagents: { marrow: 1 } }
 const eliteLoot = { herb: 4, beast: 12, catalysts: [3, 0, 0, 0], stones: 300, food: 1 }
 Object.assign(regions[0], { ordinaryName: '竹影狼', eliteName: '碧鬃狼王', ordinaryLoot: normalLoot, eliteLoot })
 Object.assign(regions[1], { ordinaryName: '云纹鹿', eliteName: '云顶金猿', ordinaryLoot: { ...normalLoot, stones: 200 }, eliteLoot: { ...eliteLoot, stones: 600 } })
@@ -67,7 +67,9 @@ const catalog = {
   world: { regions, themes: [], exploration, normalFoodChance: 20, treasureBeast: 3, eliteCatalystOdds: [70, 20, 10, 0], limits: { normal: 6, elite: 2, explore: 3 } },
   catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'],
   grades: ['下品', '中品', '上品', '极品'], odds: [[80, 18, 2, 0], [0, 82, 16, 2], [0, 0, 85, 15], [0, 0, 0, 100]],
-  realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙', stoneRate: 100 }, { id: 1, herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 }],
+  pills: [], hunt: { dewHours: 2, gritHours: 4 },
+  realms: [{ id: 0, herbName: '青节竹髓', beastName: '青狼牙', stoneRate: 100, reagents: { dew: '青竹露', grit: '溪石砂', marrow: '竹影狼髓' } },
+    { id: 1, herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200, reagents: { dew: '云露', grit: '云砂', marrow: '云纹鹿髓' } }],
   gear: { items: [{ id: 'fisher', name: '烟波钓客' }] },
   journey: { seeds: [{ region: 8, dye: 'map-red', swatch: '#ae5544' }, { region: 7, dye: 'map-blue', swatch: '#5577aa' }] },
 }
@@ -398,23 +400,25 @@ try {
   const homeGrowth = { petId: 'old-pet', petName: '阿团', experience: 1, skillExperience: 0, archived: false }
   trip.value.recent = [
     { kind: 'battle', region: 0, at: 1, rewarded: true, message: '击退竹影狼', homeGrowth, reward: {
-      herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0,
+      herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0, reagents: { marrow: 1 },
     } },
     { kind: 'encounter', region: 1, at: 2, rewarded: false, message: '旧日见闻' },
     { kind: 'encounter', region: 0, at: 3, rewarded: true, message: '采到灵植',
       homeGrowth: { ...homeGrowth, skillId: 'knowledge', neededHomeExperience: 4 } },
   ]
-  world.value.bossReports = [{ region: 0, generation: 14, at: 4, outcome: 'victory', rewarded: true,
+  world.value.bossReports = [{ region: 0, generation: 14, at: 4, outcome: 'victory', rewarded: true, wardBlocked: 6,
     homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', skillExperience: 1 } },
   { region: 0, generation: 15, at: 5, outcome: 'victory', rewarded: true,
     homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', neededHomeExperience: 8 } }]
-  world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 1, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
+  world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 4, forageHerb: 2, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
     homeGrowth: { ...homeGrowth, skillId: 'knowledge', skillExperience: 1 } }]
   await nextTick()
   modeButton('战报').click(); await nextTick()
   const log = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('历练见闻'))
   const materials = within => [...within.querySelectorAll('.material-icon')].map(img => img.getAttribute('src').split('/').pop())
-  assert.deepEqual(materials(log), ['beast-0.webp', 'catalyst-0.webp', 'stones.webp'], '按战报产地取正数物品的图')
+  assert.deepEqual(materials(log), ['beast-0.webp', 'marrow.webp', 'catalyst-0.webp', 'stones.webp'], '按战报产地取正数物品的图')
+  assert.match(log.textContent, /竹影狼髓\s*×\s*1/)
+  assert.match(document.body.textContent, /金甲丹抵挡 6 点反击伤害/)
   assert.match(log.textContent, /青狼牙\s*×\s*4/)
   assert.match(log.textContent, /灵石\s*×\s*100/)
   assert.ok(!log.textContent.includes('云纹灵骨'), '查看另一地区时仍然按事件产地显示掉落')
@@ -429,6 +433,8 @@ try {
   assert.match(lootHistory.textContent, /阿团 · 家园经验 \+1，知识经验 \+1。/)
 
   assert.deepEqual(materials(lootHistory), ['herb-0.webp'])
+  assert.match(lootHistory.textContent, /青节竹髓\s*×\s*4/, '采芝丹的额外收益已含在服务端总数中')
+  assert.match(lootHistory.querySelector('[data-item-name="青节竹髓"]').getAttribute('aria-description'), /其中 2 份由采芝丹/)
   const beforeResources = writes.length
   await choose(0)
   modeButton('物产').click(); await nextTick()
@@ -437,7 +443,9 @@ try {
   assert.equal(modeButton('普通魔兽').getAttribute('aria-pressed'), 'true')
   const lootList = (root = document) => root.querySelector('[role="list"][aria-label="物品"]')
   assert.equal(lootList().closest('details:not([open])'), null, '进入物产就能看到普通魔兽的掉落')
-  assert.deepEqual(materials(lootList()), ['beast-0.webp', 'catalyst-0.webp', 'stones.webp'])
+  assert.deepEqual(materials(lootList()), ['beast-0.webp', 'marrow.webp', 'catalyst-0.webp', 'stones.webp'])
+  assert.match(lootList().textContent, /竹影狼髓\s*×\s*1/)
+  assert.match(document.querySelector('[data-item-name="溪石砂"]').getAttribute('aria-description'), /青竹谷.*4 个有效巡猎小时/)
   assert.match(lootList().textContent, /青狼牙\s*×\s*4/)
   const beastDetail = lootList().querySelector('[data-item-name="青狼牙"]')
   assert.equal(beastDetail.tabIndex, 0)

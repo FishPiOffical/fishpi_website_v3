@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 const props = defineProps<{
-  kind: 'herb' | 'beast' | 'catalyst' | 'stones' | 'food' | 'legacy'
+  kind: 'herb' | 'beast' | 'catalyst' | 'stones' | 'food' | 'legacy' | 'dew' | 'grit' | 'marrow'
   realm?: number
   grade?: number
 }>()
@@ -15,7 +15,7 @@ const image = computed(() => {
   if (kind === 'catalyst') {
     return grade !== undefined && Number.isInteger(grade) && grade >= 0 && grade < 4 ? kind + '-' + grade : undefined
   }
-  if (kind === 'stones' || kind === 'food' || kind === 'legacy') return kind
+  if (kind === 'stones' || kind === 'food' || kind === 'legacy' || kind === 'dew' || kind === 'grit' || kind === 'marrow') return kind
 })
 </script>
 <template>
