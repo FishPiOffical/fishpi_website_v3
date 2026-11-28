@@ -22,12 +22,12 @@ const component = await moduleFrom(file('PaperDollWardrobe.vue'), {
   './itemArt': await moduleFrom(file('itemArt.ts')), './paperDoll': description,
 })
 const Wardrobe = (await import(component)).default
-const catalog = reactive({ gear: { items: [{ id: 'fisher', name: '烟波钓客' }, { id: 'tide-sword', name: '潮生剑' }, { id: 'leaf-dye', name: '竹青', requires: 'fisher' }] }, journey: { seeds: [] } })
+const catalog = reactive({ gear: { items: [{ id: 'fisher', name: '烟波钓客', slot: 'outfit' }, { id: 'tide-sword', name: '潮生剑', slot: 'weapon' }, { id: 'leaf-dye', name: '竹青', slot: 'dye', requires: 'fisher' }] }, journey: { seeds: [] } })
 const startingGear = { equipped: { outfit: '', dye: '' }, owned: [], paperDoll: null }
 const gear = ref(startingGear), owner = ref('A'), locked = ref(false), commands = []
-const view = ref('outfit'), initialOutfit = ref()
+const view = ref('outfit'), initialItem = ref()
 const app = createApp({ render: () => h(Wardrobe, {
-  key: owner.value, catalog, view: view.value, initialOutfit: initialOutfit.value, gear: gear.value, locked: locked.value, onCommand: command => commands.push(command),
+  key: owner.value, catalog, view: view.value, initialItem: initialItem.value, gear: gear.value, locked: locked.value, onCommand: command => commands.push(command),
 }) })
 app.mount('#app')
 const button = label => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === label)
@@ -122,7 +122,7 @@ try {
   await nextTick()
   assert.deepEqual(worn(), ['素色道袍'], '换号丢弃前一账号的试穿和配色')
   assert.equal(document.querySelector('.mirror-stage canvas').dataset.dye, undefined)
-  assert.match(hint(), /仅支持试穿/)
+  assert.match(hint(), /暂未开放 Q 版装扮保存/)
   assert.equal(button('保存装扮').disabled, true)
   await choose('umber')
   assert.deepEqual(worn(), ['素色道袍'])
@@ -182,7 +182,7 @@ try {
   owner.value = 'D'
   catalog.gear.items.push({ id: traveler, name: '青篁行者', slot: 'outfit' })
   gear.value = { ...startingGear, face: colored }
-  initialOutfit.value = traveler
+  initialItem.value = traveler
   view.value = 'outfit'
   await nextTick()
   assert.deepEqual(worn(), ['青篁行者'], '从寻宝入口直接试穿')
@@ -212,6 +212,37 @@ try {
   await press('保存装扮')
   assert.equal(commands.at(-1).sword, true, '持有的旧版剑标记随外观命令无损回写')
   assert.equal('relic' in commands.at(-1), false, '衣橱试穿不修改战斗装配')
+
+  owner.value = 'E'
+  initialItem.value = 'leaf-dye'
+  gear.value = { equipped: { outfit: '', dye: '' }, owned: [{ id: 'fisher', realm: 0 }, { id: 'leaf-dye', realm: 0 }] }
+  const savedCount = commands.length
+  await nextTick()
+  assert.deepEqual(worn(), ['烟波钓客'], '从已持有的专属配色直接试穿整套')
+  assert.equal(document.querySelector('.mirror-stage canvas').dataset.dye, '#588260')
+  await press('撤销试穿')
+  assert.deepEqual(worn(), ['素色道袍'])
+  assert.equal(document.querySelector('.mirror-stage canvas').dataset.dye, undefined)
+  await wear('烟波钓客')
+  await press('竹青')
+  assert.ok(button('先穿上对应时装').disabled)
+  assert.ok(button('保存装扮').disabled)
+  assert.equal(commands.length, savedCount, '从坊市进入衣橱只预览')
+  await press('换上固定立绘')
+  assert.deepEqual(commands.at(-1), { action: 'gear-equip', slot: 'outfit', item: 'fisher' }, '仅支持固定立绘的旧服仍能换装')
+  assert.ok(button('先穿上对应时装').disabled)
+  gear.value.equipped.outfit = 'fisher'
+  await nextTick()
+  await press('应用配色')
+  assert.deepEqual(commands.at(-1), { action: 'gear-equip', slot: 'dye', item: 'leaf-dye' })
+  gear.value.equipped.dye = 'leaf-dye'
+  await nextTick()
+  await press('原色')
+  await press('应用配色')
+  assert.deepEqual(commands.at(-1), { action: 'gear-equip', slot: 'dye', item: '' })
+  await wear('素色道袍')
+  await press('换上固定立绘')
+  assert.deepEqual(commands.at(-1), { action: 'gear-equip', slot: 'outfit', item: '' })
 } finally {
   app.unmount()
   window.close()

@@ -41,7 +41,7 @@ async function compare() {
 }
 </script>
 <template>
-  <section class="cult-panel spar" :class="{ 'has-result': result }"><h2>试剑台</h2>
+  <section class="cult-panel spar" :class="{ 'has-result': result }">
     <p>{{ mark ? '在青竹谷用同一件器物各打一场，只切换这道器纹。' : '用当前装配和候选装备，各挑战一次同样的魔兽。' }}试打免费，丹药和材料均可保留。</p>
     <form aria-label="试剑配置" @submit.prevent="compare">
       <div class="contenders">
@@ -103,7 +103,7 @@ async function compare() {
 .report td:last-child { background: var(--fp-primary-soft); }
 @container (min-width: 42rem) {
   .spar.has-result { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); column-gap: 1.2rem; align-items: start; }
-  .has-result > h2, .has-result > p { grid-column: 1 / -1; }
+  .has-result > p { grid-column: 1 / -1; }
   .has-result .spar-results { min-width: 0; border-inline-start: 1px solid var(--cult-line); padding-inline-start: 1rem; }
   .has-result .report { margin-block-start: 0; }
   .has-result .mark-impact { margin-top: 0; }

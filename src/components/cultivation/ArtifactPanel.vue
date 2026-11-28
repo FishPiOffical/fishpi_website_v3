@@ -115,7 +115,7 @@ watch(target, () => { risen.value = null })
           <span>{{ unlockRealm }}解锁 · {{ owned ? '已永久持有' : '定向获得' }}</span>
           <h3>{{ gearTarget.kind === 'outfit' ? '时装试穿' : '法宝战技' }}</h3>
           <p>{{ gearTarget.description }}</p>
-          <button v-if="piece" type="button" :disabled="realmLocked" @click="emit('fitting', gearTarget.id)">{{ gearTarget.kind === 'outfit' ? '上身试穿' : '去试剑台试打' }}</button>
+          <button v-if="piece" id="artifact-fitting" type="button" :disabled="realmLocked" @click="emit('fitting', gearTarget.id)">{{ gearTarget.kind === 'outfit' ? '上身试穿' : '去试剑台试打' }}</button>
         </div>
         <KeepAlive>
           <BottleConversion v-if="bottle" :catalog="catalog" :player="player" :locked="locked"

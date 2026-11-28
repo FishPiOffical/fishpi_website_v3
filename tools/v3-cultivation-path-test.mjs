@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mock } from 'node:test'
 import { JSDOM } from 'jsdom'
-import { installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl, trialPanelModule } from './helpers/cultivation-ui-fixture.mjs'
+import { equipmentPanelModule, installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl, trialPanelModule } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main id="app"></main>', { pretendToBeVisual: true })
 installWorkspaceDialog(window)
@@ -65,7 +65,7 @@ function player() {
     realm: 0, stageName: '炼气一层', threshold: 4000, xp: 0, stones: 600, hp: 100, maxHp: 100,
     daily: 2000, bonusUsed: 0, bonusLimit: 120, food: 0, ascended: false, hunting: false, serverNow: start,
     inventory: [], previews: [], materials: [{ realm: 0, herb: 12, beast: 6, legacyMain: 0, catalysts: [4,0,0,0] }],
-    world: { region: 0, monsters: [], fusion: { pet: false, garage: false } }, gear: { equipped: {}, owned: [] },
+    world: { region: 0, monsters: [], fusion: { pet: false, garage: false } }, gear: { equipped: {}, owned: [], points: 1024 },
     journey: { pages: [], incoming: [], seeds: [], partners: [], plot: null },
     trial: { opened: false, options: [], readyAt: 0, base: 100, entryBonus: 0, failBonus: 0, failures: 0, guaranteed: true, chance: 100 },
     autoheal: { grade: 0, threshold: 0 },
@@ -99,6 +99,8 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
   '@/components/cultivation/AlchemyPanel.vue': alchemy,
   '@/components/cultivation/InventoryPanel.vue': await inventoryPanelModule(),
+  '@/components/cultivation/EquipmentPanel.vue': await equipmentPanelModule(moduleUrl('export const readCultivationSpar = () => { throw Error("预览不应发起试打") }; export { readCultivationSpar as readCultivationPetSpar, readCultivationSpar as readCultivationMyPetSpar }')),
+  '@/components/cultivation/ArtifactPanel.vue': await load('ArtifactPanel', { './itemArt': art, '@/utils/time': time }),
 }))).default
 const app = createApp(View)
 const { siteDialogCountKey } = await import('../src/composables/useDialog.ts')
@@ -107,7 +109,7 @@ app.provide(siteDialogCountKey, overlays)
 const route = reactive({ fullPath: '/cultivation', query: {} })
 app.provide(routeLocationKey, route)
 app.component('RouterLink', { render: () => null })
-const homeButton = name => [...document.querySelectorAll('.abode-links button, .cult-nav button')].find(b => b.textContent.trim() === name)
+const homeButton = name => [...document.querySelectorAll('.abode-links button, .abode-home button')].find(b => b.textContent.trim() === name)
 const enterTrial = () => click(homeButton('渡劫调息'))
 const row = (pill, grade = 0, realm = 0, quantity = 1) => ({ pill, grade, realm, quantity })
 const historyRows = () => [...document.querySelectorAll('#cultivation-history li')]
@@ -135,6 +137,73 @@ try {
     await openHome()
   }
   assert.equal(writes.length, 0, '从洞府打开各处玩法只导航')
+  const item = { slot: 'weapon', source: 'craft', minRealm: 0, requires: '', description: '有效出招增伤。', technique: '', price: 0, revision: 1 }
+  game.catalog.gear = { herb: 12, beast: 8, feeUnits: 4, items: [
+    { ...item, id: 'bamboo-sword', name: '青竹飞剑' },
+    { ...item, id: 'linen-robe', slot: 'robe', name: '素纹法衣' },
+    { ...item, id: 'tide-sword', name: '潮生剑', source: 'points', price: 512 },
+    { ...item, id: 'bamboo-traveler', slot: 'outfit', name: '青篁行者', source: 'draw' },
+    { ...item, id: 'mist-bell', slot: 'relic', name: '听澜铃', source: 'draw' },
+  ] }
+  game.state.gear.owned = [{ id: 'linen-robe', realm: 0 }]
+  const inWorkspace = name => [...document.querySelectorAll('dialog button')].find(el => el.textContent.trim() === name)
+  const title = () => document.querySelector('dialog[open] #cult-workspace-title')?.textContent.trim()
+  await click(homeButton('人物装备'))
+  assert.equal(title(), '人物装备')
+  await click(inWorkspace('进入衣橱'))
+  assert.equal(title(), '衣橱')
+  await click(inWorkspace('返回人物装备'))
+  assert.equal(title(), '人物装备')
+  await openHome()
+  game.state.realm = 1
+  await click(homeButton('炼器坊'))
+  await click(document.querySelector('.item-rack [data-item-name="青竹飞剑"]'))
+  const forgeRealm = document.querySelector('.bench-controls select')
+  forgeRealm.value = '0'
+  forgeRealm.dispatchEvent(new window.Event('change'))
+  await nextTick()
+  inWorkspace('去试剑台试打').focus()
+  await click(inWorkspace('去试剑台试打'))
+  await click(inWorkspace('返回炼器坊'))
+  assert.ok(inWorkspace('打造炼气阶青竹飞剑'), '试打返回后保留该张图纸的打造境阶和费用')
+  assert.equal(inWorkspace('全部').getAttribute('aria-pressed'), 'true', '返回后保持原图纸筛选')
+  assert.equal(document.activeElement, inWorkspace('去试剑台试打'))
+  await openHome()
+  game.state.realm = 0
+  const shop = homeButton('积分坊市')
+  shop.focus()
+  await click(shop)
+  assert.equal(title(), '积分坊市')
+  await click(document.querySelector('.item-rack [data-item-name="潮生剑"]'))
+  await click(inWorkspace('去试剑台试打'))
+  assert.equal(title(), '试剑台')
+  assert.equal(document.querySelector('select[name=item]').value, 'tide-sword')
+  await click(inWorkspace('返回积分坊市'))
+  assert.equal(title(), '积分坊市')
+  assert.equal(document.querySelector('.item-rack [aria-pressed=true]').dataset.itemName, '潮生剑')
+  const modal = document.querySelector('dialog')
+  modal.dispatchEvent(new window.Event('cancel', { cancelable: true }))
+  await nextTick()
+  assert.equal(modal.open, false)
+
+  game.catalog.artifacts = { drawPrice: 256, oddsDenominator: 400, weeklyLimit: 5,
+    items: [{ id: 'bottle', name: '凝霞丹瓶', description: '点化' }],
+    gearTargets: game.catalog.gear.items.filter(i => i.source === 'draw').map(i => ({ ...i, kind: i.slot })) }
+  game.state.artifacts = { owned: [], weeklyUsed: 0, weekResetsAt: 0, nextBottleChargeAt: 0 }
+  await nextTick()
+  for (const [target, preview, heading] of [['mist-bell', '去试剑台试打', '试剑台'], ['bamboo-traveler', '上身试穿', '衣橱']]) {
+    await click(homeButton('洞府神器'))
+    await click(document.querySelector('input[name=cult-artifact][value=' + target + ']'))
+    await click(inWorkspace(preview))
+    assert.equal(title(), heading)
+    await click(inWorkspace('返回洞府神器'))
+    assert.equal(title(), '洞府神器')
+    assert.ok(document.querySelector('input[name=cult-artifact][value=' + target + ']').checked, '回到正在查看的定向宝物')
+    await openHome()
+  }
+  delete game.catalog.artifacts
+  delete game.state.artifacts
+  assert.equal(writes.length, 0, '洞府、人物、衣橱、坊市、试剑和神器间导航均不消费')
   game.state.world.monsters = [{ target: 'elite', name: '竹影狼王', hp: 100, autoBattle: false }]
   game.state.hunting = true
   game.state.expedition = { region: 0, elapsedMs: 60000 }
@@ -805,4 +874,4 @@ try {
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府事务、修行手记与缺项直达、换画和收获、洞府直达、选丹与渡劫保底、焦点导航、旧档及飞升历程')
+console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口与返回、丹房和渡劫、焦点导航及飞升历程')

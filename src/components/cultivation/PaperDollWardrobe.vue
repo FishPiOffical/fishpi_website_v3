@@ -7,7 +7,7 @@ import { dyeColor } from './itemArt'
 import { defaultHairColor, defaultIrisColor } from './faceColors'
 import { defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
 
-const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean; view: 'outfit' | 'face' | 'loadout'; initialOutfit?: 'bamboo-traveler' }>()
+const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean; view: 'outfit' | 'face'; initialItem?: string }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; drawOutfit: [] }>()
 
 const features = [
@@ -39,14 +39,34 @@ const colorEditor = computed(() => {
   if (activeFeature.value === 'eyes') return { key: 'irisColor', label: '瞳色', natural: defaultIrisColor(face.value.eyes) } as const
   return null
 })
-const dye = computed(() => outfitDye(props.catalog, outfit.value, props.gear.equipped.dye))
+const trialDye = ref<string | null>(null)
+const dyeChanged = computed(() => trialDye.value !== null && trialDye.value !== props.gear.equipped.dye)
+const dye = computed(() => outfitDye(props.catalog, outfit.value, trialDye.value ?? props.gear.equipped.dye))
+const ownedDyes = computed(() => props.catalog.gear.items.filter(i => i.slot === 'dye' && props.gear.owned.some(row => row.id === i.id)))
+const fixedOutfit = computed(() => wardrobeOutfits[outfit.value].unlock)
+const canWearFixed = computed(() => !saved.value && outfit.value !== 'training' && !missing.value && props.gear.equipped.outfit !== fixedOutfit.value)
+const canApplyDye = computed(() => trialDye.value !== null && trialDye.value !== props.gear.equipped.dye && (trialDye.value === '' ||
+  (owns(trialDye.value) && outfitDye(props.catalog, wornOutfit(current.value), trialDye.value) === trialDye.value
+  && dye.value === trialDye.value)))
+function applyDye() {
+  if (!props.locked && canApplyDye.value && trialDye.value !== null) emit('command', { action: 'gear-equip', slot: 'dye', item: trialDye.value })
+}
+function wearFixed() {
+  if (!props.locked && canWearFixed.value) emit('command', { action: 'gear-equip', slot: 'outfit', item: fixedOutfit.value })
+}
+watch(() => props.gear.equipped.dye, worn => { if (trialDye.value === worn) trialDye.value = null })
 const shade = computed(() => dyeColor(props.catalog, dye.value))
 const owns = (item: string) => !item || props.gear.owned.some(owned => owned.id === item)
 const outfits = computed(() => (Object.keys(wardrobeOutfits) as WardrobeOutfit[]).filter(key =>
   key !== 'bamboo-traveler' || owns(key) || props.catalog.gear.items.some(item => item.id === key)))
-watch(() => props.initialOutfit && outfits.value.includes(props.initialOutfit) ? props.initialOutfit : undefined, initial => {
-  if (initial) draft.value = wearOutfit(current.value, initial)
+watch(() => props.initialItem, id => {
+  const item = props.catalog.gear.items.find(row => row.id === id)
+  const style = item?.slot === 'dye' ? item.requires : id
+  const initialOutfit = outfits.value.find(key => key === style)
+  if (initialOutfit) draft.value = wearOutfit(current.value, initialOutfit)
+  if (item?.slot === 'dye' && owns(item.id)) trialDye.value = item.id
 }, { immediate: true })
+defineExpose({ getSelection: () => trialDye.value || outfit.value })
 const itemName = (item: string) => props.catalog.gear.items.find(i => i.id === item)?.name || item
 const missing = computed(() => {
   const needed = wardrobeOutfits[outfit.value].unlock
@@ -84,9 +104,13 @@ function save() {
   const sword = !!current.value.sword && owns('tide-sword')
   emit('command', { action: 'gear-look', ...look.value, sword, face: { ...features, ...colors } })
 }
+function undoFitting() {
+  draft.value = null
+  trialDye.value = null
+}
 function reset() {
   if (props.locked || !saved.value) return
-  draft.value = null
+  undoFitting()
   emit('command', { action: 'gear-look', reset: true })
 }
 </script>
@@ -94,7 +118,7 @@ function reset() {
 <template>
   <section class="fitting" aria-label="Q 版试衣间">
     <figure v-show="view === 'outfit'" class="mirror">
-      <span class="mirror-label">{{ saved && !changed ? '当前装扮' : 'Q 版试穿' }}</span>
+      <span class="mirror-label">{{ saved && !changed && !dyeChanged ? '当前装扮' : 'Q 版试穿' }}</span>
       <div class="mirror-stage"><CultivationAvatar :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking && view === 'outfit'" size="large" /></div>
       <div class="mirror-controls" role="group" aria-label="查看动作和朝向">
         <button type="button" aria-label="向左转" title="向左转" @click="turn(1)">↶</button>
@@ -122,6 +146,19 @@ function reset() {
               <small>{{ !wardrobeOutfits[key].unlock ? '初始衣装' : owns(wardrobeOutfits[key].unlock) ? '已拥有' : '可试穿' }}</small>
             </span>
           </label>
+        </div>
+      </fieldset>
+      <fieldset v-if="view === 'outfit' && ownedDyes.length && outfit !== 'training'" class="wardrobe-dyes">
+        <legend>已藏配色</legend>
+        <div class="dye-swatches" role="group" aria-label="试穿配色">
+          <button type="button" :aria-pressed="!dye" @click="trialDye = ''">原色</button>
+          <button v-for="item in ownedDyes" :key="item.id" type="button" :aria-pressed="dye === item.id"
+            :disabled="!outfitDye(catalog, outfit, item.id)" :data-item-name="item.name" :aria-description="item.description" @click="trialDye = item.id">
+            <i aria-hidden="true" :style="{ backgroundColor: dyeColor(catalog, item.id) }"></i>{{ item.name }}
+          </button>
+          <button v-if="dyeChanged" type="button" :disabled="locked || !canApplyDye" @click="applyDye">
+            {{ canApplyDye ? '应用配色' : '先穿上对应时装' }}
+          </button>
         </div>
       </fieldset>
       <div v-show="view === 'face'" class="face-editor">
@@ -166,18 +203,20 @@ function reset() {
         </div>
       </div>
       <p class="fitting-hint" role="status">
-        <template v-if="saved === undefined">当前服务仅支持试穿，暂时无法保存装扮。</template>
+        <template v-if="saved === undefined">当前服务暂未开放 Q 版装扮保存。</template>
         <template v-else-if="unsupportedColors">当前服务暂未开放自定义调色，可以先试色。</template>
         <template v-else-if="unsupported">当前服务暂未开放这款面容，仍可试穿。</template>
         <template v-else-if="missing">这身装扮还需拥有「{{ missing }}」。</template>
+        <template v-else-if="dyeChanged">试色中，应用配色后在洞府和地图展示。</template>
         <template v-else-if="saved && !changed">洞府和同图道友看到的是这身装扮。</template>
-        <template v-else>保存后在洞府和地图展示，遇敌时使用衣橱中选定的战斗装配。</template>
+        <template v-else>保存后在洞府和地图展示这身装扮。</template>
       </p>
       <div class="fitting-actions">
+        <button v-if="view === 'outfit' && canWearFixed" type="button" :disabled="locked" @click="wearFixed">换上固定立绘</button>
         <button type="button" class="cult-primary" :disabled="!canSave" @click="save">保存装扮</button>
-        <button v-if="outfit === 'bamboo-traveler' && !owns(outfit) && catalog.artifacts?.gearTargets?.some(row => row.id === outfit)"
+        <button id="equipment-draw" v-if="outfit === 'bamboo-traveler' && !owns(outfit) && catalog.artifacts?.gearTargets?.some(row => row.id === outfit)"
           type="button" @click="emit('drawOutfit')">前往定向抽取</button>
-        <button type="button" :disabled="!changed" @click="draft = null">撤销试穿</button>
+        <button type="button" :disabled="!changed && !dyeChanged" @click="undoFitting">撤销试穿</button>
         <button v-if="saved" type="button" :disabled="locked" @click="reset">使用固定立绘</button>
       </div>
     </div>
@@ -195,6 +234,12 @@ function reset() {
 .mirror-controls button { min-width: 44px; padding: .25rem .55rem; border: 1px solid #94ad9f; border-radius: .3rem; background: #f3f6ed; color: #24483a; }
 .mirror-controls span { min-width: 3.5em; text-align: center; font-size: .85rem; }
 .mirror figcaption { margin-top: .55rem; text-align: center; font-size: .85rem; line-height: 1.6; }
+.wardrobe-dyes { margin: .7rem 0 0; padding: .3rem 0 0; border: 0; border-block-start: 1px solid var(--cult-line); }
+.wardrobe-dyes legend { padding-inline-end: .5rem; font-size: .88rem; }
+.dye-swatches { display: flex; flex-wrap: wrap; gap: .3rem; }
+.dye-swatches button { font-size: .82rem; padding: .2rem .45rem; }
+.dye-swatches button[aria-pressed=true] { border-color: var(--cult-jade); color: var(--cult-jade); }
+.dye-swatches i { display: inline-block; inline-size: .8rem; block-size: .8rem; border: 1px solid #0003; border-radius: 50%; margin-inline-end: .25rem; vertical-align: -.05em; }
 .fitting-controls { align-self: center; min-width: 0; }
 .fitting-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .outfit-picker { border: 0; padding: 0; margin: 0; min-inline-size: 0; }

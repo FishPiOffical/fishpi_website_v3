@@ -32,6 +32,21 @@ export async function inventoryPanelModule() {
   })
 }
 
+export async function equipmentPanelModule(api) {
+  const dir = 'src/components/cultivation/'
+  const materials = await moduleFrom(dir + 'materialDescription.ts')
+  const details = await moduleFrom(dir + 'gearDetails.ts', { './materialDescription': materials })
+  return moduleFrom(dir + 'EquipmentPanel.vue', {
+    './WorkshopTabs.vue': await moduleFrom(dir + 'WorkshopTabs.vue'),
+    './gearDetails': details, './materialDescription': materials,
+    './GearFittingMirror.vue': await moduleFrom(dir + 'GearFittingMirror.vue', {
+      './itemArt': await moduleFrom(dir + 'itemArt.ts'), './paperDoll': await moduleFrom(dir + 'paperDoll.ts'),
+    }),
+    './SparPanel.vue': await moduleFrom(dir + 'SparPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),
+    './PetSparPanel.vue': await moduleFrom(dir + 'PetSparPanel.vue', { '@/api/v3-cultivation': api }),
+  })
+}
+
 export async function trialPanelModule() {
   const dir = 'src/components/cultivation/'
   return moduleFrom(dir + 'TrialPanel.vue', {

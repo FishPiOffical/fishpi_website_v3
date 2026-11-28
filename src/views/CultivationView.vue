@@ -11,8 +11,9 @@ import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
 import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
-import type { CultivationArtifact, CultivationDrawGear } from '@/api/v3-cultivation'
+import type { CultivationArtifact, CultivationDrawGear, CultivationMark } from '@/api/v3-cultivation'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
+import type { BattleSlot, EquipmentArea } from '@/components/cultivation/gearDetails'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
 import FormationPanel from '@/components/cultivation/FormationPanel.vue'
@@ -34,7 +35,7 @@ const destinations = [
   { name: '大地图', art: 'map-0', scene: true, hint: '选择历练地点，寻找首领' },
   { name: '丹房', art: 'furnace', hint: '查看丹方、用料和出丹品质' },
   { name: '行囊', art: 'pill-qi', hint: '清点材料，查看服丹收益' },
-  { name: '炼器坊', art: 'gear-tide-sword', hint: '打造装备、试穿和试剑' },
+  { name: '炼器坊', art: 'gear-tide-sword', hint: '打造、重铸与刻纹' },
   { name: '山海驿站', art: 'page-0-cart', scene: true, hint: '选择路线、邀请搭子、收集画页' },
   { name: '宗门', art: 'guild-0', hint: '查看宗门丹方与收藏' },
 ] as const
@@ -45,20 +46,75 @@ const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const artifactTarget = ref<CultivationArtifact>('bottle')
 const artifactRegion = ref<number>()
-const fittingItem = ref<CultivationDrawGear>()
+const equipmentNames = { forge: '炼器坊', gear: '人物装备', wardrobe: '衣橱', shop: '积分坊市', spar: '试剑台' } as const satisfies Record<EquipmentArea, string>
+type EquipmentScreen = { area: EquipmentArea; item?: string; mark?: CultivationMark; slot?: BattleSlot | ''; forgeRealm?: number }
+type WorkshopScreen = EquipmentScreen | { area: 'artifact'; target: CultivationArtifact; region?: number }
+const equipment = ref<EquipmentScreen>({ area: 'forge' })
+const equipmentPanel = ref<InstanceType<typeof EquipmentPanel> | null>(null)
+const equipmentHistory = ref<{ screen: WorkshopScreen; focusId?: string }[]>([])
+const previousWorkshop = computed(() => {
+  const entry = equipmentHistory.value.at(-1)
+  return entry && (entry.screen.area === 'artifact' ? '洞府神器' : equipmentNames[entry.screen.area])
+})
+function showWorkshop(screen: WorkshopScreen) {
+  if (screen.area === 'artifact') {
+    artifactTarget.value = screen.target
+    artifactRegion.value = screen.region
+    openHomeTool('洞府神器')
+  } else {
+    equipment.value = screen
+    tab.value = '炼器坊'
+  }
+}
+function enterWorkshop(screen: WorkshopScreen) {
+  equipmentHistory.value = []
+  showWorkshop(screen)
+}
+function visitWorkshop(screen: WorkshopScreen, from: WorkshopScreen) {
+  const focusId = document.activeElement instanceof HTMLElement ? document.activeElement.id : undefined
+  const previous = equipmentHistory.value.at(-1)?.screen
+  if (previous && returnsTo(screen, previous)) {
+    void backToWorkshop()
+    return
+  }
+  equipmentHistory.value.push({ screen: from, focusId })
+  showWorkshop(screen)
+}
+function returnsTo(next: WorkshopScreen, previous: WorkshopScreen) {
+  if (next.area === 'artifact') return previous.area === 'artifact' && next.target === previous.target
+  if (previous.area !== next.area) return false
+  return (!next.item || next.item === previous.item) && (!next.slot || next.slot === previous.slot)
+    && (!next.mark || next.mark === previous.mark)
+}
+async function backToWorkshop() {
+  const previous = equipmentHistory.value.pop()
+  if (!previous) return
+  showWorkshop(previous.screen)
+  await nextTick()
+  const trigger = previous.focusId && document.getElementById(previous.focusId)
+  if (trigger && dialog.value?.contains(trigger)) trigger.focus({ preventScroll: true })
+  else workspaceHeading.value?.focus({ preventScroll: true })
+}
+function equipmentSource(): EquipmentScreen {
+  return { ...equipment.value, ...equipmentPanel.value?.getSelection() }
+}
+function navigateEquipment(area: EquipmentArea, item?: string, mark?: CultivationMark, slot?: BattleSlot) {
+  visitWorkshop({ area, item, mark, slot }, equipmentSource())
+}
+function openDraw(target: CultivationDrawGear) {
+  visitWorkshop({ area: 'artifact', target }, equipmentSource())
+}
 function openFitting(item: CultivationDrawGear) {
-  fittingItem.value = item
-  tab.value = '炼器坊'
+  visitWorkshop({ area: item === 'bamboo-traveler' ? 'wardrobe' : 'spar', item }, { area: 'artifact', target: item, region: artifactRegion.value })
 }
 function openArtifact(target: CultivationArtifact, region?: number) {
-  artifactTarget.value = target
-  artifactRegion.value = region
-  openHomeTool('洞府神器')
+  enterWorkshop({ area: 'artifact', target, region })
 }
 const mounted = ref(false)
-const workspace = computed(() => tab.value === '洞府' ? homeTool.value : tab.value)
+const workspace = computed(() => tab.value === '炼器坊' ? equipmentNames[equipment.value.area] : tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, string>> = {
-  大地图: '悬停魔兽看掉落', 炼器坊: '悬停装备看属性和用料', 山海驿站: '悬停路线看条件和画页',
+  大地图: '悬停魔兽看掉落', 炼器坊: '悬停图纸看属性和用料', 山海驿站: '悬停路线看条件和画页',
+  人物装备: '悬停装备看属性与战技', 积分坊市: '悬停商品看属性与效果',
   行囊: '悬停看用途，点丹药看本次药效', 宗门: '悬停丹方和收藏看用途与获取条件',
   渡劫调息: '悬停看药效，点选试算成功率', 洞府事务: '悬停画页、灵宠或染植看详情',
   修行手记: '悬停图标看详情，点缺项去收集', 九境见闻: '悬停图标看详情，点缺项去收集',
@@ -74,7 +130,8 @@ const stationSection = ref<'journal'>()
 let invoker: HTMLElement | null = null
 let interruptedField: HTMLElement | null = null
 function goHome() {
-  fittingItem.value = undefined
+  equipmentHistory.value = []
+  equipment.value = { area: 'forge' }
   homeTool.value = undefined
   tab.value = '洞府'
 }
@@ -284,6 +341,7 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
     <header class="cult-header">
       <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><h1 id="cultivation-title">灵宠修仙</h1></div>
       <nav v-if="mounted && game.state && game.catalog" class="abode-links" aria-label="洞府">
+        <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'shop' })">积分坊市</button>
         <button v-if="game.state.artifacts && game.catalog.artifacts" type="button" aria-haspopup="dialog" @click="openArtifact('bottle')">洞府神器</button>
         <button type="button" aria-haspopup="dialog" @click="openHomeTool('渡劫调息')">渡劫调息</button>
         <button type="button" aria-haspopup="dialog" title="挂画、灵宠与灵圃" @click="openHomeTool('洞府事务')">洞府事务</button>
@@ -309,7 +367,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               <p v-else-if="game.state.formation?.mode === 'meditate'">洞府打坐中</p>
               <p v-else-if="game.state.world.companion">{{ game.state.world.companion.name }}在洞府陪伴你</p>
               <p v-else-if="game.state.world.companion === null">独自修行</p>
-              <div v-if="(trip && (game.state.hunting || trip.elapsedMs)) || (boss?.hp && boss.autoBattle !== undefined)" class="abode-dispatch" aria-label="外出历练状态">
+              <div class="abode-dispatch" aria-label="人物与历练">
+                <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'gear' })">人物装备</button>
                 <button v-if="trip && (game.state.hunting || trip.elapsedMs)" type="button" aria-haspopup="dialog" @click="openMap(trip.region, undefined, 'explore')">
                   {{ tripRegion?.name }} · {{ game.state.hunting ? '历练中' : '已暂停' }}
                 </button>
@@ -336,8 +395,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
           </div>
         </section>
         <nav class="cult-nav" aria-label="修仙玩法">
-          <button v-for="place in destinations" :key="place.name" type="button" aria-haspopup="dialog" :aria-current="tab === place.name ? 'page' : undefined"
-            :title="place.hint" :class="{ 'scenic-door': 'scene' in place }" @click="tab = place.name">
+          <button v-for="place in destinations" :key="place.name" type="button" aria-haspopup="dialog" :aria-current="workspace === place.name ? 'page' : undefined"
+            :title="place.hint" :class="{ 'scenic-door': 'scene' in place }" @click="place.name === '炼器坊' ? enterWorkshop({ area: 'forge' }) : tab = place.name">
             <span class="abode-door-art"><img :src="'/images/cultivation/' + place.art + '.webp'" alt="" width="96" height="80"></span>
             <span>{{ place.name }}</span>
           </button>
@@ -347,8 +406,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
       <dialog ref="dialog" class="cult-workspace" :class="{ 'artifact-workspace': workspace === '洞府神器' }" aria-labelledby="cult-workspace-title" @cancel.prevent="goHome">
         <template v-if="workspace">
           <header class="workspace-head">
+            <button v-if="previousWorkshop && (tab === '炼器坊' || workspace === '洞府神器')" class="workshop-back" type="button" @click="backToWorkshop">返回{{ previousWorkshop }}</button>
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspace }}</h2>
-            <div v-if="workspace === '洞府神器' || workspace === '炼器坊'" ref="workspaceTabsHost" class="workspace-tabs-host"></div>
+            <div v-if="workspace === '洞府神器'" ref="workspaceTabsHost" class="workspace-tabs-host"></div>
             <small v-else class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
@@ -397,8 +457,9 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               @artifact="openArtifact('bottle')"
               :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
-            <EquipmentPanel v-else-if="tab === '炼器坊'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-item="fittingItem"
-              :tabs-host="workspaceTabsHost" @command="game.submit" @draw="id => openArtifact(id)" />
+            <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
+              :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
+              @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               @artifact="r => openArtifact('mirror', r)"
