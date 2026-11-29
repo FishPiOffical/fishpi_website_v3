@@ -5,6 +5,9 @@ type Stack = CultivationState['inventory'][number]
 interface InventoryPillView {
   name: string
   fullName: string
+  realmLabel: string
+  gradeLabel: string
+  gradeEffect: string
   benefit: string
   reason: string
   usable: boolean
@@ -23,6 +26,7 @@ export function inventoryPillName(catalog: CultivationCatalog, stack: Stack) {
 }
 
 export const protectionRule = '普通护劫丹与紫霄护劫丹每次只能选一枚。除首次筑基外，前三次渡劫最高 95%，第四次必成并保留丹药。'
+const firstEntryEffect = '首次筑基成功率为 100%。'
 const pillNotes: Record<string, string | undefined> = {
   qi: '本境门槛指修满当前整个大境界所需的修为。快升一层时可用来补差额，实际所得受剩余修为和丹药额度限制。',
   spirit: '打坐时药效也会暂停，下次巡猎接着算。已有一枚生效时，须等药效结束才能再服。',
@@ -47,7 +51,7 @@ export function cultivationPillSections(catalog: CultivationCatalog, pill: strin
     return [
       { title: '用途', rows: [{ text: '炼气大圆满后，在行囊服用一枚筑基丹即可开启突破。' }] },
       { title: '品级药效', rows: [{ label: grade === undefined ? undefined : catalog.grades[grade], grade,
-        text: '首次筑基固定成功，各品都是 100%，下品即可开启。' }] },
+        text: firstEntryEffect + '下品即可开启。' }] },
       ...origin,
     ]
   }
@@ -70,16 +74,22 @@ export function cultivationPillSections(catalog: CultivationCatalog, pill: strin
 
 export function inventoryPill(catalog: CultivationCatalog, player: CultivationState, stack: Stack): InventoryPillView {
   const recipe = catalog.pills.find(row => row.id === stack.pill)
+  const name = cultivationPillName(catalog, stack.pill, stack.realm)
+  const realm = catalog.realms.find(row => row.id === stack.realm)
+  const realmLabel = realm ? realm.name + '阶' : '境阶 ' + stack.realm
+  const gradeLabel = catalog.grades[stack.grade] ?? '品质 ' + stack.grade
   const result = {
-    name: cultivationPillName(catalog, stack.pill, stack.realm),
-    fullName: inventoryPillName(catalog, stack),
+    name, realmLabel, gradeLabel,
+    fullName: [name, realmLabel, gradeLabel].join(' · '),
+    gradeEffect: recipe && catalog.grades[stack.grade]
+      ? (stack.pill === 'entry' && stack.realm === 0 ? firstEntryEffect : recipe.effectLabels[stack.grade] || '')
+      : '',
     benefit: '', reason: '', usable: false,
   }
   if (!recipe || !catalog.grades[stack.grade]) return { ...result, reason: '当前目录未提供这颗丹药的服用资料。' }
   if (stack.quantity <= 0) return { ...result, reason: '行囊里已没有这颗丹药。' }
   // A preview only belongs to the current realm, even if an older stack has the same pill and grade.
   if (stack.realm !== player.realm) {
-    const realm = catalog.realms.find(row => row.id === stack.realm)
     return { ...result, reason: realm ? '这颗丹药仅适用于' + realm.name + '境。' : '这颗丹药的境阶与当前境界不同。' }
   }
   if (stack.pill === 'guard' || stack.pill === 'violet') {

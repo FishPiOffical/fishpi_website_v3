@@ -9,11 +9,13 @@ const Panel = (await import(await inventoryPanelModule())).default
 const Hint = (await import(await moduleFrom('src/components/cultivation/CultivationItemHint.vue'))).default
 const grades = ['下品', '中品', '上品', '极品']
 const realm = (id, name, herbName, beastName, entryName) => ({ id, name, herbName, beastName, entryName, threshold: 1600000 })
-const recipe = (id, name, description) => ({ id, name, description, effectLabels: grades.map(() => description) })
+const recipe = (id, name, description, effectLabels = grades.map(() => description)) => ({ id, name, description, effectLabels })
+const qiEffects = [0.25, 0.5, 0.75, 1].map(rate => '增加本境门槛的 ' + rate + '% 修为')
+const spiritEffects = [0.6, 1.2, 1.8, 2.4].map(rate => '八个有效巡猎小时合计增加本境门槛的 ' + rate + '% 修为')
 const catalog = {
   realms: [realm(0, '炼气', '青节竹髓', '青狼牙', '筑基丹'), realm(1, '筑基', '卧云芝', '云纹灵骨', '结金丹')],
-  pills: [recipe('qi', '聚气丹', '立即补充本境修为'), recipe('guard', '护劫丹', '渡劫时提高成功率'), recipe('entry', '引境丹', '开启本关大突破'),
-    recipe('spirit', '聚灵丹', '8 个有效巡猎小时内逐步补修为')],
+  pills: [recipe('qi', '聚气丹', '立即补充本境修为', qiEffects), recipe('guard', '护劫丹', '渡劫时提高成功率'), recipe('entry', '引境丹', '开启本关大突破'),
+    recipe('spirit', '聚灵丹', '8 个有效巡猎小时内逐步补修为', spiritEffects)],
   grades, catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'], odds: [[80,18,2,0],[0,82,16,2],[0,0,85,15],[0,0,0,100]],
   world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }] },
 }
@@ -37,6 +39,12 @@ const pill = key => main.querySelector('button[data-stock-key="' + key + '"]')
 const selected = () => main.querySelector('article[id^="cultivation-stock-"]')
 const button = (name, scope = main) => [...scope.querySelectorAll('button')].find(b => b.textContent.trim() === name)
 const confirm = () => button('确认服用')
+async function hintFor(el) {
+  el.getClientRects = () => el.isConnected ? [el.getBoundingClientRect()] : []
+  el.focus()
+  await nextTick()
+  return document.querySelector('[role=tooltip]').textContent
+}
 async function click(el) {
   assert.ok(el, '操作目标在 DOM 中')
   el.click()
@@ -66,16 +74,11 @@ try {
   assert.match(bone.textContent, /27/)
   assert.ok(materials().some(el => el.textContent.includes('精制药引') && el.textContent.includes('9')))
   assert.ok(materials().some(el => el.textContent.includes('旧主材') && el.textContent.includes('5')))
-  bone.getClientRects = () => bone.isConnected ? [bone.getBoundingClientRect()] : []
-  bone.focus()
-  await nextTick()
-  assert.match(document.querySelector('[role=tooltip]').textContent, /炼丹/)
+  assert.match(await hintFor(bone), /炼丹/)
   assert.equal(selected(), null)
   const currentQi = pill('1-qi-3')
-  currentQi.getClientRects = () => currentQi.isConnected ? [currentQi.getBoundingClientRect()] : []
-  currentQi.focus()
-  await nextTick()
-  assert.ok(document.querySelector('[role=tooltip]').textContent.includes(preview.detail), '悬浮介绍给出这颗丹实际能补的修为')
+  const qiHint = await hintFor(currentQi)
+  assert.ok(qiHint.includes(preview.detail), '悬浮介绍给出这颗丹实际能补的修为')
   assert.equal(selected(), null, '查看悬浮药效不会打开服用确认')
   await click(pill('1-qi-3'))
   assert.match(selected().textContent, /0\.12%/, '确认区使用当前药效快照，不用丹方标称上限')
@@ -106,8 +109,10 @@ try {
   await chooseRealm('0')
   assert.equal(pill('1-qi-3'), null)
   assert.ok(materials().every(el => !el.textContent.includes('云纹灵骨')))
-  const oldRealmHint = pill('0-qi-3').getAttribute('aria-description')
-  assert.match(oldRealmHint, /炼气/)
+  assert.match(pill('0-qi-3').textContent, /聚气丹.*炼气阶.*极品/s)
+  const oldRealmHint = await hintFor(pill('0-qi-3'))
+  assert.match(oldRealmHint, /仅适用于炼气境/)
+  assert.ok(oldRealmHint.includes(qiEffects[3]), '旧境丹药仍说明这一品的药效')
   assert.doesNotMatch(oldRealmHint, /0\.03%/, '旧境丹药的介绍不能显示本境的服用收益')
   await click(pill('0-qi-3'))
   assert.ok(!confirm() || confirm().disabled, '旧境的同品丹不能套用本境预览')
@@ -138,12 +143,21 @@ try {
   const spirit = { ...preview, pill: 'spirit', actual: 1600, detail: '8 个有效巡猎小时内预计共补本境修为 0.1%' }
   player.value.previews = [spirit]
   await chooseRealm('1')
+  const spiritStack = pill('1-spirit-3')
+  assert.match(spiritStack.textContent, /聚灵丹.*筑基阶.*极品/s)
+  const spiritHint = await hintFor(spiritStack)
+  assert.match(spiritHint, /聚灵丹.*筑基阶.*极品/s)
+  assert.equal(spiritHint.split(spirit.detail).length - 1, 1, '聚灵丹只显示一次当次服用收益')
+  assert.doesNotMatch(spiritHint, /2\.4%|品级药效|用途|使用条件|同品对照|聚气丹/, '行囊不重复丹房的目录和同品对照')
   await click(pill('1-spirit-3'))
   assert.ok(selected().textContent.includes(spirit.detail), '药效取服用预览中的实际比例')
   assert.doesNotMatch(selected().textContent, /立即|2\.4%/)
   player.value.previews = [{ ...spirit, actual: 0, usable: false, reason: '本境丹药额度已用尽' }]
   await nextTick()
-  assert.match(pill('1-spirit-3').getAttribute('aria-description'), /本境丹药额度已用尽/)
+  const blockedSpirit = await hintFor(pill('1-spirit-3'))
+  assert.match(blockedSpirit, /本境丹药额度已用尽/)
+  assert.ok(blockedSpirit.includes(spiritEffects[3]), '不能服用时仍可查看当前品级的目录药效')
+  assert.doesNotMatch(blockedSpirit, /0\.1%|1\.8%|聚气丹/, '不展示失效的预览或其他品级的药效')
   await click(pill('1-spirit-3'))
   assert.ok(confirm().disabled)
   assert.match(selected().textContent, /本境丹药额度已用尽/)

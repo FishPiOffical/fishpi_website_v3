@@ -251,10 +251,14 @@ async function independentPieces() {
   const pieces = () => [...document.querySelectorAll('[aria-label="同名成品"] button')]
   const current = () => pieces().find(el => el.getAttribute('aria-pressed') === 'true')
   assert.match(current().textContent, /原有成品.*在穿/)
+  assert.equal(tile(sword.name).querySelector('.gear-caption').textContent, '青竹飞剑 · 筑基阶')
   await click(pieces()[1])
   assert.match(current().textContent, /上品.*12%.*连击/)
+  assert.equal(tile(sword.name).querySelector('.gear-caption').textContent, '青竹飞剑 · 炼气阶 · 上品')
+  assert.match(tile(sword.name).textContent, /已拥有$/, '预览同名的第二把武器按实际选中的成品显示状态')
   checkPieceHint(current(), second)
   const wornSlot = () => document.querySelector('.gear-socket[data-slot=weapon]')
+  assert.equal(wornSlot().getAttribute('aria-label'), '主手 · 青竹飞剑 · 筑基阶')
   assert.match(hintGroup(hintSections(wornSlot()), '器纹').map(rowText).join(' '), /破锋.*每三击追加伤害/,
     '预览第二把时，身上穿的旧成品仍显示已刻的纹')
   const oldGroups = hintSections(wornSlot())
@@ -265,6 +269,8 @@ async function independentPieces() {
   player.gear.equippedInstances.weapon = second.instanceId
   await save()
   assert.match(current().textContent, /12%.*在穿/)
+  assert.match(tile(sword.name).textContent, /已装备$/)
+  assert.equal(wornSlot().getAttribute('aria-label'), '主手 · 青竹飞剑 · 炼气阶 · 上品')
   checkPieceHint(wornSlot(), second)
   visit('forge', second.instanceId); await nextTick()
   await pressTwice('重铸筑基阶青竹飞剑', { action: 'gear-reforge', item: second.instanceId, realm: 1 })
@@ -274,6 +280,7 @@ async function independentPieces() {
   const selectedArt = () => document.querySelector('.blueprint-art')
   checkPieceHint(selectedArt(), second)
   await click(button('炼制新件'))
+  assert.equal(tile(sword.name).querySelector('.gear-caption').textContent, '青竹飞剑', '图纸不借用已拥有成品的境阶或品质')
   checkBlueprintHint(tile(sword.name))
   checkBlueprintHint(selectedArt())
   await checkForgeDetails()

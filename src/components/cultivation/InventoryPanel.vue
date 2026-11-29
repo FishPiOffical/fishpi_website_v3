@@ -4,7 +4,7 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
-import { cultivationPillSections, inventoryPill } from './inventoryPill'
+import { inventoryPill } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
 import { materialHintSections, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
 
@@ -18,7 +18,6 @@ type PillInfo = ReturnType<typeof inventoryPill>
 type Material = { kind: MaterialKind; name: string; realm: number; quantity: number; grade?: number }
 const keyOf = (stack: Stack) => [stack.realm, stack.pill, stack.grade].join('-')
 const realmName = (realm: number) => props.catalog.realms.find(r => r.id === realm)?.name ?? '境阶 ' + realm
-const qualityName = (grade: number) => props.catalog.grades[grade] ?? '品质 ' + grade
 const filter = ref<number | 'all'>('all')
 const pillPage = ref(1), materialPage = ref(1)
 const pillsPerPage = 8, materialsPerPage = 6
@@ -60,10 +59,8 @@ watch(materialPages, count => { materialPage.value = Math.max(1, Math.min(materi
 const visiblePills = computed(() => pills.value.slice((pillPage.value - 1) * pillsPerPage, pillPage.value * pillsPerPage)
   .map(item => {
     const info = inventoryPill(props.catalog, props.player, item)
-    const sections = cultivationPillSections(props.catalog, item.pill, item.realm, item.grade)
-    if (info.benefit) sections.push({ title: '本次药效', rows: [{ text: info.benefit }] })
-    if (info.reason) sections.push({ title: info.benefit ? '服用方式' : '当前状态', rows: [{ text: info.reason }] })
-    return { item, info, key: keyOf(item), hint: itemHintAttributes(sections) }
+    const hint = info.benefit || [info.gradeEffect, info.reason].filter(Boolean).join('\n')
+    return { item, info, key: keyOf(item), hint }
   }))
 const visibleMaterials = computed(() => materials.value.slice((materialPage.value - 1) * materialsPerPage, materialPage.value * materialsPerPage))
 
@@ -156,11 +153,11 @@ function confirmUse() {
         <div v-if="pills.length" class="pack-pills" data-hint-group>
           <button v-for="{ item, key, info, hint } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
             :data-stock-key="key" :data-item-name="info.fullName"
-            v-bind="hint" data-dismiss-hint
+            :aria-description="hint" data-dismiss-hint
             :aria-pressed="key === picked?.key" @click="inspect(item)">
-            <span class="pill-figure"><PillIcon :pill="item.pill" :grade="item.grade" /></span>
-            <b class="stock-count">×{{ item.quantity.toLocaleString('zh-CN') }}</b>
-            <strong>{{ info.name }}</strong><small>{{ realmName(item.realm) }} · {{ qualityName(item.grade) }}</small>
+            <PillIcon :pill="item.pill" :grade="item.grade" />
+            <span class="stock-label"><strong>{{ info.name }}</strong> <small>{{ info.realmLabel }}</small></span>
+            <span class="stock-meta"><small>{{ info.gradeLabel }}</small> <b>×{{ item.quantity.toLocaleString('zh-CN') }}</b></span>
           </button>
         </div>
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有丹药。' : '这一境阶没有丹药。' }} <button type="button" @click="emit('alchemy')">去丹房</button></p>
@@ -212,13 +209,16 @@ function confirmUse() {
 .pack-shelves h2 { margin: 0; font: 650 1.17rem/1.45 var(--cult-display); color: var(--cult-ink); }
 .pack-shelves header small { margin: 0; }
 .material-shelf { padding-inline-start: clamp(.65rem, 1.7cqi, 1.15rem); border-inline-start: 1px solid var(--cult-line); }
-.pack-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .38rem; }
-.pack-pills button { position: relative; min-width: 0; display: grid; justify-items: center; align-content: start; gap: .18rem; padding: .3rem .1rem .4rem; border-color: var(--cult-line); background: var(--fp-surface-subtle); }
+.pack-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem; }
+.pack-pills button { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: .18rem .4rem; padding: .42rem .5rem; text-align: start; border-color: var(--cult-line); background: var(--fp-surface-subtle); --pill-size: clamp(2rem, 4.4cqi, 2.75rem); }
 .pack-pills button[aria-pressed=true] { background: var(--fp-primary-soft); border-color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); }
-.pill-figure { display: grid; place-items: center; --pill-size: clamp(2.65rem, 6.75cqi, 4rem); min-height: var(--pill-size); }
+.pack-pills .pill-icon { grid-row: 1 / 3; align-self: center; }
+.stock-label, .stock-meta { grid-column: 2; display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .35rem; }
+.stock-label small { white-space: nowrap; }
+.stock-meta { justify-content: space-between; }
 .pack-pills strong, .pack-materials strong { font: 650 .94rem/1.3 var(--cult-display); color: var(--cult-ink); overflow-wrap: anywhere; }
 .pack-pills small, .pack-materials small { margin: 0; font-size: .76rem; line-height: 1.3; color: var(--cult-reading); }
-.pack-pills .stock-count { justify-self: end; padding-inline: .25rem; margin-top: -.65rem; z-index: 1; max-width: 100%; overflow-wrap: anywhere; font-size: .76rem; line-height: 1.15; color: var(--cult-ink); background: var(--cult-paper); border-radius: .25rem; }
+.stock-meta b { overflow-wrap: anywhere; font-size: .76rem; line-height: 1.3; color: var(--cult-ink); }
 .pack-materials { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem .55rem; }
 .pack-materials li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .35rem; align-items: center; padding: .25rem .15rem; border-bottom: 1px solid var(--cult-line); --material-size: 2.05rem; }
 .pack-materials li > img { grid-row: 1 / 3; }
