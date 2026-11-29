@@ -6,9 +6,9 @@ const { window } = new JSDOM('<dialog open><main id="app"></main><div id="hints"
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'MutationObserver', 'AbortController', 'innerWidth', 'innerHeight']) {
   globalThis[key] = window[key]
 }
-const { createApp, h, nextTick, ref } = await import('vue')
+const { createApp, h, nextTick, reactive, ref } = await import('vue')
 const file = name => 'src/components/cultivation/' + name
-const material = { './materialDescription': await moduleFrom(file('materialDescription.ts')) }
+const material = { './materialDescription': await moduleFrom(file('materialDescription.ts')), './WorkshopTabs.vue': await moduleFrom(file('WorkshopTabs.vue')) }
 const Guild = (await import(await moduleFrom(file('GuildPanel.vue'), material))).default
 const Hint = (await import(await moduleFrom(file('CultivationItemHint.vue')))).default
 const themes = [
@@ -21,7 +21,7 @@ const realms = [
   { id: 1, name: '筑基', herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 },
   { id: 2, name: '结丹', herbName: '赤霞果', beastName: '火狐尾', stoneRate: 400 },
 ]
-const catalog = { realms, world: { themes, regions: ['青竹谷', '云栖山', '赤霞岭'].map((name, id) => ({ id, name })) } }
+const catalog = reactive({ realms, world: { themes, regions: ['青竹谷', '云栖山', '赤霞岭'].map((name, id) => ({ id, name })) } })
 const guild = { id: '90172', name: '望海', theme: 1, members: 3 }
 const old = { realm: 0, theme: 0, name: '旧名青叶丹' }
 const player = ref({
@@ -29,8 +29,8 @@ const player = ref({
   materials: realms.map(({ id }) => ({ realm: id, herb: 47, beast: 23, legacyMain: 1 })),
   world: { guild, guilds: [guild], collection: [old] },
 })
-const locked = ref(false), writes = []
-const app = createApp(() => h(Guild, { player: player.value, catalog, locked: locked.value, onCommand: input => writes.push(input) }))
+const locked = ref(false), writes = [], trips = []
+const app = createApp(() => h(Guild, { player: player.value, catalog, locked: locked.value, onCommand: input => writes.push(input), onShowRegion: id => trips.push(id) }))
 app.mount('#app')
 const hints = createApp(() => h(Hint, { host: document.getElementById('app') }))
 hints.mount('#hints')
@@ -72,7 +72,7 @@ try {
   const recipe = id => recipes().querySelector('[data-item-name="' + themes[id].recipe + '"]')
   const craft = () => button('炼制宗门收藏')
   assert.match(panel.textContent, /望海/)
-  assert.match(shelf().textContent, /旧名青叶丹/, '即使已换门派，首屏也能看到本人收藏中的原名')
+  assert.equal(shelf(), null, '入宗后先看丹坊')
   assert.equal(recipes().querySelectorAll('button[data-item-name]').length, themes.length)
   assert.equal(recipe(1).getAttribute('aria-pressed'), 'true')
   assert.doesNotMatch(recipes().textContent, /卧云芝/, '用料弹出后再读')
@@ -82,15 +82,21 @@ try {
   assert.match(detail, /卧云芝/)
   assert.match(detail, /云纹灵骨/)
   assert.match(detail, /4,?600/, '炉费按目录下发的丹方倍率和所选境阶计算')
+  await click(button('去云栖山备料'))
+  assert.deepEqual(trips, [1])
+  assert.deepEqual(writes, [], '查看物产不开始巡猎、不扣材料')
+  await click(button('藏阁'))
+  assert.match(shelf().textContent, /旧名青叶丹/, '即使已换门派，仍能看到本人收藏中的原名')
   const oldItem = shelf().querySelector('li[data-item-name]')
   const oldDetail = await showHint(oldItem, true)
   assert.match(oldDetail, /旧名青叶丹/)
   assert.match(oldDetail, /百草堂/)
   assert.match(oldDetail, /炼气/)
 
-  const realm = panel.querySelector('select[name=realm]')
-  assert.equal(realm.value, '1')
-  assert.deepEqual([...realm.options].map(option => option.value), ['0', '1'], '只提供已解锁的收藏境阶')
+  await click(panel.querySelector('[aria-label="筑基阶沧浪凝珠丹，查看丹方"]'))
+  const chooseRealm = value => click(panel.querySelector('.realm-picker input[value="' + value + '"]'))
+  assert.equal(panel.querySelector('.realm-picker input:checked').value, '1')
+  assert.deepEqual([...panel.querySelectorAll('.realm-picker input')].map(option => option.value), ['0', '1'], '只提供已解锁的收藏境阶')
   await click(craft())
   assert.deepEqual(writes, [], '旧主材不足以填补两份缺口')
   player.value.materials[1].legacyMain = 2
@@ -103,9 +109,9 @@ try {
   await click(recipe(2))
   assert.ok(!craft() || craft().disabled, '查看其他主题丹方不会切换宗门或取得炼制权限')
   await click(recipe(1))
-  await fill(realm, '0')
+  await chooseRealm('0')
   assert.match(await showHint(recipe(1), true), /青节竹髓/)
-  await fill(realm, '1')
+  await chooseRealm('1')
   locked.value = true
   await nextTick()
   await click(craft())
@@ -114,14 +120,18 @@ try {
   await nextTick()
   await click(craft())
   assert.deepEqual(writes, [{ action: 'guild-craft', realm: 1 }])
+  await click(button('藏阁'))
   assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 1, '实际状态回读前不提前发收藏')
   player.value.world.collection.push({ realm: 1, theme: 1, name: themes[1].recipe })
   await nextTick()
   assert.match(shelf().textContent, /沧浪凝珠丹/)
+  assert.equal(panel.querySelector('[aria-label="筑基阶沧浪凝珠丹，查看丹方"]'), null, '回读后已收录的境阶从缺藏清单移除')
+  await click(button('丹坊'))
   assert.ok(button('本境已收藏').disabled)
   await click(button('本境已收藏'))
   assert.equal(writes.length, 1)
 
+  await click(button('宗务'))
   await click(button('退出宗门'))
   assert.equal(writes.length, 1, '退出需要明确确认')
   const beforeLastMember = button('确认退出')
@@ -137,6 +147,7 @@ try {
   assert.deepEqual(writes.pop(), { action: 'guild-leave', guildId: guild.id, confirmDissolve: true })
   player.value.world.guild = null
   await nextTick()
+  await click(button('藏阁'))
   assert.match(shelf().textContent, /旧名青叶丹/)
   assert.match(shelf().textContent, /沧浪凝珠丹/)
   assert.ok(!craft() || craft().disabled, '离开宗门后能看旧藏，不能再用原宗门炼制')
@@ -152,6 +163,10 @@ try {
   await nextTick()
   assert.match(shelf().textContent, /旧名青叶丹/, '回读后只剩一页时位置随当前收藏调整')
 
+  await click(button('宗务'))
+  assert.ok(button('创建宗门').disabled)
+  await click(button('创建宗门'))
+  assert.equal(panel.querySelector('input[name=guildName]'), null)
   await click(button('加入宗门'))
   await fill(panel.querySelector('input[name=guildId]'), '12345678901234567890')
   await click(button('按号加入'))
@@ -161,15 +176,23 @@ try {
   assert.deepEqual(writes.pop(), { action: 'guild-join', guildId: '85001' })
   await click(button('加入'))
   assert.deepEqual(writes.pop(), { action: 'guild-join', guildId: guild.id })
-  await click(button('返回丹坊'))
+  await click(button('返回宗务'))
+  player.value.realm = 2
+  // 新目录使用服务端门槛；旧目录沿用首版的结丹开放规则。
+  catalog.world.guildCreateRealm = 3
+  await nextTick()
+  assert.ok(button('创建宗门').disabled)
+  catalog.world.guildCreateRealm = 2
+  await nextTick()
   await click(button('创建宗门'))
   await fill(panel.querySelector('input[name=guildName]'), '云水')
   await fill(panel.querySelector('select[name=theme]'), '2')
-  await click(button('返回丹坊'))
+  await click(button('藏阁'))
   player.value.world.collection = []
   await nextTick()
   assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 0)
   assert.match(shelf().textContent, /还没有|尚无|暂无|尚未/)
+  await click(button('宗务'))
   await click(button('创建宗门'))
   assert.equal(panel.querySelector('input[name=guildName]').value, '云水', '查看收藏后保留建宗草稿')
   assert.equal(panel.querySelector('select[name=theme]').value, '2')
@@ -183,6 +206,7 @@ try {
   await nextTick()
   assert.match(panel.textContent, /望海/)
   assert.ok(!button('加入宗门') && !craft(), '目录未识别的主题仍属于已加入的宗门')
+  await click(button('藏阁'))
   assert.match(shelf().textContent, /旧藏残卷/)
   assert.equal(shelf().querySelector('img'), null, '未识别的旧藏保留原名，不借用其他主题的图')
   assert.match(shelf().querySelector('li').getAttribute('aria-description'), /目录未提供/)
@@ -192,4 +216,4 @@ try {
   app.unmount()
   window.close()
 }
-console.log('PASS 宗门丹方和旧藏首屏、悬停与键盘、跨境用料、同主题限炼、入宗创宗与确认退出')
+console.log('PASS 宗门丹坊、藏阁缺项选方、按图备料、结丹建宗、低境入宗与确认退宗')

@@ -27,6 +27,7 @@ export async function moduleFrom(file, aliases = {}) {
 export async function inventoryPanelModule() {
   const dir = 'src/components/cultivation/'
   return moduleFrom(dir + 'InventoryPanel.vue', {
+    './WorkshopTabs.vue': await moduleFrom(dir + 'WorkshopTabs.vue'),
     '@/components/FpPagination.vue': await moduleFrom('src/components/FpPagination.vue'),
     './PillIcon.vue': await moduleFrom(dir + 'PillIcon.vue', { './itemArt': await moduleFrom(dir + 'itemArt.ts') }),
     './MaterialIcon.vue': await moduleFrom(dir + 'MaterialIcon.vue'),

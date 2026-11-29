@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
+import WorkshopTabs from './WorkshopTabs.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number] }>()
 type Theme = CultivationCatalog['world']['themes'][number]
 type Collectible = CultivationState['world']['collection'][number]
 const world = computed(() => props.player.world)
@@ -12,14 +13,32 @@ const guild = computed(() => world.value.guild)
 const themes = computed(() => props.catalog.world.themes)
 const findTheme = (id?: number) => themes.value.find(t => t.id === id)
 const homeTheme = computed(() => findTheme(guild.value?.theme))
+const rooms = ['丹坊', '藏阁', '宗务'] as const
+const room = ref<typeof rooms[number]>(guild.value ? '丹坊' : '宗务')
 const panel = ref<'home' | 'join' | 'create' | 'leave'>('home')
 const inspected = ref<number>()
 const selected = computed(() => findTheme(inspected.value) ?? homeTheme.value ?? themes.value[0])
 const realms = computed(() => props.catalog.realms.filter(r => r.id <= props.player.realm))
+const realmGroup = useId()
+const recipeHeading = ref<HTMLElement>()
 const selectedRealm = ref<number>()
 const realm = computed(() => realms.value.find(r => r.id === selectedRealm.value) ?? realms.value.at(-1))
 const themeArt = (id: number) => Number.isInteger(id) && id >= 0 && id < 3 ? '/images/cultivation/guild-' + id + '.webp' : undefined
 const realmName = (id: number) => props.catalog.realms.find(r => r.id === id)?.name ?? '境阶 ' + id
+const createRealm = computed(() => props.catalog.world.guildCreateRealm ?? 2)
+const canCreate = computed(() => props.player.realm >= createRealm.value)
+const source = computed(() => props.catalog.world.regions.find(r => r.id === realm.value?.id))
+const targets = computed(() => themes.value.map(theme => ({
+  theme,
+  missing: realms.value.filter(r => !world.value.collection.some(item => item.theme === theme.id && item.realm === r.id)),
+})))
+async function openRecipe(t: Theme, id: number) {
+  inspected.value = t.id
+  selectedRealm.value = id
+  room.value = '丹坊'
+  await nextTick()
+  recipeHeading.value?.focus({ preventScroll: true })
+}
 const collectionPage = ref(0)
 const pageSize = 6
 const pages = computed(() => Math.ceil(world.value.collection.length / pageSize))
@@ -33,11 +52,14 @@ const createTheme = computed(() => findTheme(newTheme.value) ?? themes.value[0])
 const nameRule = /^[\p{Script=Han}A-Za-z0-9·]{2,12}$/u
 const idRule = /^[1-9][0-9]{0,18}$/
 watch(() => guild.value?.id, () => {
+  room.value = guild.value ? '丹坊' : '宗务'
   panel.value = 'home'
   inspected.value = undefined
   joinId.value = guildName.value = ''
   newTheme.value = undefined
 })
+watch(room, () => { panel.value = 'home' }, { flush: 'sync' })
+watch(canCreate, allowed => { if (!allowed && panel.value === 'create') panel.value = 'home' }, { flush: 'sync' })
 watch(() => guild.value?.members === 1, () => {
   if (panel.value === 'leave') panel.value = 'home'
 }, { flush: 'sync' })
@@ -87,14 +109,14 @@ const craftReason = computed(() => {
   return ''
 })
 function craft() {
-  if (!props.locked && !craftReason.value && realm.value) emit('command', { action: 'guild-craft', realm: realm.value.id })
+  if (room.value === '丹坊' && !props.locked && !craftReason.value && realm.value) emit('command', { action: 'guild-craft', realm: realm.value.id })
 }
 function join(id: string) {
-  if (!props.locked && !guild.value && idRule.test(id)) emit('command', { action: 'guild-join', guildId: id })
+  if (panel.value === 'join' && !props.locked && !guild.value && idRule.test(id)) emit('command', { action: 'guild-join', guildId: id })
 }
 function create() {
   const name = guildName.value.trim()
-  if (!props.locked && !guild.value && createTheme.value && nameRule.test(name)) emit('command', { action: 'guild-create', name, theme: createTheme.value.id })
+  if (panel.value === 'create' && !props.locked && !guild.value && canCreate.value && createTheme.value && nameRule.test(name)) emit('command', { action: 'guild-create', name, theme: createTheme.value.id })
 }
 function leave() {
   if (!props.locked && guild.value && panel.value === 'leave') {
@@ -105,30 +127,19 @@ function leave() {
 <template>
   <div class="guild-workspace">
     <header class="guild-banner">
-      <img src="/images/cultivation/furnace.webp" alt="" width="96" height="96">
+      <img :src="themeArt(homeTheme?.id ?? -1) ?? '/images/cultivation/furnace.webp'" alt="" width="96" height="96">
       <div class="guild-identity">
         <small>我的宗门</small>
         <h2>{{ guild?.name ?? '尚未加入宗门' }}</h2>
         <p v-if="guild">{{ homeTheme?.name ?? '主题 ' + guild.theme }} · {{ guild.members }} 名成员 · 宗门号 {{ guild.id }}</p>
       </div>
-      <div class="guild-actions">
-        <button v-if="panel !== 'home'" type="button" @click="panel = 'home'">返回丹坊</button>
-        <button v-else-if="guild" type="button" @click="panel = 'leave'">退出宗门</button>
-        <template v-else>
-          <button type="button" @click="panel = 'join'">加入宗门</button>
-          <button type="button" @click="panel = 'create'">创建宗门</button>
-        </template>
-      </div>
+      <span class="collection-count">个人收藏 <b>{{ world.collection.length }}</b> 件</span>
     </header>
-    <div v-if="panel === 'home'" class="guild-shelves">
+    <WorkshopTabs v-model="room" :options="rooms" label="宗门去处" />
+    <div v-if="room === '丹坊'" class="guild-shelves">
       <section aria-label="宗门丹方" class="recipe-shelf">
         <div class="shelf-heading">
           <h3>宗门丹方</h3>
-          <label v-if="realms.length" class="realm-picker">境阶
-            <select name="realm" :value="realm?.id" @change="selectedRealm = Number(($event.target as HTMLSelectElement).value)">
-              <option v-for="r in realms" :key="r.id" :value="r.id">{{ r.name }}</option>
-            </select>
-          </label>
         </div>
         <div class="recipe-icons" data-hint-group>
           <button v-for="t in themes" :key="t.id" type="button" :aria-pressed="selected?.id === t.id"
@@ -139,12 +150,23 @@ function leave() {
           </button>
         </div>
         <p v-if="!themes.length">当前目录未提供宗门丹方。</p>
-        <div v-if="selected" class="guild-dispatch">
+      </section>
+      <section v-if="selected" class="dispatch-shelf" aria-label="炼制收藏">
+        <div class="shelf-heading"><h3 ref="recipeHeading" tabindex="-1">{{ selected.recipe }}</h3><span>{{ selected.name }}</span></div>
+        <fieldset v-if="realms.length" class="realm-picker"><legend>炼制境阶</legend>
+          <label v-for="r in realms" :key="r.id"><input type="radio" :name="realmGroup" :value="r.id"
+            :checked="realm?.id === r.id" @change="selectedRealm = r.id"><span>{{ r.name }}</span></label>
+        </fieldset>
+        <div class="guild-dispatch">
           <button v-if="guild && homeTheme?.id === selected.id" type="button" class="cult-primary"
             :disabled="locked || !!craftReason" @click="craft">{{ owned ? '本境已收藏' : '炼制宗门收藏' }}</button>
           <small v-if="craftReason && craftReason !== '本境已收藏'">{{ craftReason }}</small>
+          <button v-if="craftReason === '用料不足' && source" type="button" @click="emit('show-region', source.id)">去{{ source.name }}备料</button>
+          <button v-if="!guild" type="button" @click="room = '宗务'; panel = 'join'">加入宗门</button>
         </div>
       </section>
+    </div>
+    <div v-else-if="room === '藏阁'" class="guild-shelves">
       <section aria-label="我的宗门收藏" class="collection-shelf">
         <div class="shelf-heading"><h3>我的宗门收藏</h3><span>{{ world.collection.length }} 件</span></div>
         <ul v-if="collection.length" class="collection-icons" data-hint-group>
@@ -162,7 +184,33 @@ function leave() {
           <button type="button" :disabled="page + 1 >= pages" @click="collectionPage = page + 1">下一页</button>
         </nav>
       </section>
+      <section class="dispatch-shelf" aria-label="各门收录进度">
+        <div class="shelf-heading"><h3>各门收录进度</h3></div>
+        <details v-for="{ theme, missing } in targets" :key="theme.id" name="guild-collection-theme" class="theme-progress">
+          <summary><img v-if="themeArt(theme.id)" :src="themeArt(theme.id)" alt="" width="28" height="28">
+            {{ theme.name }} <span>{{ realms.length - missing.length }} / {{ realms.length }} 境</span></summary>
+          <div v-if="missing.length" class="missing-realms"><small>未收录</small>
+            <button v-for="r in missing" :key="r.id" type="button" :aria-label="r.name + '阶' + theme.recipe + '，查看丹方'"
+              @click="openRecipe(theme, r.id)">{{ r.name }}</button>
+          </div>
+          <p v-else>已收齐当前开放境阶的{{ theme.recipe }}。</p>
+        </details>
+      </section>
     </div>
+    <section v-else-if="panel === 'home'" class="guild-business" aria-label="宗门事务">
+      <template v-if="guild">
+        <h3>成员事务</h3>
+        <button type="button" @click="panel = 'leave'">退出宗门</button>
+      </template>
+      <template v-else>
+        <h3>拜入山门</h3>
+        <div class="guild-actions">
+          <button type="button" class="cult-primary" @click="panel = 'join'">加入宗门</button>
+          <button type="button" :disabled="!canCreate" @click="panel = 'create'">创建宗门</button>
+          <small>{{ realmName(createRealm) }}境可建宗 · 当前{{ realmName(player.realm) }}</small>
+        </div>
+      </template>
+    </section>
     <section v-else-if="panel === 'join' && !guild" class="guild-business" aria-label="加入宗门">
       <form @submit.prevent="join(joinId.trim())">
         <label>宗门号<input v-model="joinId" name="guildId" inputmode="numeric" required></label>
@@ -176,14 +224,15 @@ function leave() {
       </ul>
       <p v-else>暂无可加入的宗门。</p>
     </section>
-    <section v-else-if="panel === 'create' && !guild" class="guild-business" aria-label="创建宗门">
+    <section v-else-if="panel === 'create' && !guild && canCreate" class="guild-business" aria-label="创建宗门">
       <form @submit.prevent="create">
-        <label>宗门名<input v-model="guildName" name="guildName" required placeholder="2 至 12 个汉字、字母、数字或 ·"></label>
+        <label>宗门名<input v-model="guildName" name="guildName" required aria-describedby="guild-name-rule"></label>
         <label>丹坊主题<select name="theme" :value="createTheme?.id" @change="newTheme = Number(($event.target as HTMLSelectElement).value)">
           <option v-for="t in themes" :key="t.id" :value="t.id">{{ t.name }} · {{ t.recipe }}</option>
         </select></label>
         <button type="submit" class="cult-primary" :disabled="locked || !nameRule.test(guildName.trim()) || !createTheme">创建</button>
       </form>
+      <small id="guild-name-rule">宗门名可用 2 至 12 个汉字、字母、数字或 ·。</small>
       <p v-if="createTheme" class="theme-preview" tabindex="0" :data-item-name="createTheme.recipe" :aria-description="recipeDetail(createTheme)">
         <img v-if="themeArt(createTheme.id)" :src="themeArt(createTheme.id)" alt="" width="48" height="48">{{ createTheme.recipe }}
       </p>
@@ -192,6 +241,7 @@ function leave() {
       <p>退出「{{ guild.name }}」后，已炼成的个人收藏会保留。<template v-if="guild.members === 1">你是最后一位成员，宗门将解散。</template></p>
       <button type="button" :disabled="locked" @click="leave">{{ guild.members === 1 ? '确认解散宗门' : '确认退出' }}</button>
     </section>
+    <button v-if="room === '宗务' && panel !== 'home'" class="guild-back" type="button" @click="panel = 'home'">返回宗务</button>
   </div>
 </template>
 <style scoped>
@@ -202,24 +252,35 @@ function leave() {
 .guild-identity small { margin: 0; color: #d5dec9; }
 .guild-identity h2 { margin: .05rem 0; font: 650 clamp(1.4rem, 3.2cqi, 2rem)/1.35 var(--cult-display); color: inherit; }
 .guild-identity p { margin: 0; font-size: .85rem; color: #dfe7d8; }
-.guild-actions { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: end; margin-inline-start: auto; }
-.guild-actions button { color: #f4efdc; background: transparent; border-color: #82998c; }
-.guild-actions button:focus-visible { outline-color: #f4efdc; }
+.guild-banner .collection-count { margin-inline-start: auto; white-space: nowrap; font-size: .85rem; }
+.guild-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.guild-workspace :deep(.cult-tab-strip) { margin-block-start: .45rem; border-bottom: 1px solid var(--cult-line); }
+.guild-back { margin-top: .75rem; }
 .guild-shelves { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(.85rem, 2.8cqi, 2rem); margin-block-start: 1rem; }
 .guild-shelves section { min-width: 0; }
-.collection-shelf { border-inline-start: 1px solid var(--cult-line); padding-inline-start: clamp(.85rem, 2.8cqi, 2rem); }
+.dispatch-shelf { border-inline-start: 1px solid var(--cult-line); padding-inline-start: clamp(.85rem, 2.8cqi, 2rem); }
 .shelf-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 2.25rem; margin-bottom: .65rem; }
 .shelf-heading h3 { margin: 0; color: var(--cult-ink); font: 650 1.16rem/1.4 var(--cult-display); }
 .shelf-heading > span, .shelf-pager { font-size: .85rem; font-variant-numeric: tabular-nums; }
-.shelf-heading .realm-picker { display: flex; align-items: center; gap: .35rem; margin: 0; font-size: .85rem; }
-.realm-picker select { padding: .28rem .4rem; }
+.realm-picker { display:flex; flex-wrap:wrap; gap:.25rem; min-width:0; margin:0; padding:0; border:0; }
+.realm-picker legend { padding:0; font-size:.8rem; }
+.realm-picker label { position:relative; margin:0; }
+.realm-picker input { position:absolute; width:1px; height:1px; padding:0; border:0; clip-path:inset(50%); }
+.realm-picker label span, .missing-realms button { padding:.25rem .42rem; font-size:.86rem; line-height:1.4; cursor:pointer; border-radius:.25rem; }
+.realm-picker input:checked + span { background:var(--fp-primary-soft); box-shadow:inset 0 -2px var(--cult-jade); color:var(--cult-ink); font-weight:650; }
+.realm-picker input:focus-visible + span { outline:2px solid var(--cult-jade); outline-offset:1px; }
+.theme-progress { border-bottom:1px solid var(--cult-line); }
+.theme-progress summary { cursor:pointer; padding-block:.25rem; }
+.theme-progress summary img { vertical-align:middle; }
+.theme-progress summary span { float:inline-end; font-variant-numeric:tabular-nums; font-size:.85rem; }
+.missing-realms { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding-block:.35rem; }
 .recipe-icons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
 .recipe-icons button { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: .18rem; padding: .4rem .15rem; border: 1px solid var(--cult-line); background: var(--fp-surface-subtle); }
 .recipe-icons [aria-pressed=true] { background: var(--fp-primary-soft); border-color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); }
 .recipe-icons img { width: clamp(3.2rem, 8cqi, 5.25rem); height: auto; }
 .recipe-icons strong { font: 650 1rem/1.35 var(--cult-display); color: var(--cult-ink); overflow-wrap: anywhere; }
 .recipe-icons small, .collection-icons small { font-size: .78rem; margin: 0; color: var(--cult-reading); }
-.guild-dispatch { display: flex; align-items: center; gap: .6rem; margin-top: .7rem; }
+.guild-dispatch { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .7rem; }
 .collection-icons, .guild-directory { list-style: none; margin: 0; padding: 0; }
 .collection-icons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .65rem; }
 .collection-icons li, .theme-preview { display: flex; align-items: center; gap: .45rem; padding: .3rem; overflow-wrap: anywhere; }
@@ -244,7 +305,7 @@ function leave() {
 }
 @container (max-width: 34rem) {
   .guild-shelves { grid-template-columns: minmax(0, 1fr); }
-  .collection-shelf { border: 0; padding: 0; }
+  .dispatch-shelf { border: 0; padding: 0; }
   .guild-banner { gap: .55rem; padding: .6rem; flex-wrap: wrap; }
 }
 </style>

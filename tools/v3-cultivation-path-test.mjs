@@ -94,7 +94,8 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
       render() { return h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/')) } }
   `),
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
-  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais, './FormationStone.vue': stone }),
+  '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais, './FormationStone.vue': stone,
+    './WorkshopTabs.vue': await load('WorkshopTabs') }),
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
   '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time, './JourneyPage.vue': journeyPage, './journeyPageDisplay': pageDisplay }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
@@ -540,7 +541,13 @@ try {
   const spiritDescription = '随巡猎逐步补充本境修为。'
   Object.assign(game.catalog.pills[1], { name: '聚灵丹', description: spiritDescription, effectLabels: spiritEffects })
   await nextTick()
-  for (const id of pillIds) {
+  async function chooseFamily(name) {
+    const target = [...document.querySelectorAll('.recipe-families button')].find(button => button.textContent === name)
+    await click(target)
+  }
+  assert.equal(document.querySelectorAll('.recipe-families button').length, 3)
+  for (const [index, id] of pillIds.entries()) {
+    await chooseFamily(index < 3 ? '修为' : index < 7 ? '渡劫' : '历练')
     await click(document.querySelector(`.recipe-shelf input[value="${id}"]`))
     const icons = [...document.querySelectorAll('.quality-result .pill-icon')]
     assert.deepEqual(icons.map(icon => icon.dataset.grade), ['0', '1', '2', '3'])
@@ -634,6 +641,7 @@ try {
   game.refining = false
   game.state.inventory = [row('entry', 3, 1)]
   await click([...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '丹房'))
+  await chooseFamily('修为')
   await click(document.querySelector('.recipe-shelf input[value=qi]'))
   await chooseCatalyst(0)
   assert.equal(document.querySelector('[aria-label="最近一炉"] button'), null, '消耗过的成品保持历史回执，不能指向已空库存')
@@ -683,8 +691,10 @@ try {
   await nextTick()
   await click(refine())
   assert.deepEqual(writes.at(-1), { action: 'refine', realm: 1, pill: 'spirit', grade: 0, recipe: 'regional' })
+  await chooseFamily('历练')
   await click(document.querySelector('.recipe-shelf input[value=mend]'))
   assert.equal(document.querySelector('select[aria-label="选择配方"]'), null)
+  await chooseFamily('修为')
   await click(document.querySelector('.recipe-shelf input[value=spirit]'))
   assert.equal(document.querySelector('select[aria-label="选择配方"]').value, '', '换丹后从当前丹方的原方报价开始')
   await click(refine())
@@ -845,13 +855,31 @@ try {
   assert.equal(document.querySelector('.formation-entry'), null, '旧服缺阵法目录时保留原洞府')
   game.state = player()
   const offer = { level: 1, realm: 0, percent: 3, cost: 1200, dailyGain: 125, unlocked: true }
-  game.catalog.formation = { dailyMs: 7200000, levels: [offer] }
+  const arrayLevels = [3,5,7,9,11,13,15,17,20].map((percent, i) => ({
+    percent, level: i + 1, realm: i, cost: [1200,4800,19200,50400,144000,384000,921600,2073600,4320000][i],
+  }))
+  game.catalog.formation = { dailyMs: 7200000, levels: arrayLevels }
+  game.state.daily = 50000
   game.state.formation = { level: 0, mode: 'idle', remainingMs: 0, percent: 0, next: { ...offer } }
   await nextTick()
   await click(document.querySelector('.formation-entry'))
   assert.match(dialog().textContent, /每天比现在多得\+125 修为/)
   assert.match(dialog().textContent, /还缺 600/)
   assert.ok(action('布置阵法').disabled)
+  const priorToOverview = writes.length
+  await click(action('九重加成'))
+  const tierRows = () => [...dialog().querySelectorAll('.formation-overview tbody tr')]
+  assert.equal(tierRows().length, 9)
+  assert.deepEqual(tierRows().map(row => row.cells[2].textContent), arrayLevels.map(row => '+' + row.percent + '%'))
+  assert.match(tierRows()[0].textContent, /一重\s*下一重.*炼气.*\+125.*1,200/s)
+  assert.match(tierRows()[8].textContent, /九重.*渡劫.*\+20%.*\+833.*4,320,000/s)
+  assert.equal(dialog().querySelector('.formation-overview .current'), null, '未布阵时不标记已有阵法')
+  game.catalog.formation.levels = []
+  await nextTick()
+  assert.match(dialog().textContent, /暂未提供各重加成/)
+  game.catalog.formation.levels = arrayLevels
+  await click(action('修行与升阵'))
+  assert.equal(writes.length, priorToOverview)
   game.state.stones = 1500
   await nextTick()
   assert.match(dialog().textContent, /升阵后剩余 300 灵石/)
@@ -920,6 +948,11 @@ try {
   assert.match(document.querySelector('.formation-entry').textContent, /一重聚灵阵今日余 1 小时 20 分钟/)
   assert.match(dialog().textContent, /修到筑基解锁/)
   assert.ok(action('升级阵法').disabled)
+  await click(action('九重加成'))
+  assert.equal(tierRows()[0].querySelector('small').textContent, '当前')
+  assert.equal(tierRows()[1].querySelector('small').textContent, '下一重')
+  assert.equal(tierRows()[1].cells[3].textContent, '+208', '总览展示相对无阵的加成，升阵预览则为相较当前的差额')
+  await click(action('修行与升阵'))
   await click(action('暂停打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: false })
   assert.equal(seated().length, 2, '暂停回执未确认前维持原坐姿')
@@ -940,9 +973,12 @@ try {
   assert.equal(auras().length, 0)
   await click(action('转为打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
-  game.state.formation.next = null
+  game.state.formation = { ...game.state.formation, level: 9, percent: 20, next: null }
   await nextTick()
   assert.match(dialog().textContent, /最高重/)
+  await click(action('九重加成'))
+  assert.equal(tierRows()[8].querySelector('small').textContent, '当前')
+  assert.doesNotMatch(dialog().textContent, /下一重/)
 } finally {
   app.unmount()
   window.close()

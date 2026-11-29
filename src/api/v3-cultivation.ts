@@ -248,7 +248,7 @@ const catalog = fields({
   rubbing: fields({ herb: number, beast: number, catalysts: number, plainFeeUnits: number, colorFeeUnits: number }),
   hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number,
     dewHours: optional(natural), gritHours: optional(natural) }),
-  world: fields({ regions: array(region), themes: array(theme), limits: fields(quotas), exploration: array(exploration),
+  world: fields({ regions: array(region), themes: array(theme), guildCreateRealm: optional(natural), limits: fields(quotas), exploration: array(exploration),
     normalFoodChance: number, eliteCatalystOdds: array(number), treasureBeast: number }),
 })
 

@@ -4,6 +4,7 @@ import { qualityNames, pathName } from './pathDetails'
 import { craftMaterialCost } from './materialDescription'
 
 export type EquipmentArea = 'forge' | 'gear' | 'wardrobe' | 'shop' | 'spar' | 'path'
+export type ForgeTask = 'craft' | 'reforge' | 'engrave'
 export const battleSlots = ['weapon', 'robe', 'relic', 'crown', 'bracer', 'boots'] as const
 export type BattleSlot = typeof battleSlots[number]
 export const slotNames = { weapon: '主手', robe: '法衣', relic: '本命法宝', crown: '发冠', bracer: '护腕', boots: '战靴', outfit: '时装', dye: '配色' } as const

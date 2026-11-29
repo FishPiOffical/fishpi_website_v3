@@ -4,6 +4,7 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
+import WorkshopTabs from './WorkshopTabs.vue'
 import { inventoryPill } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
 import { materialHintSections, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
@@ -13,7 +14,7 @@ const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
   stockRealm?: number; pill?: string; grade?: number
 }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; trial: []; alchemy: [] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; trial: []; alchemy: []; 'show-region': [region: number] }>()
 type Stack = CultivationState['inventory'][number]
 type PillInfo = ReturnType<typeof inventoryPill>
 type Material = { kind: MaterialKind; name: string; realm: number; quantity: number; grade?: number }
@@ -21,6 +22,8 @@ const keyOf = (stack: Stack) => [stack.realm, stack.pill, stack.grade].join('-')
 const realmName = (realm: number) => props.catalog.realms.find(r => r.id === realm)?.name ?? '境阶 ' + realm
 const filter = ref<number | 'all'>('all')
 const realmGroup = useId()
+const shelves = ['丹药', '材料'] as const
+const shelf = ref<typeof shelves[number]>('丹药')
 const pillPage = ref(1), materialPage = ref(1)
 const pillsPerPage = 8, materialsPerPage = 6
 const includesRealm = (realm: number) => filter.value === 'all' || realm === filter.value
@@ -58,6 +61,8 @@ const realmChoices = computed(() => {
   return [{ id: 'all' as const, name: '全部境阶' }, ...[...ids].sort((a, b) => a - b).map(id => ({ id, name: realmName(id) }))]
 })
 const materials = computed(() => allMaterials.value.filter(row => includesRealm(row.realm)))
+const shelfLabels = computed(() => ({ 丹药: '丹药 · ' + pills.value.length + ' 组', 材料: '材料 · ' + materials.value.length + ' 组' }))
+const materialRegion = computed(() => props.catalog.world.regions.find(r => r.id === (filter.value === 'all' ? props.player.realm : filter.value)))
 const pillPages = computed(() => Math.ceil(pills.value.length / pillsPerPage))
 const materialPages = computed(() => Math.ceil(materials.value.length / materialsPerPage))
 watch(pillPages, count => { pillPage.value = Math.max(1, Math.min(pillPage.value, count)) })
@@ -76,6 +81,7 @@ const visibleMaterials = computed(() => materials.value.slice((materialPage.valu
 
 const picked = ref<{ key: string; preview: PillInfo }>()
 const notice = ref('')
+watch(shelf, () => { picked.value = undefined; notice.value = '' }, { flush: 'sync' })
 const detail = ref<HTMLElement>()
 const active = computed(() => {
   const key = picked.value?.key
@@ -105,6 +111,8 @@ async function inspect(stack: Stack) {
 // Direct links from the trial or kiln open the specified stack.
 watch([() => props.stockRealm, () => props.pill, () => props.grade], ([realm, pill, grade]) => {
   if (realm === undefined) return
+  shelf.value = '丹药'
+  if (!includesRealm(realm)) changeFilter(realm)
   const index = pills.value.findIndex(s => s.realm === realm && s.pill === pill && s.grade === grade)
   const requested = pills.value[index]
   if (!requested) { picked.value = undefined; notice.value = '这组丹药已不在行囊中。'; return }
@@ -142,16 +150,7 @@ function confirmUse() {
 <template>
   <div class="inventory-workspace">
     <header class="pack-bar">
-      <fieldset class="realm-filter">
-        <legend>查看境阶</legend>
-        <div class="realm-choices">
-          <div v-for="realm in realmChoices" :key="realm.id" class="realm-choice">
-            <input :id="realmGroup + '-' + realm.id" type="radio" :name="realmGroup" :value="realm.id"
-              :checked="filter === realm.id" @change="changeFilter(realm.id)">
-            <label :for="realmGroup + '-' + realm.id">{{ realm.name }}<small v-if="realm.id === player.realm">本境</small></label>
-          </div>
-        </div>
-      </fieldset>
+      <WorkshopTabs v-model="shelf" :options="shelves" :names="shelfLabels" label="行囊分柜" />
       <div class="pack-wallet">
         <span tabindex="0" data-item-name="灵石" v-bind="itemHintAttributes(materialHintSections(catalog, 'stones', player.realm, undefined, player.stones))">
           <MaterialIcon kind="stones" />灵石 <b>{{ formatCultivationQuantity(player.stones) }}</b>
@@ -161,9 +160,18 @@ function confirmUse() {
         </span>
       </div>
     </header>
+    <fieldset class="realm-filter">
+      <legend>查看境阶</legend>
+      <div class="realm-choices">
+        <div v-for="realm in realmChoices" :key="realm.id" class="realm-choice">
+          <input :id="realmGroup + '-' + realm.id" type="radio" :name="realmGroup" :value="realm.id"
+            :checked="filter === realm.id" @change="changeFilter(realm.id)">
+          <label :for="realmGroup + '-' + realm.id">{{ realm.name }}<small v-if="realm.id === player.realm">本境</small></label>
+        </div>
+      </div>
+    </fieldset>
     <div class="pack-shelves">
-      <section aria-label="丹药库存" class="inventory-shelf">
-        <header><h2 id="cultivation-inventory" tabindex="-1">丹药</h2><small>{{ pills.length }} 组</small></header>
+      <section v-if="shelf === '丹药'" role="tabpanel" aria-label="丹药库存" id="cultivation-inventory" tabindex="-1" class="inventory-shelf">
         <div v-if="pills.length" class="pack-pills" data-hint-group>
           <button v-for="{ item, key, info, hint } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
             :data-stock-key="key" :data-item-name="info.name"
@@ -177,8 +185,7 @@ function confirmUse() {
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有丹药。' : '这一境阶没有丹药。' }} <button type="button" @click="emit('alchemy')">去丹房</button></p>
         <FpPagination v-if="pillPages > 1" label="丹药翻页" :page="pillPage" :page-count="pillPages" @change="changePillPage" />
       </section>
-      <section aria-label="材料库存" class="material-shelf">
-        <header><h2>材料</h2><small>{{ materials.length }} 组</small></header>
+      <section v-else role="tabpanel" aria-label="材料库存" class="material-shelf">
         <ul v-if="materials.length" class="pack-materials" data-hint-group>
           <li v-for="row in visibleMaterials" :key="[row.realm, row.kind, row.grade].join('-')" tabindex="0"
             :data-item-name="row.name" v-bind="itemHintAttributes(materialHintSections(catalog, row.kind, row.realm, row.grade, row.quantity))">
@@ -189,6 +196,10 @@ function confirmUse() {
         </ul>
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有材料。' : '这一境阶没有材料。' }}</p>
         <FpPagination v-if="materialPages > 1" label="材料翻页" :page="materialPage" :page-count="materialPages" @change="materialPage = $event" />
+        <div class="pack-destinations">
+          <button v-if="materialRegion" type="button" @click="emit('show-region', materialRegion.id)">查看{{ materialRegion.name }}掉落</button>
+          <button type="button" @click="emit('alchemy')">去丹房</button>
+        </div>
       </section>
     </div>
     <article v-if="active && current && picked" ref="detail" :id="'cultivation-stock-' + picked.key" class="pack-preview"
@@ -209,9 +220,9 @@ function confirmUse() {
 
 <style scoped>
 .inventory-workspace { container-type: inline-size; color: var(--cult-reading); }
-.pack-bar, .pack-wallet, .pack-wallet > span, .pack-shelves section > header { display: flex; align-items: center; }
+.pack-bar, .pack-wallet, .pack-wallet > span { display: flex; align-items: center; }
 .pack-bar { flex-wrap: wrap; justify-content: space-between; gap: .45rem .8rem; padding-block: .1rem .55rem; border-bottom: 1px solid var(--cult-line); }
-.realm-filter { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; }
+.realm-filter { min-width: 0; max-width: 100%; margin: .55rem 0; padding: 0; border: 0; }
 .realm-choices { display: flex; flex-wrap: wrap; gap: .22rem; }
 .realm-choice { position: relative; }
 .realm-filter legend, .realm-choice input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
@@ -227,13 +238,9 @@ function confirmUse() {
 @media (forced-colors: active) {
   .realm-choice input:checked + label { outline: 1px solid Highlight; outline-offset: -1px; text-decoration: underline; }
 }
-.pack-shelves { display: grid; grid-template-columns: 1.15fr 1fr; align-items: start; gap: clamp(.8rem, 2.5cqi, 1.65rem); margin-top: .8rem; }
+.pack-shelves { margin-top: .55rem; }
 .pack-shelves section { min-width: 0; }
-.pack-shelves section > header { justify-content: space-between; margin-bottom: .5rem; }
-.pack-shelves h2 { margin: 0; font: 650 1.17rem/1.45 var(--cult-display); color: var(--cult-ink); }
-.pack-shelves header small { margin: 0; }
-.material-shelf { padding-inline-start: clamp(.65rem, 1.7cqi, 1.15rem); border-inline-start: 1px solid var(--cult-line); }
-.pack-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem; }
+.pack-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .38rem; }
 .pack-pills button { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: .18rem .4rem; padding: .42rem .5rem; text-align: start; border-color: var(--cult-line); background: var(--fp-surface-subtle); --pill-size: clamp(2rem, 4.4cqi, 2.75rem); }
 .pack-pills button[aria-pressed=true] { background: var(--fp-primary-soft); border-color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); }
 .pack-pills .pill-icon { grid-row: 1 / 3; align-self: center; }
@@ -243,7 +250,7 @@ function confirmUse() {
 .pack-pills strong, .pack-materials strong { font: 650 .94rem/1.3 var(--cult-display); color: var(--cult-ink); overflow-wrap: anywhere; }
 .pack-pills small, .pack-materials small { margin: 0; font-size: .76rem; line-height: 1.3; color: var(--cult-reading); }
 .stock-meta b { overflow-wrap: anywhere; font-size: .76rem; line-height: 1.3; color: var(--cult-ink); }
-.pack-materials { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem .55rem; }
+.pack-materials { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,12rem), 1fr)); gap: .25rem .55rem; }
 .pack-materials li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .35rem; align-items: center; padding: .25rem .15rem; border-bottom: 1px solid var(--cult-line); --material-size: 2.05rem; }
 .pack-materials li > img { grid-row: 1 / 3; }
 .pack-materials li > span, .pack-materials li > b { grid-column: 2; }
@@ -260,14 +267,15 @@ function confirmUse() {
 .pack-preview:focus-visible { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
 .pack-actions { display: grid; justify-items: center; flex: none; gap: .2rem; }
 .pack-actions .pack-dismiss { color: var(--cult-reading); font-size: .8rem; }
+.pack-destinations { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: .7rem; }
+.pack-destinations button { padding: .3rem .55rem; font-size: .85rem; }
 @container (max-width: 45rem) {
-  .pack-shelves { grid-template-columns: 1.15fr 1fr; gap: .65rem; }
+  .pack-pills { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .pack-materials { gap: .18rem; }
   .pack-materials li { --material-size: 1.65rem; }
 }
 @container (max-width: 34rem) {
-  .pack-shelves { grid-template-columns: minmax(0,1fr); }
-  .material-shelf { border: 0; padding: 0; }
+  .pack-pills { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .pack-preview { flex-wrap: wrap; }
 }
 </style>

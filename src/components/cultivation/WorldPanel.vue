@@ -26,7 +26,7 @@ const props = defineProps<{
   initialRegion?: number; initialPath?: EncounterPath; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
 const emit = defineEmits<{
-  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]
+  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]; 'show-region': [region: number]
   'read-encounter': [region: number, path: EncounterPath, trigger: HTMLButtonElement, source?: 'reports']
 }>()
 const world = computed(() => props.player.world)
@@ -380,7 +380,7 @@ function enterRegion() {
       </section>
     </div>
   </div>
-  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" @command="emit('command', $event)" />
+  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" @command="emit('command', $event)" @show-region="emit('show-region', $event)" />
 </template>
 <style scoped>
 .world-workspace { container-type: inline-size; }

@@ -3,14 +3,18 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MeditationDais from './MeditationDais.vue'
 import FormationStone from './FormationStone.vue'
+import WorkshopTabs from './WorkshopTabs.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; compact?: boolean }>()
 const emit = defineEmits<{ open: []; map: [region: number]; command: [input: CultivationInput] }>()
 const formation = computed(() => props.player.formation)
 const quote = computed(() => formation.value?.next)
+const rooms = ['修行与升阵', '九重加成'] as const
+const room = ref<typeof rooms[number]>('修行与升阵')
 const numerals = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
 const tierName = (level: number) => (numerals[level] ?? level) + '重'
 const amount = (n: number) => n.toLocaleString('zh-CN')
+const dayMs = 86_400_000n
 function duration(ms: number) {
   if (ms === 0) return '0 分钟'
   const minutes = Math.floor(ms / 60_000)
@@ -22,6 +26,17 @@ const remaining = computed(() => !formation.value?.level ? '尚未布阵' : form
   ? '今日余 ' + duration(formation.value.remainingMs) : '今日阵时已用完')
 const nextRealm = computed(() => props.catalog.realms.find(r => r.id === quote.value?.realm)?.name)
 const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
+const tiers = computed(() => {
+  const directory = props.catalog.formation
+  if (!directory) return []
+  return [...directory.levels].sort((a, b) => a.level - b.level).map(tier => ({
+    ...tier,
+    realmName: props.catalog.realms.find(r => r.id === tier.realm)?.name,
+    // 按角色当前境界、用满当日阵时计算；整点修为按服务端口径取整。
+    daily: Number.isSafeInteger(props.player.daily) && props.player.daily >= 0
+      ? BigInt(props.player.daily) * BigInt(tier.percent) * BigInt(directory.dailyMs) / (100n * dayMs) : undefined,
+  }))
+})
 const entryFee = computed(() => {
   if (props.player.trial.opened || props.player.ascended || !realm.value || props.player.inventory.some(
     s => s.realm === props.player.realm && s.pill === 'entry' && s.quantity > 0)) return
@@ -34,6 +49,7 @@ type Upgrade = Extract<CultivationInput, { action: 'formation-upgrade' }>
 const confirmation = ref<Upgrade>()
 const cancelButton = ref<HTMLButtonElement>()
 const previewButton = ref<HTMLButtonElement>()
+watch(room, () => { confirmation.value = undefined })
 watch([() => props.player.realm, () => formation.value?.level, () => quote.value?.level, () => quote.value?.realm,
   () => quote.value?.percent, () => quote.value?.cost, () => quote.value?.dailyGain, () => quote.value?.unlocked],
   () => { confirmation.value = undefined }, { flush: 'sync' })
@@ -58,11 +74,12 @@ function upgrade() {
 
 <template>
   <template v-if="formation && catalog.formation">
+    <WorkshopTabs v-if="!compact" v-model="room" :options="rooms" label="聚灵阵用途" />
     <button v-if="compact" type="button" class="formation-entry" aria-haspopup="dialog" @click="emit('open')">
       <FormationStone class="formation-icon" :level="formation.level" :active="formation.mode === 'meditate'" />
       <span><strong>{{ formation.level ? tierName(formation.level) : '' }}聚灵阵</strong><small>{{ remaining }}</small></span>
     </button>
-    <div v-else class="formation-room">
+    <div v-else-if="room === '修行与升阵'" class="formation-room" role="tabpanel" :aria-label="room">
       <section class="formation-dais" aria-label="当前阵法">
         <MeditationDais v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" :level="formation.level" />
         <FormationStone v-else class="formation-art" :level="formation.level" />
@@ -107,6 +124,30 @@ function upgrade() {
         <p v-else>阵法已达最高重。</p>
       </div>
     </div>
+    <section v-else role="tabpanel" :aria-label="room" class="formation-overview">
+      <p v-if="!tiers.length" role="status">当前阵法目录暂未提供各重加成。</p>
+      <template v-else>
+        <div role="region" aria-label="各重阵法对照" tabindex="0" class="tier-scroll">
+          <table>
+            <caption>按{{ realm?.name ?? '本境' }}自然修为，每日用满 {{ duration(catalog.formation.dailyMs) }}，与未布阵相比。</caption>
+            <thead><tr><th scope="col">阵法</th><th scope="col">解锁境界</th><th scope="col">阵时加速</th><th scope="col">每日额外修为</th><th scope="col">升至该重所需灵石</th></tr></thead>
+            <tbody>
+              <tr v-for="tier in tiers" :key="tier.level" :class="{ current: tier.level === formation.level }">
+                <th scope="row">{{ tierName(tier.level) }}
+                  <small v-if="tier.level === formation.level">当前</small>
+                  <small v-else-if="tier.level === quote?.level">下一重</small>
+                </th>
+                <td>{{ tier.realmName ?? '未提供' }}</td>
+                <td>+{{ tier.percent }}%</td>
+                <td>{{ tier.daily === undefined ? '未提供' : '+' + tier.daily.toLocaleString('zh-CN') }}</td>
+                <td>{{ amount(tier.cost) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <small v-if="player.xp >= player.threshold || player.ascended">当前修为已满，表中为用满阵时的理论加成。</small>
+      </template>
+    </section>
   </template>
 </template>
 
@@ -116,6 +157,17 @@ function upgrade() {
 .formation-entry strong, .formation-entry small { display: block; }
 .cultivation .formation-entry small { margin: 0; color: #e4dbc2; font-size: .75rem; }
 .formation-room { display: grid; grid-template-columns: minmax(12rem,.85fr) minmax(17rem,1.15fr); gap: clamp(.8rem,2.4vw,1.75rem); }
+.formation-room, .formation-overview { margin-top: .65rem; }
+.tier-scroll { max-height: 58vh; overflow: auto; scrollbar-width: thin; }
+.tier-scroll:focus-visible { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
+.tier-scroll table { width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.tier-scroll caption { font-weight: 400; color: var(--cult-reading); }
+.tier-scroll :is(th,td) { padding: .35rem .55rem; white-space: nowrap; }
+.tier-scroll :is(th,td):nth-child(n+3) { text-align: end; }
+.tier-scroll thead { position: sticky; top: 0; z-index: 1; background: var(--fp-surface-subtle); }
+.tier-scroll th[scope=row] { font-family: var(--cult-display); color: var(--cult-ink); }
+.tier-scroll small { display: inline-block; font: 500 .73rem/1.2 system-ui, sans-serif; margin: 0 0 0 .25rem; color: var(--cult-jade); }
+.tier-scroll .current { background: var(--fp-primary-soft); }
 .formation-dais { display: grid; align-content: center; justify-items: center; padding: 1rem; text-align: center; border-radius: .6rem; background: radial-gradient(ellipse at center,#526c58,#233e36 72%); }
 .formation-dais > .formation-art { width: min(92%,17rem); height: auto; aspect-ratio: 1; object-fit: contain; }
 .cultivation .formation-dais h3 { margin: .2rem 0; color: #fff1c9; font: 650 1.45rem/1.3 var(--cult-display); }

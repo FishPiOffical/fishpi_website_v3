@@ -14,7 +14,7 @@ import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
 import type { CultivationArtifact, CultivationDrawGear, CultivationMark } from '@/api/v3-cultivation'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
-import type { BattleSlot, EquipmentArea } from '@/components/cultivation/gearDetails'
+import type { BattleSlot, EquipmentArea, ForgeTask } from '@/components/cultivation/gearDetails'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
 import FormationPanel from '@/components/cultivation/FormationPanel.vue'
@@ -49,7 +49,7 @@ const homeTool = ref<HomeTool>()
 const artifactTarget = ref<CultivationArtifact>('bottle')
 const artifactRegion = ref<number>()
 const equipmentNames = { forge: '炼器坊', gear: '人物装备', path: '修行功法', wardrobe: '衣橱', shop: '积分坊市', spar: '试剑台' } as const satisfies Record<EquipmentArea, string>
-type EquipmentScreen = { area: EquipmentArea; item?: string; mark?: CultivationMark; slot?: BattleSlot | ''; forgeRealm?: number }
+type EquipmentScreen = { area: EquipmentArea; item?: string; mark?: CultivationMark; slot?: BattleSlot | ''; forgeRealm?: number; forgeTask?: ForgeTask }
 type WorkshopScreen = EquipmentScreen | { area: 'artifact'; target: CultivationArtifact; region?: number }
 const equipment = ref<EquipmentScreen>({ area: 'forge' })
 const equipmentPanel = ref<InstanceType<typeof EquipmentPanel> | null>(null)
@@ -116,7 +116,7 @@ const mounted = ref(false)
 defineExpose({ canRecoverOffline: computed(() => mounted.value && auth.isLoggedIn && !!game.state && !!game.catalog) })
 const workspace = computed(() => tab.value === '炼器坊' ? equipmentNames[equipment.value.area] : tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, string>> = {
-  大地图: '悬停魔兽看掉落', 炼器坊: '悬停看词条，点图纸看用料', 山海驿站: '选路线看画页，悬停看条件',
+  大地图: '悬停魔兽看掉落', 炼器坊: '悬停器物看属性与词条', 山海驿站: '选路线看画页，悬停看条件',
   人物装备: '悬停装备看属性与战技', 积分坊市: '悬停商品看属性与效果',
   行囊: '悬停看药效或材料用途，点丹药可确认服用', 宗门: '悬停丹方和收藏看用途与获取条件',
   渡劫调息: '悬停看药效，点选试算成功率', 洞府事务: '悬停画页、灵宠或染植看详情',
@@ -498,16 +498,18 @@ onBeforeUnmount(() => {
             </template>
             <InventoryPanel v-else-if="tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked"
               :stock-realm="stockRealm" :pill="alchemyPill" :grade="alchemyGrade" @command="game.submit"
-              @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="tab = '丹房'" />
+              @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="tab = '丹房'" @show-region="r => openMap(r, undefined, 'resources')" />
             <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
               @artifact="openArtifact('bottle')"
               :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
-              :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm" :forged-item="game.forgedItem"
+              :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
+              :initial-forge-task="equipment.forgeTask" :forged-item="game.forgedItem"
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
+              @show-region="r => openMap(r, undefined, 'resources')"
               @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
           </div>

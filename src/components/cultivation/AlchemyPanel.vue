@@ -8,6 +8,7 @@ import PillIcon from './PillIcon.vue'
 import { cultivationPillSections, cultivationPillName, inventoryPillName } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
 import { materialHintSections, reagentKinds, type MaterialKind } from './materialDescription'
+import { formatCultivationQuantity } from './quantity'
 
 type Stack = CultivationState['inventory'][number]
 const props = defineProps<{
@@ -20,8 +21,22 @@ const grade = defineModel<number>('grade', { required: true })
 watch(grade, value => { if (!props.catalog.catalysts[value]) grade.value = 0 }, { immediate: true })
 const recipeGroup = useId()
 const cost = ref<InstanceType<typeof MaterialCost> | null>(null)
-const room = ref<'furnace' | 'supplies'>('furnace')
+const room = ref<'furnace' | 'catalysts' | 'materials'>('furnace')
 const recipe = computed(() => props.catalog.pills.find(row => row.id === selected.value))
+const pillFamilies = [
+  { name: '修为', ids: ['qi', 'spirit', 'barrier'] },
+  { name: '渡劫', ids: ['entry', 'guard', 'violet', 'recovery'] },
+  { name: '历练', ids: ['heal', 'treasure', 'mend', 'ward', 'forage'] },
+]
+const familyOf = (id: string) => pillFamilies.find(f => f.ids.includes(id))?.name ?? '其他'
+const families = computed(() => [...new Set(props.catalog.pills.map(row => familyOf(row.id)))])
+const activeFamily = computed(() => recipe.value ? familyOf(recipe.value.id) : families.value[0])
+const shownRecipes = computed(() => props.catalog.pills.filter(row => familyOf(row.id) === activeFamily.value))
+function chooseFamily(name: string) {
+  if (name === activeFamily.value) return
+  const first = props.catalog.pills.find(row => familyOf(row.id) === name)
+  if (first) selected.value = first.id
+}
 const formulaId = ref('')
 const variant = computed(() => recipe.value?.variants?.find(row => row.id === formulaId.value))
 const formula = computed(() => variant.value ?? recipe.value)
@@ -55,17 +70,22 @@ function refine() {
 <template>
   <div class="alchemy">
     <nav class="cult-tools" aria-label="丹房操作">
-      <button type="button" :aria-pressed="room === 'furnace'" @click="room = 'furnace'">炼丹</button>
-      <button type="button" :aria-pressed="room === 'supplies'" @click="room = 'supplies'">药材与合成</button>
-      <button v-if="catalog.artifacts && player.artifacts" type="button" @click="emit('artifact')">丹瓶点化</button>
+      <button type="button" :aria-pressed="room === 'furnace'" @click="room = 'furnace'">丹炉</button>
+      <button type="button" :aria-pressed="room === 'catalysts'" @click="room = 'catalysts'">合成药引</button>
+      <button type="button" :aria-pressed="room === 'materials'" @click="room = 'materials'">查看药材</button>
+      <button v-if="catalog.artifacts && player.artifacts" type="button" class="bottle-link" @click="emit('artifact')">丹瓶点化 ›</button>
     </nav>
     <section v-if="room === 'furnace'" class="cult-panel furnace">
       <div class="furnace-scroll">
         <div class="furnace-layout">
           <fieldset class="pill-shelf recipe-shelf">
             <legend>丹方</legend>
+            <div v-if="families.length > 1" role="group" aria-label="丹方用途" class="recipe-families">
+              <button v-for="family in families" :key="family" type="button" :aria-pressed="family === activeFamily"
+                @click="chooseFamily(family)">{{ family }}</button>
+            </div>
             <div class="pill-grid">
-              <label v-for="item in catalog.pills" :key="item.id" class="pill-tile" :data-item-name="pillName(item.id, player.realm)">
+              <label v-for="item in shownRecipes" :key="item.id" class="pill-tile" :data-item-name="pillName(item.id, player.realm)">
                 <input v-model="selected"
                   type="radio" :name="recipeGroup" :value="item.id" v-bind="pillHint(item.id, player.realm)">
                 <PillIcon :pill="item.id" />
@@ -115,18 +135,21 @@ function refine() {
           @click="refine">{{ refining ? '正在炼制…' : '开炉炼丹' }}</button>
       </footer>
     </section>
-    <section v-else class="cult-panel supplies">
+    <section v-else-if="room === 'materials'" class="cult-panel supplies">
       <h2>同阶药材</h2>
       <p v-if="region">{{ region.source }}</p>
       <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
       <div v-if="supplies" class="supply-stocks">
-        <span tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" v-bind="supplyHint('herb', supplies.herb)"><MaterialIcon kind="herb" :realm="player.realm" /> {{ realmAt(player.realm)?.herbName }} × {{ supplies.herb }}</span>
-        <span tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" v-bind="supplyHint('beast', supplies.beast)"><MaterialIcon kind="beast" :realm="player.realm" /> {{ realmAt(player.realm)?.beastName }} × {{ supplies.beast }}</span>
+        <span tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" v-bind="supplyHint('herb', supplies.herb)"><MaterialIcon kind="herb" :realm="player.realm" /> {{ realmAt(player.realm)?.herbName }} × {{ formatCultivationQuantity(supplies.herb) }}</span>
+        <span tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" v-bind="supplyHint('beast', supplies.beast)"><MaterialIcon kind="beast" :realm="player.realm" /> {{ realmAt(player.realm)?.beastName }} × {{ formatCultivationQuantity(supplies.beast) }}</span>
         <template v-for="kind in reagentKinds" :key="kind"><span v-if="realmAt(player.realm)?.reagents?.[kind] && supplies.reagents" tabindex="0"
           :data-item-name="realmAt(player.realm)?.reagents?.[kind]" v-bind="supplyHint(kind, supplies.reagents[kind] ?? 0)">
-          <MaterialIcon :kind="kind" :realm="player.realm" /> {{ realmAt(player.realm)?.reagents?.[kind] }} × {{ supplies.reagents[kind] ?? 0 }}</span></template>
-        <span v-if="supplies.legacyMain" tabindex="0" data-item-name="旧主材" v-bind="supplyHint('legacy', supplies.legacyMain)"><MaterialIcon kind="legacy" /> 旧主材 × {{ supplies.legacyMain }}</span>
+          <MaterialIcon :kind="kind" :realm="player.realm" /> {{ realmAt(player.realm)?.reagents?.[kind] }} × {{ formatCultivationQuantity(supplies.reagents[kind] ?? 0) }}</span></template>
+        <span v-if="supplies.legacyMain" tabindex="0" data-item-name="旧主材" v-bind="supplyHint('legacy', supplies.legacyMain)"><MaterialIcon kind="legacy" /> 旧主材 × {{ formatCultivationQuantity(supplies.legacyMain) }}</span>
       </div>
+    </section>
+    <section v-else class="cult-panel supplies">
+      <h2>同阶药引</h2>
       <ul class="cult-list"><li v-for="(name, i) in catalog.catalysts" :key="name">
         <span tabindex="0" :data-item-name="name" v-bind="supplyHint('catalyst', supplies?.catalysts[i], i)"><MaterialIcon kind="catalyst" :grade="i" /> {{ name }} · {{ stock(i) }} 份</span>
         <button v-if="i + 1 < catalog.catalysts.length" :disabled="locked || stock(i) < catalog.synthesisRatio" @click="emit('command', { action: 'synthesize', realm: player.realm, grade: i })">{{ catalog.synthesisRatio }} 合 1 · {{ catalog.catalysts[i + 1] }}</button>
@@ -136,6 +159,10 @@ function refine() {
 </template>
 <style scoped>
 .alchemy .furnace { container-type: inline-size; }
+.alchemy .bottle-link { margin-inline-start: auto; color: var(--cult-jade); }
+.recipe-families { display: flex; flex-wrap: wrap; gap: .22rem; margin: 0 0 .4rem; }
+.recipe-families button { padding: .25rem .48rem; font-size: .82rem; border-color: transparent; background: transparent; }
+.recipe-families button[aria-pressed=true] { color: var(--cult-ink); border-color: var(--cult-line); background: var(--fp-primary-soft); font-weight: 650; }
 .furnace-layout { display: grid; gap: .85rem; align-items: start; }
 .kiln {
   position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-self: stretch;

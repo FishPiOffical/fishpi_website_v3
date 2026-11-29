@@ -76,4 +76,5 @@ defineExpose({ affordable, fee })
 .cult-cost caption { color: var(--fp-title); font-weight: 650; }
 .cult-cost :is(td, thead th):not(:first-child) { text-align: end; }
 .cost-shortfall { margin-block: .7rem; border-inline-start: 3px solid #ab824c; padding: .5rem .75rem; background: color-mix(in srgb, #ab824c 10%, transparent); }
+.cost-shortfall > span { display: inline-block; margin-inline-end: .45em; }
 </style>
