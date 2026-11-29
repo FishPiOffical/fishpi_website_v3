@@ -25,31 +25,43 @@ type CollectionItem = {
 const paths = ['footprints', 'scent'] as const
 const groveTitles = { footprints: '竹泥里的足印', scent: '竹风捎来的气味' }
 type Trail = typeof paths[number]
-const artDescriptions = {
-  footprints: '独行修士俯身查看青竹谷泥地里的足印。',
-  scent: '竹林里，灵宠循着气味走在前面，为身后的修士引路。',
-}
+const artDescriptions: Record<Trail, string>[] = [
+  { footprints: '修士俯身查看竹林湿泥里的足印。', scent: '灵宠循着竹风中的气味引路，修士跟在后面。' },
+  { footprints: '半月形鹿蹄印沿着石梯拐进山雾。', scent: '灵宠领路来到歪松旁，树后是角挂草绳的云纹鹿。' },
+  { footprints: '热风吹开浮灰，灰坡上显出赤羽鸮两翼扫过的浅沟。', scent: '灵宠循着焦花香找到背阴岩，岩下是赤羽鸮的歇脚处。' },
+  { footprints: '浅泽退水，鳞鳄留下的两排爪沟贴着泥堤。', scent: '灵宠在芦苇间辨出莲香，水湾里的鳞鳄逐渐游远。' },
+  { footprints: '晨光斜照草坡，带露的草籽间留下逐光豹的足踪。', scent: '逐光豹穿过葵田扬起一线金色花粉，灵宠迎风引路。' },
+  { footprints: '浮石底面留着虚空蝠的爪痕，镜雾里映出峡口。', scent: '灵宠循藤香穿过镜雾，一群虚空蝠飞过峡谷。' },
+  { footprints: '退潮的沙面有一道星沙鳐留下的宽弧，通往前方暗礁。', scent: '灵宠找到挂藻的浮标，星沙鳐贴着水下的绳影游过。' },
+  { footprints: '霜翎鹤的三趾印穿过雪阶，阶上的铜钉仍闪着电光。', scent: '灵宠沿雨后的石栏找到铜柱，霜翎鹤正甩去翅上的冰珠。' },
+  { footprints: '古阙门前，两道石兽磨出的深辙绕过翻起的地砖。', scent: '石隙里探出金穗，灵宠跟随低头的守阙石兽走过半扇门。' },
+]
 const encounterPages = computed(() => props.player.world.encounterJournal?.filter(p => p.region === mapId.value)
   ?? (mapId.value === 0 ? props.player.world.groveJournal : undefined))
-const reading = ref<Trail>()
-const openPage = computed(() => mapId.value === 0 && reading.value
-  ? encounterPages.value?.find(page => page.path === reading.value) : undefined)
+const reading = ref<{ region: number; path: Trail }>()
+const openPage = computed(() => {
+  const selection = reading.value
+  return selection?.region === mapId.value && hasMapArt.value
+    ? encounterPages.value?.find(page => page.path === selection.path) : undefined
+})
 const companionSpecies = computed(() => petSpeciesChoices.find(species => species.id === openPage.value?.companion?.species))
 const atlas = ref<HTMLElement>()
 const pageTitle = ref<HTMLElement>()
-function picture(path: Trail, thumbnail = false) {
-  return '/images/cultivation/encounter-0-' + path + (thumbnail ? '-thumb' : '') + '.webp'
+function picture(id: number, path: Trail, thumbnail = false) {
+  return '/images/cultivation/encounter-' + id + '-' + path + (thumbnail ? '-thumb' : '') + '.webp'
 }
 async function readPage(path: Trail) {
-  reading.value = path
+  reading.value = { region: mapId.value, path }
   await nextTick()
   pageTitle.value?.focus()
 }
 async function closePage() {
-  const path = reading.value
+  const selection = reading.value
   reading.value = undefined
   await nextTick()
-  atlas.value?.querySelector<HTMLButtonElement>(`[data-collection-key="${path}"]`)?.focus()
+  if (selection?.region === mapId.value) {
+    atlas.value?.querySelector<HTMLButtonElement>(`[data-collection-key="${selection.path}"]`)?.focus()
+  }
 }
 function escapePage(event: KeyboardEvent) {
   if (!openPage.value || (event.target as HTMLElement | null)?.tagName === 'SELECT') return
@@ -71,9 +83,9 @@ const encounters = computed<CollectionItem[]>(() => {
           page.at ? formatDateTime(page.at) : '时间未记录']
       : [unlock.value, '在' + region.value?.name + '选择' + mode + '历练。', props.player.expedition?.suppliesOnlyWhenRewarded === undefined
           ? '首次遇到该路线的有奖奇遇时收录。' : '首次遇见就会收录，当天奇遇奖励领满也能补页。']
-    const illustrated = id === 0 && !!page
+    const illustrated = hasMapArt.value && !!page
     return [{ key: path, name, icon: path === 'footprints' ? 'foot' : 'pet',
-      art: illustrated ? picture(path, true) : undefined, collected: !!page,
+      art: illustrated ? picture(id, path, true) : undefined, collected: !!page,
       status: page ? '已收录' : '未收录', detail: detail.filter(Boolean).join('\n'),
       action: illustrated ? '翻开画页' : '查看' + mode + '路线',
       visit: illustrated ? () => readPage(path) : () => emit('show-region', id, path) }]
@@ -144,7 +156,7 @@ const summary = computed(() => {
       </select></label>
     </header>
     <figure v-if="openPage && region" class="encounter-folio">
-      <img class="folio-art" :src="picture(openPage.path)" :alt="artDescriptions[openPage.path]" width="1536" height="1024">
+      <img class="folio-art" :src="picture(mapId, openPage.path)" :alt="artDescriptions[mapId]?.[openPage.path]" width="1536" height="1024">
       <figcaption>
         <h3 ref="pageTitle" tabindex="-1">{{ openPage.title }}</h3>
         <p class="folio-story">{{ openPage.story }}</p>

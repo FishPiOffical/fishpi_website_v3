@@ -149,6 +149,7 @@ try {
   assert.match(firstJourney, /云海归途/)
   assert.doesNotMatch(tile('cart').textContent, /首游乙|云海归途/)
   assert.equal(tile('scent').dataset.collected, 'false')
+  assert.equal(tile('scent').querySelector('img'), null, '未收录时不显示路线的插画')
   assert.match(await readHint(tile('scent'), true), /气味8/)
   assert.deepEqual(navigation, [], '悬停和键盘聚焦只查看详情')
   tile('scent').click()
@@ -195,11 +196,15 @@ try {
   atlasCatalog.journey.routes = stationRoutes
 
   const folio = () => document.querySelector('.encounter-folio')
-  const art = path => document.querySelector('img[src$="encounter-0-' + path + '.webp"]')
+  const art = () => document.querySelector('.folio-art')
   const openFolio = async path => {
+    const id = atlasPlayer.value.world.region
+    const url = '/images/cultivation/encounter-' + id + '-' + path
+    assert.equal(tile(path).querySelector('img')?.getAttribute('src'), url + '-thumb.webp')
+    assert.equal(art(), null, '浏览收藏时按需加载大图')
     tile(path).click()
     await nextTick()
-    assert.ok(folio()?.contains(art(path)), '收录的奇遇打开对应的大图')
+    assert.equal(art()?.getAttribute('src'), url + '.webp', '收录的奇遇打开本图本路线的大图')
     return folio().textContent
   }
   const closeFolio = async () => {
@@ -209,25 +214,30 @@ try {
     await nextTick()
   }
   const currentPet = { id: '2', species: 'hexiaotun', name: '今天带的灵宠' }
-  const bambooPages = pages.filter(page => page.region === 0)
-  atlasPlayer.value.world = { region: 0, fusion, companion: currentPet, encounterJournal: bambooPages }
-  await nextTick()
-  assert.equal(art('scent'), null, '浏览收藏时按需加载大图')
-  const solo = await openFolio('footprints')
-  assert.match(solo, /独行/)
-  assert.ok(solo.includes(bambooPages[0].story))
-  assert.doesNotMatch(solo, /今天带的灵宠|旧灵宠/)
-  await closeFolio()
-  const guided = await openFolio('scent')
-  assert.ok(guided.includes(bambooPages[1].title) && guided.includes(bambooPages[1].story))
-  assert.match(guided, /旧灵宠/)
-  assert.match(guided, /摸摸獭/)
-  assert.doesNotMatch(guided, /今天带的灵宠|荷小豚/)
-  atlasPlayer.value.world.region = 1
-  await nextTick()
-  assert.equal(folio(), null, '当前地图切换后不残留上一张画页')
-  assert.equal(art('scent'), null)
-  const { region: firstRegion, ...oldPage } = bambooPages[1]
+  atlasPlayer.value.world = { region: 0, fusion, companion: currentPet, encounterJournal: pages }
+  const descriptions = new Set()
+  for (const region of regions) {
+    atlasPlayer.value.world.region = region.id
+    await nextTick()
+    assert.equal(folio(), null, '换图回到收藏，即使两张地图都收录了携宠路线')
+    for (const page of pages.filter(p => p.region === region.id)) {
+      const text = await openFolio(page.path)
+      assert.ok(text.includes(page.title) && text.includes(page.story))
+      assert.ok(art().alt.trim())
+      descriptions.add(art().alt)
+      assert.doesNotMatch(text, /今天带的灵宠|荷小豚/)
+      if (page.path === 'footprints') {
+        assert.match(text, /独行/)
+        assert.doesNotMatch(text, /旧灵宠/)
+        await closeFolio()
+      } else {
+        assert.match(text, /旧灵宠/)
+        assert.match(text, /摸摸獭/)
+      }
+    }
+  }
+  assert.equal(descriptions.size, 18, '每张画都有各自的替代文本')
+  const { region: firstRegion, ...oldPage } = pages[1]
   atlasPlayer.value.world = { region: firstRegion, fusion, companion: currentPet, groveJournal: [{ ...oldPage, companion: null }] }
   await nextTick()
   const legacy = await openFolio('scent')
@@ -235,6 +245,15 @@ try {
   assert.doesNotMatch(legacy, /今天带的灵宠|旧灵宠|独行/)
   await closeFolio()
   assert.equal(navigation.length, lastVisitCount, '查看画页不触发重新历练')
+
+  const futureRegion = { id: 9, name: '新地图', encounter: { footprints: '新足迹', scent: '新气味' } }
+  atlasCatalog.world.regions.push(futureRegion)
+  atlasPlayer.value.world = { region: 9, fusion, encounterJournal: [{ ...oldPage, region: 9 }] }
+  await nextTick()
+  assert.equal(tile('scent').querySelector('img'), null, '未绘制的未来地图不借用现有图画')
+  tile('scent').click()
+  assert.deepEqual(navigation.at(-1), ['map', 9, 'scent'])
+  atlasCatalog.world.regions.pop()
 } finally {
   atlasHint.unmount()
   atlasApp.unmount()

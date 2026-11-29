@@ -384,6 +384,12 @@ try {
   collectionRegion.value = '7'
   collectionRegion.dispatchEvent(new window.Event('change', { bubbles: true }))
   await nextTick()
+  await click(tile('scent'))
+  assert.equal(document.querySelector('.encounter-folio h3').textContent, '云中余香')
+  assert.equal(document.querySelector('.folio-art').getAttribute('src'), '/images/cultivation/encounter-7-scent.webp',
+    '九境见闻按选看的区域翻阅，即使角色仍在青竹谷')
+  await click(journalButton('返回收藏'))
+  assert.equal(document.activeElement, tile('scent'))
   await click(tile('dye'))
   assert.equal(document.querySelector('#cultivation-garden select').value, '7', '从收藏找染方时应定位对应地图的种子')
 
