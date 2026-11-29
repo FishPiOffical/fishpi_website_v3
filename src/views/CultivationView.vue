@@ -113,6 +113,7 @@ function openArtifact(target: CultivationArtifact, region?: number) {
   enterWorkshop({ area: 'artifact', target, region })
 }
 const mounted = ref(false)
+defineExpose({ canRecoverOffline: computed(() => mounted.value && auth.isLoggedIn && !!game.state && !!game.catalog) })
 const workspace = computed(() => tab.value === '炼器坊' ? equipmentNames[equipment.value.area] : tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, string>> = {
   大地图: '悬停魔兽看掉落', 炼器坊: '悬停看词条，点图纸看用料', 山海驿站: '选路线看画页，悬停看条件',
@@ -274,6 +275,7 @@ const backgroundInterval = computed(() => {
   return 0
 })
 let timer: ReturnType<typeof setTimeout> | undefined
+let readOnReconnect = false
 function refresh() {
   if (mounted.value && auth.isLoggedIn && !game.busy && !game.loading && !document.hidden) {
     // 已经打开的面板保留当前选择，重新读到状态后才恢复操作。
@@ -286,7 +288,13 @@ function autoRefresh() {
 function schedule() {
   clearTimeout(timer)
   const state = game.state
-  if (!mounted.value || !state || document.hidden || !auth.isLoggedIn || game.loading || game.busy || game.pending) return
+  if (!mounted.value || document.hidden || !auth.isLoggedIn || game.loading || game.busy) return
+  if (readOnReconnect) {
+    readOnReconnect = false
+    refresh()
+    return
+  }
+  if (!state || game.pending) return
   // 短时读错后从本次失败起等待，避免按旧快照中已到期的事件立即重试。
   if (game.readError) {
     if (backgroundInterval.value) timer = setTimeout(autoRefresh, backgroundInterval.value)
@@ -317,13 +325,15 @@ function schedule() {
   const estimatedNow = state.serverNow + Math.max(0, Date.now() - game.receivedAt)
   if (Number.isFinite(next)) timer = setTimeout(autoRefresh, Math.max(500, Math.min(2147483647, next - estimatedNow + 100)))
 }
-function visibility() { if (document.hidden) clearTimeout(timer); else autoRefresh() }
+function reconnect() { readOnReconnect = true; schedule() }
+function visibility() { if (document.hidden) clearTimeout(timer); else if (readOnReconnect) schedule(); else autoRefresh() }
 function realmPercent(xp: number, threshold: number) {
   if (threshold <= 0) return '未知'
   const hundredths = Math.floor(xp * 10000 / threshold)
   return xp > 0 && hundredths === 0 ? '不足 0.01%' : (hundredths / 100) + '%'
 }
 watch(() => game.owner, () => {
+  readOnReconnect = false
   mapPreview.value = undefined
   mapPath.value = undefined
   stationRegion.value = undefined
@@ -351,8 +361,14 @@ onMounted(() => {
   routeTarget()
   autoRefresh()
   document.addEventListener('visibilitychange', visibility)
+  window.addEventListener('online', reconnect)
 })
-onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.removeEventListener('visibilitychange', visibility) })
+onBeforeUnmount(() => {
+  mounted.value = false
+  clearTimeout(timer)
+  document.removeEventListener('visibilitychange', visibility)
+  window.removeEventListener('online', reconnect)
+})
 </script>
 
 <template>

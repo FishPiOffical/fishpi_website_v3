@@ -56,7 +56,8 @@ try{
  api.setAccessToken('synthetic-shell-reader')
  const scope=effectScope(),auth=reactive({accessToken:api.getAccessToken(),account:{oId:'1'}}),route=reactive({name:'home'})
  const stop=api.onAccessTokenChange(token=>auth.accessToken=token)
- const model=scope.run(()=>new Function('ref','watch','auth','route','getAuthContextVersion','router','pageHost',compile(shell.slice(start,end))+';return {apiOffline,onApiOffline}')(ref,watch,auth,route,api.getAuthContextVersion,{replace:()=>Promise.resolve()},{value:null}))
+ const navigation=[],routeView=ref(null)
+ const model=scope.run(()=>new Function('ref','watch','auth','route','getAuthContextVersion','router','pageHost','routeView',compile(shell.slice(start,end))+';return {apiOffline,onApiOffline}')(ref,watch,auth,route,api.getAuthContextVersion,{replace:target=>{navigation.push(target);return Promise.resolve()}},{value:null},routeView))
  await Promise.resolve();await Promise.resolve();model.onApiOffline();assert.equal(model.apiOffline.value,true);await api.refreshAccessToken();assert.equal(model.apiOffline.value,true)
  api.setAccessToken(null);assert.equal(model.apiOffline.value,false)
  await Promise.resolve();await Promise.resolve();model.onApiOffline();api.setAccessToken('synthetic-login-same-actor');assert.equal(model.apiOffline.value,false)
@@ -65,6 +66,12 @@ try{
  await Promise.resolve();await Promise.resolve();model.onApiOffline();rejectRefresh=true;await api.refreshAccessToken();assert.equal(model.apiOffline.value,false,'definitive credential loss must clear prior signed-in notice');rejectRefresh=false
 
  route.name='offline';await Promise.resolve();await Promise.resolve();model.onApiOffline();assert.equal(model.apiOffline.value,false)
+ route.name='cultivation';route.fullPath='/cultivation'
+ const beforeCultivation=navigation.length
+ routeView.value={canRecoverOffline:true}
+ model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
+ routeView.value={canRecoverOffline:false}
+ model.onApiOffline();assert.deepEqual(navigation.at(-1),{path:'/offline',query:{from:'/cultivation'}})
  stop();scope.stop()
  console.log('PASS offline identity 5 actual shell notice survives ordinary refresh, clears on logout/relogin/actor switch, and stays hidden on offline route')
  api.setAccessToken('synthetic-before-queue');const oldNoticeCount=events.length

@@ -146,6 +146,66 @@ assert.equal(game.catalog.gear.items[0].price, 600)
 assert.equal(game.state.gear.owned.length, 0)
 globalThis.cultivationTest.request = currentRequest
 
+// 两人原本都是普通退宗。丢掉拒绝响应后，同一键核对不能升级成解散。
+const leaves = []
+globalThis.cultivationTest.request = (path, init) => {
+  if (init.method !== 'POST') return currentRequest(path, init)
+  leaves.push([init.headers['Idempotency-Key'], init.body])
+  if (leaves.length === 1) throw new ApiError('连接中断', 0, 'offline')
+  throw new ApiError('宗门人数已变化，请重新确认', 409, 'guild_membership_changed')
+}
+await game.submit({ action: 'guild-leave', guildId: '123', confirmDissolve: false })
+assert.ok(game.pending)
+failRead = true
+await game.retry()
+assert.deepEqual(leaves[1], leaves[0])
+assert.equal(game.pending, null, '服务端已明确拒绝原退宗，不应再次提交')
+assert.ok(game.readError)
+failRead = false
+await game.load()
+assert.equal(leaves.length, 2, '重读失败后只重试读，不再发送退宗')
+globalThis.cultivationTest.request = currentRequest
+
+// 过期的邀请和首领只能核对原目标，不能把操作转给下一封邀请或下一代首领。
+const invitation = { ticket: 'first-trip', fromName: '甲', toName: '乙', route: 'foot', region: 0, expiresAt: 5 }
+const boss = { target: 'elite', name: '狼王', x: 2, y: 2, generation: 5, hp: 80, maxHp: 480, respawnAt: 0,
+  mode: null, countered: false, fed: false, technique: '', hits: 0, counters: 0, charge: 0 }
+for (const input of [
+  { action: 'trip-accept', ticket: invitation.ticket },
+  { action: 'trip-cancel', ticket: invitation.ticket },
+  { action: 'boss-join', region: 0, generation: 5, mode: 'reward', feed: false },
+  { action: 'attack', region: 0, target: 'elite', generation: 5 },
+]) {
+  const keys = []
+  const trip = 'ticket' in input
+  fixture.journey.incoming = input.action === 'trip-accept' ? [invitation] : []
+  fixture.journey.outgoing = input.action === 'trip-cancel' ? invitation : null
+  fixture.world.monsters = [boss]
+  globalThis.cultivationTest.request = (path, init) => {
+    if (init.method !== 'POST') return currentRequest(path, init)
+    keys.push(init.headers['Idempotency-Key'])
+    if (keys.length === 1) throw new ApiError('回执中断', 0, 'offline')
+    throw new ApiError('操作条件已变化', 409, trip ? 'cultivation_journey_conflict' : 'cultivation_world_conflict')
+  }
+  await game.load()
+  await game.submit(input)
+  await game.retry()
+  assert.ok(game.pending, '同一目标仍在，普通冲突本身不能证明操作已结束')
+  fixture.journey.incoming = [{ ...invitation, ticket: 'next-trip' }]
+  fixture.journey.outgoing = null
+  fixture.world.monsters = [{ ...boss, generation: input.action === 'attack' ? 5 : 6, hp: input.action === 'attack' ? 0 : 480 }]
+  failRead = true
+  await game.retry()
+  assert.ok(game.pending, '没有读回权威状态应保留原键')
+  failRead = false
+  await game.retry()
+  assert.equal(game.pending, null, '确认原目标失效后应恢复操作')
+  assert.deepEqual(keys, Array(4).fill(keys[0]))
+}
+fixture.journey.incoming = []
+fixture.world.monsters = []
+globalThis.cultivationTest.request = currentRequest
+
 const { readCultivationCatalog } = await import(api)
 const legacyCatalog = await readCultivationCatalog()
 assert.equal(legacyCatalog.synthesisRatio, 4)

@@ -287,7 +287,7 @@ function onDocClick(e: MouseEvent) {
 }
 
 const pageHost = ref<HTMLElement | null>(null)
-const routeView = ref<ComponentPublicInstance | null>(null)
+const routeView = ref<(ComponentPublicInstance & { canRecoverOffline?: boolean }) | null>(null)
 const pageRevision = useRouteDomBoundary(pageHost, routeView, () => route.fullPath, () => route.path === '/')
 const listingCacheIdentity = computed(() => JSON.stringify([
   getAuthContextVersion(), Boolean(auth.accessToken), auth.account?.oId,
@@ -306,6 +306,8 @@ let offlineNavigation = false
 function retryPublicContent(){apiOffline.value=false;window.dispatchEvent(new CustomEvent('fp:retry-public'))}
 function onApiOffline() {
   if (route.name === 'offline' || offlineNavigation) return
+  // 洞府自己显示读错和待核对的命令，留在原弹窗才能用原键恢复。
+  if (route.name === 'cultivation' && routeView.value?.canRecoverOffline) return
   apiOffline.value = true
   // Only already-rendered public content can stay; authentication/permission cleanup remains local.
   if (pageHost.value?.querySelector('[data-public-content="ready"]')) return

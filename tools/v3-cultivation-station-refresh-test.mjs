@@ -103,9 +103,11 @@ async function choose(tab) {
   button.click()
   await flush()
 }
-app.mount('#app')
+const view = app.mount('#app')
 try {
+  assert.equal(view.canRecoverOffline, false, '首次本人状态到达前仍走全站离线路由')
   await flush()
+  assert.equal(view.canRecoverOffline, true)
   await choose('山海驿站')
   let previous = calls
   incoming = [{ ticket: 'guest', fromName: '林舟', toName: '阿云', region: 1, route: 'foot', expiresAt: Date.now() + 18000 }]
@@ -165,6 +167,15 @@ try {
   await advance(60000)
   assert.equal(calls, previous, '未确认写等待原键核对，自动唤醒不应另起读取')
   assert.equal(writes, 1, '轮询不得重放写操作')
+  const original = game.pending
+  await visible(false)
+  window.dispatchEvent(new window.Event('online'))
+  await flush()
+  assert.equal(calls, previous, '后台恢复联网后，等页面可见再读取')
+  await visible(true)
+  assert.equal(calls, ++previous)
+  assert.equal(game.pending, original)
+  assert.equal(writes, 1, '恢复网络只能重读，原键写入由玩家核对')
   fixtures.write = () => { writes++; return '原操作已确认' }
   await game.retry()
   await flush()
@@ -175,6 +186,7 @@ try {
   await advance(16000)
   assert.equal(calls, ++previous)
   assert.equal(game.state, null, '失去权限必须清理旧邀请与本人状态')
+  assert.equal(view.canRecoverOffline, false, '没有本人快照时须撤销本页离线恢复资格')
   await advance(60000)
   assert.equal(calls, previous, '权限错误不自动重试')
   failStatus = 0

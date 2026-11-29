@@ -97,7 +97,9 @@ function create() {
   if (!props.locked && !guild.value && createTheme.value && nameRule.test(name)) emit('command', { action: 'guild-create', name, theme: createTheme.value.id })
 }
 function leave() {
-  if (!props.locked && guild.value && panel.value === 'leave') emit('command', { action: 'guild-leave' })
+  if (!props.locked && guild.value && panel.value === 'leave') {
+    emit('command', { action: 'guild-leave', guildId: guild.value.id, confirmDissolve: guild.value.members === 1 })
+  }
 }
 </script>
 <template>
@@ -188,7 +190,7 @@ function leave() {
     </section>
     <section v-else-if="panel === 'leave' && guild" class="guild-business" aria-label="退出宗门">
       <p>退出「{{ guild.name }}」后，已炼成的个人收藏会保留。<template v-if="guild.members === 1">你是最后一位成员，宗门将解散。</template></p>
-      <button type="button" :disabled="locked" @click="leave">确认退出</button>
+      <button type="button" :disabled="locked" @click="leave">{{ guild.members === 1 ? '确认解散宗门' : '确认退出' }}</button>
     </section>
   </div>
 </template>

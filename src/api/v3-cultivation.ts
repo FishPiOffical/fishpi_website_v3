@@ -403,7 +403,8 @@ export type CultivationInput =
   | { action: 'attack'; region: number; target: string; generation: number; mode?: 'reward' | 'assist'; feed?: boolean; seal?: 'attack' | 'guard' }
   | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
   | { action: 'guild-craft'; realm: number }
-  | { action: 'explore' | 'guild-leave' }
+  | { action: 'explore' }
+  | { action: 'guild-leave'; guildId: string; confirmDissolve: boolean }
   | { action: 'explore'; path: 'footprints'; region?: number }
   | { action: 'explore'; path: 'scent'; petId: string; region?: number }
   | { action: 'guild-create'; name: string; theme: number }

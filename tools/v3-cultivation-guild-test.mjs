@@ -125,14 +125,16 @@ try {
   await click(button('退出宗门'))
   assert.equal(writes.length, 1, '退出需要明确确认')
   const beforeLastMember = button('确认退出')
+  await click(beforeLastMember)
+  assert.deepEqual(writes.pop(), { action: 'guild-leave', guildId: guild.id, confirmDissolve: false })
   player.value.world.guild.members = 1
   await nextTick()
   await click(beforeLastMember)
   assert.equal(writes.length, 1, '人数变化使普通退出变成解散宗门时，旧确认不能提交')
   await click(button('退出宗门'))
   assert.match(panel.textContent, /最后一位成员，宗门将解散/)
-  await click(button('确认退出'))
-  assert.deepEqual(writes.pop(), { action: 'guild-leave' })
+  await click(button('确认解散宗门'))
+  assert.deepEqual(writes.pop(), { action: 'guild-leave', guildId: guild.id, confirmDissolve: true })
   player.value.world.guild = null
   await nextTick()
   assert.match(shelf().textContent, /旧名青叶丹/)

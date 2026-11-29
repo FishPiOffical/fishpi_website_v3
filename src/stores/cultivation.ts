@@ -81,6 +81,24 @@ export const useCultivationStore = defineStore('cultivation', () => {
     } catch (e) {
       if (command !== pending.value) return
       const purchase = command.input
+      if (uncertain && e instanceof ApiError && e.status === 409 &&
+          (((purchase.action === 'trip-accept' || purchase.action === 'trip-cancel') && e.code === 'cultivation_journey_conflict')
+            || ((purchase.action === 'boss-join' || purchase.action === 'attack') && e.code === 'cultivation_world_conflict'))) {
+        await load()
+        const player = state.value
+        if (pending.value !== command || !player) return
+        const { journey, world } = player
+        if ('ticket' in purchase) {
+          if (journey.outgoing?.ticket === purchase.ticket || journey.incoming.some(row => row.ticket === purchase.ticket)) return
+        } else if (world.region === purchase.region) {
+          const boss = world.monsters.find(row => row.target === 'elite')
+          if (!boss || (boss.generation === purchase.generation && boss.hp > 0)) return
+        }
+        pending.value = null
+        uncertain = false
+        message.value = e.message
+        return
+      }
       if (uncertain && (purchase.action === 'path-discipline' || purchase.action === 'path-oath' || purchase.action === 'path-refine')
           && e instanceof ApiError && e.status === 409 && e.code === 'cultivation_unavailable') {
         await load()
@@ -124,7 +142,10 @@ export const useCultivationStore = defineStore('cultivation', () => {
         }
         return
       }
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && !uncertain && e.code !== 'invalid_response') {
+      // 同键成功会重放原回执。成员变化是服务端在结算前明确拒绝，须重新确认退宗意图。
+      const leaveRejected = purchase.action === 'guild-leave' && e instanceof ApiError
+        && e.status === 409 && e.code === 'guild_membership_changed'
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && (!uncertain || leaveRejected) && e.code !== 'invalid_response') {
         pending.value = null
         message.value = e.message
         await load({ refreshCatalog: purchase.action === 'gear-buy' || purchase.action === 'formation-upgrade' || purchase.action === 'artifact-draw' })
