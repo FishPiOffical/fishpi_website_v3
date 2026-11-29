@@ -38,6 +38,9 @@ watch(() => guild.value?.id, () => {
   joinId.value = guildName.value = ''
   newTheme.value = undefined
 })
+watch(() => guild.value?.members === 1, () => {
+  if (panel.value === 'leave') panel.value = 'home'
+}, { flush: 'sync' })
 const owned = computed(() => world.value.collection.some(item => item.realm === realm.value?.id && item.theme === selected.value?.id))
 function costFor(t: Theme, id: number) {
   return craftMaterialCost(props.catalog, props.player, id, { herb: t.costHerb, beast: t.costBeast, feeUnits: t.feeUnits })
@@ -160,7 +163,7 @@ function leave() {
     </div>
     <section v-else-if="panel === 'join' && !guild" class="guild-business" aria-label="加入宗门">
       <form @submit.prevent="join(joinId.trim())">
-        <label>宗门号<input v-model="joinId" name="guildId" inputmode="numeric" :pattern="idRule.source" maxlength="19" required></label>
+        <label>宗门号<input v-model="joinId" name="guildId" inputmode="numeric" required></label>
         <button type="submit" :disabled="locked || !idRule.test(joinId.trim())">按号加入</button>
       </form>
       <ul v-if="world.guilds.length" class="guild-directory">
@@ -173,7 +176,7 @@ function leave() {
     </section>
     <section v-else-if="panel === 'create' && !guild" class="guild-business" aria-label="创建宗门">
       <form @submit.prevent="create">
-        <label>宗门名<input v-model="guildName" name="guildName" required minlength="2" maxlength="24" :pattern="nameRule.source" placeholder="2 至 12 个汉字、字母、数字或 ·"></label>
+        <label>宗门名<input v-model="guildName" name="guildName" required placeholder="2 至 12 个汉字、字母、数字或 ·"></label>
         <label>丹坊主题<select name="theme" :value="createTheme?.id" @change="newTheme = Number(($event.target as HTMLSelectElement).value)">
           <option v-for="t in themes" :key="t.id" :value="t.id">{{ t.name }} · {{ t.recipe }}</option>
         </select></label>

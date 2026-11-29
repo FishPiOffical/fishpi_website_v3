@@ -11,6 +11,7 @@ import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
 import { monsterDropDescription } from './monsterDrops'
 import { materialDescription } from './materialDescription'
+import { battleCompanion } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
@@ -53,8 +54,7 @@ function inspectTile(x: number, y: number) {
 watch([() => props.mode, () => world.value.region], () => setInspection(false))
 const boss = computed(() => world.value.monsters.find(m => m.target === 'elite'))
 const resting = computed(() => props.player.hp <= 0 || props.player.serverNow < world.value.nextAttackAt)
-const canFeedBoss = computed(() => props.player.expedition?.path === 'scent'
-  && !!world.value.companion && props.player.expedition.companion?.id === world.value.companion.id)
+const canFeedBoss = computed(() => !!battleCompanion(props.player))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
 const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
@@ -150,8 +150,10 @@ watch([() => world.value.region, () => boss.value?.generation], () => {
   selectedMode.value = 'reward'
   feed.value = false
 })
-watch([() => world.value.companion?.id, () => props.player.expedition?.companion?.id], () => { feed.value = false })
-watch(() => world.value.region, id => { destination.value = id })
+watch([() => world.value.companion?.id, canFeedBoss], () => { feed.value = false })
+watch(() => world.value.region, (id, previous) => {
+  if (destination.value === previous) destination.value = id
+})
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
 function joinBoss() {
   const m = boss.value

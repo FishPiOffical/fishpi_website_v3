@@ -139,8 +139,8 @@ watch([() => props.area, () => props.initialItem, () => props.initialSlot, () =>
   selectedId.value = items.value.find(i => i.id === initial?.id)?.id
     ?? (rackSlot.value ? preferredItem(rackSlot.value)?.id : items.value[0]?.id) ?? ''
 }, { flush: 'sync', immediate: true })
-watch(() => props.catalog, () => { quote.value = null }, { flush: 'sync' })
-watch([() => selected.value?.price, () => selected.value?.revision], () => { quote.value = null }, { flush: 'sync' })
+watch([() => selected.value?.id, () => selected.value?.price, () => selected.value?.revision,
+  () => gear.value.points, () => selected.value && buyReason(selected.value)], () => { quote.value = null }, { flush: 'sync' })
 function select(i: CultivationGearItem, event: MouseEvent) {
   awaitingBlueprint = ''
   pieceId.value = ''; makingAnother.value = false
@@ -154,6 +154,11 @@ function selectSlot(slot: BattleSlot | '', event: MouseEvent) {
   rackSlot.value = slot
   const current = slot ? preferredItem(slot) : items.value[0]
   if (current) select(current, event)
+}
+function selectPiece(piece?: CultivationOwnedGear) {
+  awaitingBlueprint = ''
+  makingAnother.value = !piece
+  pieceId.value = piece?.instanceId || piece?.id || ''
 }
 function tryBattle(i: CultivationGearItem, mark?: CultivationMark) {
   emit('navigate', 'spar', selected.value?.id === i.id ? commandItem.value : i.id, mark)
@@ -261,10 +266,10 @@ function equip(i: CultivationGearItem) {
         <div v-if="pieces.length && selected.rolls && (area === 'forge' || area === 'gear')" class="piece-list" role="group" aria-label="同名成品">
           <button v-for="(piece, index) in pieces" :key="piece.instanceId || piece.id" type="button"
             :data-item-name="selected.name" v-bind="gearHint(catalog, player, selected, piece)"
-            :aria-pressed="owned === piece" @click="makingAnother = false; pieceId = piece.instanceId || piece.id">
+            :aria-pressed="owned === piece" @click="selectPiece(piece)">
             {{ index + 1 }} · {{ tierName(piece.realm) }} · {{ pieceLabel(piece,selected) || '原有成品' }}{{ (piece.instanceId || piece.id) === wornPieceId ? ' · 在穿' : '' }}
           </button>
-          <button v-if="area === 'forge'" type="button" :aria-pressed="makingAnother" @click="makingAnother = true">炼制新件</button>
+          <button v-if="area === 'forge'" type="button" :aria-pressed="makingAnother" @click="selectPiece()">炼制新件</button>
         </div>
         <details v-if="area === 'forge' && selected.rolls?.length" class="roll-preview"><summary>出炉品质与词缀</summary>
           <table class="roll-table" aria-label="出炉品质"><thead><tr>

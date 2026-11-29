@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { readCultivationPathSpar, type CultivationCatalog, type CultivationDiscipline, type CultivationInput,
   type CultivationOath, type CultivationPathSpar, type CultivationSparScenario, type CultivationState } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
-import { gearHint } from './gearDetails'
+import { gearHint, sparLoadout } from './gearDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 import { disciplines, oaths, pathName, techniqueText } from './pathDetails'
 
@@ -45,8 +45,7 @@ watch(() => [path.value?.discipline, path.value?.oath, path.value?.level].join('
   direction.value = path.value?.oath || ''
   clearReport(); confirming.value = false
 })
-watch(() => JSON.stringify([props.player.realm, props.player.hp, props.player.maxHp, props.player.gear, props.player.autoheal, props.player.world.companion,
-  props.player.inventory.filter(i => i.pill === 'heal')]), clearReport)
+watch(() => sparLoadout(props.player, true), clearReport, { flush: 'sync' })
 onBeforeUnmount(clearReport)
 async function preview() {
   if (!map.value || pending.value) return

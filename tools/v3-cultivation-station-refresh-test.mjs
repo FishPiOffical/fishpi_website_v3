@@ -305,6 +305,18 @@ try {
   assert.equal(calls, ++previous)
   await advance(hour)
   assert.equal(calls, previous, '巡猎停止后也停止为丹房读库存')
+  await visible(false)
+  failStatus = 503
+  await visible(true)
+  assert.equal(calls, ++previous)
+  assert.equal(document.querySelector('.recipe-shelf input[value=entry]'), recipe, '停猎时短暂断网也应保留丹方和弹窗')
+  assert.ok(recipe.checked && furnace().disabled)
+  failStatus = 0
+  document.querySelector('.cult-feedback [role=alert] button').click()
+  await flush()
+  assert.equal(calls, ++previous)
+  assert.ok(recipe.checked && !furnace().disabled)
+  assert.equal(writes, 2)
   await choose('行囊')
   const beforeRecovery = fixtures.read
   const clockSkew = 900_000

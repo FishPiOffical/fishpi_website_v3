@@ -89,15 +89,34 @@ assert.equal(calls.length, 2, '回执后重新读取失败不得重发写操作'
 
 // A rejected quote must refresh the directory before the player can confirm a different price.
 const currentRequest = globalThis.cultivationTest.request
+const catalogGate = Promise.withResolvers()
+const oldCatalog = game.catalog
+globalThis.cultivationTest.request = async (path, init) => {
+  if (path.endsWith('catalog')) await catalogGate.promise
+  return currentRequest(path, init)
+}
+const refreshing = game.load({ refreshCatalog: true })
+assert.equal(game.catalog, oldCatalog, '重读目录时保留已打开的工作区')
+assert.ok(game.loading)
+catalogGate.resolve()
+await refreshing
+assert.notEqual(game.catalog, oldCatalog)
 let catalogReads = 0
 globalThis.cultivationTest.request = (path, init) => {
   if (init.method === 'POST') throw new ApiError('报价已变更', 409, 'quote_changed')
   if (path.endsWith('catalog')) catalogReads++
   return currentRequest(path, init)
 }
+failRead = true
+await game.load({ refreshCatalog: true })
+assert.ok(game.readError)
+failRead = false
+await game.load()
+assert.equal(catalogReads, 2, '强制重读失败后，普通重试必须取得新目录')
+assert.equal(game.readError, '')
 await game.submit({action:'gear-buy', item:'tide-sword', revision:1, price:512})
 assert.equal(game.pending, null)
-assert.equal(catalogReads, 1)
+assert.equal(catalogReads, 3)
 assert.equal(game.message, '报价已变更')
 globalThis.cultivationTest.request = currentRequest
 

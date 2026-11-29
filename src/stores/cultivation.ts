@@ -19,11 +19,13 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const noticeAction = ref<CultivationInput['action']>()
   const refining = computed(() => busy.value && pending.value?.input.action === 'refine')
   let sequence = 0, uncertain = false
+  let catalogNeedsRefresh = false
 
   watch(owner, () => {
     sequence++
     receivedAt.value = 0
     state.value = catalog.value = pending.value = null
+    catalogNeedsRefresh = false
     refined.value = null
     converted.value = null
     forgedItem.value = ''
@@ -34,14 +36,18 @@ export const useCultivationStore = defineStore('cultivation', () => {
 
   async function load({ refreshCatalog = false, background = false } = {}) {
     if (import.meta.env.SSR || !auth.isLoggedIn) return
-    if (refreshCatalog) catalog.value = null
+    if (refreshCatalog) catalogNeedsRefresh = true
     const seq = ++sequence
     loading.value = true
     readError.value = ''
     try {
-      const [directory, player] = await Promise.all([catalog.value ?? readCultivationCatalog(), readCultivation()])
+      const [directory, player] = await Promise.all([
+        catalogNeedsRefresh || !catalog.value ? readCultivationCatalog() : catalog.value,
+        readCultivation(),
+      ])
       if (sequence === seq) {
         catalog.value = directory
+        catalogNeedsRefresh = false
         state.value = player
         receivedAt.value = Date.now()
       }

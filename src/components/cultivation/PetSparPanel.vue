@@ -5,6 +5,7 @@ import { readCultivationMyPetSpar, readCultivationPetSpar, type CultivationCatal
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetGrowthDetails from './PetGrowthDetails.vue'
+import { sparLoadout } from './gearDetails'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState }>()
 const region = ref(0)
@@ -35,12 +36,7 @@ function clear() {
   error.value = ''
   result.value = null
 }
-const loadout = computed(() => {
-  const { realm, maxHp, gear, autoheal, inventory } = props.player
-  return JSON.stringify([realm, maxHp, gear.equipped.weapon, gear.equipped.robe, gear.equipped.relic,
-    props.player.path, gear.activeInstance, gear.equippedInstances, gear.equipped, gear.active, gear.owned.filter(i => Object.values(gear.equipped).includes(i.id)),
-    autoheal, inventory.filter(i => i.pill === 'heal')])
-})
+const loadout = computed(() => sparLoadout(props.player))
 const homeState = computed(() => comparison.value === 'mine' ? JSON.stringify(props.player.world.companion) : '')
 watch([region, scenario, comparison, homeState, loadout], clear, { flush: 'sync' })
 watch(supportsMine, enabled => { if (!enabled) comparison.value = 'species' }, { flush: 'sync' })

@@ -276,8 +276,8 @@ const backgroundInterval = computed(() => {
 let timer: ReturnType<typeof setTimeout> | undefined
 function refresh() {
   if (mounted.value && auth.isLoggedIn && !game.busy && !game.loading && !document.hidden) {
-    // 停猎后仍可备劫。暂时断网时保留所选护劫丹，等读回成功再允许突破。
-    void game.load({ background: tab.value === '洞府' || backgroundInterval.value > 0 })
+    // 已经打开的面板保留当前选择，重新读到状态后才恢复操作。
+    void game.load({ background: !!game.state })
   }
 }
 function autoRefresh() {

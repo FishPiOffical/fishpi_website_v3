@@ -27,7 +27,7 @@ const player = { realm: 1, stones: 800, inventory: [], world: { companion: null 
   gear: { owned: [{ id: robe.id, realm: 0 }], equipped: { weapon: '', robe: robe.id, relic: '', outfit: '', dye: '' },
     points: 900, active: '', paperDoll: null } }
 const writes = [], sparReads = []
-let receipt, nextReadError, keyNumber = 0
+let receipt, sparReply, nextReadError, keyNumber = 0
 globalThis.equipmentFixture = {
   player() {
     if (nextReadError) {
@@ -39,7 +39,11 @@ globalThis.equipmentFixture = {
   },
   catalog: () => structuredClone(catalog), key: () => 'test-' + ++keyNumber,
   write(input, key) { writes.push({ input, key }); receipt = Promise.withResolvers(); return receipt.promise },
-  spar(...args) { sparReads.push(args); throw new Error('预览不应自行发起试打') },
+  spar(...args) {
+    sparReads.push(args)
+    assert.ok(sparReply, '预览不应自行发起试打')
+    return sparReply.promise
+  },
 }
 const api = moduleUrl(`
   export class ApiError extends Error {}
@@ -301,6 +305,12 @@ async function independentPieces() {
   assert.ok(!plainGroups.some(g => g.title === '本件词条' || g.title === '可能词条'))
   assert.match(hintGroup(plainGroups, '主属性').map(rowText).join(' '), /无(附加|随机)?词条/)
   checkBlueprintHint(tile(sword.name))
+  await click(button('炼制新件'))
+  await pressTwice('打造筑基阶青竹飞剑', { action: 'gear-forge', item: sword.id, realm: 1 })
+  await click(pieces().find(el => el.textContent.includes('极品')))
+  player.gear.owned.push({ ...plain, instanceId: 'f-6' })
+  await save({ instanceId: 'f-6' })
+  assert.match(current().textContent, /极品.*15%/, '等待出炉时选了其他成品，回执不再切走当前成品')
   await click(button('去试剑台试打'))
   const candidate = document.querySelector('select[name=item]')
   assert.equal(candidate.value, third.instanceId)
@@ -309,6 +319,80 @@ async function independentPieces() {
   candidate.dispatchEvent(new window.Event('change')); await nextTick()
   checkPieceHint(candidate.closest('label'), second)
   assert.deepEqual(sparReads, [], '查看成品提示不触发试打')
+
+  const report = { monsterName: '竹影狼', monsterHp: 100, current: {}, candidate: {} }
+  const form = document.querySelector('[aria-label="试剑配置"]')
+  const readReport = () => document.querySelector('[aria-label="试剑战报"]')
+  sparReply = Promise.withResolvers()
+  await click(button('免费试打'))
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }))
+  assert.equal(sparReads.length, 1, '试打等待读取时不能重复提交')
+  player.stones++
+  await game.load({ background: true }); await nextTick()
+  assert.equal(sparReads[0][3].aborted, false, '巡猎回读不能取消正在读取的试打')
+  sparReply.resolve(report); await settle()
+  assert.match(readReport().textContent, /竹影狼/)
+  player.gear.points++
+  await game.load({ background: true }); await nextTick()
+  assert.ok(readReport(), '钱包变化不会让看了一半的战报消失')
+  second.power++
+  await game.load({ background: true }); await nextTick()
+  assert.equal(readReport(), null, '候选器物属性变化后，原试打失效')
+  sparReply = Promise.withResolvers()
+  await click(button('免费试打'))
+  player.gear.owned.splice(player.gear.owned.indexOf(second), 1)
+  player.gear.equippedInstances.weapon = first.id
+  await game.load({ background: true }); await nextTick()
+  assert.equal(sparReads[1][3].aborted, true)
+  sparReply.resolve(report); await settle()
+  assert.equal(readReport(), null, '器物下架后迟到的战报不会出现')
+  assert.equal(candidate.value, '')
+  assert.equal(button('免费试打').disabled, true)
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }))
+  assert.equal(sparReads.length, 2, '空选项不能提交已消失的实例')
+  candidate.value = third.instanceId
+  candidate.dispatchEvent(new window.Event('change')); await nextTick()
+  assert.equal(button('免费试打').disabled, false)
+}
+
+async function otherSparReports() {
+  catalog.world.regions.push({ id: 0, name: '青竹谷', ordinaryName: '竹影狼', eliteName: '碧影狼王' })
+  await game.load({ refreshCatalog: true }); await nextTick()
+  const opponent = { monsterName: '竹影狼', monsterHp: 100, monsterMaxHp: 100 }
+  for (const [tab, submit, selector, report] of [
+    ['装备试打', '免费试打', '.spar-results', { ...opponent, current: {}, candidate: {} }],
+    ['灵宠试打', '灵宠免费对练', '.pet-report', { ...opponent, reports: [{ species: 'solo' }] }],
+    ['路线试修', '免费试修', '.path-trial [role=status]', { ...opponent, discipline: 'qi', oath: 'immortal', current: {}, candidate: {} }],
+  ]) {
+    await click(button(tab))
+    player.expedition = { startedAt: 0, path: 'footprints', companion: null }
+    player.world.companion = { id: 'fish-1', name: '青溪', species: 'paixiaoyu' }
+    await game.load({ background: true }); await nextTick()
+    sparReply = Promise.withResolvers()
+    await click(button(submit))
+    sparReply.resolve(report); await settle()
+    assert.ok(document.querySelector(selector))
+    player.hp = (player.hp ?? 1000) - 1
+    player.gear.equipped.dye = player.gear.equipped.dye ? '' : 'mist-dye'
+    await game.load({ background: true }); await nextTick()
+    assert.ok(document.querySelector(selector), tab + '使用满血装配，实际扣血或换色不清战报')
+    player.expedition.startedAt = 100
+    await game.load({ background: true }); await nextTick()
+    if (tab === '灵宠试打') {
+      assert.ok(document.querySelector(selector), '固定物种对练独立于实际同行的灵宠')
+    } else {
+      assert.equal(document.querySelector(selector), null, tab + '首次确认独行后，旧的携宠战报失效')
+      sparReply = Promise.withResolvers()
+      await click(button(submit))
+      sparReply.resolve(report); await settle()
+    }
+    player.world.companion = { id: 'cat-2', name: '竹影', species: 'yubingmiao' }
+    await game.load({ background: true }); await nextTick()
+    assert.ok(document.querySelector(selector), tab + '独行期间更换家园灵宠，保留独行战报')
+    player.maxHp = (player.maxHp ?? 1000) + 1
+    await game.load({ background: true }); await nextTick()
+    assert.equal(document.querySelector(selector), null, '气血上限变化使战报失效')
+  }
 }
 
 try {
@@ -344,6 +428,12 @@ try {
   await click(tile(tide.name)); await click(button('兑换 · 512 积分'))
   const oldForm = document.querySelector('form[aria-label="确认积分兑换"]')
   assert.ok(oldForm)
+  game.catalog = structuredClone(catalog); await nextTick()
+  assert.equal(document.querySelector('form[aria-label="确认积分兑换"]'), oldForm, '价格和版本不变时可以继续确认')
+  tide.revision++
+  game.catalog = structuredClone(catalog); await nextTick()
+  assert.equal(document.querySelector('form[aria-label="确认积分兑换"]'), null, '同价新版也要重新确认')
+  await click(button('兑换 · 512 积分'))
   tide.price = 600; tide.revision = 2
   game.catalog = structuredClone(catalog); await nextTick()
   assert.equal(document.querySelector('form[aria-label="确认积分兑换"]'), null)
@@ -441,6 +531,7 @@ try {
   assert.deepEqual(sparReads, [], '进试剑台、切灵宠页和选择刻纹都要等玩家点击才请求战报')
   await permanentPaths()
   await independentPieces()
+  await otherSparReports()
 } finally {
   app.unmount()
   delete globalThis.equipmentFixture

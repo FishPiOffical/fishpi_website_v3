@@ -47,6 +47,7 @@ const material = {
 const rewards = { ...material, './RegionLoot.vue': await moduleFrom(source('RegionLoot.vue'), material) }
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
   ...art, ...rewards, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+  './gearDetails': await moduleFrom(source('gearDetails.ts'), material),
   './RegionDrops.vue': await moduleFrom(source('RegionDrops.vue'), rewards),
   './PetBattleHelp.vue': await moduleFrom(source('PetBattleHelp.vue'), material),
   './PetHomeGrowth.vue': await moduleFrom(source('PetHomeGrowth.vue'), { '@/components/pets/petActivityStatus': petLabels }),
@@ -238,6 +239,16 @@ try {
   assert.equal(tile(2,2).getAttribute('aria-disabled'), 'true', '回到移动后，同格首领可以继续查看但不能原地移动')
   world.value = { ...world.value, region: 0, nearby: [], monsters: [] }
   await nextTick()
+  await choose(2)
+  world.value = { ...world.value, region: 1 }
+  await nextTick()
+  assert.equal(document.querySelector('.region-picker select').value, '2', '另一窗口换图后，当前正在预览的目的地仍是玩家手选的区域')
+  assert.match(document.querySelector('.map-preview').textContent, /赤霞岭/)
+  await choose(1)
+  world.value = { ...world.value, region: 0 }
+  await nextTick()
+  assert.equal(document.querySelector('.region-picker select').value, '0', '查看角色所在图时仍跟随新的实际位置')
+  assert.deepEqual(writes, [], '换图刷新仅更新显示')
 
   for (const [x,y,direction] of [[2,1,'n'], [3,1,'ne'], [3,2,'e'], [3,3,'se'], [2,3,'s'], [1,3,'sw'], [1,2,'w'], [1,1,'nw']]) {
     const count = writes.length
@@ -422,8 +433,26 @@ try {
   assert.match(document.body.textContent, /正在调息/)
   world.value = { ...world.value, nextAttackAt: 0 }
   await nextTick()
+  const bossFood = () => [...document.querySelectorAll('.cult-check')].find(label => label.textContent.includes('首次被反击时喂一份兽粮'))?.control
+  const savedTrip = trip.value
+  trip.value = { ...savedTrip, startedAt: 0, path: 'footprints', companion: null }
+  await nextTick()
+  assert.ok(bossFood(), '已有家园灵宠但从未设置历练路线时，首领战也可选择兽粮护主')
+  assert.equal(bossFood().checked, false)
+  bossFood().click(); await nextTick()
+  modeButton('前往迎战').click(); await nextTick()
+  assert.deepEqual(writes.at(-1), { action: 'boss-join', region: 1, generation: 14, mode: 'reward', feed: true })
+  trip.value = { ...savedTrip, startedAt: 100, path: 'footprints', companion: null }
+  locked.value = false; await nextTick()
+  assert.equal(bossFood(), undefined, '首次确认独行路线后，不能再给首领战使用兽粮')
   modeButton('前往迎战').click(); await nextTick()
   assert.deepEqual(writes.at(-1), { action: 'boss-join', region: 1, generation: 14, mode: 'reward', feed: false })
+  trip.value = savedTrip
+  locked.value = false; await nextTick()
+  assert.equal(bossFood().checked, false, '重新携宠出战时不能沿用上次手动勾选的兽粮')
+  world.value = { ...world.value, companion: { ...pet, id: 'new-pet' } }; await nextTick()
+  assert.equal(bossFood(), undefined, '旧路线中的灵宠已经替换时不可使用首领兽粮')
+  world.value = { ...world.value, companion: pet }
   world.value = { ...world.value, monsters: [{ ...boss, autoBattle: true, mode: 'reward' }] }
   locked.value = false; await nextTick()
   modeButton('撤离首领战').click(); await nextTick()

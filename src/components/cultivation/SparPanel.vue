@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
-import { combatItem, gearHint } from './gearDetails'
+import { combatItem, gearHint, sparLoadout } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import { pathAllows, pieceLabel } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
@@ -36,9 +36,12 @@ const pending = ref(false), error = ref('')
 let active: AbortController | undefined
 function clear() { active?.abort(); active = undefined; pending.value = false; error.value = ''; result.value = null }
 watch(item, () => { compareMark.value = false }, { flush: 'sync' })
-watch([item, mark, target, seal, () => props.player], clear, { flush: 'sync' })
+watch(option, choice => { if (!choice) item.value = '' }, { flush: 'sync' })
+watch([item, mark, target, seal, () => sparLoadout(props.player, true),
+  () => JSON.stringify(option.value?.piece)], clear, { flush: 'sync' })
 onBeforeUnmount(clear)
 async function compare() {
+  if (!option.value || pending.value) return
   clear()
   const request = new AbortController()
   active = request; pending.value = true
@@ -57,7 +60,7 @@ async function compare() {
       <div class="contenders">
         <div><label :data-item-name="candidate?.name">
           <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :catalog="catalog" /></span>
-          试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
+          试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-if="!option" value="" disabled>请选择试用器物</option><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
         <div><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">{{ mark ? '青竹谷普通魔兽' : '本境普通魔兽' }}</option><option value="elite">{{ mark ? '青竹谷狼王' : '本境区域精英' }}</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>
@@ -69,7 +72,7 @@ async function compare() {
       <label v-if="item === 'tide-seal' || player.gear.active === 'tide-seal'">潮印蓄满后<select v-model="seal" name="seal"><option value="attack">放印出击</option><option value="guard">结印护身</option></select></label>
       <p v-if="mark && recipe">{{ recipe.description }}</p>
       <p v-else-if="candidate">试用{{ trialTier }}阶{{ candidate.name }}{{ candidate.technique ? '，本场激活其专属战技' : '' }}。</p>
-      <button class="cult-primary" :disabled="pending || !item">{{ pending ? '正在试打…' : '免费试打' }}</button>
+      <button class="cult-primary" :disabled="pending || !option">{{ pending ? '正在试打…' : '免费试打' }}</button>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="result" role="status" class="spar-results"><div tabindex="0" role="region" aria-label="试剑战报" class="cult-scroll report">

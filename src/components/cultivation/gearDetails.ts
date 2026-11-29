@@ -11,6 +11,24 @@ export function combatItem(item: CultivationGearItem) {
   return item.slot !== 'outfit' && item.slot !== 'dye'
 }
 
+// 试剑从满血开始。当前气血、钱包、衣装和巡猎进度都不影响战报。
+export function sparLoadout(player: CultivationState, withCompanion = false) {
+  const { gear } = player
+  const worn = battleSlots.map(slot => {
+    const id = gear.equippedInstances?.[slot] || gear.equipped[slot]
+    return id && (gear.owned.find(piece => (piece.instanceId || piece.id) === id) ?? id)
+  })
+  return JSON.stringify([player.realm, player.maxHp, player.path, gear.activeInstance || gear.active, worn,
+    player.autoheal, player.inventory.filter(row => row.pill === 'heal'), withCompanion ? battleCompanion(player) : null])
+}
+
+export function battleCompanion(player: CultivationState) {
+  const pet = player.world.companion, trip = player.expedition
+  if (!pet || !trip) return null
+  // 首次确认路线前，会带上当前家园灵宠。确认后跟随当次路线选定的那一只。
+  return trip.startedAt === 0 || (trip.path === 'scent' && trip.companion?.id === pet.id) ? pet : null
+}
+
 export function gearForgeCost(catalog: CultivationCatalog, player: CultivationState, realm: number) {
   const cost = craftMaterialCost(catalog, player, realm, catalog.gear)
   return cost.tier && cost.stock ? cost : undefined

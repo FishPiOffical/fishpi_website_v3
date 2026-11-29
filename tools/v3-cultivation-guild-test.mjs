@@ -124,6 +124,13 @@ try {
 
   await click(button('退出宗门'))
   assert.equal(writes.length, 1, '退出需要明确确认')
+  const beforeLastMember = button('确认退出')
+  player.value.world.guild.members = 1
+  await nextTick()
+  await click(beforeLastMember)
+  assert.equal(writes.length, 1, '人数变化使普通退出变成解散宗门时，旧确认不能提交')
+  await click(button('退出宗门'))
+  assert.match(panel.textContent, /最后一位成员，宗门将解散/)
   await click(button('确认退出'))
   assert.deepEqual(writes.pop(), { action: 'guild-leave' })
   player.value.world.guild = null
@@ -144,7 +151,10 @@ try {
   assert.match(shelf().textContent, /旧名青叶丹/, '回读后只剩一页时位置随当前收藏调整')
 
   await click(button('加入宗门'))
-  await fill(panel.querySelector('input[name=guildId]'), '85001')
+  await fill(panel.querySelector('input[name=guildId]'), '12345678901234567890')
+  await click(button('按号加入'))
+  assert.equal(writes.length, 1, '超长宗门号不能截断后加入其他宗门')
+  await fill(panel.querySelector('input[name=guildId]'), ' 85001 ')
   await click(button('按号加入'))
   assert.deepEqual(writes.pop(), { action: 'guild-join', guildId: '85001' })
   await click(button('加入'))
@@ -161,6 +171,9 @@ try {
   await click(button('创建宗门'))
   assert.equal(panel.querySelector('input[name=guildName]').value, '云水', '查看收藏后保留建宗草稿')
   assert.equal(panel.querySelector('select[name=theme]').value, '2')
+  await fill(panel.querySelector('input[name=guildName]'), '云 水')
+  assert.ok(button('创建').disabled, '宗门名中间的空格仍然无效')
+  await fill(panel.querySelector('input[name=guildName]'), ' 云水 ')
   await click(button('创建'))
   assert.deepEqual(writes.pop(), { action: 'guild-create', name: '云水', theme: 2 })
   player.value.world.guild = { ...guild, theme: 9 }

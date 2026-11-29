@@ -47,7 +47,7 @@ export async function equipmentPanelModule(api) {
       './itemArt': await moduleFrom(dir + 'itemArt.ts'), './paperDoll': await moduleFrom(dir + 'paperDoll.ts'),
     }),
     './SparPanel.vue': await moduleFrom(dir + 'SparPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),
-    './PetSparPanel.vue': await moduleFrom(dir + 'PetSparPanel.vue', { '@/api/v3-cultivation': api }),
+    './PetSparPanel.vue': await moduleFrom(dir + 'PetSparPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),
   })
 }
 
