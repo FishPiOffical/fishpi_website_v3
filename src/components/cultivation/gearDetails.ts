@@ -15,6 +15,9 @@ export type GearGatheringPiece = {
   realm: number
   slot?: BattleSlot | ''
 } & ({ task: 'reforge'; mark?: never } | { task: 'engrave'; mark: CultivationMark })
+export function pieceIdentity(piece: CultivationOwnedGear): GearGatheringPiece['identity'] {
+  return piece.instanceId ? 'instance' : 'legacy'
+}
 export const slotNames = { weapon: '主手', robe: '法衣', relic: '本命法宝', crown: '发冠', bracer: '护腕', boots: '战靴', outfit: '时装', dye: '配色' } as const
 export function combatItem(item: CultivationGearItem) {
   return item.slot !== 'outfit' && item.slot !== 'dye'

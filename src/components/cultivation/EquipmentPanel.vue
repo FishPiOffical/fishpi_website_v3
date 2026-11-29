@@ -8,7 +8,7 @@ import CultivationPathPanel from './CultivationPathPanel.vue'
 import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames } from './pathDetails'
 import SparPanel from './SparPanel.vue'
 import PetSparPanel from './PetSparPanel.vue'
-import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, gearMarkCost, slotNames, type BattleSlot, type EquipmentArea, type ForgeTask, type GearGatheringPiece } from './gearDetails'
+import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, gearMarkCost, pieceIdentity, slotNames, type BattleSlot, type EquipmentArea, type ForgeTask, type GearGatheringPiece } from './gearDetails'
 import WorkshopTabs from './WorkshopTabs.vue'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
@@ -129,8 +129,7 @@ const atForge = computed(() => allowed.value && forgeable.value && !!targetTier.
 const pieceGathering = computed<GearGatheringPiece | undefined>(() => {
   const piece = owned.value
   if (props.area !== 'forge' || !piece || !allowed.value) return
-  const identity: GearGatheringPiece['identity'] = piece.instanceId ? 'instance' : 'legacy'
-  const target = { item: piece.id, piece: piece.instanceId || piece.id, identity, pieceRealm: piece.realm, slot: rackSlot.value }
+  const target = { item: piece.id, piece: piece.instanceId || piece.id, identity: pieceIdentity(piece), pieceRealm: piece.realm, slot: rackSlot.value }
   if (forgeTask.value === 'reforge' && atForge.value && forgeRegion.value && cost.value && !cost.value.affordable) {
     return { ...target, task: 'reforge', realm: targetRealm.value }
   }
@@ -143,7 +142,8 @@ const pieceGathering = computed<GearGatheringPiece | undefined>(() => {
 function getSelection() {
   return {
     item: props.area === 'wardrobe' ? wardrobe.value?.getSelection() : props.area === 'spar' ? props.initialItem : (missingPiece.value ? pieceId.value : commandItem.value) || undefined,
-    identity: props.area === 'forge' && !blueprint.value ? matchPieceBy.value : undefined,
+    identity: (props.area === 'forge' || props.area === 'gear') && !blueprint.value
+      ? matchPieceBy.value ?? (owned.value && pieceIdentity(owned.value)) : undefined,
     pieceRealm: reforgeFromRealm.value,
     mark: props.area === 'forge' && forgeTask.value === 'engrave' ? requestedMark.value ?? markRecipe.value?.id : props.initialMark,
     slot: rackSlot.value, forgeRealm: forgeRealm.value, forgeTask: props.area === 'forge' ? forgeTask.value : undefined,
@@ -219,7 +219,7 @@ function selectSlot(slot: BattleSlot | '', event: MouseEvent) {
 function selectPiece(piece: CultivationOwnedGear) {
   reforgeFromRealm.value = undefined
   pieceId.value = piece.instanceId || piece.id
-  matchPieceBy.value = piece.instanceId ? 'instance' : 'legacy'
+  matchPieceBy.value = pieceIdentity(piece)
 }
 function chooseForge(task: ForgeTask) {
   if (task === forgeTask.value || !forgeTasks.value.includes(task)) return
@@ -373,7 +373,7 @@ function equip(i: CultivationGearItem) {
         </div>
         <p v-if="selected.discipline" class="route-label">{{ disciplines[selected.discipline] }}{{ selected.oath ? ' · ' + oaths[selected.oath] : '' }} · {{ tierName(selected.minRealm) }}可用</p>
         <div v-if="pieces.length > 1 && !blueprint && (area === 'forge' || area === 'gear')" class="piece-list" role="group" aria-label="同名成品">
-          <button v-for="(piece, index) in pieces" :key="piece.instanceId || piece.id" type="button"
+          <button v-for="(piece, index) in pieces" :key="piece.instanceId || piece.id" type="button" data-dismiss-hint
             :data-item-name="selected.name" v-bind="gearHint(catalog, player, selected, piece)"
             :aria-pressed="owned === piece" @click="selectPiece(piece)">
             {{ index + 1 }} · {{ tierName(piece.realm) }} · {{ pieceLabel(piece,selected) || '原有成品' }}{{ (piece.instanceId || piece.id) === wornPieceId ? ' · 在穿' : '' }}
@@ -467,7 +467,7 @@ function equip(i: CultivationGearItem) {
       :catalog="catalog" :gear="gear" :locked="locked" @command="emit('command', $event)" @draw-outfit="emit('draw', 'bamboo-traveler')" />
     <template v-if="area === 'spar'">
       <SparPanel v-show="sparView === 'gear'" :role="sparSections.length > 1 ? 'tabpanel' : undefined" :aria-label="sparNames.gear"
-        :catalog="catalog" :player="player" :initial="initialItem ?? ''" :initial-mark="initialMark" />
+        :catalog="catalog" :player="player" :initial="initialItem ?? ''" :initial-identity="initialIdentity" :initial-mark="initialMark" />
       <CultivationPathPanel v-if="sparView === 'path' && hasPath" practice-only role="tabpanel" :aria-label="sparNames.path" :catalog="catalog" :player="player" :locked="locked" />
       <PetSparPanel v-if="catalog.petSpecialties?.length" v-show="sparView === 'pet'" role="tabpanel" :aria-label="sparNames.pet" :catalog="catalog" :player="player" />
     </template>

@@ -2,27 +2,49 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
-import { combatItem, gearHint, sparLoadout } from './gearDetails'
+import { battleSlots, combatItem, gearHint, pieceIdentity, sparLoadout, type GearGatheringPiece } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import { pathAllows, pieceLabel } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 
-const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string; initialMark?: CultivationMark }>()
+const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string; initialIdentity?: GearGatheringPiece['identity']; initialMark?: CultivationMark }>()
+const worn = computed(() => new Set(battleSlots.map(slot => props.player.gear.equippedInstances?.[slot] || props.player.gear.equipped[slot])))
 const items = computed(() => props.catalog.gear.items.filter(i => combatItem(i) && i.minRealm <= props.player.realm && pathAllows(i, props.player.path)).flatMap(blueprint => {
   const pieces = props.player.gear.owned.filter(o => o.id === blueprint.id)
   if (!pieces.length) return [{ id: blueprint.id, name: blueprint.name, blueprint, piece: undefined as typeof pieces[number] | undefined }]
-  return pieces.map((piece, index) => ({
-    id: piece.instanceId || piece.id, blueprint, piece,
-    name: [blueprint.name, pieceLabel(piece, blueprint), pieces.length > 1 ? '第' + (index + 1) + '件' : ''].filter(Boolean).join(' · '),
-  }))
+  return pieces.map((piece, index) => {
+    const id = piece.instanceId || piece.id
+    const position = pieces.length > 1 ? '第' + (index + 1) + '件' + (worn.value.has(id) ? '（在穿）' : '（未穿）') : ''
+    return { id, blueprint, piece, name: [blueprint.name, pieceLabel(piece, blueprint), position].filter(Boolean).join(' · ') }
+  })
 }))
-const item = ref(items.value.find(i => i.id === props.initial)?.id ?? items.value[0]?.id ?? '')
+type SparItem = typeof items.value[number]
+function choiceOf(row: SparItem) {
+  return { id: row.id, identity: row.piece ? pieceIdentity(row.piece) : 'loan' as const }
+}
+const initial = props.initial ? items.value.find(row => row.id === props.initial
+  && (!props.initialIdentity || choiceOf(row).identity === props.initialIdentity)) : items.value[0]
+const selection = shallowRef(initial ? choiceOf(initial) : undefined)
+const option = computed(() => {
+  const choice = selection.value
+  return choice && items.value.find(row => row.id === choice.id && choiceOf(row).identity === choice.identity)
+})
+const item = computed({
+  get: () => option.value?.id ?? '',
+  set: (id: string) => {
+    const row = items.value.find(candidate => candidate.id === id)
+    selection.value = row && choiceOf(row)
+  },
+})
 const target = ref(props.initialMark ? 'elite' : 'normal'), seal = ref('attack'), result = shallowRef<CultivationSpar | null>(null)
-const option = computed(() => items.value.find(i => i.id === item.value))
 const candidate = computed(() => option.value?.blueprint)
-const recipe = computed(() => props.catalog.gear.marks?.find(row => row.slot === candidate.value?.slot))
-const compareMark = ref(!!props.initialMark && props.initialMark === recipe.value?.id)
-const mark = computed(() => compareMark.value ? recipe.value?.id : undefined)
+const comparedMark = ref(props.initialMark)
+const recipe = computed(() => {
+  const recipes = props.catalog.gear.marks?.filter(row => row.slot === candidate.value?.slot)
+  return recipes?.find(row => row.id === comparedMark.value) ?? recipes?.[0]
+})
+const mark = computed(() => comparedMark.value === recipe.value?.id ? comparedMark.value : undefined)
+const missingMark = computed(() => !!candidate.value && !!comparedMark.value && !mark.value)
 const candidateHint = computed(() => candidate.value && gearHint(props.catalog, props.player, candidate.value, option.value?.piece))
 const region = computed(() => props.catalog.world.regions.find(r => r.id === (mark.value ? recipe.value?.realm : props.player.realm)))
 const trialTier = computed(() => {
@@ -35,13 +57,13 @@ const trialTier = computed(() => {
 const pending = ref(false), error = ref('')
 let active: AbortController | undefined
 function clear() { active?.abort(); active = undefined; pending.value = false; error.value = ''; result.value = null }
-watch(item, () => { compareMark.value = false }, { flush: 'sync' })
-watch(option, choice => { if (!choice) item.value = '' }, { flush: 'sync' })
+watch(item, () => { comparedMark.value = undefined }, { flush: 'sync' })
+watch(option, choice => { if (!choice) selection.value = undefined }, { flush: 'sync' })
 watch([item, mark, target, seal, () => sparLoadout(props.player, true),
   () => JSON.stringify(option.value?.piece)], clear, { flush: 'sync' })
 onBeforeUnmount(clear)
 async function compare() {
-  if (!option.value || pending.value) return
+  if (!option.value || missingMark.value || pending.value) return
   clear()
   const request = new AbortController()
   active = request; pending.value = true
@@ -58,22 +80,24 @@ async function compare() {
     <p>{{ mark ? '在青竹谷用同一件器物各打一场，只切换这道器纹。' : '用当前装配和候选装备，各挑战一次同样的魔兽。' }}试打免费，丹药和材料均可保留。</p>
     <form aria-label="试剑配置" @submit.prevent="compare">
       <div class="contenders">
-        <div class="contender-card"><label :data-item-name="candidate?.name">
+        <div class="contender-card" :data-item-name="candidate?.name" data-dismiss-hint>
           <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :grade="option?.piece?.grade" :catalog="catalog" /></span>
-          试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-if="!option" value="" disabled>请选择试用器物</option><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
+          <label>试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-if="!option" value="" disabled>请选择试用器物</option><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label>
+          <small v-if="option?.piece">{{ trialTier }}阶 · {{ worn.has(item) ? '在穿' : '未穿' }}</small></div>
         <div class="contender-vs" aria-hidden="true"><span>对阵</span></div>
         <div class="contender-card"><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">{{ mark ? '青竹谷普通魔兽' : '本境普通魔兽' }}</option><option value="elite">{{ mark ? '青竹谷狼王' : '本境区域精英' }}</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>
       </div>
-      <div v-if="recipe" class="spar-modes" role="group" aria-label="对照方式">
-        <button type="button" :aria-pressed="!compareMark" @click="compareMark = false">对比当前装配</button>
-        <button type="button" :aria-pressed="compareMark" @click="compareMark = true">{{ recipe.name }} · 刻纹前后</button>
+      <div v-if="recipe || missingMark" class="spar-modes" role="group" aria-label="对照方式">
+        <button type="button" :aria-pressed="!comparedMark" @click="comparedMark = undefined">对比当前装配</button>
+        <button v-if="recipe" type="button" :aria-pressed="mark === recipe.id" @click="comparedMark = recipe.id">{{ recipe.name }} · 刻纹前后</button>
       </div>
       <label v-if="item === 'tide-seal' || player.gear.active === 'tide-seal'">潮印蓄满后<select v-model="seal" name="seal"><option value="attack">放印出击</option><option value="guard">结印护身</option></select></label>
-      <p v-if="mark && recipe">{{ recipe.description }}</p>
+      <p v-if="missingMark">原器纹已不可用，请重新选择对照方式。</p>
+      <p v-else-if="mark && recipe">{{ recipe.description }}</p>
       <p v-else-if="candidate">试用{{ trialTier }}阶{{ candidate.name }}{{ candidate.technique ? '，本场激活其专属战技' : '' }}。</p>
-      <button class="cult-primary" :disabled="pending || !option">{{ pending ? '正在试打…' : '免费试打' }}</button>
+      <button class="cult-primary" :disabled="pending || !option || missingMark">{{ pending ? '正在试打…' : '免费试打' }}</button>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="result" role="status" class="spar-results"><div tabindex="0" role="region" aria-label="试剑战报" class="cult-scroll report">
@@ -84,7 +108,12 @@ async function compare() {
           <span>余血 {{ result.current.remainingHp }}</span>
           <div class="spar-bar" aria-hidden="true"><i :style="{ width: Math.min(100, (result.current.totalDamage / Math.max(1, result.monsterHp)) * 100) + '%' }"></i></div>
         </div>
-        <div class="spar-delta">
+        <div v-if="mark && recipe" class="spar-delta">
+          <small>{{ recipe.name }}纹{{ mark === 'edge' ? '追加' : '抵挡' }}伤害</small>
+          <strong>{{ mark === 'edge' ? result.candidate.markDamage : result.candidate.markBlocked }} 点</strong>
+          <small>触发 {{ mark === 'edge' ? result.candidate.edgeTriggers : result.candidate.guardTriggers }} 次</small>
+        </div>
+        <div v-else class="spar-delta">
           <small>有效伤害差</small>
           <strong>{{ result.candidate.totalDamage - result.current.totalDamage >= 0 ? '+' : '' }}{{ result.candidate.totalDamage - result.current.totalDamage }}</strong>
         </div>
@@ -95,7 +124,6 @@ async function compare() {
           <div class="spar-bar" aria-hidden="true"><i :style="{ width: Math.min(100, (result.candidate.totalDamage / Math.max(1, result.monsterHp)) * 100) + '%' }"></i></div>
         </div>
       </div>
-      <p v-if="mark && recipe" class="mark-impact"><strong>{{ recipe.name }}</strong>触发 {{ mark === 'edge' ? result.candidate.edgeTriggers : result.candidate.guardTriggers }} 次，{{ mark === 'edge' ? '实际多打 ' + result.candidate.markDamage : '实际少挨 ' + result.candidate.markBlocked }} 点伤害。</p>
       <table><caption>{{ result.monsterName }} · 气血 {{ result.monsterHp }}</caption>
         <thead><tr><th scope="col">战报</th><th scope="col">{{ mark ? '未刻' + recipe?.name : '当前装配' }}</th><th scope="col">{{ mark ? '已刻' + recipe?.name : candidate?.name }}</th></tr></thead>
         <tbody>
@@ -144,7 +172,8 @@ async function compare() {
 }
 .contender-art { display: grid; place-items: center; --gear-width: 6.2rem; min-block-size: 5.5rem; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--cult-jade) 15%, transparent), transparent 72%); }
 .contender-art img { object-fit: contain; max-inline-size: 100%; block-size: 5.4rem; }
-.contenders label { margin-block: .45rem 0; }
+.contenders label { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; margin-block: .45rem 0; }
+.contenders select { box-sizing: border-box; min-inline-size: 0; inline-size: 100%; }
 .spar-modes { display: flex; gap: .35rem; flex-wrap: wrap; }
 .spar-modes [aria-pressed=true] { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
 .spar-banner {
@@ -176,11 +205,9 @@ async function compare() {
 .spar-bar { height: .3rem; border-radius: 999px; background: var(--cult-paper); overflow: hidden; }
 .spar-bar i { display: block; height: 100%; background: var(--cult-reading); }
 .spar-side.candidate .spar-bar i { background: linear-gradient(90deg, var(--cult-jade), var(--cult-gilt)); }
-.spar-delta { text-align: center; padding-inline: .35rem; font-variant-numeric: tabular-nums; }
+.spar-delta { display: grid; gap: .15rem; text-align: center; padding-inline: .35rem; font-variant-numeric: tabular-nums; }
 .spar-delta small { margin: 0; font-size: .72rem; }
 .spar-delta strong { font: 700 1.05rem/1.2 var(--cult-display); color: var(--cult-jade); }
-.mark-impact { color: var(--cult-ink); padding: .48rem .72rem; border-radius: .35rem; background: var(--fp-primary-soft); border-inline-start: 3px solid var(--cult-jade); }
-.mark-impact strong { margin-inline-end: .55rem; }
 .report { margin-block-start: 1.15rem; }
 .report td { font-variant-numeric: tabular-nums; }
 .report th:first-child { width: 8em; white-space: nowrap; }
@@ -190,7 +217,6 @@ async function compare() {
   .has-result > p { grid-column: 1 / -1; }
   .has-result .spar-results { min-width: 0; border-inline-start: 1px solid var(--cult-line); padding-inline-start: 1rem; }
   .has-result .report { margin-block-start: 0; }
-  .has-result .mark-impact { margin-top: 0; }
   .has-result .contender-art { --gear-width: 5.25rem; min-block-size: 4.5rem; }
   .has-result .contender-art img { height: 4.5rem; }
   .has-result .contenders { gap: .45rem; }

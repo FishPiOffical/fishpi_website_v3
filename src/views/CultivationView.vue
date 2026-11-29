@@ -107,7 +107,9 @@ function equipmentSource(): EquipmentScreen {
   return { ...equipment.value, ...equipmentPanel.value?.getSelection() }
 }
 function navigateEquipment(area: EquipmentArea, item?: string, mark?: CultivationMark, slot?: BattleSlot) {
-  visitWorkshop({ area, item, mark, slot }, equipmentSource())
+  const from = equipmentSource()
+  const identity = area === 'spar' && item === from.item ? from.identity : undefined
+  visitWorkshop({ area, item, mark, slot, identity }, from)
 }
 function openDraw(target: CultivationDrawGear) {
   visitWorkshop({ area: 'artifact', target }, equipmentSource())
