@@ -19,7 +19,7 @@ const api = moduleUrl(`
   export const useAuthStore = () => globalThis.stationTest.auth
   export const readCultivation = () => globalThis.stationTest.read()
   export const readCultivationCatalog = () => globalThis.stationTest.catalog
-  export const readCultivationPaymentReceipt = () => { throw Error('Unexpected paid receipt lookup') }
+  export const readCultivationPaymentReceipt = (input, key) => globalThis.stationTest.lookup(input, key)
   export const writeCultivationReceipt = async () => ({ message: await globalThis.stationTest.write(), refined: null })
   export const profileOperationKey = () => 'test-key'
   export const usePageSeo = () => {}
@@ -412,6 +412,51 @@ try {
   await advance(600)
   assert.equal(calls, ++previous, '当日阵时用尽后自动读取')
   assert.equal(game.state.formation.remainingMs, 0)
+
+  await choose('大地图')
+  const notification = '已开始后台历练'
+  fixtures.write = () => { writes++; return notification }
+  await game.submit({ action: 'hunt', active: true })
+  await flush()
+  function feedback(inDialog) {
+    const boxes = document.querySelectorAll('.cult-feedback')
+    assert.equal(boxes.length, 1, '全游戏只显示一个操作提示')
+    assert.equal(!!boxes[0].closest('dialog[open]'), inDialog, '提示应跟随当前操作面板')
+    return boxes[0]
+  }
+  const notice = feedback(true)
+  assert.equal(notice.querySelector('[role="status"]').textContent, notification)
+  await advance(2_000)
+  await choose('洞府')
+  assert.equal(feedback(false), notice)
+  await choose('行囊')
+  assert.equal(feedback(true), notice)
+  await advance(3_000)
+  assert.equal(document.querySelector('.cult-feedback'), null, '切换玩法不能重置成功提示的显示时间')
+  await choose('洞府')
+  await choose('大地图')
+  assert.equal(document.querySelector('.cult-feedback'), null, '重新打开地图不重播已消失的提示')
+
+  fixtures.write = () => { writes++; throw new ApiError('回执中断', 503) }
+  await game.submit({ action: 'artifact-draw', artifact: 'mirror', price: 256 })
+  await flush()
+  const originalDraw = game.pending
+  assert.ok(originalDraw)
+  const atDisconnect = writes
+  const lookups = []
+  fixtures.lookup = (input, key) => { lookups.push({ input, key }); return null }
+  await advance(12_000)
+  assert.match(feedback(true).textContent, /查询上次结果/)
+  await choose('洞府')
+  assert.match(feedback(false).textContent, /查询上次结果/)
+  await choose('行囊')
+  const lookup = [...feedback(true).querySelectorAll('button')].find(button => button.textContent.trim() === '查询上次结果')
+  assert.ok(lookup && !lookup.disabled)
+  lookup.click()
+  await flush()
+  assert.deepEqual(lookups, [{ input: originalDraw.input, key: originalDraw.key }])
+  assert.equal(game.pending, null)
+  assert.equal(writes, atDisconnect, '恢复只查原回执')
 } finally {
   app.unmount()
   const atUnmount = calls
@@ -425,4 +470,4 @@ try {
     delete globalThis.stationTest
   }
 }
-console.log('PASS 驿站邀请、换号隔离、丹房更新、调息倒计时与到期核对')
+console.log('PASS 驿站邀请、换号隔离、丹房更新、调息倒计时、到期核对与统一操作提示')

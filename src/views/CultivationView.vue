@@ -386,7 +386,6 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="mounted && auth.initialized && !auth.isLoggedIn"><RouterLink :to="{ path: '/login', query: { redirect: route?.fullPath ?? '/cultivation' } }">登录后进入洞府</RouterLink></p>
     <p v-else-if="!mounted || (!game.state && !game.readError)" role="status">正在读取洞府…</p>
-    <CultivationFeedback v-if="!game.state || !game.catalog" @refresh="refresh" />
     <template v-if="mounted && game.state && game.catalog">
       <div class="abode-home">
         <section class="abode-board" aria-label="人物修行状态">
@@ -446,7 +445,6 @@ onBeforeUnmount(() => {
             <span>{{ place.name }}</span>
           </button>
         </nav>
-        <CultivationFeedback v-if="!workspace" class="abode-feedback" @refresh="refresh" />
       </div>
       <dialog ref="dialog" class="cult-workspace" :class="{ 'artifact-workspace': workspace === '洞府神器' }" aria-labelledby="cult-workspace-title" @cancel.prevent="quickPage ? closeEncounter() : goHome()">
         <template v-if="workspace">
@@ -457,7 +455,6 @@ onBeforeUnmount(() => {
             <small v-else-if="!quickPage" class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
-          <CultivationFeedback v-if="workspace !== '洞府神器'" @refresh="refresh" />
           <div v-if="quickPage" class="workspace-body">
             <CultivationAtlas :catalog="game.catalog" :player="game.state" :direct-page="quickPage" @back="closeEncounter" />
           </div>
@@ -514,11 +511,12 @@ onBeforeUnmount(() => {
               @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
           </div>
-          <CultivationFeedback v-if="workspace === '洞府神器'" @refresh="refresh" />
           <CultivationItemHint v-if="!interrupted && !quickPage" :key="game.owner + '/' + workspace" :host="workspaceBody" />
         </template>
       </dialog>
     </template>
+    <CultivationFeedback v-if="mounted && auth.isLoggedIn" :host="workspace && game.state && game.catalog ? dialog : null"
+      :suspended="interrupted" @refresh="refresh" />
   </section>
 </template>
 <style src="@/components/cultivation/cultivation.css"></style>
