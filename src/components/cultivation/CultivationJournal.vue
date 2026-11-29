@@ -98,6 +98,8 @@ const entries = computed(() => {
 .journal-records .journal-spread { grid-template-columns: minmax(0, 1fr); }
 .journal-records li > span { white-space: normal; overflow-wrap: anywhere; }
 .journal-references { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; }
+.cult-journal:has(.encounter-folio) > .journal-spread,
+.cult-journal:has(.encounter-folio) > .journal-references { display: none; }
 @container journal (max-width: 43rem) {
   .journal-spread { gap: .45rem; }
   .journal-realm, .journal-activity { padding: .65rem .75rem; }

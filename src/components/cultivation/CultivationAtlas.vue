@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
-import { formatDateTime } from '@/utils/time'
+import { petSpeciesChoices } from '@/components/pets/species'
+import { formatDateTime, timeISO } from '@/utils/time'
 import { journeyPageArt, journeyPageDisplay, journeyPageRoutes } from './journeyPageDisplay'
 import StationRouteIcon from './StationRouteIcon.vue'
 
@@ -23,9 +24,42 @@ type CollectionItem = {
 }
 const paths = ['footprints', 'scent'] as const
 const groveTitles = { footprints: '竹泥里的足印', scent: '竹风捎来的气味' }
+type Trail = typeof paths[number]
+const artDescriptions = {
+  footprints: '独行修士俯身查看青竹谷泥地里的足印。',
+  scent: '竹林里，灵宠循着气味走在前面，为身后的修士引路。',
+}
+const encounterPages = computed(() => props.player.world.encounterJournal?.filter(p => p.region === mapId.value)
+  ?? (mapId.value === 0 ? props.player.world.groveJournal : undefined))
+const reading = ref<Trail>()
+const openPage = computed(() => mapId.value === 0 && reading.value
+  ? encounterPages.value?.find(page => page.path === reading.value) : undefined)
+const companionSpecies = computed(() => petSpeciesChoices.find(species => species.id === openPage.value?.companion?.species))
+const atlas = ref<HTMLElement>()
+const pageTitle = ref<HTMLElement>()
+function picture(path: Trail, thumbnail = false) {
+  return '/images/cultivation/encounter-0-' + path + (thumbnail ? '-thumb' : '') + '.webp'
+}
+async function readPage(path: Trail) {
+  reading.value = path
+  await nextTick()
+  pageTitle.value?.focus()
+}
+async function closePage() {
+  const path = reading.value
+  reading.value = undefined
+  await nextTick()
+  atlas.value?.querySelector<HTMLButtonElement>(`[data-collection-key="${path}"]`)?.focus()
+}
+function escapePage(event: KeyboardEvent) {
+  if (!openPage.value || (event.target as HTMLElement | null)?.tagName === 'SELECT') return
+  event.preventDefault()
+  event.stopPropagation()
+  void closePage()
+}
+watch(openPage, page => { if (!page) reading.value = undefined }, { flush: 'sync' })
 const encounters = computed<CollectionItem[]>(() => {
-  const id = mapId.value, world = props.player.world
-  const pages = world.encounterJournal?.filter(p => p.region === id) ?? (id === 0 ? world.groveJournal : undefined)
+  const id = mapId.value, pages = encounterPages.value
   if (!pages) return []
   return paths.flatMap(path => {
     const page = pages.find(p => p.path === path)
@@ -33,12 +67,16 @@ const encounters = computed<CollectionItem[]>(() => {
     if (!name) return []
     const mode = path === 'footprints' ? '独行' : '携宠'
     const detail = page
-      ? [page.story, page.companion ? '同行灵宠 · ' + page.companion.name : path === 'footprints' ? '独行' : '同行灵宠未记录', formatDateTime(page.at)]
+      ? [page.story, page.companion ? '同行灵宠 · ' + page.companion.name : path === 'footprints' ? '独行' : '同行灵宠未记录',
+          page.at ? formatDateTime(page.at) : '时间未记录']
       : [unlock.value, '在' + region.value?.name + '选择' + mode + '历练。', props.player.expedition?.suppliesOnlyWhenRewarded === undefined
           ? '首次遇到该路线的有奖奇遇时收录。' : '首次遇见就会收录，当天奇遇奖励领满也能补页。']
-    return [{ key: path, name, icon: path === 'footprints' ? 'foot' : 'pet', collected: !!page,
+    const illustrated = id === 0 && !!page
+    return [{ key: path, name, icon: path === 'footprints' ? 'foot' : 'pet',
+      art: illustrated ? picture(path, true) : undefined, collected: !!page,
       status: page ? '已收录' : '未收录', detail: detail.filter(Boolean).join('\n'),
-      action: '查看' + mode + '路线', visit: () => emit('show-region', id, path) }]
+      action: illustrated ? '翻开画页' : '查看' + mode + '路线',
+      visit: illustrated ? () => readPage(path) : () => emit('show-region', id, path) }]
   })
 })
 const journeys = computed<CollectionItem[]>(() => {
@@ -92,24 +130,45 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <section class="cult-panel region-atlas" :aria-label="current ? '当前地图收藏' : '九境见闻'">
+  <section ref="atlas" class="cult-panel region-atlas" :aria-label="current ? '当前地图收藏' : '九境见闻'" @keydown.esc="escapePage">
     <header class="atlas-header">
       <img v-if="hasMapArt" class="atlas-medallion" :src="'/images/cultivation/map-' + mapId + '.webp'" alt="" width="48" height="48">
       <div class="atlas-heading">
         <small>{{ current ? '当前地图收藏' : '九境见闻' }}<template v-if="!current && region"> · {{ realm }}{{ realm ? ' · ' : '' }}{{ mapId > player.realm ? '未解锁' : '已解锁' }}</template></small>
         <h2>{{ region?.name ?? '地图资料未知' }}</h2>
       </div>
-      <strong v-if="region" class="atlas-count">{{ summary }}</strong>
+      <button v-if="openPage" type="button" class="folio-back" @click="closePage">返回收藏</button>
+      <strong v-else-if="region" class="atlas-count">{{ summary }}</strong>
       <label v-if="!current">收藏地图<select id="cultivation-collection-region" v-model="selected">
         <option v-for="area in catalog.world.regions" :key="area.id" :value="area.id">{{ area.name }}</option>
       </select></label>
     </header>
-    <div v-if="region" class="atlas-shelves">
+    <figure v-if="openPage && region" class="encounter-folio">
+      <img class="folio-art" :src="picture(openPage.path)" :alt="artDescriptions[openPage.path]" width="1536" height="1024">
+      <figcaption>
+        <h3 ref="pageTitle" tabindex="-1">{{ openPage.title }}</h3>
+        <p class="folio-story">{{ openPage.story }}</p>
+        <dl>
+          <div><dt>同行灵宠</dt>
+            <dd v-if="openPage.companion" class="folio-companion">
+              <img v-if="companionSpecies" :src="'/images/pets/' + companionSpecies.id + '.webp'" width="48" height="48" alt="">
+              <span><b>{{ openPage.companion.name || '名字未记录' }}</b><small>{{ companionSpecies?.name || openPage.companion.species }}</small></span>
+            </dd>
+            <dd v-else>{{ openPage.path === 'footprints' ? '独行' : '同行灵宠未记录' }}</dd>
+          </div>
+          <div><dt>首次遇见</dt>
+            <dd><time v-if="openPage.at" :datetime="timeISO(openPage.at)">{{ formatDateTime(openPage.at) }}</time><template v-else>时间未记录</template></dd>
+          </div>
+        </dl>
+        <button type="button" @click="emit('show-region', mapId, openPage.path)">查看{{ openPage.path === 'footprints' ? '独行' : '携宠' }}路线</button>
+      </figcaption>
+    </figure>
+    <div v-else-if="region" class="atlas-shelves" :class="{ 'illustrated-shelves': encounters.some(item => item.art) }">
       <section v-for="group in groups" :key="group.kind" :aria-label="group.name" :class="'shelf-' + group.kind">
         <h3>{{ group.name }}</h3>
         <ul v-if="group.items.length" data-hint-group>
           <li v-for="item in group.items" :key="item.key">
-            <button type="button" :data-collection-key="item.key" :data-collected="item.collected"
+            <button type="button" :data-collection-key="item.key" :data-collected="item.collected" :class="{ 'story-card': group.kind === 'encounter' && item.art }"
               :data-item-name="item.name" :aria-description="[region.name + ' · ' + item.status, item.detail, item.action].join('\n')"
               :aria-label="[item.name, item.status, item.action].join('，')" :aria-disabled="!item.visit || undefined" data-dismiss-hint @click="item.visit?.()">
               <span class="collection-art">
@@ -117,7 +176,7 @@ const summary = computed(() => {
                 <StationRouteIcon v-else-if="item.icon" :route="item.icon" />
                 <span v-else aria-hidden="true">{{ group.name.slice(-1) }}</span>
               </span>
-              <strong>{{ item.name }}</strong><small>{{ item.status }}</small>
+              <strong>{{ item.name }}</strong><small>{{ group.kind === 'encounter' && item.art ? item.action : item.status }}</small>
             </button>
           </li>
         </ul>
@@ -153,8 +212,30 @@ const summary = computed(() => {
 .atlas-shelves strong { align-self: start; font-size: .86rem; line-height: 1.3; overflow-wrap: anywhere; }
 .atlas-shelves small, .atlas-shelves .atlas-unknown { margin: 0; font-size: .77rem; line-height: 1.35; color: var(--cult-reading); }
 .atlas-shelves button[data-collected=true] small { color: var(--cult-jade); }
+.illustrated-shelves { grid-template-columns: minmax(0, 2.65fr) minmax(0, 2.6fr) minmax(0, 1fr); }
+.atlas-shelves .story-card { overflow: hidden; padding: 0 0 .3rem; }
+.story-card .collection-art { width: 100%; height: auto; aspect-ratio: 3 / 2; margin-bottom: .17rem; border-radius: 0; }
+.story-card .collection-art img { width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.story-card strong { padding-inline: .18rem; }
+.atlas-header .folio-back { margin-inline-start: auto; }
+.encounter-folio { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(12rem, 1fr); align-items: center;
+  gap: clamp(.9rem, 2cqi, 1.6rem); margin: .85rem 0 .15rem; }
+.folio-art { display: block; width: 100%; height: auto; max-height: 60dvh; object-fit: contain; border-radius: .25rem; }
+.encounter-folio figcaption { min-width: 0; overflow-wrap: anywhere; }
+.encounter-folio h3 { margin: 0; color: var(--cult-ink); font: 650 clamp(1.35rem, 3cqi, 2rem)/1.3 var(--cult-display); }
+.encounter-folio h3:focus-visible { outline: 2px solid var(--cult-jade); outline-offset: .18rem; }
+.folio-story { margin: .6rem 0; color: var(--cult-reading); font-size: .93rem; line-height: 1.75; }
+.encounter-folio dl { display: grid; gap: .65rem; padding-block: .7rem; margin: .85rem 0;
+  border-block: 1px solid var(--cult-line); }
+.encounter-folio dt, .folio-companion small { color: var(--cult-reading); font-size: .79rem; }
+.encounter-folio dd { margin: .16rem 0 0; color: var(--cult-ink); font-size: .9rem; }
+.folio-companion { display: flex; align-items: center; gap: .5rem; }
+.folio-companion img { width: 2.8rem; height: 2.8rem; object-fit: contain; background: var(--fp-primary-soft); border-radius: 50%; }
+.folio-companion small { display: block; }
+.encounter-folio button { font-size: .86rem; }
 @container atlas (max-width: 32rem) {
   .atlas-shelves { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .35rem .65rem; }
   .shelf-page { grid-row: 2; grid-column: 1 / -1; }
+  .encounter-folio { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

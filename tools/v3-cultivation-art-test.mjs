@@ -8,6 +8,7 @@ const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal
 const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal','mist-bell','bamboo-crown','stone-crown','vine-bracer','scale-bracer','cloud-boots','rock-boots']
 names.push(...pills.map(id => 'pill-' + id), ...gear.map(id => 'gear-' + id))
 names.push('materials/stones', 'materials/food', 'materials/legacy', 'materials/dew', 'materials/grit', 'materials/marrow')
+for (const path of ['footprints', 'scent']) names.push('encounter-0-' + path, 'encounter-0-' + path + '-thumb')
 for (let grade = 0; grade < 4; grade++) names.push('grade-' + grade, 'materials/catalyst-' + grade)
 for (let guild = 0; guild < 3; guild++) names.push('guild-' + guild)
 for (let region = 0; region < 9; region++) {

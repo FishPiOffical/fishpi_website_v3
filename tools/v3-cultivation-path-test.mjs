@@ -42,6 +42,7 @@ const journeyPage = await load('JourneyPage', {
   ...petArt, './journeyPageDisplay': pageDisplay, '@/utils/time': time, '@/utils/mounts': await moduleFrom('src/utils/mounts.ts'),
 })
 const atlas = await load('CultivationAtlas', {
+  ...petArt,
   './StationRouteIcon.vue': await load('StationRouteIcon'), './journeyPageDisplay': pageDisplay, '@/utils/time': time,
 })
 const abode = await load('AbodeAffairsPanel', {
