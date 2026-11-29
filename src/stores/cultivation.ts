@@ -142,16 +142,23 @@ export const useCultivationStore = defineStore('cultivation', () => {
         }
         return
       }
-      // 同键成功会重放原回执。成员变化是服务端在结算前明确拒绝，须重新确认退宗意图。
-      const leaveRejected = purchase.action === 'guild-leave' && e instanceof ApiError
-        && e.status === 409 && e.code === 'guild_membership_changed'
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && (!uncertain || leaveRejected) && e.code !== 'invalid_response') {
+      const crafting = purchase.action === 'refine' || purchase.action === 'gear-forge' || purchase.action === 'artifact-convert'
+      // 同键成功会先重放原回执，这两种业务拒绝表明原操作没有结算。
+      const rejected = e instanceof ApiError && e.status === 409 && (
+        (purchase.action === 'guild-leave' && e.code === 'guild_membership_changed')
+        || (crafting && e.code === 'cultivation_unavailable')
+      )
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
+          && (!uncertain || rejected) && e.code !== 'invalid_response') {
         pending.value = null
+        uncertain = false
         message.value = e.message
         await load({ refreshCatalog: purchase.action === 'gear-buy' || purchase.action === 'formation-upgrade' || purchase.action === 'artifact-draw' })
       } else {
         uncertain = true
-        message.value = '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'
+        message.value = crafting
+          ? '尚未确认制作结果。核对时会取回已制成的丹药或装备。若上次未制成且材料足够，会按原选择制作一次。'
+          : '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'
       }
     } finally {
       if (owner.value === actor) busy.value = false

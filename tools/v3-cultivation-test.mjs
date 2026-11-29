@@ -166,6 +166,40 @@ await game.load()
 assert.equal(leaves.length, 2, '重读失败后只重试读，不再发送退宗')
 globalThis.cultivationTest.request = currentRequest
 
+// 两个窗口抢最后一份材料。落败窗口漏收回执，核对时须区分业务拒绝与未确认错误。
+for (const input of [
+  { action: 'refine', realm: 0, pill: 'qi', grade: 0 },
+  { action: 'gear-forge', realm: 0, item: 'bamboo-sword' },
+  { action: 'artifact-convert', realm: 0, pill: 'qi', grade: 3 },
+]) {
+  const attempts = []
+  globalThis.cultivationTest.request = (path, init) => {
+    if (init.method !== 'POST') return currentRequest(path, init)
+    attempts.push([path, init.headers['Idempotency-Key'], init.body])
+    if (attempts.length === 1) throw new ApiError('回执中断', 0, 'offline')
+    if (attempts.length === 2) throw new ApiError('请求键冲突', 409, 'idempotency_conflict')
+    throw new ApiError('材料不足', 409, 'cultivation_unavailable')
+  }
+  await game.submit(input)
+  assert.ok(game.pending)
+  assert.match(game.message, /未制成且材料足够/, '核对前应说明原操作仍可能首次成功')
+  await game.retry()
+  assert.ok(game.pending, '请求键冲突不能证明是否已制作')
+  failRead = true
+  await game.retry()
+  assert.equal(game.pending, null, input.action + ' 已明确拒绝，应解除锁定')
+  assert.equal(game.message, '材料不足')
+  assert.ok(game.readError)
+  assert.equal(game.refined, null)
+  assert.equal(game.forgedItem, '')
+  assert.equal(game.converted, null)
+  failRead = false
+  await game.load()
+  await game.retry()
+  assert.deepEqual(attempts, Array(3).fill(attempts[0]), '重读库存不会再制作，同一操作始终用原键与原配方')
+}
+globalThis.cultivationTest.request = currentRequest
+
 // 过期的邀请和首领只能核对原目标，不能把操作转给下一封邀请或下一代首领。
 const invitation = { ticket: 'first-trip', fromName: '甲', toName: '乙', route: 'foot', region: 0, expiresAt: 5 }
 const boss = { target: 'elite', name: '狼王', x: 2, y: 2, generation: 5, hp: 80, maxHp: 480, respawnAt: 0,
