@@ -120,7 +120,7 @@ assert.equal(catalogReads, 3)
 assert.equal(game.message, '报价已变更')
 globalThis.cultivationTest.request = currentRequest
 
-// A lost first attempt can meet a new price on recovery. Keep its original key until current ownership and quote are readable.
+// 同键明确拒绝旧报价后，即使刷新失败也只查新报价，不再发送扣分命令。
 const quote = { id:'tide-sword', name:'潮生剑', slot:'weapon', source:'points', minRealm:0, price:600,
   revision:2, requires:'', description:'', technique:'tide-sword' }
 catalog.gear.items = [quote]
@@ -137,13 +137,47 @@ globalThis.cultivationTest.request = (path, init) => {
 await game.submit({action:'gear-buy', item:'tide-sword', revision:1, price:512})
 failRead = true
 await game.retry()
-assert.ok(game.pending)
-failRead = false
-await game.retry()
 assert.equal(game.pending, null)
-assert.deepEqual(recoveredKeys, Array(3).fill(recoveredKeys[0]))
+assert.ok(game.readError)
+await game.retry()
+failRead = false
+await game.load()
+assert.deepEqual(recoveredKeys, Array(2).fill(recoveredKeys[0]))
 assert.equal(game.catalog.gear.items[0].price, 600)
 assert.equal(game.state.gear.owned.length, 0)
+globalThis.cultivationTest.request = currentRequest
+
+for (const [input, code] of [
+  [{ action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 }, 'already_owned'],
+  [{ action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 }, 'insufficient_points'],
+  [{ action: 'artifact-draw', artifact: 'bottle', price: 256 }, 'cultivation_unavailable'],
+  [{ action: 'artifact-draw', artifact: 'mirror', price: 256 }, 'quote_changed'],
+  [{ action: 'artifact-draw', artifact: 'mirror', price: 256 }, 'insufficient_points'],
+]) {
+  const attempts = []
+  globalThis.cultivationTest.request = (path, init) => {
+    if (init.method !== 'POST') return currentRequest(path, init)
+    attempts.push([path, init.headers['Idempotency-Key'], init.body])
+    if (attempts.length === 1) throw new ApiError('回执断流', 0, 'offline')
+    if (attempts.length === 2) throw new ApiError('请求键冲突', 409, 'idempotency_conflict')
+    throw new ApiError('本次请求未成交', 409, code)
+  }
+  await game.submit(input)
+  assert.ok(game.pending)
+  assert.ok(game.message.includes(String(input.price)), '手动核对前展示原操作可能扣取的积分')
+  await game.retry()
+  assert.ok(game.pending, '不能从请求键冲突推断是否扣过分')
+  failRead = true
+  await game.retry()
+  assert.equal(game.pending, null, '原订单已被明确拒绝，即使库存读取失败也不再发送收费请求')
+  assert.equal(game.message, '本次请求未成交')
+  assert.ok(game.readError)
+  failRead = false
+  await game.load()
+  await game.retry()
+  assert.ok(attempts[0][1])
+  assert.deepEqual(attempts, Array(3).fill(attempts[0]))
+}
 globalThis.cultivationTest.request = currentRequest
 
 // 两人原本都是普通退宗。丢掉拒绝响应后，同一键核对不能升级成解散。
@@ -630,6 +664,21 @@ furnaceReply = () => refineReceipt
 await game.retry()
 assert.equal(furnaceKeys.at(-1), furnaceKeys.at(-2))
 assert.deepEqual(game.refined, product)
+globalThis.cultivationTest.request = requestState
+
+const exchange = { action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 }
+const exchangeReceipt = { action: 'gear-buy', item: 'tide-sword', revision: 1, paidPoints: 512, message: '已兑换潮生剑' }
+let paymentReceipt = exchangeReceipt
+globalThis.cultivationTest.request = () => ({ code: 0, data: paymentReceipt })
+assert.equal((await writeCultivationReceipt(exchange, 'confirmed')).message, exchangeReceipt.message)
+for (const mismatch of [{ item: 'rain-robe' }, { revision: 2 }, { paidPoints: 128 }, { paidPoints: undefined }]) {
+  paymentReceipt = { ...exchangeReceipt, ...mismatch }
+  await assert.rejects(() => writeCultivationReceipt(exchange, 'confirmed'), e => e.code === 'invalid_response',
+    '不能用另一件商品或另一份报价的回执确认扣分')
+}
+paymentReceipt = { action: 'artifact-draw', artifact: 'mirror', won: false, weeklyUsed: 0, paidPoints: 256, message: '未抽中' }
+await assert.rejects(() => writeCultivationReceipt({ action: 'artifact-draw', artifact: 'mirror', price: 256 }, 'draw'),
+  e => e.code === 'invalid_response', '已扣分的抽奖至少占用一次周抽数')
 globalThis.cultivationTest.request = requestState
 
 for (const [chosen, nextChoice] of [

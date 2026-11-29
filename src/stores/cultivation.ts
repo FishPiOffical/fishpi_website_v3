@@ -127,38 +127,30 @@ export const useCultivationStore = defineStore('cultivation', () => {
         }
         return
       }
-      if (uncertain && purchase.action === 'gear-buy' && e instanceof ApiError && e.status === 409
-          && ['quote_changed', 'already_owned', 'insufficient_points'].includes(e.code ?? '')) {
-        // 永久权益只能获得一次。恢复时以本人最新库存和目录核实结果，读失败继续保留原键。
-        await load({ refreshCatalog: true })
-        if (pending.value !== command || !state.value || !catalog.value) return
-        const owned = state.value.gear.owned.some(item => item.id === purchase.item)
-        const quote = catalog.value.gear.items.find(item => item.id === purchase.item)
-        if (owned || (quote && (quote.revision !== purchase.revision || quote.price !== purchase.price
-            || state.value.gear.points < quote.price))) {
-          pending.value = null
-          uncertain = false
-          message.value = owned ? '已确认这件物品在衣橱中。' : e.message
-        }
-        return
-      }
+      const paid = purchase.action === 'gear-buy' || purchase.action === 'artifact-draw'
       const crafting = purchase.action === 'refine' || purchase.action === 'gear-forge' || purchase.action === 'artifact-convert'
-      // 同键成功会先重放原回执，这两种业务拒绝表明原操作没有结算。
+      // 服务端先重放同键成功回执。这些业务拒绝可结束原命令，后续只重读积分、库存和目录。
       const rejected = e instanceof ApiError && e.status === 409 && (
         (purchase.action === 'guild-leave' && e.code === 'guild_membership_changed')
-        || (crafting && e.code === 'cultivation_unavailable')
+        || ((crafting || paid) && e.code === 'cultivation_unavailable')
+        || (paid && (e.code === 'insufficient_points' || e.code === 'quote_changed'))
+        || (purchase.action === 'gear-buy' && e.code === 'already_owned')
       )
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
           && (!uncertain || rejected) && e.code !== 'invalid_response') {
         pending.value = null
         uncertain = false
         message.value = e.message
-        await load({ refreshCatalog: purchase.action === 'gear-buy' || purchase.action === 'formation-upgrade' || purchase.action === 'artifact-draw' })
+        await load({ refreshCatalog: paid || purchase.action === 'formation-upgrade' })
       } else {
         uncertain = true
-        message.value = crafting
-          ? '尚未确认制作结果。核对时会取回已制成的丹药或装备。若上次未制成且材料足够，会按原选择制作一次。'
-          : '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'
+        if (paid) {
+          message.value = `尚未确认扣分结果。已扣分会取回原结果。若上次未成交，核对时可能按原选择扣 ${purchase.price} 社区积分。`
+        } else if (crafting) {
+          message.value = '尚未确认制作结果。核对时会取回已制成的丹药或装备。若上次未制成且材料足够，会按原选择制作一次。'
+        } else {
+          message.value = '尚未确认这次操作的结果。请用原操作核对，材料和奖励只结算一次。'
+        }
       }
     } finally {
       if (owner.value === actor) busy.value = false

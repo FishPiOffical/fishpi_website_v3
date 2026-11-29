@@ -463,6 +463,8 @@ export async function writeCultivationReceipt(input: CultivationInput, key: stri
   }))
   if (result.action !== action) return invalid()
   const message = string(result.message)
+  if (input.action === 'gear-buy' && (result.item !== input.item || result.revision !== input.revision
+      || result.paidPoints !== input.price)) return invalid()
   if (input.action === 'gear-forge' && result.instanceId !== undefined) {
     if (result.item !== input.item || result.realm !== input.realm || !string(result.instanceId)) return invalid()
     return { message, refined: null, instanceId: string(result.instanceId) }
