@@ -40,6 +40,7 @@ export async function equipmentPanelModule(api) {
   return moduleFrom(dir + 'EquipmentPanel.vue', {
     './CultivationPathPanel.vue': await moduleFrom(dir + 'CultivationPathPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),
     './WorkshopTabs.vue': await moduleFrom(dir + 'WorkshopTabs.vue'),
+    './MaterialCost.vue': await moduleFrom(dir + 'MaterialCost.vue', { './materialDescription': materials }),
     './gearDetails': details, './materialDescription': materials,
     './GearFittingMirror.vue': await moduleFrom(dir + 'GearFittingMirror.vue', {
       './itemArt': await moduleFrom(dir + 'itemArt.ts'), './paperDoll': await moduleFrom(dir + 'paperDoll.ts'),

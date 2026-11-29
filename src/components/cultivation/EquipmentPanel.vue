@@ -11,6 +11,7 @@ import PetSparPanel from './PetSparPanel.vue'
 import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, slotNames, type BattleSlot, type EquipmentArea } from './gearDetails'
 import WorkshopTabs from './WorkshopTabs.vue'
 import { craftMaterialCost } from './materialDescription'
+import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 
 const props = defineProps<{
@@ -89,15 +90,6 @@ const forgeable = computed(() => props.area === 'forge' && !!selected.value && (
 const targetRealm = computed(() => owned.value ? owned.value.realm + 1 : selected.value?.forgeRealm ?? forgeRealm.value)
 const targetTier = computed(() => tierName(targetRealm.value))
 const cost = computed(() => forgeable.value && targetTier.value ? gearForgeCost(props.catalog, props.player, targetRealm.value) : undefined)
-const forgeMaterials = computed(() => {
-  const recipe = cost.value
-  if (!recipe?.tier || !recipe.stock) return []
-  return [
-    { kind: 'herb', name: recipe.tier.herbName, amount: props.catalog.gear.herb, held: recipe.stock.herb },
-    { kind: 'beast', name: recipe.tier.beastName, amount: props.catalog.gear.beast, held: recipe.stock.beast },
-    { kind: 'stones', name: '灵石', amount: recipe.fee, held: props.player.stones },
-  ] as const
-})
 const atForge = computed(() => allowed.value && forgeable.value && !!targetTier.value && targetRealm.value <= props.player.realm
   && !!selected.value && targetRealm.value >= selected.value.minRealm)
 function getSelection() {
@@ -110,7 +102,7 @@ defineExpose({ getSelection })
 function detail(i: CultivationGearItem) {
   const piece = props.area === 'forge' && i.source === 'craft' ? null
     : selected.value?.id === i.id ? owned.value : equippedSlots.value.find(s => s.id === i.id)?.piece ?? held(i.id)
-  return gearHint(props.catalog, props.player, i, piece, forgeRealm.value)
+  return gearHint(props.catalog, props.player, i, piece)
 }
 function resetPreview() { makingAnother.value = false; pieceId.value = ''; selectedId.value = ''; quote.value = null; previewTrigger = null }
 function preferredItem(slot: BattleSlot) {
@@ -250,7 +242,7 @@ function equip(i: CultivationGearItem) {
       <section v-if="selected" class="bench-actions" aria-label="当前器物">
         <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" />
         <div v-else-if="area !== 'gear'" class="blueprint-art" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
-          v-bind="gearHint(catalog, player, selected, owned, forgeRealm)"><GearIcon :catalog="catalog" :item="selected" /></div>
+          v-bind="gearHint(catalog, player, selected, owned)"><GearIcon :catalog="catalog" :item="selected" /></div>
         <div class="chosen-heading">
           <h3>{{ selected.name }}</h3>
           <small v-if="owned && combatItem(selected)">{{ tierName(owned.realm) }}阶</small>
@@ -259,15 +251,26 @@ function equip(i: CultivationGearItem) {
         <p v-if="selected.discipline" class="route-label">{{ disciplines[selected.discipline] }}{{ selected.oath ? ' · ' + oaths[selected.oath] : '' }} · {{ tierName(selected.minRealm) }}可用</p>
         <div v-if="pieces.length && selected.rolls && (area === 'forge' || area === 'gear')" class="piece-list" role="group" aria-label="同名成品">
           <button v-for="(piece, index) in pieces" :key="piece.instanceId || piece.id" type="button"
-            :data-item-name="selected.name" v-bind="gearHint(catalog, player, selected, piece, forgeRealm)"
+            :data-item-name="selected.name" v-bind="gearHint(catalog, player, selected, piece)"
             :aria-pressed="owned === piece" @click="makingAnother = false; pieceId = piece.instanceId || piece.id">
             {{ index + 1 }} · {{ tierName(piece.realm) }} · {{ pieceLabel(piece,selected) || '原有成品' }}{{ (piece.instanceId || piece.id) === wornPieceId ? ' · 在穿' : '' }}
           </button>
           <button v-if="area === 'forge'" type="button" :aria-pressed="makingAnother" @click="makingAnother = true">炼制新件</button>
         </div>
         <details v-if="area === 'forge' && selected.rolls?.length" class="roll-preview"><summary>出炉品质与词缀</summary>
-          <ul><li v-for="r in selected.rolls" :key="r.grade"><b>{{ qualityNames[r.grade] }}</b> {{ r.chance }}% · 属性 {{ r.min }}%～{{ r.max }}%</li></ul>
-          <small v-if="selected.affixes?.length">上品、极品附一条词缀。<span v-for="a in selected.affixes" :key="a.id"> {{ a.name }} {{ a.chance }}%（{{ a.description }}）</span></small>
+          <table class="roll-table" aria-label="出炉品质"><thead><tr>
+            <th scope="col">品质</th>
+            <th v-for="r in selected.rolls" :key="r.grade" scope="col"><span class="roll-grade" :data-grade="r.grade">{{ qualityNames[r.grade] }}</span></th>
+          </tr></thead><tbody>
+            <tr><th scope="row">出炉概率</th><td v-for="r in selected.rolls" :key="r.grade" class="roll-chance">{{ r.chance }}%</td></tr>
+            <tr><th scope="row">主属性</th><td v-for="r in selected.rolls" :key="r.grade" class="roll-range">{{ r.min }}～{{ r.max }}%</td></tr>
+          </tbody></table>
+          <template v-if="selected.affixes?.length">
+            <p>上品、极品随机附一条词缀</p>
+            <ul class="roll-affixes"><li v-for="a in selected.affixes" :key="a.id">
+              <b>{{ a.name }}</b><span>{{ a.chance }}%</span><span>{{ a.description }}</span>
+            </li></ul>
+          </template>
         </details>
         <form v-if="quote?.id === selected.id" class="purchase" aria-label="确认积分兑换" @submit.prevent="buy">
           <p>永久兑换{{ selected.name }}，支付 {{ quote.price }} 积分，余额将为 {{ gear.points - quote.price }}。</p>
@@ -275,13 +278,11 @@ function equip(i: CultivationGearItem) {
           <button ref="cancelPayment" type="button" @click="cancelPrice">取消</button>
         </form>
         <template v-else>
-          <p v-if="combatItem(selected)" class="selection-effect">{{ gearEffect(selected, owned) }}</p>
-          <ul v-if="forgeMaterials.length" class="forge-cost" aria-label="炼器用料">
-            <li v-for="row in forgeMaterials" :key="row.kind" tabindex="0" :data-item-name="row.name"
-              :aria-label="row.name + ' ×' + row.amount" :aria-description="'需要 ' + row.amount.toLocaleString('zh-CN') + '，持有 ' + row.held.toLocaleString('zh-CN')">
-              <MaterialIcon :kind="row.kind" :realm="targetRealm" />{{ row.amount.toLocaleString('zh-CN') }}
-            </li>
-          </ul>
+          <p v-if="combatItem(selected)" class="selection-effect">{{ gearEffect(catalog, selected, owned) }}</p>
+          <section v-if="cost" class="forge-cost" aria-label="炼器用料">
+            <MaterialCost compact :catalog="catalog" :player="player" :realm="targetRealm"
+              :herb="catalog.gear.herb" :beast="catalog.gear.beast" :fee-units="catalog.gear.feeUnits" />
+          </section>
           <div class="bench-controls">
             <template v-if="forgeable">
               <label v-if="!owned && selected.forgeRealm === undefined && selected.minRealm <= player.realm">打造境阶
@@ -302,7 +303,6 @@ function equip(i: CultivationGearItem) {
           </div>
           <small v-if="forgeable && !atForge">{{ !allowed ? '仅限对应修行路线。' : owned && !targetTier ? '已达最高境阶。' : '达到' + (tierName(Math.max(targetRealm, selected.minRealm)) ?? '相应境阶') + '后可继续。' }}</small>
           <small v-else-if="atForge && !cost">当前境阶的用料信息缺失，请刷新洞府。</small>
-          <small v-else-if="atForge && !cost?.affordable">材料或灵石不足，悬停装备可查看缺口。</small>
           <section v-if="area === 'forge' && allowed && selected.minRealm <= player.realm && markRecipe && markCost" class="engraving" aria-label="青竹谷刻纹">
             <header><h4 :data-item-name="markRecipe.name" :data-item-detail="markRecipe.description" tabindex="0">{{ markRecipe.name }}纹</h4>
               <small>{{ owned?.mark === markRecipe.id ? '已刻入 · 重铸保留' : '青竹谷器纹' }}</small>
@@ -336,10 +336,21 @@ function equip(i: CultivationGearItem) {
 <style scoped>
 .figure-doors button { background: #faf6e7; color:#304b3f }
 .figure-path { text-align:center; color:var(--cult-jade); margin:.4rem 0 }
-.piece-list, .roll-preview ul { display:flex; flex-wrap:wrap; gap:.35rem; margin:.45rem 0; max-height:8rem; overflow:auto }
+.piece-list { display:flex; flex-wrap:wrap; gap:.35rem; margin:.45rem 0; max-height:8rem; overflow:auto }
 .piece-list button[aria-pressed=true] { border-color:var(--cult-jade); background:var(--fp-primary-soft) }
 .roll-preview { margin:.4rem 0; font-size:.86rem }
-.roll-preview ul { list-style:none; padding:0; gap:.2rem .7rem }
+.roll-preview summary { cursor:pointer }
+.roll-table { margin:.4rem 0; font-variant-numeric:tabular-nums }
+.roll-table :is(th,td) { padding:.15rem .2rem; font-size:.84rem; text-align:center; white-space:nowrap }
+.roll-table th:first-child { text-align:start; color:var(--cult-reading) }
+.roll-grade::before { content:''; display:inline-block; width:.44rem; height:.44rem; border-radius:50%; margin-inline-end:.22rem; background:var(--grade-color) }
+.roll-grade[data-grade="0"] { --grade-color:#92a6ba }
+.roll-grade[data-grade="1"] { --grade-color:#27af83 }
+.roll-grade[data-grade="2"] { --grade-color:#ad72e5 }
+.roll-grade[data-grade="3"] { --grade-color:#ecab30 }
+.roll-preview p { margin:.45rem 0 .2rem; color:var(--cult-reading) }
+.roll-affixes { list-style:none; padding:0; margin:0 }
+.roll-affixes li { display:grid; grid-template-columns:auto auto 1fr; gap:.45rem; align-items:baseline; margin:.18rem 0 }
 .route-filter,.route-label { font-size:.85rem; color:var(--cult-reading) }
 .equipment-workspace .route-filter { display:flex; align-items:center; gap:.4rem; margin-bottom:.4rem }
 .equipment-workspace { container-type: inline-size; }
@@ -359,8 +370,8 @@ function equip(i: CultivationGearItem) {
 .slot-filter button[aria-pressed=true] { color: var(--cult-jade); border-color: var(--cult-jade); background: var(--fp-primary-soft); }
 .blueprint-art { display: grid; place-items: center; min-height: 6rem; background: radial-gradient(ellipse at center, var(--fp-primary-soft), transparent 70%); --gear-width: clamp(6rem, 12cqw, 8rem); }
 .bench-actions .shop-preview { height: clamp(8rem, 28dvh, 13.5rem); margin-bottom: .6rem; }
-.forge-cost { display: flex; flex-wrap: wrap; gap: .7rem; padding: 0; margin: .45rem 0 .55rem; list-style: none; }
-.forge-cost li { display: inline-flex; align-items: center; gap: .2rem; color: var(--cult-reading); font-size: .86rem; font-variant-numeric: tabular-nums; }
+.forge-cost :deep(.ingredient-tray li) { display:inline-flex; gap:.2rem; min-inline-size:0; padding:.1rem .3rem; --material-size:1.4rem }
+.forge-cost :deep(.cost-shortfall) { margin:.35rem 0; padding:.15rem .45rem; font-size:.86rem }
 .empty-detail, .empty-shelf { color: var(--cult-reading); }
 .figure-doors {display:flex; gap:.4rem; justify-content:center;}
 .fitting-side .figure-doors { position: absolute; inset: auto auto .65rem 50%; transform: translateX(-50%); z-index: 1; white-space: nowrap; background: #faf6e7f2; color: #304b3f; }

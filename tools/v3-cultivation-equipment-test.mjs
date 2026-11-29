@@ -9,7 +9,7 @@ const { createApp, h, nextTick, shallowRef } = await import('vue')
 const { createPinia } = await import('pinia')
 const attrs = { slot: 'weapon', source: 'craft', minRealm: 0, requires: '', technique: '', price: 0, revision: 0 }
 const sword = { ...attrs, id: 'bamboo-sword', name: '青竹飞剑', description: '同阶手动出招增伤 10%。',
-  powerEffect: '同境出招增伤 {power}%。',
+  powerEffect: '同境出招增伤 {power}%。装备比地图每低一境减 2 个百分点，最低 2%。',
   rolls: [{ grade: 0, chance: 55, min: 8, max: 10 }, { grade: 1, chance: 30, min: 10, max: 12 },
     { grade: 2, chance: 13, min: 12, max: 14 }, { grade: 3, chance: 2, min: 14, max: 15 }],
   affixes: [{ id: 'strike', name: '连击', description: '第三次出招加伤', chance: 35 },
@@ -19,7 +19,7 @@ const tide = { ...attrs, id: 'tide-sword', name: '潮生剑', technique: 'tide-s
   price: 512, revision: 1, description: '普通属性同青竹飞剑。激活后第三次有效出招追加剑气伤害。' }
 const fisher = { ...attrs, slot: 'outfit', id: 'fisher', name: '烟波钓客', source: 'points', price: 896, revision: 1, description: '斗笠和蓑衣' }
 const catalog = { gear: { items: [sword, robe, tide, fisher], herb: 12, beast: 8, feeUnits: 4 }, journey: { seeds: [] },
-  grades: ['下品', '中品', '上品', '极品'],
+  grades: ['下品', '中品', '上品', '极品'], catalysts: ['普通药引', '精制药引', '珍稀药引', '极品药引'],
   petSpecialties: [{ species: 'fish', speciesName: '派小鱼' }],
   realms: [{ id: 0, name: '炼气', herbName: '青竹', beastName: '狼牙', stoneRate: 100 },
     { id: 1, name: '筑基', herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 }], world: { regions: [] } }
@@ -85,19 +85,38 @@ function hintGroup(sections, title) {
 const rowText = row => [row.label, row.text].filter(Boolean).join(' ')
 function checkBlueprintHint(anchor) {
   const groups = hintSections(anchor)
-  const grades = hintGroup(groups, '出炉品质')
-  assert.deepEqual(grades.map(row => [row.grade, row.label]), catalog.grades.map((name, i) => [i, name]))
-  for (const [i, roll] of sword.rolls.entries()) {
-    assert.ok(grades[i].text.includes(roll.chance + '%'))
-    assert.match(grades[i].text, new RegExp(roll.min + '%?\\s*[～~–—至-]\\s*' + roll.max + '%'))
-  }
-  const rows = hintGroup(groups, '可能词条').map(rowText)
-  assert.match(rows.join(' '), /上品.*极品/)
+  const primary = hintGroup(groups, '主属性').map(rowText).join(' ')
+  assert.match(primary, /8%?\s*[～~–—至-]\s*15%/, '扫过图纸可见整张图纸的主属性区间')
+  assert.doesNotMatch(primary, /每低一境/, '跨境衰减留给选中后的完整说明')
+  const possible = hintGroup(groups, '可能词条').map(rowText).join(' ')
+  assert.match(possible, /上品.*极品/)
   for (const affix of sword.affixes) {
-    const detail = rows.find(text => text.includes(affix.name))
-    assert.ok(detail?.includes(affix.description) && detail.includes(affix.chance + '%'), affix.name + '的效果与目录概率')
+    assert.ok(possible.includes(affix.name), '保留候选词条 ' + affix.name)
+    assert.ok(!possible.includes(affix.description) && !possible.includes(affix.chance + '%'), '候选效果和概率放在图纸详情')
   }
-  assert.ok(!groups.some(group => group.title === '本件词条'))
+  assert.ok(!groups.some(group => /出炉品质|用料|本件词条/.test(group.title)))
+}
+
+async function checkForgeDetails() {
+  const details = document.querySelector('.bench-actions .roll-preview')
+  assert.match(document.querySelector('.selection-effect').textContent, /每低一境减 2 个百分点/)
+  assert.equal(details.open, false)
+  await click(details.querySelector('summary'))
+  assert.ok(details.open, '选中的图纸能展开详细概率')
+  const grades = [...details.querySelectorAll('.roll-grade')]
+  assert.deepEqual(grades.map(el => [Number(el.dataset.grade), el.textContent.trim()]), catalog.grades.map((name, i) => [i, name]))
+  assert.deepEqual([...details.querySelectorAll('.roll-chance')].map(el => el.textContent.trim()), sword.rolls.map(r => r.chance + '%'))
+  const ranges = [...details.querySelectorAll('.roll-range')]
+  assert.equal(ranges.length, sword.rolls.length)
+  for (const [i, roll] of sword.rolls.entries()) {
+    assert.match(ranges[i].textContent, new RegExp(roll.min + '%?\\s*[～~–—至-]\\s*' + roll.max + '%'))
+  }
+  const entries = [...details.querySelectorAll('.roll-affixes li')]
+  for (const affix of sword.affixes) {
+    const entry = entries.find(el => el.textContent.includes(affix.name))
+    assert.ok(entry?.textContent.includes(affix.description) && entry.textContent.includes(affix.chance + '%'), affix.name + '对应本条效果与目录概率')
+  }
+  await click(details.querySelector('summary'))
 }
 function checkPieceHint(anchor, piece) {
   const groups = hintSections(anchor)
@@ -108,7 +127,8 @@ function checkPieceHint(anchor, piece) {
   const details = hintGroup(groups, '本件词条').map(rowText).join(' ')
   assert.ok(details.includes(affix.name) && details.includes(affix.description))
   assert.ok(!sword.affixes.some(other => other.id !== affix.id && details.includes(other.name)), '同名成品词条独立')
-  assert.ok(!groups.some(group => group.title === '可能词条' || group.title === '出炉品质'))
+  assert.ok(!groups.some(group => /可能词条|出炉品质|用料/.test(group.title)))
+  if (!piece.mark) assert.ok(!groups.some(group => group.title === '器纹'))
 }
 const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 const save = async (result = {}) => { receipt.resolve({ message: '已确认', ...result }); await settle(); assert.equal(game.pending, null) }
@@ -237,7 +257,9 @@ async function independentPieces() {
   const wornSlot = () => document.querySelector('.gear-socket[data-slot=weapon]')
   assert.match(hintGroup(hintSections(wornSlot()), '器纹').map(rowText).join(' '), /破锋.*每三击追加伤害/,
     '预览第二把时，身上穿的旧成品仍显示已刻的纹')
-  assert.doesNotMatch(hintGroup(hintSections(wornSlot()), '本件词条').map(rowText).join(' '), /连击|护身/,
+  const oldGroups = hintSections(wornSlot())
+  assert.ok(!oldGroups.some(group => group.title === '本件词条'), '旧成品没有独立的空词条区')
+  assert.doesNotMatch(oldGroups.flatMap(group => group.rows.map(rowText)).join(' '), /连击|护身/,
     '未记录随机词条的旧成品不会借用图纸上的候选')
   await pressTwice('换上青竹飞剑', { action: 'gear-equip', slot: 'weapon', item: second.instanceId })
   player.gear.equippedInstances.weapon = second.instanceId
@@ -254,10 +276,12 @@ async function independentPieces() {
   await click(button('炼制新件'))
   checkBlueprintHint(tile(sword.name))
   checkBlueprintHint(selectedArt())
+  await checkForgeDetails()
   await pressTwice('打造筑基阶青竹飞剑', { action: 'gear-forge', item: sword.id, realm: 1 })
   const third = { ...second, instanceId: 'f-3', grade: 3, power: 15, affix: 'guard' }
   const otherTab = { ...second, instanceId: 'f-4', power: 13, affix: 'future-affix' }
-  player.gear.owned.push(third, otherTab)
+  const plain = { ...second, instanceId: 'f-5', grade: 1, power: 11, affix: '' }
+  player.gear.owned.push(third, otherTab, plain)
   await save({ instanceId: third.instanceId })
   assert.match(current().textContent, /极品.*15%/, '回读同时多出两件，仅选中本次打造回执对应的一件')
   assert.doesNotMatch(current().textContent, /在穿/, '新成品不会自动挤掉已经穿戴的同名装备')
@@ -266,6 +290,9 @@ async function independentPieces() {
   const unknown = hintGroup(hintSections(pieces()[3]), '本件词条').map(rowText).join(' ')
   assert.match(unknown, /future-affix/, '本人已有词条即使目录暂缺也保留原键')
   assert.doesNotMatch(unknown, /连击|护身/)
+  const plainGroups = hintSections(pieces().find(el => el.textContent.includes('中品')))
+  assert.ok(!plainGroups.some(g => g.title === '本件词条' || g.title === '可能词条'))
+  assert.match(hintGroup(plainGroups, '主属性').map(rowText).join(' '), /无(附加|随机)?词条/)
   checkBlueprintHint(tile(sword.name))
   await click(button('去试剑台试打'))
   const candidate = document.querySelector('select[name=item]')
@@ -325,7 +352,14 @@ try {
   const realm = document.querySelector('.bench-controls select')
   realm.value = '0'; realm.dispatchEvent(new window.Event('change')); await nextTick()
   assert.equal(button('打造炼气阶青竹飞剑').disabled, true, '旧主材不能重复抵扣两种材料')
-  assert.match(tile(sword.name).getAttribute('aria-description'), /旧主材可抵 2 份.*仍缺 1 份/)
+  assert.doesNotMatch(tile(sword.name).getAttribute('aria-description'), /旧主材|灵石|用料/)
+  const cost = document.querySelector('.bench-actions .forge-cost')
+  assert.match(cost.textContent, /旧主材\s*2\s*份.*抵扣\s*2\s*份/s)
+  assert.match(cost.querySelector('.cost-shortfall').textContent, /灵植或兽材合计\s*1\s*份/)
+  for (const [material, required, held] of [['青竹', 12, 10], ['狼牙', 8, 7], ['灵石', 400, 800]]) {
+    const description = cost.querySelector('[data-item-name="' + material + '"]').getAttribute('aria-description')
+    assert.match(description, new RegExp('需要\\s*[·：:]?\\s*' + required + '\\s*持有\\s*[·：:]?\\s*' + held))
+  }
   player.materials[0].legacyMain = 3
   await game.load(); await nextTick()
   await pressTwice('打造炼气阶青竹飞剑', { action: 'gear-forge', item: sword.id, realm: 0 })

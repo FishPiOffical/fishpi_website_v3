@@ -1,5 +1,6 @@
 export interface ItemHintSection {
   title: string
+  layout?: 'gear-summary'
   rows: { text: string; label?: string; grade?: number }[]
 }
 
