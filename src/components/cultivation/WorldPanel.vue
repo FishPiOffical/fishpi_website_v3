@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
-import type { EncounterPath } from '@/components/cultivation/encounterPages'
+import { encounterPageArt, firstEncounterForReport, type EncounterPath } from '@/components/cultivation/encounterPages'
 import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
@@ -26,7 +26,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]
-  'read-encounter': [region: number, path: EncounterPath, trigger: HTMLButtonElement]
+  'read-encounter': [region: number, path: EncounterPath, trigger: HTMLButtonElement, source?: 'reports']
 }>()
 const world = computed(() => props.player.world)
 const playerLook = computed(() => playerLookFromGear(props.player.gear))
@@ -69,6 +69,13 @@ const regionPicker = ref<HTMLSelectElement | null>(null)
 const mapTools = [['terrain', '地形'], ['explore', '历练'], ['boss', '首领'], ['resources', '物产'], ['reports', '战报']] as const
 type MapSection = typeof mapTools[number][0]
 const section = ref<MapSection>('terrain')
+const expeditionReports = computed(() => (props.player.expedition?.recent ?? []).map(entry => {
+  const area = props.catalog.world.regions.find(r => r.id === entry.region)
+  const page = area && firstEncounterForReport(world.value, entry)
+  const thumbnail = page && encounterPageArt(entry.region, page.path, true)
+  const byline = [area?.name, entry.kind === 'battle' ? '遇怪' : '奇遇', formatDateTime(entry.at)].filter(Boolean).join(' · ')
+  return { entry, page, thumbnail, byline }
+}).reverse())
 const toolPane = ref<HTMLElement | null>(null)
 watch(section, () => { if (toolPane.value) toolPane.value.scrollTop = 0 })
 
@@ -327,9 +334,17 @@ function enterRegion() {
             普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
           <details v-if="player.expedition"><summary>历练见闻（遇怪 {{ player.expedition.battles }} 次，奇遇 {{ player.expedition.encounters }} 次）</summary>
             <p v-if="!player.expedition.recent.length">还没有历练见闻。</p>
-            <ol v-else class="cult-list"><li v-for="entry in [...player.expedition.recent].reverse()" :key="entry.at + '/' + entry.kind">
-                <div><small>{{ catalog.world.regions.find(r => r.id === entry.region)?.name }} · {{ entry.kind === 'battle' ? '遇怪' : '奇遇' }} · {{ formatDateTime(entry.at) }}</small>
-                  {{ entry.message }}<small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+            <ol v-else class="cult-list"><li v-for="{ entry, page, thumbnail, byline } in expeditionReports" :key="[entry.region, entry.at, entry.kind, entry.message].join('/')">
+                <div class="expedition-entry">
+                  <button v-if="page && thumbnail" type="button" class="encounter-report"
+                    @click="emit('read-encounter', entry.region, page.path, $event.currentTarget as HTMLButtonElement, 'reports')">
+                    <img :src="thumbnail" width="72" height="48" loading="lazy" alt="">
+                    <span class="report-page-title"><span class="first-discovery">新收录</span><strong>{{ page.title }}</strong></span>
+                    <small>{{ byline }}</small>
+                    <span class="report-story">{{ entry.message }}</span>
+                  </button>
+                  <template v-else><small>{{ byline }}</small>{{ entry.message }}</template>
+                  <small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
                   <PathBattleHelp v-if="entry.pathReport" :report="entry.pathReport" />
                   <small v-if="entry.markDamage || entry.markBlocked">器纹多打 {{ entry.markDamage }} 点、少挨 {{ entry.markBlocked }} 点。</small>
                   <small v-if="entry.affixDamage || entry.affixBlocked">词缀多打 {{ entry.affixDamage }} 点、少挨 {{ entry.affixBlocked }} 点。</small>
@@ -376,6 +391,15 @@ function enterRegion() {
 .world-tool { max-height: max(18rem, calc(100dvh - 14rem)); overflow: auto; overscroll-behavior: contain; padding: .2rem; }
 .world-tool { min-width: 0; overflow-wrap: anywhere; }
 .world-tool h2 { margin-block: .25rem .5rem; }
+.expedition-entry { width: 100%; min-width: 0; }
+.world-tool .encounter-report { width: 100%; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: .2rem .6rem; align-items: center; padding: .55rem; text-align: start; border-color: var(--cult-line); }
+.encounter-report img { width: 100%; height: auto; grid-row: span 2; border-radius: .2rem; }
+.report-page-title { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; color: var(--cult-ink); }
+.report-page-title strong { font-family: var(--cult-display); }
+.first-discovery { padding: .1rem .35rem; border: 1px solid currentColor; border-radius: .2rem; font-size: .78rem; color: var(--cult-jade); }
+.encounter-report small { margin: 0; }
+.report-story { grid-column: 1 / -1; }
 .world-tool :deep(.cult-choices) { margin-top: 0; }
 .world-workspace .region-picker { margin: 0; gap: .4rem; }
 .world-workspace .region-picker label { display: flex; gap: .55rem; align-items: center; margin: 0; }

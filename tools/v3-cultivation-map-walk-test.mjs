@@ -85,7 +85,7 @@ const app = createApp({ render: () => mounted.value ? h(WorldPanel, {
   key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
   player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value, relic: 'wood-seal' } } },
   onCommand(input) { locked.value = true; writes.push(input) },
-  onReadEncounter(region, path, trigger) { readings.push({ region, path, trigger }) },
+  onReadEncounter(region, path, trigger, source = 'explore') { readings.push({ region, path, trigger, source }) },
 }) : null })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
 app.mount('#app')
@@ -333,7 +333,7 @@ try {
   assert.ok(document.querySelector('input[value=scent]').disabled)
   assert.equal(guideButton.type, 'button')
   guideButton.click()
-  assert.deepEqual(readings.pop(), { region: 1, path: 'scent', trigger: guideButton }, '手边没有灵宠也可翻阅旧宠的画页')
+  assert.deepEqual(readings.pop(), { region: 1, path: 'scent', trigger: guideButton, source: 'explore' }, '手边没有灵宠也可翻阅旧宠的画页')
   assert.ok(document.querySelector('input[value=footprints]').checked, '看携宠画页不切换独行选项')
   await choose(8)
   assert.equal(readButtons().length, 0, '切换预览不沿用上一张地图的收录')
@@ -466,6 +466,53 @@ try {
   assert.deepEqual(materials(lootHistory), ['herb-0.webp'])
   assert.match(lootHistory.textContent, /青节竹髓\s*×\s*4/, '采芝丹的额外收益已含在服务端总数中')
   assert.match(lootHistory.querySelector('[data-item-name="青节竹髓"]').getAttribute('aria-description'), /其中 2 份由采芝丹/)
+  const beforeReading = writes.length
+  const firstAt = 1810000000042
+  const grove = { region: 0, path: 'footprints', title: '竹泥里的足印', at: firstAt, story: '你踩着脚印找到了药脉。', companion: null }
+  const guided = { ...guidePage, at: firstAt }
+  const solo = { ...grove, region: 1, title: '雾梯上的鹿蹄', story: '雾梯上留下了两行鹿蹄。' }
+  world.value.encounterJournal = [grove, guided, solo]
+  const event = (page, overrides = {}) => ({ kind: 'encounter', region: page.region, at: page.at, message: page.story, rewarded: true, ...overrides })
+  const noReward = event(guided, { rewarded: false, message: guided.story + ' 今日奇遇奖励已领满，本次只记见闻，未领取物资。' })
+  trip.value.recent = [
+    event(grove), event(solo), noReward, event(guided, { at: firstAt + 1 }),
+    event(guided, { kind: 'battle' }), event(guided, { region: 3 }),
+    event(solo, { message: solo.story + '另一篇见闻' }),
+  ]
+  await nextTick()
+  log.open = true
+  const reportRows = () => [...log.querySelectorAll('ol > li')].reverse()
+  const reportEntries = reportRows()
+  assert.equal(reportEntries.length, trip.value.recent.length)
+  for (const [i, page] of [grove, solo, guided].entries()) {
+    const entry = reportEntries[i]
+    assert.match(entry.textContent, /新收录/)
+    const button = entry.querySelector('button')
+    assert.equal(button?.type, 'button', '首遇战报用原生按钮翻页')
+    button.click()
+    assert.deepEqual(readings.pop(), { region: page.region, path: page.path, trigger: button, source: 'reports' })
+  }
+  assert.match(reportEntries[2].textContent, /未领取/, '无奖奇遇也能首次入册')
+  for (const entry of reportEntries.slice(3)) {
+    assert.doesNotMatch(entry.textContent, /新收录/)
+    assert.equal(entry.querySelector('button'), null, '重游、普通战斗、缺少首篇或正文不匹配时只显示战报')
+  }
+  assert.notEqual(world.value.companion.id, guided.companion.id)
+  assert.deepEqual(world.value.encounterJournal, [grove, guided, solo], '读战报不能覆盖首次故事、时间或原同行宠')
+  world.value.encounterJournal = [{ ...guided, story: solo.story }, solo]
+  await nextTick()
+  assert.equal(reportRows()[1].querySelector('button'), null, '同图同时同文的首篇有歧义时不能猜是哪条路线')
+  world.value.encounterJournal = undefined
+  const { region: groveRegion, ...legacyGrove } = grove
+  world.value.groveJournal = [legacyGrove]
+  await nextTick()
+  assert.match(reportRows()[0].textContent, /新收录/, '旧青竹谷首篇也能从战报翻阅')
+  assert.equal(reportRows().filter(entry => entry.querySelector('button')).length, 1)
+  world.value.groveJournal = [{ ...legacyGrove, at: 0 }]
+  trip.value.recent = [event(grove, { at: 0 })]
+  await nextTick()
+  assert.equal(reportRows()[0].querySelector('button'), null, '缺少首次时间的旧战报不能只按相同故事认作首遇')
+  assert.equal(writes.length, beforeReading, '查看首遇和重游战报不提交命令')
   const beforeResources = writes.length
   await choose(0)
   modeButton('物产').click(); await nextTick()
@@ -548,4 +595,4 @@ try {
   window.close()
 }
 assert.equal(listeners.size,0)
-console.log('PASS 九境出行、预览隔离、悬停与键盘查看掉落、同格首领、同图道友、八方向移动与换号')
+console.log('PASS 九境出行、战报首遇与重游识别、预览隔离、悬停与键盘查看掉落、同格首领、同图道友、八方向移动与换号')

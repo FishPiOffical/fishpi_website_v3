@@ -127,10 +127,11 @@ const workspaceBody = ref<HTMLElement | null>(null)
 const workspaceHeading = ref<HTMLElement | null>(null)
 const workspaceTabsHost = ref<HTMLElement | null>(null)
 const quickPage = shallowRef<{ region: number; path: EncounterPath; trigger: HTMLElement; backLabel: string }>()
-function openEncounter(region: number, path: EncounterPath, trigger: HTMLElement) {
+function openEncounter(region: number, path: EncounterPath, trigger: HTMLElement, source?: 'reports') {
   if (!game.state || !encounterPageArt(region, path)
     || !encounterPagesForRegion(game.state.world, region)?.some(page => page.path === path)) return
-  quickPage.value = { region, path, trigger, backLabel: tab.value === '大地图' ? '返回历练' : '返回奇遇手记' }
+  const backLabel = source === 'reports' ? '返回战报' : tab.value === '大地图' ? '返回历练' : '返回奇遇手记'
+  quickPage.value = { region, path, trigger, backLabel }
 }
 async function closeEncounter() {
   const page = quickPage.value
