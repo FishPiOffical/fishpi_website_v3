@@ -13,7 +13,8 @@ import { encounterPageArt, encounterPagesForRegion, type EncounterPath } from '@
 import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
-import type { CultivationArtifact, CultivationDrawGear, CultivationMark } from '@/api/v3-cultivation'
+import type { CultivationArtifact, CultivationDrawGear, CultivationInput, CultivationMark } from '@/api/v3-cultivation'
+import type { GuildRecipe } from '@/components/cultivation/GuildPanel.vue'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import type { BattleSlot, EquipmentArea, ForgeTask } from '@/components/cultivation/gearDetails'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
@@ -208,12 +209,42 @@ const stationRegion = ref<number>()
 const stationRoute = ref<string>()
 const alchemyPill = ref('qi'), alchemyGrade = ref(0)
 const stockRealm = ref<number>()
+const guildRecipe = shallowRef<GuildRecipe & { guildId: string; owner: string }>()
+const currentGuildRecipe = computed(() => {
+  const recipe = guildRecipe.value, player = game.state
+  if (recipe && player && recipe.owner === game.owner && recipe.guildId === player.world.guild?.id
+    && recipe.theme === player.world.guild.theme && recipe.realm <= player.realm
+    && game.catalog?.world.themes.some(t => t.id === recipe.theme)
+    && game.catalog.realms.some(r => r.id === recipe.realm)) return recipe
+})
+watch(currentGuildRecipe, target => {
+  if (!target && game.state && game.catalog) guildRecipe.value = undefined
+})
 function openMap(region: number, path?: EncounterPath, section?: 'boss' | 'explore' | 'resources') {
+  guildRecipe.value = undefined
   mapSection.value = section
   practiceVisit.value = undefined
   mapPreview.value = region
   mapPath.value = path
   tab.value = '大地图'
+}
+function gatherForGuild(region: number, theme: number) {
+  const guild = game.state?.world.guild
+  if (!guild || guild.theme !== theme) return
+  openMap(region, undefined, 'resources')
+  guildRecipe.value = { owner: game.owner, guildId: guild.id, theme, realm: region }
+}
+function returnToGuild() {
+  if (!currentGuildRecipe.value) return
+  tab.value = '宗门'
+  autoRefresh()
+}
+function worldCommand(input: CultivationInput) {
+  const guild = game.state?.world.guild
+  if (input.action === 'guild-craft' && guild && !locked.value) {
+    guildRecipe.value = { owner: game.owner, guildId: guild.id, theme: guild.theme, realm: input.realm, submitted: true }
+  }
+  return game.submit(input)
 }
 function viewBoss() {
   if (!game.state) return
@@ -234,6 +265,7 @@ function routeTarget() {
   const query = route?.query
   practiceVisit.value = undefined
   if ((query?.practice === 'boss' || query?.practice === 'encounter') && typeof query.petId === 'string' && query.petId) {
+    guildRecipe.value = undefined
     mapPreview.value = undefined
     mapSection.value = undefined
     mapPath.value = undefined
@@ -378,6 +410,7 @@ function realmPercent(xp: number, threshold: number) {
 }
 watch(() => game.owner, () => {
   readOnReconnect = false
+  guildRecipe.value = undefined
   mapPreview.value = undefined
   mapPath.value = undefined
   stationRegion.value = undefined
@@ -393,6 +426,7 @@ watch(() => game.owner, () => {
 }, { flush: 'post' })
 watch(() => route?.fullPath, routeTarget)
 watch(tab, name => {
+  if (name !== '宗门' && name !== '大地图') guildRecipe.value = undefined
   if (name !== '行囊') stockRealm.value = undefined
   if (name !== '山海驿站') { stationRegion.value = undefined; stationRoute.value = undefined; stationSection.value = undefined }
   if (name !== '大地图') { mapPreview.value = undefined; mapPath.value = undefined; mapSection.value = undefined; practiceVisit.value = undefined }
@@ -508,6 +542,7 @@ onBeforeUnmount(() => {
         <template v-if="workspace">
           <header class="workspace-head">
             <button v-if="previousWorkshop && (tab === '炼器坊' || workspace === '洞府神器')" class="workshop-back" type="button" @click="backToWorkshop">返回{{ previousWorkshop }}</button>
+            <button v-if="tab === '大地图' && currentGuildRecipe && !quickPage" class="workshop-back" type="button" @click="returnToGuild">返回宗门丹坊</button>
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ quickPage ? '奇遇画页' : workspace }}</h2>
             <div v-if="workspace === '洞府神器'" ref="workspaceTabsHost" class="workspace-tabs-host"></div>
             <small v-else-if="!quickPage" class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
@@ -584,9 +619,9 @@ onBeforeUnmount(() => {
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
-              @show-region="r => openMap(r, undefined, 'resources')"
+              :guild-recipe="currentGuildRecipe" @show-region="gatherForGuild"
               @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"
-              :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
+              :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="worldCommand" />
           </div>
           <CultivationItemHint v-if="!interrupted && !quickPage" :key="game.owner + '/' + workspace" :host="workspaceBody" />
         </template>

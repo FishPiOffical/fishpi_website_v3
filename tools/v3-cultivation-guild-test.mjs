@@ -30,7 +30,8 @@ const player = ref({
   world: { guild, guilds: [guild], collection: [old] },
 })
 const locked = ref(false), writes = [], trips = []
-const app = createApp(() => h(Guild, { player: player.value, catalog, locked: locked.value, onCommand: input => writes.push(input), onShowRegion: id => trips.push(id) }))
+const app = createApp(() => h(Guild, { player: player.value, catalog, locked: locked.value,
+  onCommand: input => writes.push(input), onShowRegion: (region, theme) => trips.push([region, theme]) }))
 app.mount('#app')
 const hints = createApp(() => h(Hint, { host: document.getElementById('app') }))
 hints.mount('#hints')
@@ -83,7 +84,7 @@ try {
   assert.match(detail, /云纹灵骨/)
   assert.match(detail, /4,?600/, '炉费按目录下发的丹方倍率和所选境阶计算')
   await click(button('去云栖山备料'))
-  assert.deepEqual(trips, [1])
+  assert.deepEqual(trips, [[1, 1]])
   assert.deepEqual(writes, [], '查看物产不开始巡猎、不扣材料')
   await click(button('藏阁'))
   assert.match(shelf().textContent, /旧名青叶丹/, '即使已换门派，仍能看到本人收藏中的原名')
@@ -93,7 +94,11 @@ try {
   assert.match(oldDetail, /百草堂/)
   assert.match(oldDetail, /炼气/)
 
-  await click(panel.querySelector('[aria-label="筑基阶沧浪凝珠丹，查看丹方"]'))
+  const missingRecipe = () => panel.querySelector('[aria-label="筑基阶沧浪凝珠丹，查看丹方"]')
+  const progress = () => [...panel.querySelectorAll('[aria-label="各门收录进度"] details')].find(el => el.querySelector('summary').textContent.includes('听涛阁'))
+  assert.match(progress().querySelector('summary').textContent, /0\s*\/\s*2 境/)
+  await click(progress().querySelector('summary'))
+  await click(missingRecipe())
   const chooseRealm = value => click(panel.querySelector('.realm-picker input[value="' + value + '"]'))
   assert.equal(panel.querySelector('.realm-picker input:checked').value, '1')
   assert.deepEqual([...panel.querySelectorAll('.realm-picker input')].map(option => option.value), ['0', '1'], '只提供已解锁的收藏境阶')
@@ -120,12 +125,22 @@ try {
   await nextTick()
   await click(craft())
   assert.deepEqual(writes, [{ action: 'guild-craft', realm: 1 }])
-  await click(button('藏阁'))
-  assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 1, '实际状态回读前不提前发收藏')
-  player.value.world.collection.push({ realm: 1, theme: 1, name: themes[1].recipe })
-  await nextTick()
-  assert.match(shelf().textContent, /沧浪凝珠丹/)
-  assert.equal(panel.querySelector('[aria-label="筑基阶沧浪凝珠丹，查看丹方"]'), null, '回读后已收录的境阶从缺藏清单移除')
+  assert.equal(shelf(), null, '发出炼制命令后仍留在丹坊')
+  async function receiveCollection(collection) {
+    player.value = { ...player.value, world: { ...player.value.world, collection } }
+    await nextTick()
+  }
+  await receiveCollection([{ ...old }])
+  assert.equal(shelf(), null, '回读的旧藏不能确认本次炼制')
+  const otherItems = [old, { realm: 1, theme: 2, name: themes[2].recipe }, { realm: 0, theme: 1, name: themes[1].recipe }]
+  await receiveCollection(otherItems)
+  assert.equal(shelf(), null, '同阶异主题、同主题异阶的新增收藏都不能确认本次炼制')
+  await receiveCollection([...otherItems, { realm: 1, theme: 1, name: themes[1].recipe }])
+  assert.ok(shelf(), '回读确认本次主题和境阶后自动回到藏阁')
+  assert.equal(shelf().querySelectorAll('li[data-item-name]').length, 4)
+  assert.match(shelf().textContent, /旧名青叶丹/)
+  assert.match(progress().querySelector('summary').textContent, /2\s*\/\s*2 境/)
+  assert.equal(missingRecipe(), null, '回读后已收录的境阶从缺藏清单移除')
   await click(button('丹坊'))
   assert.ok(button('本境已收藏').disabled)
   await click(button('本境已收藏'))

@@ -26,6 +26,12 @@ const meditationDais = await load('MeditationDais', {
 })
 const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
+const guild = await load('GuildPanel', { './materialDescription': materialDescription, './WorkshopTabs.vue': await load('WorkshopTabs') })
+const worldPanel = await load('WorldPanel', {
+  './GuildPanel.vue': guild, './paperDoll': paperDoll, './itemArt': art, '@/utils/time': time,
+  './materialDescription': materialDescription, './gearDetails': await moduleFrom(features + 'gearDetails.ts', { './materialDescription': materialDescription }),
+  './monsterDrops': await moduleFrom(features + 'monsterDrops.ts', { './materialDescription': materialDescription }),
+})
 const alchemy = await load('AlchemyPanel', {
   './materialDescription': materialDescription,
   './inventoryPill': await moduleFrom(features + 'inventoryPill.ts'),
@@ -57,7 +63,9 @@ const recipe = { id: 'entry', name: '引境丹', description: '', effectLabels: 
 const catalog = {
   realms, pills: [recipe], grades: ['下品','中品','上品','极品'], catalysts: ['普通','精制','珍稀','极品'],
   offlineHours: 24, synthesisRatio: 4, odds: [[80,18,2,0],[0,82,16,2],[0,0,85,15],[0,0,0,100]],
-  hunt: { herb: 4, beast: 2, common: 1 }, world: { regions: realms.map(r => ({ id: r.id, name: '区域' + r.id })) },
+  hunt: { herb: 4, beast: 2, common: 1 }, world: { regions: realms.map(r => ({ id: r.id, name: '区域' + r.id })),
+    themes: [{ id: 0, name: '百草堂', recipe: '青叶留香丹', costHerb: 48, costBeast: 24, feeUnits: 24 },
+      { id: 1, name: '听涛阁', recipe: '沧浪凝珠丹', costHerb: 48, costBeast: 24, feeUnits: 24 }] },
   gear: { items: [] }, journey: { seeds: [], routes: ['foot', 'pet', 'cart'].map(id => ({ id, name: id })) },
 }
 const start = Date.now()
@@ -66,7 +74,7 @@ function player() {
     realm: 0, stageName: '炼气一层', threshold: 4000, xp: 0, stones: 600, hp: 100, maxHp: 100,
     daily: 2000, bonusUsed: 0, bonusLimit: 120, food: 0, ascended: false, hunting: false, serverNow: start,
     inventory: [], previews: [], materials: [{ realm: 0, herb: 12, beast: 6, legacyMain: 0, catalysts: [4,0,0,0] }],
-    world: { region: 0, monsters: [], fusion: { pet: false, garage: false } }, gear: { equipped: {}, owned: [], points: 1024 },
+    world: { region: 0, monsters: [], fusion: { pet: false, garage: false }, guild: null, guilds: [], collection: [] }, gear: { equipped: {}, owned: [], points: 1024 },
     journey: { pages: [], incoming: [], seeds: [], partners: [], plot: null },
     trial: { opened: false, options: [], readyAt: 0, base: 100, entryBonus: 0, failBonus: 0, failures: 0, guaranteed: true, chance: 100 },
     autoheal: { grade: 0, threshold: 0 },
@@ -90,8 +98,12 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/CultivationJournal.vue': await load('CultivationJournal', { '@/utils/time': time }),
   '@/components/cultivation/WorldPanel.vue': moduleUrl(`
     import { h } from '${import.meta.resolve('vue')}'
-    export default { inheritAttrs: false, props: ['initialRegion', 'initialSection', 'initialPath'],
-      render() { return h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/')) } }
+    import WorldPanel from '${worldPanel}'
+    export default { inheritAttrs: false, props: ['mode', 'initialRegion', 'initialSection', 'initialPath'],
+      render() {
+        return this.mode === '宗门' ? h(WorldPanel, { ...this.$attrs, ...this.$props })
+          : h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/'))
+      } }
   `),
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
   '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais, './FormationStone.vue': stone,
@@ -979,9 +991,97 @@ try {
   await click(action('九重加成'))
   assert.equal(tierRows()[8].querySelector('small').textContent, '当前')
   assert.doesNotMatch(dialog().textContent, /下一重/)
+
+  const guildMember = { id: '90172', name: '望海', theme: 1, members: 3 }
+  function guildPlayer() {
+    const account = player()
+    account.realm = 2
+    account.world.guild = { ...guildMember }
+    account.materials.push({ ...account.materials[0], realm: 1 })
+    return account
+  }
+  const guildBack = () => inWorkspace('返回宗门丹坊')
+  const selectedRecipe = () => document.querySelector('[aria-label="炼制收藏"] h3')?.textContent
+  const selectedRealm = () => document.querySelector('.realm-picker input:checked')?.value
+  async function visitGuildMaterials() {
+    await click(homeButton('宗门'))
+    await click(inWorkspace('藏阁'))
+    const missing = document.querySelector('[aria-label="筑基阶沧浪凝珠丹，查看丹方"]')
+    assert.ok(missing)
+    const fold = missing.closest('details')
+    if (!fold.open) await click(fold.querySelector('summary'))
+    await click(missing)
+    assert.equal(selectedRecipe(), '沧浪凝珠丹')
+    assert.equal(selectedRealm(), '1', '从缺藏选筑基丹方，当前人物已结丹')
+    await click(inWorkspace('去区域1备料'))
+    assert.equal(title(), '大地图')
+    assert.equal(document.querySelector('#map-destination').textContent, '1/resources/')
+    assert.ok(guildBack(), '只有宗门丹坊的备料行程带有返回入口')
+  }
+
+  game.owner = 'guild-A'
+  game.state = guildPlayer()
+  await nextTick()
+  const beforeGuildTrips = writes.length
+  await visitGuildMaterials()
+  await click(guildBack())
+  assert.equal(title(), '宗门')
+  assert.equal(selectedRecipe(), '沧浪凝珠丹')
+  assert.equal(selectedRealm(), '1', '从物产返回保留原境阶')
+  await openHome()
+  await click(homeButton('大地图'))
+  assert.equal(guildBack(), undefined, '普通地图不会继承上次备料的返回入口')
+  await openHome()
+
+  await visitGuildMaterials()
+  game.state.world.guild = null
+  await nextTick()
+  assert.equal(guildBack(), undefined, '另一个窗口退宗后不能再跳回原丹方')
+  game.state.world.guild = { ...guildMember }
+  await nextTick()
+  assert.equal(guildBack(), undefined, '重新入宗也不会恢复旧的返回目标')
+  await openHome()
+
+  await visitGuildMaterials()
+  game.owner = 'guild-B'
+  game.state = guildPlayer()
+  await nextTick()
+  assert.equal(guildBack(), undefined, '同宗门的另一个账号也不能接管上个账号的备料行程')
+  await click(homeButton('大地图'))
+  assert.equal(guildBack(), undefined)
+  assert.equal(writes.length, beforeGuildTrips, '选方、备料及返回不会扣料或自动开始巡猎')
+
+  await openHome()
+  game.state.stones = 2400
+  Object.assign(game.state.materials[1], { herb: 48, beast: 24 })
+  await click(homeButton('宗门'))
+  await click(document.querySelector('.realm-picker input[value="1"]'))
+  await click(inWorkspace('炼制宗门收藏'))
+  assert.deepEqual(writes.slice(beforeGuildTrips), [{ action: 'guild-craft', realm: 1 }])
+  game.message = '炼成沧浪凝珠丹'
+  game.noticeAction = 'guild-craft'
+  await nextTick()
+  assert.ok(document.querySelector('[aria-label="炼制收藏"]'), '收到写回执后须等本人状态回读')
+  const confirmed = JSON.parse(JSON.stringify(game.state))
+  game.readError = '洞府读取失败'
+  game.state = null
+  await nextTick()
+  assert.equal(document.querySelector('[aria-label="我的宗门收藏"]'), null)
+  game.readError = ''
+  game.state = { ...confirmed, world: { ...confirmed.world, collection: [{ theme: 1, realm: 0, name: '沧浪凝珠丹' }] } }
+  await nextTick()
+  assert.equal(selectedRealm(), '1', '先恢复了旧快照时继续显示原丹方')
+  assert.equal(document.querySelector('[aria-label="我的宗门收藏"]'), null)
+  confirmed.world.collection = [{ theme: 1, realm: 1, name: '沧浪凝珠丹' }]
+  game.state = confirmed
+  await nextTick()
+  const found = document.querySelector('[aria-label="我的宗门收藏"]')
+  assert.ok(found, '读取失败重挂载后，首个含目标的快照应恢复藏阁')
+  assert.match(found.textContent, /沧浪凝珠丹.*筑基阶/s)
+  assert.equal(writes.length, beforeGuildTrips + 1, '读失败后恢复收藏不需要再炼一次')
 } finally {
   app.unmount()
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口与返回、丹房和渡劫、焦点导航及飞升历程')
+console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口与返回、丹房和渡劫、宗门选方物产往返、焦点导航及飞升历程')

@@ -5,12 +5,12 @@ import { encounterPageArt, firstEncounterForReport, type EncounterPath } from '@
 import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
-import GuildPanel from './GuildPanel.vue'
+import GuildPanel, { type GuildRecipe } from './GuildPanel.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
 import { monsterDropDescription } from './monsterDrops'
-import { materialDescription } from './materialDescription'
+import { craftMaterialCost, materialDescription } from './materialDescription'
 import { battleCompanion } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
@@ -23,10 +23,11 @@ import { formatDateTime } from '@/utils/time'
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
   practiceVisit?: PetPracticeVisit
+  guildRecipe?: GuildRecipe
   initialRegion?: number; initialPath?: EncounterPath; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
 const emit = defineEmits<{
-  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]; 'show-region': [region: number]
+  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]; 'show-region': [region: number, theme: number]
   'read-encounter': [region: number, path: EncounterPath, trigger: HTMLButtonElement, source?: 'reports']
 }>()
 const world = computed(() => props.player.world)
@@ -58,6 +59,15 @@ const canFeedBoss = computed(() => !!battleCompanion(props.player))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
 const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
+const guildSupplies = computed(() => {
+  const target = props.guildRecipe
+  if (!target || target.realm !== destination.value) return
+  const theme = props.catalog.world.themes.find(t => t.id === target.theme)
+  if (!theme) return
+  const cost = craftMaterialCost(props.catalog, props.player, target.realm, { herb: theme.costHerb, beast: theme.costBeast, feeUnits: theme.feeUnits })
+  const owned = world.value.collection.some(item => item.theme === target.theme && item.realm === target.realm)
+  return { recipe: theme.recipe, realm: cost.tier?.name, ready: cost.affordable, owned }
+})
 const onMap = computed(() => destination.value === world.value.region)
 const inspectingTile = computed(() => onMap.value && inspecting.value && selectedTile.value !== null)
 const mapBoss = computed(() => onMap.value ? boss.value : undefined)
@@ -294,6 +304,12 @@ function enterRegion() {
         </div>
         <template v-if="section === 'resources'">
           <h2>{{ previewRegion?.name }}物产</h2>
+          <div v-if="guildSupplies" class="guild-supply">
+            <span>{{ guildSupplies.realm }}阶 · {{ guildSupplies.recipe }}</span>
+            <small v-if="guildSupplies.owned">藏阁已收录</small>
+            <small v-else-if="guildSupplies.ready">用料已齐</small>
+            <button v-else type="button" @click="openRoute">去历练备料</button>
+          </div>
           <RegionDrops :catalog="catalog" :region-id="destination" />
           <div v-if="previewSeed" class="seed-gather">
             <div class="seed-info" tabindex="0" :data-item-name="previewSeed.name" :aria-description="(previewRegion ? '在' + previewRegion.name : '到产地') + '采种，回洞府灵圃培育 ' + catalog.journey.growHours + ' 小时可收取染方。'">
@@ -420,10 +436,14 @@ function enterRegion() {
       </section>
     </div>
   </div>
-  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" @command="emit('command', $event)" @show-region="emit('show-region', $event)" />
+  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" :initial-recipe="guildRecipe"
+    @command="emit('command', $event)" @show-region="(region, theme) => emit('show-region', region, theme)" />
 </template>
 <style scoped>
 .world-workspace { container-type: inline-size; }
+.guild-supply { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding-block: .28rem; border-block-end: 1px solid var(--cult-line); }
+.guild-supply span { margin-inline-end: auto; color: var(--cult-ink); font-family: var(--cult-display); }
+.guild-supply small { color: var(--cult-jade); }
 .atlas-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; padding-bottom: .55rem; }
 .realm-strip {
   display: flex;

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
 import MaterialCost from './MaterialCost.vue'
 import WorkshopTabs from './WorkshopTabs.vue'
 
-const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number] }>()
+export type GuildRecipe = { theme: number; realm: number; submitted?: boolean }
+const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; initialRecipe?: GuildRecipe }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number, theme: number] }>()
 type Theme = CultivationCatalog['world']['themes'][number]
 type Collectible = CultivationState['world']['collection'][number]
 const world = computed(() => props.player.world)
@@ -22,6 +23,7 @@ const selected = computed(() => findTheme(inspected.value) ?? homeTheme.value ??
 const realms = computed(() => props.catalog.realms.filter(r => r.id <= props.player.realm))
 const realmGroup = useId()
 const recipeHeading = ref<HTMLElement>()
+const collectionHeading = ref<HTMLElement>()
 const selectedRealm = ref<number>()
 const realm = computed(() => realms.value.find(r => r.id === selectedRealm.value) ?? realms.value.at(-1))
 const themeArt = (id: number) => Number.isInteger(id) && id >= 0 && id < 3 ? '/images/cultivation/guild-' + id + '.webp' : undefined
@@ -38,7 +40,7 @@ async function openRecipe(t: Theme, id: number) {
   selectedRealm.value = id
   room.value = '丹坊'
   await nextTick()
-  recipeHeading.value?.focus({ preventScroll: true })
+  if (room.value === '丹坊' && inspected.value === t.id && realm.value?.id === id) recipeHeading.value?.focus({ preventScroll: true })
 }
 const collectionPage = ref(0)
 const pageSize = 6
@@ -48,6 +50,31 @@ const page = computed(() => Math.min(collectionPage.value, Math.max(0, pages.val
 const collection = computed(() => [...world.value.collection].reverse().slice(page.value * pageSize, (page.value + 1) * pageSize))
 watch(() => world.value.collection.length, (size, before) => { if (size > before) collectionPage.value = 0 })
 
+const awaitingCollection = ref<GuildRecipe>()
+const highlighted = ref<GuildRecipe>()
+const matches = (item: GuildRecipe, target?: GuildRecipe) => item.theme === target?.theme && item.realm === target.realm
+async function showCollected(target: GuildRecipe) {
+  const index = world.value.collection.findIndex(item => matches(item, target))
+  if (index < 0) return
+  awaitingCollection.value = undefined
+  highlighted.value = target
+  collectionPage.value = Math.floor((world.value.collection.length - 1 - index) / pageSize)
+  room.value = '藏阁'
+  await nextTick()
+  if (room.value === '藏阁' && matches(target, highlighted.value)) collectionHeading.value?.focus({ preventScroll: true })
+}
+onMounted(() => {
+  const target = props.initialRecipe
+  if (!target || target.theme !== guild.value?.theme || !realms.value.some(r => r.id === target.realm)) return
+  const theme = findTheme(target.theme)
+  if (!theme) return
+  if (world.value.collection.some(item => matches(item, target))) void showCollected(target)
+  else {
+    if (target.submitted) awaitingCollection.value = target
+    void openRecipe(theme, target.realm)
+  }
+})
+
 const guildName = ref(''), joinId = ref(''), newTheme = ref<number>()
 const createTheme = computed(() => findTheme(newTheme.value) ?? themes.value[0])
 const nameRule = /^[\p{Script=Han}A-Za-z0-9·]{2,12}$/u
@@ -56,6 +83,9 @@ watch(() => guild.value?.id, () => {
   room.value = guild.value ? '丹坊' : '宗务'
   panel.value = 'home'
   inspected.value = undefined
+  selectedRealm.value = undefined
+  awaitingCollection.value = highlighted.value = undefined
+  collectionPage.value = 0
   joinId.value = guildName.value = ''
   newTheme.value = undefined
 })
@@ -65,6 +95,12 @@ watch(() => guild.value?.members === 1, () => {
   if (panel.value === 'leave') panel.value = 'home'
 }, { flush: 'sync' })
 const owned = computed(() => world.value.collection.some(item => item.realm === realm.value?.id && item.theme === selected.value?.id))
+watch([room, () => selected.value?.id, () => realm.value?.id, owned], ([place, theme, tier, collected]) => {
+  const target = awaitingCollection.value
+  if (!target) return
+  if (place !== '丹坊' || target.theme !== theme || target.realm !== tier) awaitingCollection.value = undefined
+  else if (collected) void showCollected(target)
+})
 function costFor(t: Theme, id: number) {
   return craftMaterialCost(props.catalog, props.player, id, { herb: t.costHerb, beast: t.costBeast, feeUnits: t.feeUnits })
 }
@@ -110,7 +146,9 @@ const craftReason = computed(() => {
   return ''
 })
 function craft() {
-  if (room.value === '丹坊' && !props.locked && !craftReason.value && realm.value) emit('command', { action: 'guild-craft', realm: realm.value.id })
+  if (room.value !== '丹坊' || props.locked || craftReason.value || !realm.value || !selected.value) return
+  awaitingCollection.value = { theme: selected.value.id, realm: realm.value.id }
+  emit('command', { action: 'guild-craft', realm: realm.value.id })
 }
 function join(id: string) {
   if (panel.value === 'join' && !props.locked && !guild.value && idRule.test(id)) emit('command', { action: 'guild-join', guildId: id })
@@ -166,20 +204,21 @@ function leave() {
           <button v-if="guild && homeTheme?.id === selected.id" type="button" class="cult-primary"
             :disabled="locked || !!craftReason" @click="craft">{{ owned ? '本境已收藏' : '炼制宗门收藏' }}</button>
           <small v-if="craftReason && craftReason !== '本境已收藏'">{{ craftReason }}</small>
-          <button v-if="craftReason === '用料不足' && source" type="button" @click="emit('show-region', source.id)">去{{ source.name }}备料</button>
+          <button v-if="craftReason === '用料不足' && source" type="button" @click="emit('show-region', source.id, selected.id)">去{{ source.name }}备料</button>
           <button v-if="!guild" type="button" @click="room = '宗务'; panel = 'join'">加入宗门</button>
         </div>
       </section>
     </div>
     <div v-else-if="room === '藏阁'" class="guild-shelves">
       <section aria-label="我的宗门收藏" class="collection-shelf">
-        <div class="shelf-heading"><h3>我的宗门收藏</h3><span>{{ world.collection.length }} 件</span></div>
+        <div class="shelf-heading"><h3 ref="collectionHeading" tabindex="-1">我的宗门收藏</h3><span>{{ world.collection.length }} 件</span></div>
         <ul v-if="collection.length" class="collection-icons" data-hint-group>
           <li v-for="item in collection" :key="item.realm + '/' + item.theme" tabindex="0"
-            :data-item-name="item.name" :aria-description="itemDetail(item)">
+            :class="{ 'collected-target': matches(item, highlighted) }" :data-item-name="item.name" :aria-description="itemDetail(item)">
             <img v-if="themeArt(item.theme)" :src="themeArt(item.theme)" width="42" height="42" alt="">
             <span v-else class="uncatalogued-art" aria-hidden="true">藏</span>
             <span><strong>{{ item.name }}</strong><small>{{ realmName(item.realm) }}阶</small></span>
+            <small v-if="matches(item, highlighted)" class="collection-seal">新收录</small>
           </li>
         </ul>
         <p v-else class="empty-shelf">还没有炼制过宗门收藏。</p>
@@ -191,7 +230,7 @@ function leave() {
       </section>
       <section class="dispatch-shelf" aria-label="各门收录进度">
         <div class="shelf-heading"><h3>各门收录进度</h3></div>
-        <details v-for="{ theme, missing } in targets" :key="theme.id" name="guild-collection-theme" class="theme-progress">
+        <details v-for="{ theme, missing } in targets" :key="theme.id" name="guild-collection-theme" class="theme-progress" :open="highlighted?.theme === theme.id">
           <summary><img v-if="themeArt(theme.id)" :src="themeArt(theme.id)" alt="" width="28" height="28">
             {{ theme.name }} <span>{{ realms.length - missing.length }} / {{ realms.length }} 境</span></summary>
           <div v-if="missing.length" class="missing-realms"><small>未收录</small>
@@ -301,6 +340,8 @@ function leave() {
 .collection-icons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .65rem; }
 .collection-icons li, .theme-preview { display: flex; align-items: center; gap: .45rem; padding: .3rem; overflow-wrap: anywhere; }
 .collection-icons li { border-bottom: 1px solid var(--cult-line); }
+.collection-icons .collected-target { border-color: var(--cult-gilt); background: var(--fp-primary-soft); }
+.collection-icons .collection-seal { margin-inline-start: auto; padding: .08rem .24rem; border: 1px solid currentColor; border-radius: .2rem; color: var(--cult-cinnabar); white-space: nowrap; }
 .collection-icons li img { flex: none; width: 2.45rem; height: auto; }
 .uncatalogued-art { display: grid; place-items: center; width: 2.3rem; aspect-ratio: 1; border: 1px solid var(--cult-line); border-radius: 50%; color: var(--cult-jade); font: 1.25rem var(--cult-display); }
 .collection-icons li strong { font-size: .93rem; color: var(--cult-ink); }
