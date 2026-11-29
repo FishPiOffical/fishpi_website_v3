@@ -195,7 +195,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     if (selection) unrecordedPayments.delete(selection)
     pending.value = { input: snapshot, key: key || profileOperationKey() }
     if (input.action === 'refine') refined.value = null
-    forgedItem.value = ''
+    if (input.action === 'gear-forge') forgedItem.value = ''
     converted.value = null
     noticeAction.value = undefined
     message.value = ''

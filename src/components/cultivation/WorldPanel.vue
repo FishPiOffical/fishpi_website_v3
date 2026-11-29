@@ -12,7 +12,7 @@ import RegionDrops from './RegionDrops.vue'
 import { monsterDropDescription } from './monsterDrops'
 import { craftMaterialCost, kilnFormula, materialDescription, type KilnRecipe } from './materialDescription'
 import { cultivationPillName } from './inventoryPill'
-import { battleCompanion } from './gearDetails'
+import { battleCompanion, gearForgeCost, type BattleSlot } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
@@ -21,11 +21,15 @@ import { faceDescription, outfitDye, playerLookFromGear, wornOutfit } from './pa
 import { dyeColor } from './itemArt'
 import { formatDateTime } from '@/utils/time'
 
+export type GatheringTarget =
+  | ({ from: '丹房' } & KilnRecipe)
+  | ({ from: '宗门丹坊'; guildId: string } & GuildRecipe)
+  | { from: '炼器坊'; realm: number; item: string; slot?: BattleSlot | '' }
+
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
   practiceVisit?: PetPracticeVisit
-  guildRecipe?: GuildRecipe
-  kilnRecipe?: KilnRecipe
+  gathering?: GatheringTarget
   initialRegion?: number; initialPath?: EncounterPath; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
 const emit = defineEmits<{
@@ -62,16 +66,21 @@ const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
 const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
 const mapSupplies = computed(() => {
-  const batch = props.kilnRecipe
-  if (batch && batch.realm === destination.value) {
-    const selected = kilnFormula(props.catalog, batch)
-    if (!selected) return
-    const cost = craftMaterialCost(props.catalog, props.player, batch.realm, selected.formula)
-    const recipe = [cultivationPillName(props.catalog, batch.pill, batch.realm), selected.variant?.name, props.catalog.catalysts[batch.grade]].filter(Boolean).join(' · ')
-    return { recipe, realm: cost.tier?.name, ready: cost.affordable && (cost.stock?.catalysts[batch.grade] ?? 0) > 0, owned: false }
-  }
-  const target = props.guildRecipe
+  const target = props.gathering
   if (!target || target.realm !== destination.value) return
+  if (target.from === '炼器坊') {
+    const item = props.catalog.gear.items.find(i => i.id === target.item)
+    const cost = gearForgeCost(props.catalog, props.player, target.realm)
+    if (item && cost) return { recipe: item.name + '图纸', realm: cost.tier?.name, ready: cost.affordable, owned: false }
+    return
+  }
+  if (target.from === '丹房') {
+    const selected = kilnFormula(props.catalog, target)
+    if (!selected) return
+    const cost = craftMaterialCost(props.catalog, props.player, target.realm, selected.formula)
+    const recipe = [cultivationPillName(props.catalog, target.pill, target.realm), selected.variant?.name, props.catalog.catalysts[target.grade]].filter(Boolean).join(' · ')
+    return { recipe, realm: cost.tier?.name, ready: cost.affordable && (cost.stock?.catalysts[target.grade] ?? 0) > 0, owned: false }
+  }
   const theme = props.catalog.world.themes.find(t => t.id === target.theme)
   if (!theme) return
   const cost = craftMaterialCost(props.catalog, props.player, target.realm, { herb: theme.costHerb, beast: theme.costBeast, feeUnits: theme.feeUnits })
@@ -446,7 +455,7 @@ function enterRegion() {
       </section>
     </div>
   </div>
-  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" :initial-recipe="guildRecipe"
+  <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" :initial-recipe="gathering?.from === '宗门丹坊' ? gathering : undefined"
     @command="emit('command', $event)" @show-region="(region, theme) => emit('show-region', region, theme)" />
 </template>
 <style scoped>

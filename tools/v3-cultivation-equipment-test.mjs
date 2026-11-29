@@ -299,6 +299,8 @@ async function independentPieces() {
   await click(button('查看本炉成品'))
   assert.match(current().textContent, /极品.*15%/, '回读同时多出两件，仅选中本次打造回执对应的一件')
   assert.doesNotMatch(current().textContent, /在穿/, '新成品不会自动挤掉已经穿戴的同名装备')
+  assert.match(tile(sword.name).textContent, /已拥有$/, '重铸详情的卡片只用所选实例判定穿戴')
+  assert.match(pieces().find(el => el.textContent.includes('在穿')).textContent, /上品.*12%/, '原装备仍单独标为在穿')
   checkPieceHint(current(), third)
   checkPieceHint(selectedArt(), third)
   const unknown = hintGroup(hintSections(pieces()[3]), '本件词条').map(rowText).join(' ')
@@ -397,6 +399,85 @@ async function otherSparReports() {
     await game.load({ background: true }); await nextTick()
     assert.equal(document.querySelector(selector), null, '气血上限变化使战报失效')
   }
+}
+
+async function strictForgeReceipt() {
+  const canonical = { id: sword.id, instanceId: sword.id, realm: 0, grade: 2, power: 13, affix: 'strike' }
+  const other = { ...canonical, instanceId: 'other-window', grade: 3, power: 15, affix: 'guard' }
+  player.gear.owned = player.gear.owned.filter(p => p.id !== sword.id)
+  player.gear.equipped.weapon = player.gear.equippedInstances.weapon = ''
+  player.realm = 1
+  player.stones = 2400
+  player.materials = [0, 1].map(realm => ({ realm, herb: 24, beast: 16, legacyMain: 0 }))
+  await game.load()
+  visit('forge'); await nextTick()
+  await click(tile(sword.name))
+  const tiers = document.querySelector('.bench-controls select')
+  tiers.value = '0'
+  tiers.dispatchEvent(new window.Event('change')); await nextTick()
+  await pressTwice('打造炼气阶青竹飞剑', { action: 'gear-forge', item: sword.id, realm: 0 })
+  player.gear.owned.push(other, canonical)
+  player.stones = 2000
+  player.materials[0].herb = 12
+  nextReadError = new Error('库存读回中断')
+  await save({ instanceId: canonical.instanceId })
+  assert.equal(game.state, null)
+  assert.equal(button('查看本炉成品'), undefined)
+  const attempts = writes.length
+  await game.load(); await nextTick()
+  assert.equal(writes.length, attempts, '读回重试只取详细库存，不能再扣料打造')
+  assert.equal(game.state.stones, 2000)
+  assert.equal(game.state.materials[0].herb, 12)
+  visit('gear', other.instanceId); await nextTick()
+  await pressTwice('装备青竹飞剑', { action: 'gear-equip', slot: 'weapon', item: other.instanceId })
+  player.gear.equipped.weapon = sword.id
+  player.gear.equippedInstances.weapon = other.instanceId
+  await save()
+  visit('forge'); await nextTick()
+  await click(tile(robe.name))
+  assert.match(document.querySelector('.last-forge').textContent, /青竹飞剑.*上品/, '重开炼器坊、选其他图纸和穿别件装备后仍能找回上次成品')
+  await click(button('查看本炉成品'))
+  const detail = document.querySelector('[aria-label="当前器物"]')
+  assert.equal(document.activeElement, detail)
+  assert.match(detail.querySelector('.chosen-heading').textContent, /青竹飞剑.*炼气阶.*上品/)
+  assert.match(detail.querySelector('.selection-effect').textContent, /13%/)
+  assert.match(detail.querySelector('.forged-affix').textContent, /连击.*第三次出招加伤/)
+  await click(button('镌刻器纹'))
+  assert.match(tile(sword.name).textContent, /已拥有$/, '刻纹也按当前成品区分在穿与持有')
+  await click(button('重铸升阶'))
+  const staleReforge = button('重铸筑基阶青竹飞剑'), staleTry = button('去试剑台试打')
+  assert.ok(staleReforge && staleTry)
+  player.gear.owned = player.gear.owned.filter(p => p !== canonical)
+  await game.load(); await nextTick()
+  function noSubstitute() {
+    assert.match(document.querySelector('.empty-detail').textContent, /已不在当前库存/)
+    assert.equal(document.querySelector('.bench-actions, .gear-tile[aria-pressed=true]'), null)
+  }
+  noSubstitute()
+  await click(staleReforge); await click(staleTry)
+  assert.equal(destination.value.area, 'forge')
+  assert.equal(writes.length, attempts + 1)
+  await click(button('镌刻器纹'))
+  noSubstitute()
+  visit('gear', sword.id); await nextTick()
+  noSubstitute()
+  const legacy = { id: sword.id, realm: 0 }
+  player.gear.owned.push(legacy)
+  await game.load(); await nextTick()
+  noSubstitute()
+  visit('forge'); await nextTick()
+  assert.equal(button('查看本炉成品'), undefined, '没有显式实例号的旧件不能认作回执中的本炉成品')
+  assert.match(document.querySelector('.last-forge').textContent, /未找到/)
+  visit('gear'); await nextTick()
+  await click(tile(sword.name))
+  await click([...document.querySelectorAll('.piece-list button')].find(el => el.textContent.includes('原有成品')))
+  await pressTwice('换上青竹飞剑', { action: 'gear-equip', slot: 'weapon', item: sword.id })
+  player.gear.equippedInstances.weapon = sword.id
+  await save()
+  assert.ok(button('卸下青竹飞剑'), '手选无实例号的旧件仍能用它自己的 id 穿戴')
+  player.gear.owned = player.gear.owned.filter(p => p !== legacy)
+  await game.load(); await nextTick()
+  noSubstitute()
 }
 
 try {
@@ -548,6 +629,7 @@ try {
   await permanentPaths()
   await independentPieces()
   await otherSparReports()
+  await strictForgeReceipt()
 } finally {
   app.unmount()
   delete globalThis.equipmentFixture

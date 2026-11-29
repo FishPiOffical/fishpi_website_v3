@@ -28,6 +28,7 @@ const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
 const guild = await load('GuildPanel', { './materialDescription': materialDescription, './WorkshopTabs.vue': await load('WorkshopTabs') })
 const worldPanel = await load('WorldPanel', {
+  './RegionExplore.vue': await load('RegionExplore'),
   './GuildPanel.vue': guild, './paperDoll': paperDoll, './itemArt': art, '@/utils/time': time,
   './materialDescription': materialDescription, './gearDetails': await moduleFrom(features + 'gearDetails.ts', { './materialDescription': materialDescription }),
   './monsterDrops': await moduleFrom(features + 'monsterDrops.ts', { './materialDescription': materialDescription }),
@@ -692,6 +693,7 @@ try {
     assert.equal(inWorkspace('物产').getAttribute('aria-pressed'), 'true')
     assert.ok(alchemyBack())
     assert.equal(inWorkspace('返回宗门丹坊'), undefined)
+    assert.equal(inWorkspace('返回炼器坊'), undefined)
     assert.equal(writes.length, before, '备料只打开物产，不消耗材料或启动历练')
   }
   await chooseCatalyst(1)
@@ -1090,6 +1092,7 @@ try {
     assert.match(document.querySelector('.map-supply').textContent, /筑基阶.*沧浪凝珠丹/s)
     assert.ok(guildBack(), '只有宗门丹坊的备料行程带有返回入口')
     assert.equal(alchemyBack(), undefined, '宗门物产不出现个人丹房的返回按钮')
+    assert.equal(inWorkspace('返回炼器坊'), undefined)
   }
 
   game.owner = 'guild-A'
@@ -1190,9 +1193,108 @@ try {
   assert.equal(document.querySelector('.recipe-shelf :checked').value, 'qi')
   assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 0)
   assert.equal(writes.length, beforeTravel)
+
+  const smith = () => {
+    const account = player()
+    account.realm = 2
+    account.materials.push({ ...account.materials[0], realm: 1, herb: 10, beast: 7 })
+    account.expedition = { startedAt: 0, region: 0, path: 'footprints', elapsedMs: 0 }
+    return account
+  }
+  const robePlan = game.catalog.gear.items.find(i => i.id === 'linen-robe')
+  Object.assign(robePlan, {
+    rolls: [{ grade: 2, chance: 100, min: 10, max: 14 }],
+    affixes: [{ id: 'guard', name: '护身', description: '反击减伤。', chance: 50 }, { id: 'swift', name: '轻身', description: '先手出招。', chance: 50 }],
+  })
+  const forgeBack = () => inWorkspace('返回炼器坊')
+  const forgeRobe = () => inWorkspace('打造筑基阶素纹法衣')
+  async function visitForgeMaterials() {
+    const before = writes.length
+    await click(homeButton('炼器坊'))
+    assert.equal(document.querySelector('.item-rack [aria-pressed="true"]').dataset.itemName, '青竹飞剑')
+    await click(document.querySelector('.item-rack [data-item-name="素纹法衣"]'))
+    const realm = document.querySelector('.bench-controls select')
+    assert.equal(realm.value, '2')
+    realm.value = '1'
+    realm.dispatchEvent(new window.Event('change', { bubbles: true }))
+    await nextTick()
+    assert.ok(forgeRobe().disabled)
+    await click(inWorkspace('去区域1备料'))
+    assert.equal(title(), '大地图')
+    assert.equal(document.querySelector('.region-picker select').value, '1')
+    assert.equal(inWorkspace('物产').getAttribute('aria-pressed'), 'true')
+    const needs = document.querySelector('.map-supply')
+    assert.match(needs.textContent, /筑基阶/)
+    assert.match(needs.textContent, /素纹法衣/)
+    assert.ok(forgeBack())
+    assert.equal(alchemyBack(), undefined)
+    assert.equal(guildBack(), undefined)
+    assert.equal(writes.length, before, '打开地图只预览这张图纸的产地')
+  }
+
+  game.owner = '炼器甲'
+  game.state = smith()
+  await nextTick()
+  const beforeForging = writes.length
+  await visitForgeMaterials()
+  await click(inWorkspace('去历练备料'))
+  assert.equal(inWorkspace('历练').getAttribute('aria-pressed'), 'true')
+  assert.equal(document.activeElement.textContent.trim(), '区域1历练')
+  assert.equal(game.state.world.region, 0, '预览其他区域的路线不会移动角色')
+  assert.equal(writes.length, beforeForging, '打开路线不会代替玩家开始巡猎')
+  await click(inWorkspace('物产'))
+  Object.assign(game.state.materials.find(r => r.realm === 1), { herb: 12, beast: 8 })
+  await nextTick()
+  assert.match(document.querySelector('.map-supply').textContent, /用料已齐/)
+  await click(forgeBack())
+  assert.equal(title(), '炼器坊')
+  assert.equal(document.activeElement.id, 'cultivation-forge-blueprint')
+  assert.equal(document.querySelector('.item-rack [aria-pressed="true"]').dataset.itemName, '素纹法衣')
+  assert.equal(document.querySelector('.bench-controls select').value, '1')
+  assert.equal(forgeRobe().disabled, false)
+  assert.equal(writes.length, beforeForging, '备齐、返回原图纸均不会自动开炉')
+  await click(forgeRobe())
+  assert.deepEqual(writes.slice(beforeForging), [{ action: 'gear-forge', item: robePlan.id, realm: 1 }])
+  const olderRobe = { id: robePlan.id, realm: 1, grade: 2, power: 10, affix: 'swift', instanceId: 'f-old' }
+  const resultRobe = { ...olderRobe, power: 14, affix: 'guard', instanceId: 'f-forged' }
+  game.forgedItem = resultRobe.instanceId
+  game.state.gear.owned = [olderRobe]
+  await nextTick()
+  assert.equal(inWorkspace('查看本炉成品'), undefined, '回执所指实例未回读，同境同名的旧法衣不能冒充成品')
+  game.state.gear.owned = [olderRobe, resultRobe, { ...olderRobe, instanceId: 'f-other-window' }]
+  await nextTick()
+  assert.match(document.querySelector('[aria-label="最近一炉"]').textContent, /素纹法衣.*筑基阶.*上品/s)
+  await click(inWorkspace('查看本炉成品'))
+  const instances = [...document.querySelectorAll('[aria-label="同名成品"] button')]
+  assert.deepEqual(instances.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false'])
+  assert.match(document.querySelector('.chosen-heading').textContent, /素纹法衣.*筑基阶.*上品/s)
+  assert.match(document.querySelector('.forged-affix').textContent, /护身.*反击减伤/s)
+  assert.equal(writes.length, beforeForging + 1, '查看成品只定位实例')
+  await openHome()
+  await click(homeButton('大地图'))
+  assert.equal(forgeBack(), undefined, '独立打开地图不会沿用旧图纸')
+  await openHome()
+
+  game.state = smith()
+  await visitForgeMaterials()
+  game.catalog.gear.items = game.catalog.gear.items.filter(i => i.id !== robePlan.id)
+  await nextTick()
+  assert.equal(forgeBack(), undefined, '目录移除原图纸时不退回其他图纸')
+  assert.equal(document.querySelector('.map-supply'), null)
+  game.catalog.gear.items.push(robePlan)
+  await nextTick()
+  assert.equal(forgeBack(), undefined, '目录再次提供图纸也不恢复已取消的备料')
+  await openHome()
+  await visitForgeMaterials()
+  game.owner = '炼器乙'
+  game.state = smith()
+  await nextTick()
+  await click(homeButton('大地图'))
+  assert.equal(forgeBack(), undefined, '同境界的另一个账号不能接着原玩家的图纸备料')
+  assert.equal(writes.length, beforeForging + 1)
 } finally {
   app.unmount()
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口与返回、丹方备料往返与成丹入囊、渡劫、宗门选方物产往返、焦点导航及飞升历程')
+console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口、丹方与炼器图纸备料、成品定位、渡劫、宗门选方、焦点导航及飞升历程')
