@@ -8,7 +8,7 @@ import CultivationPathPanel from './CultivationPathPanel.vue'
 import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames } from './pathDetails'
 import SparPanel from './SparPanel.vue'
 import PetSparPanel from './PetSparPanel.vue'
-import { battleSlots, combatItem, gearEffect, gearForgeCost, gearItemDescription, slotNames, type BattleSlot, type EquipmentArea } from './gearDetails'
+import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, slotNames, type BattleSlot, type EquipmentArea } from './gearDetails'
 import WorkshopTabs from './WorkshopTabs.vue'
 import { craftMaterialCost } from './materialDescription'
 import MaterialIcon from './MaterialIcon.vue'
@@ -108,7 +108,9 @@ function getSelection() {
 }
 defineExpose({ getSelection })
 function detail(i: CultivationGearItem) {
-  return gearItemDescription(props.catalog, props.player, i, i.forgeRealm ?? Math.max(i.minRealm, forgeRealm.value), selected.value?.id === i.id ? owned.value ?? null : undefined)
+  const piece = props.area === 'forge' && i.source === 'craft' ? null
+    : selected.value?.id === i.id ? owned.value : equippedSlots.value.find(s => s.id === i.id)?.piece ?? held(i.id)
+  return gearHint(props.catalog, props.player, i, piece, forgeRealm.value)
 }
 function resetPreview() { makingAnother.value = false; pieceId.value = ''; selectedId.value = ''; quote.value = null; previewTrigger = null }
 function preferredItem(slot: BattleSlot) {
@@ -210,7 +212,7 @@ function equip(i: CultivationGearItem) {
         <p v-if="player.path?.discipline" class="figure-path">{{ player.stageName }} · {{ pathName(player.path.discipline, player.path.oath) }}</p>
         <div class="equipped-slots" role="group" aria-label="当前战斗装配">
           <button v-for="{ slot, id, item, piece, icon } in equippedSlots" :key="slot" class="gear-socket" :class="{ empty: !id }" type="button"
-            data-dismiss-hint :data-slot="slot" :data-item-name="item?.name" :aria-description="item && gearItemDescription(catalog, player, item, player.realm, piece)"
+            data-dismiss-hint :data-slot="slot" :data-item-name="item?.name" v-bind="item && gearHint(catalog, player, item, piece)"
             :aria-label="slotNames[slot] + ' · ' + (item?.name ?? (id || '未装备'))" :aria-pressed="rackSlot === slot" @click="selectSlot(slot, $event)">
             <GearIcon v-if="icon" :catalog="catalog" :item="icon" /><b>{{ slotNames[slot] }}</b><small>{{ item?.name ?? (id || '空位') }}</small>
           </button>
@@ -232,7 +234,7 @@ function equip(i: CultivationGearItem) {
             @click="selectSlot(slot, $event)">{{ slotNames[slot] }}</button>
         </div>
         <div v-if="items.length" ref="shelf" class="item-rack" role="group" aria-label="选择器物">
-          <button v-for="i in items" :key="i.id" type="button" class="gear-tile" data-dismiss-hint :data-item-name="i.name" :aria-description="detail(i)"
+          <button v-for="i in items" :key="i.id" type="button" class="gear-tile" data-dismiss-hint :data-item-name="i.name" v-bind="detail(i)"
             :aria-pressed="selected?.id === i.id" @click="select(i, $event)">
             <GearIcon :catalog="catalog" :item="i" />
             <span>{{ i.name }}</span>
@@ -247,7 +249,8 @@ function equip(i: CultivationGearItem) {
       </div>
       <section v-if="selected" class="bench-actions" aria-label="当前器物">
         <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" />
-        <div v-else-if="area !== 'gear'" class="blueprint-art" aria-hidden="true"><GearIcon :catalog="catalog" :item="selected" /></div>
+        <div v-else-if="area !== 'gear'" class="blueprint-art" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
+          v-bind="gearHint(catalog, player, selected, owned, forgeRealm)"><GearIcon :catalog="catalog" :item="selected" /></div>
         <div class="chosen-heading">
           <h3>{{ selected.name }}</h3>
           <small v-if="owned && combatItem(selected)">{{ tierName(owned.realm) }}阶</small>
@@ -256,7 +259,7 @@ function equip(i: CultivationGearItem) {
         <p v-if="selected.discipline" class="route-label">{{ disciplines[selected.discipline] }}{{ selected.oath ? ' · ' + oaths[selected.oath] : '' }} · {{ tierName(selected.minRealm) }}可用</p>
         <div v-if="pieces.length && selected.rolls && (area === 'forge' || area === 'gear')" class="piece-list" role="group" aria-label="同名成品">
           <button v-for="(piece, index) in pieces" :key="piece.instanceId || piece.id" type="button"
-            :data-item-name="selected.name" :aria-description="gearItemDescription(catalog, player, selected, forgeRealm, piece)"
+            :data-item-name="selected.name" v-bind="gearHint(catalog, player, selected, piece, forgeRealm)"
             :aria-pressed="owned === piece" @click="makingAnother = false; pieceId = piece.instanceId || piece.id">
             {{ index + 1 }} · {{ tierName(piece.realm) }} · {{ pieceLabel(piece,selected) || '原有成品' }}{{ (piece.instanceId || piece.id) === wornPieceId ? ' · 在穿' : '' }}
           </button>

@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { equipmentPanelModule, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { itemHintAttributes, readItemHintSections } from '../src/components/cultivation/itemHint.ts'
 
 const { window } = new JSDOM('<main id="app"></main>')
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
 const { createApp, h, nextTick, shallowRef } = await import('vue')
 const { createPinia } = await import('pinia')
 const attrs = { slot: 'weapon', source: 'craft', minRealm: 0, requires: '', technique: '', price: 0, revision: 0 }
-const sword = { ...attrs, id: 'bamboo-sword', name: '青竹飞剑', description: '同阶手动出招增伤 10%。' }
+const sword = { ...attrs, id: 'bamboo-sword', name: '青竹飞剑', description: '同阶手动出招增伤 10%。',
+  powerEffect: '同境出招增伤 {power}%。',
+  rolls: [{ grade: 0, chance: 55, min: 8, max: 10 }, { grade: 1, chance: 30, min: 10, max: 12 },
+    { grade: 2, chance: 13, min: 12, max: 14 }, { grade: 3, chance: 2, min: 14, max: 15 }],
+  affixes: [{ id: 'strike', name: '连击', description: '第三次出招加伤', chance: 35 },
+    { id: 'guard', name: '护身', description: '第三次反击减伤', chance: 65 }] }
 const robe = { ...attrs, slot: 'robe', id: 'linen-robe', name: '素纹法衣', description: '同阶减少反击伤害。' }
 const tide = { ...attrs, id: 'tide-sword', name: '潮生剑', technique: 'tide-sword', source: 'points',
   price: 512, revision: 1, description: '普通属性同青竹飞剑。激活后第三次有效出招追加剑气伤害。' }
 const fisher = { ...attrs, slot: 'outfit', id: 'fisher', name: '烟波钓客', source: 'points', price: 896, revision: 1, description: '斗笠和蓑衣' }
 const catalog = { gear: { items: [sword, robe, tide, fisher], herb: 12, beast: 8, feeUnits: 4 }, journey: { seeds: [] },
+  grades: ['下品', '中品', '上品', '极品'],
   petSpecialties: [{ species: 'fish', speciesName: '派小鱼' }],
   realms: [{ id: 0, name: '炼气', herbName: '青竹', beastName: '狼牙', stoneRate: 100 },
     { id: 1, name: '筑基', herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 }], world: { regions: [] } }
@@ -62,6 +69,47 @@ const click = async el => { assert.ok(el); el.click(); await nextTick() }
 const tile = name => document.querySelector('.item-rack [data-item-name="' + name + '"]')
 const preview = () => document.querySelector('.gear-mirror')?.dataset.preview
 const slots = () => document.querySelector('.equipped-slots').textContent
+function hintSections(anchor) {
+  const trigger = anchor.hasAttribute('data-item-sections') ? anchor : anchor.querySelector('[data-item-sections]')
+  const sections = readItemHintSections(trigger?.dataset.itemSections)
+  assert.ok(sections?.length, '物品使用丹药的分组提示')
+  assert.equal(trigger.getAttribute('aria-description'), itemHintAttributes(sections)['aria-description'],
+    '键盘可读的描述与悬浮分区一致')
+  return sections
+}
+function hintGroup(sections, title) {
+  const group = sections.find(section => section.title === title)
+  assert.ok(group, '提示含「' + title + '」')
+  return group.rows
+}
+const rowText = row => [row.label, row.text].filter(Boolean).join(' ')
+function checkBlueprintHint(anchor) {
+  const groups = hintSections(anchor)
+  const grades = hintGroup(groups, '出炉品质')
+  assert.deepEqual(grades.map(row => [row.grade, row.label]), catalog.grades.map((name, i) => [i, name]))
+  for (const [i, roll] of sword.rolls.entries()) {
+    assert.ok(grades[i].text.includes(roll.chance + '%'))
+    assert.match(grades[i].text, new RegExp(roll.min + '%?\\s*[～~–—至-]\\s*' + roll.max + '%'))
+  }
+  const rows = hintGroup(groups, '可能词条').map(rowText)
+  assert.match(rows.join(' '), /上品.*极品/)
+  for (const affix of sword.affixes) {
+    const detail = rows.find(text => text.includes(affix.name))
+    assert.ok(detail?.includes(affix.description) && detail.includes(affix.chance + '%'), affix.name + '的效果与目录概率')
+  }
+  assert.ok(!groups.some(group => group.title === '本件词条'))
+}
+function checkPieceHint(anchor, piece) {
+  const groups = hintSections(anchor)
+  const main = hintGroup(groups, '主属性')
+  assert.ok(main.some(row => row.text.includes(piece.power + '%')), '当前成品的实值')
+  assert.ok(main.some(row => row.grade === piece.grade && row.label === catalog.grades[piece.grade]), '成品的实际品质色标')
+  const affix = sword.affixes.find(row => row.id === piece.affix)
+  const details = hintGroup(groups, '本件词条').map(rowText).join(' ')
+  assert.ok(details.includes(affix.name) && details.includes(affix.description))
+  assert.ok(!sword.affixes.some(other => other.id !== affix.id && details.includes(other.name)), '同名成品词条独立')
+  assert.ok(!groups.some(group => group.title === '可能词条' || group.title === '出炉品质'))
+}
 const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 const save = async (result = {}) => { receipt.resolve({ message: '已确认', ...result }); await settle(); assert.equal(game.pending, null) }
 async function pressTwice(name, input) {
@@ -115,6 +163,7 @@ async function permanentPaths() {
   await click(button('定主修 · 体修'))
   await click(button('气修'))
   assert.equal(confirm(), null, '选择另一路后原确认失效')
+  checkBlueprintHint(document.querySelector('.path-recipes [data-item-name="青篁法剑"]'))
   await click(button('定主修 · 气修'))
   assert.match(confirm().textContent, /青篁法剑.*无法修炼体修/)
   assert.equal(writes.length, initialWrites, '选择、预览、取消均未提交永久决定')
@@ -172,10 +221,6 @@ async function permanentPaths() {
 }
 
 async function independentPieces() {
-  sword.rolls = [{ grade: 0, chance: 55, min: 8, max: 10 }, { grade: 1, chance: 30, min: 10, max: 12 },
-    { grade: 2, chance: 13, min: 12, max: 14 }, { grade: 3, chance: 2, min: 14, max: 15 }]
-  sword.affixes = [{ id: 'strike', name: '连击', description: '第三次出招加伤', chance: 50 },
-    { id: 'guard', name: '护身', description: '第三次反击减伤', chance: 50 }]
   const first = player.gear.owned.find(item => item.id === sword.id)
   const second = { id: sword.id, instanceId: 'f-2', grade: 2, power: 12, affix: 'strike', realm: 0 }
   player.gear.owned.push(second)
@@ -188,27 +233,53 @@ async function independentPieces() {
   assert.match(current().textContent, /原有成品.*在穿/)
   await click(pieces()[1])
   assert.match(current().textContent, /上品.*12%.*连击/)
+  checkPieceHint(current(), second)
+  const wornSlot = () => document.querySelector('.gear-socket[data-slot=weapon]')
+  assert.match(hintGroup(hintSections(wornSlot()), '器纹').map(rowText).join(' '), /破锋.*每三击追加伤害/,
+    '预览第二把时，身上穿的旧成品仍显示已刻的纹')
+  assert.doesNotMatch(hintGroup(hintSections(wornSlot()), '本件词条').map(rowText).join(' '), /连击|护身/,
+    '未记录随机词条的旧成品不会借用图纸上的候选')
   await pressTwice('换上青竹飞剑', { action: 'gear-equip', slot: 'weapon', item: second.instanceId })
   player.gear.equippedInstances.weapon = second.instanceId
   await save()
   assert.match(current().textContent, /12%.*在穿/)
+  checkPieceHint(wornSlot(), second)
   visit('forge', second.instanceId); await nextTick()
   await pressTwice('重铸筑基阶青竹飞剑', { action: 'gear-reforge', item: second.instanceId, realm: 1 })
   second.realm = 1; await save()
   assert.match(current().textContent, /筑基.*12%.*在穿/)
   assert.equal(first.mark, 'edge', '原成品仍有原来的器纹')
+  const selectedArt = () => document.querySelector('.blueprint-art')
+  checkPieceHint(selectedArt(), second)
   await click(button('炼制新件'))
+  checkBlueprintHint(tile(sword.name))
+  checkBlueprintHint(selectedArt())
   await pressTwice('打造筑基阶青竹飞剑', { action: 'gear-forge', item: sword.id, realm: 1 })
-  const third = { ...second, instanceId: 'f-3', grade: 3, power: 15 }
-  const otherTab = { ...second, instanceId: 'f-4', power: 13 }
+  const third = { ...second, instanceId: 'f-3', grade: 3, power: 15, affix: 'guard' }
+  const otherTab = { ...second, instanceId: 'f-4', power: 13, affix: 'future-affix' }
   player.gear.owned.push(third, otherTab)
   await save({ instanceId: third.instanceId })
   assert.match(current().textContent, /极品.*15%/, '回读同时多出两件，仅选中本次打造回执对应的一件')
   assert.doesNotMatch(current().textContent, /在穿/, '新成品不会自动挤掉已经穿戴的同名装备')
+  checkPieceHint(current(), third)
+  checkPieceHint(selectedArt(), third)
+  const unknown = hintGroup(hintSections(pieces()[3]), '本件词条').map(rowText).join(' ')
+  assert.match(unknown, /future-affix/, '本人已有词条即使目录暂缺也保留原键')
+  assert.doesNotMatch(unknown, /连击|护身/)
+  checkBlueprintHint(tile(sword.name))
+  await click(button('去试剑台试打'))
+  const candidate = document.querySelector('select[name=item]')
+  assert.equal(candidate.value, third.instanceId)
+  checkPieceHint(candidate.closest('label'), third)
+  candidate.value = second.instanceId
+  candidate.dispatchEvent(new window.Event('change')); await nextTick()
+  checkPieceHint(candidate.closest('label'), second)
+  assert.deepEqual(sparReads, [], '查看成品提示不触发试打')
 }
 
 try {
   assert.ok(tile(sword.name))
+  checkBlueprintHint(tile(sword.name))
   assert.equal(tile(tide.name), null, '未持有的积分器物不占打造列表')
   assert.equal(document.querySelector('.gear-mirror, .equipped-slots, [aria-label="炼器坊操作"]'), null)
   visit('gear'); await nextTick()
@@ -333,4 +404,4 @@ try {
   app.unmount()
   delete globalThis.equipmentFixture
 }
-console.log('PASS 炼器与装配、永久定修立道、精修同键核对、同名装备实例、出炉回执与跨境用料')
+console.log('PASS 炼器与装配、图纸与成品词条分区、永久定修立道、精修同键核对、同名装备实例、出炉回执与跨境用料')

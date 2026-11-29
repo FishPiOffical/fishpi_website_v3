@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { readCultivationPathSpar, type CultivationCatalog, type CultivationDiscipline, type CultivationInput,
   type CultivationOath, type CultivationPathSpar, type CultivationSparScenario, type CultivationState } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
+import { gearHint } from './gearDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 import { disciplines, oaths, pathName, techniqueText } from './pathDetails'
 
@@ -78,7 +79,7 @@ function confirm() {
         <button v-for="(name, key) in oaths" :key="key" type="button" :aria-pressed="direction === key" :disabled="!!path.oath && path.oath !== key" @click="direction = key">{{ name }}</button>
       </fieldset>
       <p>{{ techniqueText(method, direction, level.percent) }}</p>
-      <ul class="path-recipes"><li v-for="i in recipeItems" :key="i.id" tabindex="0" :data-item-name="i.name" :aria-description="i.description"><GearIcon :catalog="catalog" :item="i" />{{ i.name }}</li></ul>
+      <ul class="path-recipes"><li v-for="i in recipeItems" :key="i.id" tabindex="0" :data-item-name="i.name" v-bind="gearHint(catalog, player, i, null)"><GearIcon :catalog="catalog" :item="i" />{{ i.name }}</li></ul>
       <template v-if="!practiceOnly">
         <div v-if="confirming && decision" class="path-confirm" role="group" aria-label="永久选择确认">
           <strong>永久选择{{ choiceName }}？</strong>

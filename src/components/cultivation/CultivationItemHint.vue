@@ -9,6 +9,7 @@ const info = ref<{ name: string; detail: string; sections?: ItemHintSection[]; i
 function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   let anchor: HTMLElement | null = null
   let activated: HTMLElement | null = null
+  let waitingForHover: HTMLElement | null = null
   let timer: ReturnType<typeof setTimeout>
   const gap = 6
 
@@ -18,6 +19,7 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   }
   function dismiss() {
     clearTimeout(timer)
+    waitingForHover = null
     anchor = null
     info.value = null
     changes.disconnect()
@@ -39,6 +41,15 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     } else if (group && group.top >= bounds.height + 2 * gap) {
       // Keep the other icons and the action immediately below their shelf accessible.
       y = group.top - gap - bounds.height
+    } else if (below + bounds.height > innerHeight - gap && above < gap) {
+      // Tall equipment cards can sit beside the item when neither vertical side fits.
+      if (trigger.right + bounds.width + 2 * gap <= innerWidth) {
+        x = trigger.right + gap
+        y = trigger.top
+      } else if (trigger.left >= bounds.width + 2 * gap) {
+        x = trigger.left - gap - bounds.width
+        y = trigger.top
+      }
     }
     box.style.left = Math.max(gap, Math.min(x, innerWidth - bounds.width - gap)) + 'px'
     box.style.top = Math.max(gap, Math.min(y, innerHeight - bounds.height - gap)) + 'px'
@@ -69,15 +80,20 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     if (el === activated && item(event.relatedTarget) === el) return
     activated = null
     clearTimeout(timer)
+    waitingForHover = null
     if (el === anchor && info.value) return
     if (event.type === 'focusin' || info.value) void show(el)
-    else timer = setTimeout(() => void show(el), 180)
+    else {
+      waitingForHover = el
+      timer = setTimeout(() => { waitingForHover = null; void show(el) }, 180)
+    }
   }
   function leave(event: PointerEvent | FocusEvent) {
     if (event.relatedTarget instanceof Node && box.contains(event.relatedTarget)) { clearTimeout(timer); return }
     const next = item(event.relatedTarget)
     if (next && next === item(event.target)) return
     clearTimeout(timer)
+    waitingForHover = null
     if (next) return // The next target's enter event owns the card.
     if (event.type === 'focusout') dismiss()
     else timer = setTimeout(() => {
@@ -107,7 +123,10 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     }
   }, { signal })
   document.addEventListener('keydown', escape, { capture: true, signal })
-  host.addEventListener('scroll', dismiss, { capture: true, signal })
+  host.addEventListener('scroll', () => {
+    // Scrolling an item into view can dispatch scroll just after its first pointerover.
+    if (!waitingForHover?.matches(':hover')) dismiss()
+  }, { capture: true, signal })
   window.addEventListener('resize', dismiss, { signal })
   window.addEventListener('blur', dismiss, { signal })
   box.addEventListener('toggle', event => {

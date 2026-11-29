@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
-import { combatItem, gearItemDescription } from './gearDetails'
+import { combatItem, gearHint } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import { pathAllows, pieceLabel } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
@@ -23,7 +23,7 @@ const candidate = computed(() => option.value?.blueprint)
 const recipe = computed(() => props.catalog.gear.marks?.find(row => row.slot === candidate.value?.slot))
 const compareMark = ref(!!props.initialMark && props.initialMark === recipe.value?.id)
 const mark = computed(() => compareMark.value ? recipe.value?.id : undefined)
-const candidateDetail = computed(() => candidate.value && gearItemDescription(props.catalog, props.player, candidate.value, props.player.realm, option.value?.piece))
+const candidateHint = computed(() => candidate.value && gearHint(props.catalog, props.player, candidate.value, option.value?.piece))
 const region = computed(() => props.catalog.world.regions.find(r => r.id === (mark.value ? recipe.value?.realm : props.player.realm)))
 const trialTier = computed(() => {
   const i = candidate.value
@@ -55,9 +55,9 @@ async function compare() {
     <p>{{ mark ? '在青竹谷用同一件器物各打一场，只切换这道器纹。' : '用当前装配和候选装备，各挑战一次同样的魔兽。' }}试打免费，丹药和材料均可保留。</p>
     <form aria-label="试剑配置" @submit.prevent="compare">
       <div class="contenders">
-        <div><label :data-item-name="candidate?.name" :data-item-detail="candidateDetail">
+        <div><label :data-item-name="candidate?.name">
           <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :catalog="catalog" /></span>
-          试用器物<select v-model="item" name="item" :aria-description="candidateDetail"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
+          试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
         <div><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">{{ mark ? '青竹谷普通魔兽' : '本境普通魔兽' }}</option><option value="elite">{{ mark ? '青竹谷狼王' : '本境区域精英' }}</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>
