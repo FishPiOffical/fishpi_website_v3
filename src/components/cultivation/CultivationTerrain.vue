@@ -144,16 +144,36 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
 </template>
 
 <style scoped>
-.terrain { position: relative; isolation: isolate; border: 1px solid #647a68; border-radius: .65rem; overflow: hidden; background: #bacbb4; }
+.terrain {
+  position: relative;
+  isolation: isolate;
+  border: 2px solid color-mix(in srgb, var(--cult-gilt) 62%, #647a68);
+  border-radius: .7rem;
+  box-shadow: 0 .35rem 1rem rgba(24, 48, 41, .16);
+  overflow: hidden;
+  background: #bacbb4;
+}
 .terrain-ground { width: 100%; height: auto; aspect-ratio: 1; display: block; object-fit: cover; }
 .terrain .cult-map { position: absolute; inset: 0; gap: 0; }
-.terrain .cult-map button { position: relative; display: block; padding: 0; border-radius: 0; min-height: 0; border: 1px solid rgb(247 247 223 / 39%); background: transparent; }
-.terrain .cult-map button.current { box-shadow: inset 0 0 0 2px #204d43; background: rgb(255 255 255 / 10%); }
+.terrain .cult-map button {
+  position: relative;
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  min-height: 0;
+  border: 1px solid rgba(250, 244, 222, .32);
+  background: transparent;
+  box-shadow: none;
+}
+.terrain .cult-map button.current {
+  box-shadow: inset 0 0 0 2px #1f4f42, inset 0 0 14px rgba(246, 223, 155, .42);
+  background: rgba(255, 250, 232, .14);
+}
 .terrain .inspect-mode button.occupied:disabled { opacity: 1; }
 .terrain .cult-map button[aria-pressed=true] { box-shadow: inset 0 0 0 3px #ffeba7, inset 0 0 0 5px #385a4b; }
 .terrain .cult-map button:focus-visible { outline: 3px solid #102c23; outline-offset: -4px; z-index: 1; }
-.terrain .cult-map button:enabled:hover { background: rgb(255 249 219 / 23%); }
-.terrain-marker { position: absolute; inset: 3% 12% 15%; width: 76%; height: 82%; object-fit: contain; filter: drop-shadow(0 1px 2px #eff4df); }
+.terrain .cult-map button:enabled:hover { background: rgba(255, 249, 219, .24); box-shadow: inset 0 0 0 1px rgba(240, 212, 146, .75); }
+.terrain-marker { position: absolute; inset: 3% 12% 15%; width: 76%; height: 82%; object-fit: contain; filter: drop-shadow(0 2px 3px #eff4df); }
 .visitors { position: absolute; inset: 8% 4% 0; display: grid; place-items: end center; pointer-events: none; }
 .visitors.pair .dress--marker { position: absolute; bottom: 0; left: -3%; width: 66%; height: auto; aspect-ratio: 1; }
 .visitors.pair .dress--marker + .dress--marker { left: auto; right: -3%; bottom: 5%; }
@@ -163,10 +183,19 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
 .terrain .cult-map button.current.visited.occupied .terrain-marker { inset: 0 auto auto 28%; width: 44%; height: 42%; }
 .terrain .cult-map button.visited.occupied:not(.current) .beast-label { inset: auto 4% 3% auto; transform: none; }
 .terrain .cult-map button.current.visited.occupied .beast-label { inset: 29% 50% auto auto; }
-.beast-label, .visitor-label { position: absolute; font: 650 clamp(.62rem, 2vw, .78rem)/1.3 system-ui, sans-serif; padding: 0 .25em; border-radius: .18em; }
-.here-label { position: absolute; inset: 3% auto auto 3%; padding: 0 .25em; border-radius: .18em; background: #28594c; color: white; font: 650 clamp(.62rem, 2vw, .78rem)/1.3 system-ui, sans-serif; }
-.visitor-label { inset: 3% 3% auto auto; background: #fffcdd; color: #28392f; }
-.beast-label { inset: auto 50% 3% auto; transform: translateX(50%); white-space: nowrap; color: #fff9e5; background: #614d3e; }
+.beast-label, .visitor-label { position: absolute; font: 650 clamp(.62rem, 2vw, .76rem)/1.3 var(--cult-display); padding: .04em .32em; border-radius: .22em; }
+.here-label {
+  position: absolute;
+  inset: 3% auto auto 3%;
+  padding: .04em .34em;
+  border-radius: .22em;
+  border: 1px solid #d9be83;
+  background: #1f4f42;
+  color: #fff6dc;
+  font: 700 clamp(.62rem, 2vw, .76rem)/1.3 var(--cult-display);
+}
+.visitor-label { inset: 3% 3% auto auto; border: 1px solid #c9ba8e; background: #fbf5dfee; color: #243b31; }
+.beast-label { inset: auto 50% 3% auto; transform: translateX(50%); white-space: nowrap; color: #fff6df; border: 1px solid #d5ab74; background: #743a2e; }
 .terrain-player {
   position: absolute;
   inset: 0 auto auto 0;

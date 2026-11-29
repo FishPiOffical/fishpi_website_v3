@@ -101,8 +101,21 @@ function planRoute(id: string) {
 }
 </script>
 <template>
-  <details v-if="garden" id="cultivation-garden" class="cult-panel" open><summary>洞府灵圃与染坊</summary>
-    <p>已掌握 {{ dyesCollected }} / {{ guide.seeds.length }} 种染方 · 每株培育 {{ guide.growHours }} 小时</p>
+  <details v-if="garden" id="cultivation-garden" class="cult-panel garden-panel" open><summary>洞府灵圃与染坊</summary>
+    <div class="garden-hero">
+      <img class="garden-hero-art" src="/images/cultivation/garden-bed.webp" alt="" width="1056" height="480">
+      <div class="garden-hero-copy">
+        <p>已掌握 <strong>{{ dyesCollected }} / {{ guide.seeds.length }}</strong> 种染方 · 每株培育 {{ guide.growHours }} 小时</p>
+        <div class="garden-dye-strip" role="group" aria-label="九境染方图谱">
+          <button v-for="s in guide.seeds" :key="s.region" type="button" class="garden-seed-chip"
+            :aria-pressed="gardenSeed?.region === s.region" @click="gardenRegion = s.region">
+            <img v-if="s.region >= 0 && s.region < 9" :src="'/images/cultivation/' + (owned.has(s.dye) ? 'flower-' : 'seed-') + s.region + '.webp'" width="28" height="28" loading="lazy" alt="">
+            <i v-if="s.swatch" class="swatch-dot" :style="{ backgroundColor: s.swatch }" aria-hidden="true"></i>
+            <span>{{ mapName(s.region) }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
     <AbodeGardenPlot v-if="journal.plot" :catalog="catalog" :player="player" :locked="locked"
       @harvest="emit('command', { action: 'garden-harvest' })" />
     <template v-if="gardenSeed">
@@ -117,7 +130,7 @@ function planRoute(id: string) {
       </div>
       <span v-if="owned.has(gardenSeed.dye)">已掌握染方</span>
       <span v-else-if="journal.plot?.region === gardenSeed.region">{{ player.serverNow >= journal.plot.readyAt ? '已成熟' : '培育中' }}</span>
-      <button v-else-if="journal.seeds.includes(gardenSeed.region)" type="button" :disabled="locked || !!journal.plot" @click="emit('command', { action: 'garden-plant', region: gardenSeed.region })">种下{{ gardenSeed.name }}</button>
+      <button v-else-if="journal.seeds.includes(gardenSeed.region)" type="button" class="cult-primary" :disabled="locked || !!journal.plot" @click="emit('command', { action: 'garden-plant', region: gardenSeed.region })">种下{{ gardenSeed.name }}</button>
       <span v-else-if="gardenSeed.region > player.realm">达到{{ realmName(gardenSeed.region) }}可采种</span>
       <button v-else type="button" @click="emit('show-region', gardenSeed.region)">查看{{ mapName(gardenSeed.region) }}采种地</button>
     </template>
@@ -224,6 +237,51 @@ function planRoute(id: string) {
 .dispatch .cult-primary { min-width: 7em; color: var(--cult-paper); background: var(--cult-jade); }
 .dispatch small { margin: 0; }
 .dispatch a { font-size: .85rem; }
+.garden-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: .85rem 1rem;
+  margin: .5rem 0 .85rem;
+  border-radius: .55rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 48%, var(--cult-line));
+  background: #e9e2cc;
+}
+.garden-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+}
+.garden-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(250, 246, 234, .92) 0%, rgba(250, 246, 234, .78) 46%, rgba(250, 246, 234, .34) 100%);
+}
+.garden-hero-copy p { margin: 0 0 .55rem; color: #203d37; }
+.garden-dye-strip { display: flex; flex-wrap: wrap; gap: .32rem; }
+.garden-seed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .22rem .5rem;
+  border-radius: 999px;
+  font-size: .78rem;
+  background: rgba(253, 250, 240, .92);
+  color: #1e3b34;
+}
+.garden-seed-chip[aria-pressed="true"] {
+  border-color: var(--cult-jade);
+  background: #e4efe5;
+  box-shadow: inset 0 0 0 1px var(--cult-jade);
+}
+.garden-seed-chip img { width: 1.35rem; height: 1.35rem; object-fit: contain; }
+.swatch-dot { width: .68rem; height: .68rem; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .2); }
 .garden-entry { display: flex; align-items: center; gap: .75rem; margin: .75rem 0; }
 .garden-entry img { flex: none; object-fit: contain; }
 .arrange-trip, .station-journal .cult-actions { margin-top: .65rem; }

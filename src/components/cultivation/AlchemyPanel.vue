@@ -115,11 +115,21 @@ function refine() {
             <label class="catalyst-pick"><span>投入药引</span>
               <MaterialIcon kind="catalyst" :grade="grade" /><select v-model="grade" aria-label="投入药引"><option v-for="(name, i) in catalog.catalysts" :key="name" :value="i">{{ name }}（持有 {{ stock(i) }}）</option></select>
             </label>
+            <div class="catalyst-slots" role="group" aria-label="快捷选择药引">
+              <button v-for="(name, i) in catalog.catalysts" :key="name" type="button" :aria-pressed="grade === i"
+                :class="{ empty: stock(i) === 0 }" @click="grade = i">
+                <MaterialIcon kind="catalyst" :grade="i" />
+                <span>{{ name.replace('药引', '') }}</span>
+                <b>×{{ formatCultivationQuantity(stock(i)) }}</b>
+              </button>
+            </div>
             <h4>成丹概率</h4>
             <div class="quality-strip" role="group" aria-label="本炉成丹概率">
               <div v-for="(chance, i) in chances" :key="i" class="quality-result" tabindex="0"
+                :class="{ zero: chance === 0 }"
                 :data-item-name="catalog.grades[i] + pillName(recipe.id, player.realm)" v-bind="pillHint(recipe.id, player.realm, i)">
                 <PillIcon :pill="recipe.id" :grade="i" /><span>{{ catalog.grades[i] }}</span><strong>{{ chance }}%</strong>
+                <span class="quality-bar" aria-hidden="true"><i :style="{ width: chance + '%' }"></i></span>
               </div>
             </div>
             <small v-if="chances.some(n => n > 0)">每炉一枚，保底{{ catalog.grades[chances.findIndex(n => n > 0)] }}。</small>
@@ -136,22 +146,29 @@ function refine() {
       </footer>
     </section>
     <section v-else-if="room === 'materials'" class="cult-panel supplies">
-      <h2>同阶药材</h2>
-      <p v-if="region">{{ region.source }}</p>
-      <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
+      <div class="supplies-head">
+        <div>
+          <h2>同阶药材</h2>
+          <p v-if="region">{{ region.source }}</p>
+        </div>
+        <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
+      </div>
       <div v-if="supplies" class="supply-stocks">
-        <span tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" v-bind="supplyHint('herb', supplies.herb)"><MaterialIcon kind="herb" :realm="player.realm" /> {{ realmAt(player.realm)?.herbName }} × {{ formatCultivationQuantity(supplies.herb) }}</span>
-        <span tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" v-bind="supplyHint('beast', supplies.beast)"><MaterialIcon kind="beast" :realm="player.realm" /> {{ realmAt(player.realm)?.beastName }} × {{ formatCultivationQuantity(supplies.beast) }}</span>
-        <template v-for="kind in reagentKinds" :key="kind"><span v-if="realmAt(player.realm)?.reagents?.[kind] && supplies.reagents" tabindex="0"
+        <span class="supply-card" tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" v-bind="supplyHint('herb', supplies.herb)"><MaterialIcon kind="herb" :realm="player.realm" /><div><small>{{ realmAt(player.realm)?.herbName }}</small><b>×{{ formatCultivationQuantity(supplies.herb) }}</b></div></span>
+        <span class="supply-card" tabindex="0" :data-item-name="realmAt(player.realm)?.beastName" v-bind="supplyHint('beast', supplies.beast)"><MaterialIcon kind="beast" :realm="player.realm" /><div><small>{{ realmAt(player.realm)?.beastName }}</small><b>×{{ formatCultivationQuantity(supplies.beast) }}</b></div></span>
+        <template v-for="kind in reagentKinds" :key="kind"><span v-if="realmAt(player.realm)?.reagents?.[kind] && supplies.reagents" class="supply-card" tabindex="0"
           :data-item-name="realmAt(player.realm)?.reagents?.[kind]" v-bind="supplyHint(kind, supplies.reagents[kind] ?? 0)">
-          <MaterialIcon :kind="kind" :realm="player.realm" /> {{ realmAt(player.realm)?.reagents?.[kind] }} × {{ formatCultivationQuantity(supplies.reagents[kind] ?? 0) }}</span></template>
-        <span v-if="supplies.legacyMain" tabindex="0" data-item-name="旧主材" v-bind="supplyHint('legacy', supplies.legacyMain)"><MaterialIcon kind="legacy" /> 旧主材 × {{ formatCultivationQuantity(supplies.legacyMain) }}</span>
+          <MaterialIcon :kind="kind" :realm="player.realm" /><div><small>{{ realmAt(player.realm)?.reagents?.[kind] }}</small><b>×{{ formatCultivationQuantity(supplies.reagents[kind] ?? 0) }}</b></div></span></template>
+        <span v-if="supplies.legacyMain" class="supply-card" tabindex="0" data-item-name="旧主材" v-bind="supplyHint('legacy', supplies.legacyMain)"><MaterialIcon kind="legacy" /><div><small>旧主材</small><b>×{{ formatCultivationQuantity(supplies.legacyMain) }}</b></div></span>
       </div>
     </section>
     <section v-else class="cult-panel supplies">
       <h2>同阶药引</h2>
-      <ul class="cult-list"><li v-for="(name, i) in catalog.catalysts" :key="name">
-        <span tabindex="0" :data-item-name="name" v-bind="supplyHint('catalyst', supplies?.catalysts[i], i)"><MaterialIcon kind="catalyst" :grade="i" /> {{ name }} · {{ stock(i) }} 份</span>
+      <ul class="catalyst-synth-grid"><li v-for="(name, i) in catalog.catalysts" :key="name">
+        <span class="synth-item" tabindex="0" :data-item-name="name" v-bind="supplyHint('catalyst', supplies?.catalysts[i], i)">
+          <MaterialIcon kind="catalyst" :grade="i" />
+          <div><strong>{{ name }}</strong><small>持有 {{ stock(i) }} 份</small></div>
+        </span>
         <button v-if="i + 1 < catalog.catalysts.length" :disabled="locked || stock(i) < catalog.synthesisRatio" @click="emit('command', { action: 'synthesize', realm: player.realm, grade: i })">{{ catalog.synthesisRatio }} 合 1 · {{ catalog.catalysts[i + 1] }}</button>
       </li></ul>
     </section>
@@ -205,18 +222,82 @@ function refine() {
 .formula-pick select { min-width: 0; flex: 1; }
 .recipe-work h3 { margin: 0 0 .45rem; font-size: 1.25rem; }
 .recipe-work h4 { font-size: .88rem; font-weight: 650; margin: .6rem 0 .2rem; }
-.alchemy .catalyst-pick { display: flex; align-items: center; gap: .4rem; margin: 0 0 .45rem; --material-size: 1.8rem; }
+.alchemy .catalyst-pick { display: flex; align-items: center; gap: .4rem; margin: 0 0 .4rem; --material-size: 1.8rem; }
 .catalyst-pick select { min-width: 0; flex: 1; }
-.quality-strip { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .32rem; }
-.quality-result { display: grid; justify-items: center; gap: .12rem; font-size: .8rem; line-height: 1.25; --pill-size: clamp(2.25rem, 4vw, 2.9rem); }
-.quality-result:focus-visible { outline: 2px solid var(--cult-jade); border-radius: .25rem; }
-.quality-result strong { font-variant-numeric: tabular-nums; }
+.catalyst-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; margin-bottom: .5rem; }
+.catalyst-slots button {
+  display: grid;
+  justify-items: center;
+  gap: .1rem;
+  padding: .28rem .15rem;
+  font-size: .74rem;
+  line-height: 1.2;
+  --material-size: 1.55rem;
+}
+.catalyst-slots button.empty { opacity: .68; }
+.catalyst-slots button[aria-pressed="true"] {
+  border-color: var(--cult-jade);
+  background: var(--fp-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
+}
+.catalyst-slots b { font-size: .72rem; color: var(--cult-ink); font-variant-numeric: tabular-nums; }
+.quality-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .38rem; }
+.quality-result {
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  padding: .35rem .2rem .28rem;
+  border-radius: .42rem;
+  border: 1px solid var(--cult-line);
+  background: var(--cult-paper-elevated);
+  font-size: .78rem;
+  line-height: 1.2;
+  --pill-size: clamp(2.35rem, 4vw, 2.95rem);
+}
+.quality-result.zero { opacity: .52; }
+.quality-result:focus-visible { outline: 2px solid var(--cult-jade); border-radius: .35rem; }
+.quality-result strong { font-variant-numeric: tabular-nums; color: var(--cult-ink); }
+.quality-bar { width: 88%; height: .24rem; border-radius: 999px; background: var(--cult-paper-deep); overflow: hidden; }
+.quality-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cult-jade), var(--cult-gilt)); }
 .refine-action { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .35rem .9rem; border-top: 1px solid var(--cult-line); margin-top: .6rem; padding-top: .55rem; }
 .refine-action > span { display: inline-flex; align-items: center; gap: .24rem; font-size: .85rem; }
 .refine-action small { display: inline; }
 .refine-action .cult-primary { min-width: 7rem; }
-.supply-stocks { display: flex; flex-wrap: wrap; gap: .7rem; padding-block: .55rem; --material-size: 2.3rem; }
-.supplies .cult-list { --material-size: 2rem; }
+.supplies-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin-bottom: .65rem; }
+.supplies-head h2 { margin: 0 0 .25rem; }
+.supplies-head p { margin: 0; color: var(--cult-reading); }
+.supply-stocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .55rem; padding-block: .35rem; --material-size: 2.35rem; }
+.supply-card {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .55rem .65rem;
+  border-radius: .5rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 38%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+}
+.supply-card small { margin: 0; }
+.supply-card b { font-size: .92rem; color: var(--cult-ink); font-variant-numeric: tabular-nums; }
+.catalyst-synth-grid {
+  list-style: none;
+  margin: .5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: .6rem;
+  --material-size: 2.2rem;
+}
+.catalyst-synth-grid li {
+  display: grid;
+  gap: .55rem;
+  padding: .65rem .75rem;
+  border-radius: .5rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 38%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+}
+.synth-item { display: flex; align-items: center; gap: .55rem; }
+.synth-item strong { color: var(--cult-ink); font-family: var(--cult-display); }
+.synth-item small { margin: .1rem 0 0; }
 @container (min-width: 34rem) {
   .kiln-yield { box-sizing: border-box; min-height: 5.25rem; }
 }

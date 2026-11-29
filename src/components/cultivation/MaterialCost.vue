@@ -40,7 +40,7 @@ defineExpose({ affordable, fee })
 <template>
   <div v-if="cost.tier && cost.stock" class="material-cost">
     <ul v-if="compact" class="ingredient-tray" aria-label="本炉用料">
-      <li v-for="row in ingredients" :key="row.kind" tabindex="0" :data-item-name="row.name" v-bind="row.hint">
+      <li v-for="row in ingredients" :key="row.kind" :class="{ short: row.held < row.amount }" tabindex="0" :data-item-name="row.name" v-bind="row.hint">
         <MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span><b>×{{ formatCultivationQuantity(row.amount) }}</b>
       </li>
     </ul>
@@ -68,9 +68,14 @@ defineExpose({ affordable, fee })
 .ingredient-tray { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; margin: .5rem 0; padding: 0; }
 .ingredient-tray li {
   position: relative; display: grid; flex: none; place-items: center; align-content: center; row-gap: .28rem;
-  min-inline-size: 2.8rem; padding: .22rem .4rem .28rem; box-sizing: border-box;
-  border-radius: .35rem; border: 1px solid var(--cult-line); background: var(--fp-surface-subtle); --material-size: 1.95rem;
+  min-inline-size: 2.8rem; padding: .28rem .42rem .3rem; box-sizing: border-box;
+  border-radius: .42rem; border: 1px solid color-mix(in srgb, var(--cult-gilt) 36%, var(--cult-line)); background: var(--cult-paper-elevated); --material-size: 1.95rem;
 }
+.ingredient-tray li.short {
+  border-color: color-mix(in srgb, var(--cult-cinnabar) 62%, var(--cult-line));
+  background: var(--cult-cinnabar-soft);
+}
+.ingredient-tray li.short b { color: var(--cult-cinnabar); }
 .ingredient-tray b { white-space: nowrap; font-size: .78rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ingredient-name { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .cult-cost caption { color: var(--fp-title); font-weight: 650; }

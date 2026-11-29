@@ -86,15 +86,19 @@ function dismiss() {
   box-sizing: border-box;
   display: flex;
   align-items: flex-start;
-  gap: .55rem;
-  padding: .55rem .65rem .55rem .8rem;
-  background: #203e35;
-  border: 1px solid #a39468;
-  border-radius: .75rem;
-  box-shadow: 0 .25rem .9rem #11251f40;
-  color: #fbf7eb;
+  gap: .6rem;
+  padding: .62rem .75rem .62rem .85rem;
+  background: linear-gradient(180deg, #faf6ea, #f1ead6);
+  border: 1px solid #b79555;
+  border-radius: .65rem;
+  box-shadow: inset 0 0 0 2px rgba(183, 149, 85, .24), 0 .45rem 1.35rem rgba(17, 37, 31, .26);
+  color: #1e3b34;
   font-size: .9rem;
   line-height: 1.55;
+}
+.cult-feedback.needs-action {
+  border-color: #a9493b;
+  background: linear-gradient(180deg, #fcf4ef, #f6e7de);
 }
 @supports selector(:popover-open) {
   .cult-feedback:not(:popover-open) { display: none; }
@@ -103,34 +107,38 @@ function dismiss() {
   flex: none;
   display: grid;
   place-items: center;
-  width: 1.2rem;
-  height: 1.2rem;
+  width: 1.32rem;
+  height: 1.32rem;
   margin-block-start: .1rem;
   border: 1px solid currentColor;
   border-radius: 50%;
-  color: #b4dec4;
-  font: 700 .8rem/1 system-ui, sans-serif;
+  background: #246555;
+  color: #fff9eb;
+  font: 700 .78rem/1 system-ui, sans-serif;
 }
-.needs-action .feedback-mark { color: #f4d59a; }
+.needs-action .feedback-mark { background: #a9493b; color: #fff9eb; }
 .feedback-content { display: grid; justify-items: start; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
 .cult-feedback .feedback-content p { margin: 0; color: inherit; }
 .cult-feedback button {
-  border: 0;
-  background: transparent;
-  padding: .1rem .3rem;
-  color: #ffe1a6;
+  border: 1px solid rgba(36, 101, 85, .36);
+  border-radius: .35rem;
+  background: #fffaf0;
+  padding: .15rem .5rem;
+  color: #1e594a;
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: .2em;
+  font-weight: 600;
+  text-decoration: none;
 }
-.cult-feedback button:focus-visible { outline: 2px solid #ffe1a6; outline-offset: 1px; }
+.needs-action button { border-color: rgba(169, 73, 59, .42); color: #8c362a; }
+.cult-feedback button:focus-visible { outline: 2px solid #246555; outline-offset: 1px; }
 .cult-feedback .feedback-dismiss {
   flex: none;
   padding: 0;
+  border: 0;
+  background: transparent;
   width: 1.5rem;
   height: 1.5rem;
-  color: #d9e3d7;
+  color: #56665b;
   font: 1.18rem/1 system-ui, sans-serif;
-  text-decoration: none;
 }
 </style>

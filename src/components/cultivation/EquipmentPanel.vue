@@ -122,7 +122,7 @@ const rackItems = computed(() => items.value.map(i => {
   const piece = blueprint.value ? undefined
     : selected.value?.id === i.id ? owned.value : equipped ?? held(i.id)
   const worn = props.area === 'gear' ? !!piece && piece === equipped : gear.value.equipped[i.slot] === i.id
-  return { item: i, levels: props.area === 'gear' ? pieceLevels(piece) : [], hint: gearHint(props.catalog, props.player, i, piece),
+  return { item: i, grade: piece?.grade, levels: props.area === 'gear' ? pieceLevels(piece) : [], hint: gearHint(props.catalog, props.player, i, piece),
     status: blueprint.value ? (tierName(i.minRealm) ? tierName(i.minRealm) + '解锁' : '图纸') : worn ? '已装备' : held(i.id) ? '已拥有' : i.source === 'points' ? i.price.toLocaleString('zh-CN') + ' 积分' : '未持有' }
 }))
 function resetPreview() { awaitingBlueprint = ''; lastForged.value = ''; pieceId.value = ''; selectedId.value = ''; quote.value = null; previewTrigger = null }
@@ -251,7 +251,7 @@ function equip(i: CultivationGearItem) {
           <button v-for="{ slot, id, item, piece, levels, icon } in equippedSlots" :key="slot" class="gear-socket" :class="{ empty: !id }" type="button"
             data-dismiss-hint :data-slot="slot" :data-item-name="item?.name" v-bind="item && gearHint(catalog, player, item, piece)"
             :aria-label="[slotNames[slot], item?.name ?? (id || '未装备'), ...levels].join(' · ')" :aria-pressed="rackSlot === slot" @click="selectSlot(slot, $event)">
-            <GearIcon v-if="icon" :catalog="catalog" :item="icon" /><b>{{ slotNames[slot] }}</b><small>{{ item?.name ?? (id || '空位') }}</small>
+            <GearIcon v-if="icon" :catalog="catalog" :item="icon" :grade="piece?.grade" /><b>{{ slotNames[slot] }}</b><small>{{ item?.name ?? (id || '空位') }}</small>
             <span v-if="levels.length" class="socket-levels"><span v-for="level in levels" :key="level">{{ level }}</span></span>
           </button>
         </div>
@@ -272,9 +272,9 @@ function equip(i: CultivationGearItem) {
             @click="selectSlot(slot, $event)">{{ slotNames[slot] }}</button>
         </div>
         <div v-if="items.length" ref="shelf" class="item-rack" role="group" aria-label="选择器物">
-          <button v-for="{ item: i, levels, hint, status } in rackItems" :key="i.id" type="button" class="gear-tile" data-dismiss-hint :data-item-name="i.name" v-bind="hint"
+          <button v-for="{ item: i, grade, levels, hint, status } in rackItems" :key="i.id" type="button" class="gear-tile" data-dismiss-hint :data-item-name="i.name" v-bind="hint"
             :aria-pressed="selected?.id === i.id" @click="select(i, $event)">
-            <GearIcon :catalog="catalog" :item="i" />
+            <GearIcon :catalog="catalog" :item="i" :grade="grade" />
             <span class="gear-caption"><span>{{ i.name }}</span><small v-for="level in levels" :key="level"> · {{ level }}</small></span>
             <small>{{ status }}</small>
           </button>
@@ -287,8 +287,11 @@ function equip(i: CultivationGearItem) {
       </div>
       <section v-if="selected" class="bench-actions" aria-label="当前器物">
         <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" />
-        <div v-else-if="area !== 'gear'" class="blueprint-art" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
-          v-bind="gearHint(catalog, player, selected, owned)"><GearIcon :catalog="catalog" :item="selected" /></div>
+        <div v-else-if="area !== 'gear'" class="blueprint-art" :class="{ 'forge-hearth': area === 'forge' }" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
+          v-bind="gearHint(catalog, player, selected, owned)">
+          <img v-if="area === 'forge'" class="forge-hearth-bg" src="/images/cultivation/forge-hearth.webp" alt="" width="900" height="600">
+          <GearIcon :catalog="catalog" :item="selected" :grade="owned?.grade" />
+        </div>
         <div class="chosen-heading">
           <h3>{{ selected.name }}</h3>
           <small v-for="level in combatItem(selected) ? pieceLevels(owned) : []" :key="level">{{ level }}</small>
@@ -415,7 +418,28 @@ function equip(i: CultivationGearItem) {
 .slot-filter { display: flex; flex-wrap: wrap; gap: .25rem; padding-bottom: .65rem; }
 .slot-filter button { padding: .2rem .48rem; font-size: .84rem; border-radius: .25rem; }
 .slot-filter button[aria-pressed=true] { color: var(--cult-jade); border-color: var(--cult-jade); background: var(--fp-primary-soft); }
-.blueprint-art { display: grid; place-items: center; min-height: 6rem; background: radial-gradient(ellipse at center, var(--fp-primary-soft), transparent 70%); --gear-width: clamp(6rem, 12cqw, 8rem); }
+.blueprint-art {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: 7.4rem;
+  border-radius: .55rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 42%, var(--cult-line));
+  background: radial-gradient(ellipse at center, var(--fp-primary-soft), var(--cult-paper-deep) 74%);
+  --gear-width: clamp(6rem, 12cqw, 7.8rem);
+}
+.blueprint-art.forge-hearth { min-height: 9.2rem; justify-items: end; padding-inline-end: clamp(1rem, 4cqw, 2.25rem); }
+.forge-hearth-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 25% 58%; }
+.blueprint-art.forge-hearth::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(250, 246, 234, .06) 0%, rgba(250, 246, 234, .36) 54%, rgba(250, 246, 234, .78) 100%);
+}
+.blueprint-art.forge-hearth :deep(.gear-icon) { filter: drop-shadow(0 6px 10px rgba(24, 48, 41, .28)); }
 .bench-actions .shop-preview { height: clamp(8rem, 28dvh, 13.5rem); margin-bottom: .6rem; }
 .forge-cost :deep(.ingredient-tray li) { display:inline-flex; gap:.2rem; min-inline-size:0; padding:.1rem .3rem; --material-size:1.4rem }
 .forge-cost :deep(.cost-shortfall) { margin:.35rem 0; padding:.15rem .45rem; font-size:.86rem }
@@ -445,9 +469,21 @@ function equip(i: CultivationGearItem) {
 .rack-heading { justify-content: space-between; padding-bottom: .55rem; }
 .rack-heading h2, .chosen-heading h3 { margin: 0; }
 .rack-heading .shelf-reset { border: 0; color: var(--cult-jade); background: transparent; padding: .3rem 0 .3rem .5rem; font-size: .84rem; }
-.item-rack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; max-height: max(10rem, min(22rem, 40dvh)); overflow-y: auto; padding: 2px; }
+.item-rack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; max-height: max(10rem, min(22rem, 40dvh)); overflow-y: auto; padding: 2px; }
 .bench-forge .item-rack { max-height: max(10rem, min(24rem, 45dvh)); }
-.item-rack .gear-tile { position: relative; display: grid; justify-items: center; align-content: center; gap: .05rem; padding: .3rem .2rem; line-height: 1.35; background: var(--fp-surface-subtle); --gear-width: 3.7rem; }
+.item-rack .gear-tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .15rem;
+  padding: .42rem .25rem;
+  line-height: 1.35;
+  border-radius: .5rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 36%, var(--cult-line));
+  background: linear-gradient(180deg, var(--cult-paper-elevated), var(--cult-paper-deep));
+  --gear-width: 3.7rem;
+}
 .gear-tile span { max-width: 100%; overflow-wrap: anywhere; }
 .gear-caption { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:center; column-gap:.2em; }
 .item-rack .gear-tile:hover { border-color: var(--cult-jade); }

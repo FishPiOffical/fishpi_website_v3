@@ -72,7 +72,12 @@ const entries = computed(() => {
 <style scoped>
 .cult-journal { container: journal / inline-size; display: grid; gap: .7rem; }
 .journal-spread { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .7rem; }
-.journal-realm, .journal-activity { min-width: 0; border-radius: .45rem; padding: .85rem 1rem; }
+.journal-realm, .journal-activity {
+  min-width: 0;
+  border-radius: .55rem;
+  padding: .9rem 1.05rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 45%, var(--cult-line));
+}
 .journal-realm { position: relative; isolation: isolate; overflow: hidden; align-content: center; color: #fff9e9; background: #26473c; }
 .journal-realm img, .journal-realm::after { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
 .journal-realm img { object-fit: cover; object-position: center 40%; }

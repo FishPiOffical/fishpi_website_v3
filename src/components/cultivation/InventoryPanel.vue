@@ -174,12 +174,15 @@ function confirmUse() {
       <section v-if="shelf === '丹药'" role="tabpanel" aria-label="丹药库存" id="cultivation-inventory" tabindex="-1" class="inventory-shelf">
         <div v-if="pills.length" class="pack-pills" data-hint-group>
           <button v-for="{ item, key, info, hint } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
-            :data-stock-key="key" :data-item-name="info.name"
+            :data-stock-key="key" :data-item-name="info.name" :data-grade="item.grade"
             v-bind="hint" data-dismiss-hint
             :aria-pressed="key === picked?.key" @click="inspect(item)">
-            <PillIcon :pill="item.pill" :grade="item.grade" />
+            <div class="slot-art">
+              <PillIcon :pill="item.pill" :grade="item.grade" />
+              <b class="slot-qty">×{{ formatCultivationQuantity(item.quantity) }}</b>
+            </div>
             <span class="stock-label"><strong>{{ info.name }}</strong> <small>{{ info.realmLabel }}</small></span>
-            <span class="stock-meta"><small>{{ info.gradeLabel }}</small> <b>×{{ formatCultivationQuantity(item.quantity) }}</b></span>
+            <span class="stock-meta"><small class="grade-pill" :data-grade="item.grade">{{ info.gradeLabel }}</small></span>
           </button>
         </div>
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有丹药。' : '这一境阶没有丹药。' }} <button type="button" @click="emit('alchemy')">去丹房</button></p>
@@ -188,7 +191,7 @@ function confirmUse() {
       <section v-else role="tabpanel" aria-label="材料库存" class="material-shelf">
         <ul v-if="materials.length" class="pack-materials" data-hint-group>
           <li v-for="row in visibleMaterials" :key="[row.realm, row.kind, row.grade].join('-')" tabindex="0"
-            :data-item-name="row.name" v-bind="itemHintAttributes(materialHintSections(catalog, row.kind, row.realm, row.grade, row.quantity))">
+            :data-item-name="row.name" :data-grade="row.grade" v-bind="itemHintAttributes(materialHintSections(catalog, row.kind, row.realm, row.grade, row.quantity))">
             <MaterialIcon :kind="row.kind" :realm="row.realm" :grade="row.grade" />
             <span><strong>{{ row.name }}</strong><small>{{ realmName(row.realm) }}阶</small></span>
             <b>×{{ formatCultivationQuantity(row.quantity) }}</b>
@@ -240,27 +243,88 @@ function confirmUse() {
 }
 .pack-shelves { margin-top: .55rem; }
 .pack-shelves section { min-width: 0; }
-.pack-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .38rem; }
-.pack-pills button { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: .18rem .4rem; padding: .42rem .5rem; text-align: start; border-color: var(--cult-line); background: var(--fp-surface-subtle); --pill-size: clamp(2rem, 4.4cqi, 2.75rem); }
-.pack-pills button[aria-pressed=true] { background: var(--fp-primary-soft); border-color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); }
-.pack-pills .pill-icon { grid-row: 1 / 3; align-self: center; }
-.stock-label, .stock-meta { grid-column: 2; display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .35rem; }
+.pack-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
+.pack-pills button {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: .25rem;
+  padding: .58rem .42rem .5rem;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 42%, var(--cult-line));
+  border-radius: .55rem;
+  background: linear-gradient(180deg, var(--cult-paper-elevated), var(--cult-paper-deep));
+  --pill-size: clamp(2.85rem, 5.2cqi, 3.6rem);
+}
+.pack-pills button[aria-pressed=true] {
+  background: linear-gradient(180deg, var(--fp-primary-soft), var(--cult-paper-elevated));
+  border-color: var(--cult-jade);
+  box-shadow: inset 0 0 0 1px var(--cult-jade), 0 3px 10px rgba(24, 51, 43, .1);
+}
+.slot-art { position: relative; display: grid; place-items: center; }
+.slot-qty {
+  position: absolute;
+  right: -.35rem;
+  bottom: -.18rem;
+  z-index: 3;
+  padding: .05rem .36rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 60%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+  color: var(--cult-ink);
+  font-size: .72rem;
+  line-height: 1.25;
+  box-shadow: 0 1px 3px rgba(24, 48, 41, .16);
+}
+.stock-label, .stock-meta { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: .12rem .3rem; }
 .stock-label small { white-space: nowrap; }
-.stock-meta { justify-content: space-between; }
-.pack-pills strong, .pack-materials strong { font: 650 .94rem/1.3 var(--cult-display); color: var(--cult-ink); overflow-wrap: anywhere; }
-.pack-pills small, .pack-materials small { margin: 0; font-size: .76rem; line-height: 1.3; color: var(--cult-reading); }
-.stock-meta b { overflow-wrap: anywhere; font-size: .76rem; line-height: 1.3; color: var(--cult-ink); }
-.pack-materials { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,12rem), 1fr)); gap: .25rem .55rem; }
-.pack-materials li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .35rem; align-items: center; padding: .25rem .15rem; border-bottom: 1px solid var(--cult-line); --material-size: 2.05rem; }
-.pack-materials li > img { grid-row: 1 / 3; }
-.pack-materials li > span, .pack-materials li > b { grid-column: 2; }
-.pack-materials li b { font-size: .81rem; line-height: 1.25; overflow-wrap: anywhere; }
-.inventory-workspace :deep(.fp-pagination) { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .35rem; margin: .45rem 0 0; }
-.inventory-workspace :deep(.fp-pagination button) { padding: .22rem .42rem; min-height: 0; font-size: .82rem; }
+.grade-pill {
+  padding: .04rem .38rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: .7rem;
+  font-weight: 650;
+}
+.grade-pill[data-grade="0"] { color: var(--grade-0); }
+.grade-pill[data-grade="1"] { color: var(--grade-1); }
+.grade-pill[data-grade="2"] { color: var(--grade-2); }
+.grade-pill[data-grade="3"] { color: var(--grade-3); }
+.grade-pill[data-grade="4"] { color: var(--grade-4); }
+.pack-pills strong, .pack-materials strong { font: 650 .92rem/1.3 var(--cult-display); color: var(--cult-ink); overflow-wrap: anywhere; }
+.pack-pills small, .pack-materials small { margin: 0; font-size: .75rem; line-height: 1.3; color: var(--cult-reading); }
+.pack-materials { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); gap: .45rem; }
+.pack-materials li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: .5rem;
+  align-items: center;
+  padding: .48rem .58rem;
+  border-radius: .48rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 36%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+  --material-size: 2.2rem;
+}
+.pack-materials li > span { display: grid; min-width: 0; }
+.pack-materials li b { font-size: .84rem; line-height: 1.25; color: var(--cult-ink); overflow-wrap: anywhere; }
+.inventory-workspace :deep(.fp-pagination) { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .35rem; margin: .55rem 0 0; }
+.inventory-workspace :deep(.fp-pagination button) { padding: .22rem .48rem; min-height: 0; font-size: .82rem; }
 .inventory-workspace :deep(.page-label) { font-size: .78rem; }
 .pack-empty { border-block: 1px solid var(--cult-line); padding: 1rem .2rem; }
 .pack-empty button, .pack-actions .pack-dismiss { padding: .25rem; background: transparent; border: 0; text-decoration: underline; text-underline-offset: .18em; }
-.pack-preview { margin-top: .82rem; padding: .7rem .85rem; background: var(--fp-primary-soft); border-inline-start: 3px solid var(--cult-jade); border-radius: .35rem; display: flex; align-items: center; gap: .7rem; --pill-size: 3.5rem; }
+.pack-preview {
+  margin-top: .85rem;
+  padding: .8rem .95rem;
+  background: linear-gradient(180deg, var(--fp-primary-soft), var(--cult-paper-elevated));
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-jade));
+  border-inline-start: 4px solid var(--cult-jade);
+  border-radius: .55rem;
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  --pill-size: 3.7rem;
+}
 .pack-preview-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pack-preview h3 { margin: 0; font: 650 1.08rem/1.4 var(--cult-display); color: var(--cult-ink); }
 .pack-preview p { margin: .2rem 0 0; font-size: .9rem; line-height: 1.5; }

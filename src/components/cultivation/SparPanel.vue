@@ -58,10 +58,11 @@ async function compare() {
     <p>{{ mark ? '在青竹谷用同一件器物各打一场，只切换这道器纹。' : '用当前装配和候选装备，各挑战一次同样的魔兽。' }}试打免费，丹药和材料均可保留。</p>
     <form aria-label="试剑配置" @submit.prevent="compare">
       <div class="contenders">
-        <div><label :data-item-name="candidate?.name">
-          <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :catalog="catalog" /></span>
+        <div class="contender-card"><label :data-item-name="candidate?.name">
+          <span class="contender-art"><GearIcon v-if="candidate" :item="candidate" :grade="option?.piece?.grade" :catalog="catalog" /></span>
           试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-if="!option" value="" disabled>请选择试用器物</option><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label></div>
-        <div><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
+        <div class="contender-vs" aria-hidden="true"><span>对阵</span></div>
+        <div class="contender-card"><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">{{ mark ? '青竹谷普通魔兽' : '本境普通魔兽' }}</option><option value="elite">{{ mark ? '青竹谷狼王' : '本境区域精英' }}</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>
       </div>
@@ -76,6 +77,24 @@ async function compare() {
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="result" role="status" class="spar-results"><div tabindex="0" role="region" aria-label="试剑战报" class="cult-scroll report">
+      <div class="spar-banner">
+        <div class="spar-side" :class="{ won: result.current.won }">
+          <small>{{ mark ? '未刻' + recipe?.name : '当前装配' }}</small>
+          <strong>{{ result.current.won ? '胜' : '竭' }}</strong>
+          <span>余血 {{ result.current.remainingHp }}</span>
+          <div class="spar-bar" aria-hidden="true"><i :style="{ width: Math.min(100, (result.current.totalDamage / Math.max(1, result.monsterHp)) * 100) + '%' }"></i></div>
+        </div>
+        <div class="spar-delta">
+          <small>有效伤害差</small>
+          <strong>{{ result.candidate.totalDamage - result.current.totalDamage >= 0 ? '+' : '' }}{{ result.candidate.totalDamage - result.current.totalDamage }}</strong>
+        </div>
+        <div class="spar-side candidate" :class="{ won: result.candidate.won }">
+          <small>{{ mark ? '已刻' + recipe?.name : candidate?.name }}</small>
+          <strong>{{ result.candidate.won ? '胜' : '竭' }}</strong>
+          <span>余血 {{ result.candidate.remainingHp }}</span>
+          <div class="spar-bar" aria-hidden="true"><i :style="{ width: Math.min(100, (result.candidate.totalDamage / Math.max(1, result.monsterHp)) * 100) + '%' }"></i></div>
+        </div>
+      </div>
       <p v-if="mark && recipe" class="mark-impact"><strong>{{ recipe.name }}</strong>触发 {{ mark === 'edge' ? result.candidate.edgeTriggers : result.candidate.guardTriggers }} 次，{{ mark === 'edge' ? '实际多打 ' + result.candidate.markDamage : '实际少挨 ' + result.candidate.markBlocked }} 点伤害。</p>
       <table><caption>{{ result.monsterName }} · 气血 {{ result.monsterHp }}</caption>
         <thead><tr><th scope="col">战报</th><th scope="col">{{ mark ? '未刻' + recipe?.name : '当前装配' }}</th><th scope="col">{{ mark ? '已刻' + recipe?.name : candidate?.name }}</th></tr></thead>
@@ -104,28 +123,82 @@ async function compare() {
   </section>
 </template>
 <style scoped>
-.contenders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.65rem, 3vw, 1.8rem); }
-.contender-art { display: grid; place-items: center; --gear-width: 7rem; min-block-size: 6rem; background: radial-gradient(ellipse at center, #82a89322, transparent 72%); }
-.contender-art img { object-fit: contain; max-inline-size: 100%; block-size: 5.75rem; }
-.contenders label { margin-block: .5rem; }
+.contenders { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: .6rem; margin-bottom: .5rem; }
+.contender-card {
+  padding: .6rem .7rem;
+  border-radius: .5rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 36%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+}
+.contender-vs { display: grid; place-items: center; }
+.contender-vs span {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--cult-cinnabar) 55%, var(--cult-gilt));
+  background: var(--cult-cinnabar-soft);
+  color: var(--cult-cinnabar);
+  font: 700 .84rem/1 var(--cult-display);
+}
+.contender-art { display: grid; place-items: center; --gear-width: 6.2rem; min-block-size: 5.5rem; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--cult-jade) 15%, transparent), transparent 72%); }
+.contender-art img { object-fit: contain; max-inline-size: 100%; block-size: 5.4rem; }
+.contenders label { margin-block: .45rem 0; }
 .spar-modes { display: flex; gap: .35rem; flex-wrap: wrap; }
 .spar-modes [aria-pressed=true] { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
-.mark-impact { color: var(--cult-ink); padding: .45rem .7rem; background: var(--fp-primary-soft); border-inline-start: 3px solid var(--cult-jade); }
+.spar-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .55rem;
+  padding: .68rem .75rem;
+  margin-bottom: .65rem;
+  border-radius: .55rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 48%, var(--cult-line));
+  background: linear-gradient(180deg, var(--cult-paper-elevated), var(--cult-paper-deep));
+}
+.spar-side { display: grid; gap: .18rem; min-width: 0; }
+.spar-side small { margin: 0; font-size: .78rem; color: var(--cult-reading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spar-side strong {
+  display: inline-grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 50%;
+  border: 1px solid var(--cult-line);
+  background: var(--cult-paper);
+  font: 700 .85rem/1 var(--cult-display);
+  color: var(--cult-reading);
+}
+.spar-side.won strong { border-color: var(--cult-jade); background: var(--fp-primary-soft); color: var(--cult-jade); }
+.spar-side span { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--cult-ink); }
+.spar-bar { height: .3rem; border-radius: 999px; background: var(--cult-paper); overflow: hidden; }
+.spar-bar i { display: block; height: 100%; background: var(--cult-reading); }
+.spar-side.candidate .spar-bar i { background: linear-gradient(90deg, var(--cult-jade), var(--cult-gilt)); }
+.spar-delta { text-align: center; padding-inline: .35rem; font-variant-numeric: tabular-nums; }
+.spar-delta small { margin: 0; font-size: .72rem; }
+.spar-delta strong { font: 700 1.05rem/1.2 var(--cult-display); color: var(--cult-jade); }
+.mark-impact { color: var(--cult-ink); padding: .48rem .72rem; border-radius: .35rem; background: var(--fp-primary-soft); border-inline-start: 3px solid var(--cult-jade); }
 .mark-impact strong { margin-inline-end: .55rem; }
-.report { margin-block-start: 1.5rem; }
+.report { margin-block-start: 1.15rem; }
 .report td { font-variant-numeric: tabular-nums; }
 .report th:first-child { width: 8em; white-space: nowrap; }
 .report td:last-child { background: var(--fp-primary-soft); }
 @container (min-width: 42rem) {
-  .spar.has-result { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); column-gap: 1.2rem; align-items: start; }
+  .spar.has-result { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); column-gap: 1.2rem; align-items: start; }
   .has-result > p { grid-column: 1 / -1; }
   .has-result .spar-results { min-width: 0; border-inline-start: 1px solid var(--cult-line); padding-inline-start: 1rem; }
   .has-result .report { margin-block-start: 0; }
   .has-result .mark-impact { margin-top: 0; }
   .has-result .contender-art { --gear-width: 5.25rem; min-block-size: 4.5rem; }
   .has-result .contender-art img { height: 4.5rem; }
-  .has-result .contenders { gap: .6rem; }
-  .has-result :is(th,td) { padding: .28rem .35rem; }
+  .has-result .contenders { gap: .45rem; }
+  .has-result :is(th, td) { padding: .28rem .35rem; }
+}
+@media (max-width: 520px) {
+  .contenders { grid-template-columns: 1fr; }
+  .contender-vs { display: none; }
 }
 @media (pointer: coarse) {
   .spar :is(button, select) { min-block-size: 44px; }

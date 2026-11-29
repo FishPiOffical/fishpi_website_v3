@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 // The browser suites deliberately tolerate missing images. Check the shipped art separately.
 const root = new URL('../public/images/cultivation/', import.meta.url)
-const names = ['wardrobe-pavilion','abode','abode-small','furnace','spirit-array','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask','outfit-bamboo-traveler','outfit-bamboo-traveler-mask']
+const names = ['wardrobe-pavilion','abode','abode-small','furnace','forge-hearth','garden-bed','trial-sky','spirit-array','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask','outfit-bamboo-traveler','outfit-bamboo-traveler-mask']
 const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure','mend','ward','forage']
 const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal','mist-bell','bamboo-crown','stone-crown','vine-bracer','scale-bracer','cloud-boots','rock-boots']
 names.push(...pills.map(id => 'pill-' + id), ...gear.map(id => 'gear-' + id))

@@ -5,6 +5,7 @@ import { siteDialogCountKey } from '@/composables/useDialog'
 import MaterialIcon from '@/components/cultivation/MaterialIcon.vue'
 import CultivationFeedback from '@/components/cultivation/CultivationFeedback.vue'
 import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vue'
+import CultivationNavIcon from '@/components/cultivation/CultivationNavIcon.vue'
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
 import CultivationJournal from '@/components/cultivation/CultivationJournal.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
@@ -25,6 +26,7 @@ import { playerLookFromGear } from '@/components/cultivation/paperDoll'
 import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
 import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
 import TrialPanel from '@/components/cultivation/TrialPanel.vue'
+import { petBattlePoster } from '@/components/pets/animations'
 import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import WorldPanel from '@/components/cultivation/WorldPanel.vue'
 import { useCultivationStore } from '@/stores/cultivation'
@@ -269,6 +271,48 @@ const huntInterval = 60_000
 const trip = computed(() => game.state?.expedition)
 const boss = computed(() => game.state?.world.monsters.find(m => m.target === 'elite'))
 const tripRegion = computed(() => game.catalog?.world.regions.find(r => r.id === trip.value?.region))
+const companion = computed(() => game.state?.world.companion)
+const companionArt = computed(() => companion.value && petBattlePoster(companion.value.species))
+const hpPercent = computed(() => {
+  const s = game.state
+  if (!s || s.maxHp <= 0) return 0
+  return Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100))
+})
+const trialReadyAlert = computed(() => {
+  const s = game.state
+  return !!s && !s.ascended && s.threshold > 0 && s.xp >= s.threshold && (s.trial?.readyAt ?? 0) <= s.serverNow
+})
+const gardenRipeAlert = computed(() => {
+  const s = game.state
+  return !!s?.journey?.plot && s.serverNow >= s.journey.plot.readyAt
+})
+const abodeBuffs = computed(() => {
+  const buffs = game.state?.buffs
+  if (!buffs) return []
+  const list: { kind: 'buff-spirit' | 'buff-treasure' | 'buff-ward' | 'buff-forage'; text: string; title: string }[] = []
+  if (buffs.spiritMs > 0) {
+    const mins = Math.ceil(buffs.spiritMs / 60000)
+    list.push({
+      kind: 'buff-spirit',
+      text: buffs.spiritRealmPercent ? `聚灵 +${buffs.spiritRealmPercent}%` : `修炼 +${buffs.spiritPct}%`,
+      title: `聚灵丹 · 还需巡猎 ${mins} 分钟`,
+    })
+  }
+  if (buffs.treasureMs > 0) {
+    list.push({
+      kind: 'buff-treasure',
+      text: `寻珍 ${buffs.treasurePct}%`,
+      title: `寻珍丹 · 剩余 ${(buffs.treasureMs / 3600000).toFixed(1)} 巡猎小时`,
+    })
+  }
+  if (buffs.wardPercent) {
+    list.push({ kind: 'buff-ward', text: `金甲 -${buffs.wardPercent}%`, title: `金甲丹 · 下次首领反击减伤 ${buffs.wardPercent}%` })
+  }
+  if (buffs.forageHerb) {
+    list.push({ kind: 'buff-forage', text: `采芝 +${buffs.forageHerb}`, title: `采芝丹 · 下次有奖奇遇多采 ${buffs.forageHerb} 份灵植` })
+  }
+  return list
+})
 const backgroundInterval = computed(() => {
   if (tab.value === '山海驿站' || tab.value === '大地图' || boss.value?.autoBattle) return pollInterval
   if (game.state?.hunting || (game.state?.formation?.mode === 'meditate' && !game.state.ascended && game.state.xp < game.state.threshold)) return huntInterval
@@ -376,13 +420,13 @@ onBeforeUnmount(() => {
     <header class="cult-header">
       <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><h1 id="cultivation-title">灵宠修仙</h1></div>
       <nav v-if="mounted && game.state && game.catalog" class="abode-links" aria-label="洞府">
-        <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'shop' })">积分坊市</button>
-        <button v-if="game.state.artifacts && game.catalog.artifacts" type="button" aria-haspopup="dialog" @click="openArtifact('bottle')">洞府神器</button>
-        <button type="button" aria-haspopup="dialog" @click="openHomeTool('渡劫调息')">渡劫调息</button>
-        <button type="button" aria-haspopup="dialog" title="挂画、灵宠与灵圃" @click="openHomeTool('洞府事务')">洞府事务</button>
-        <button type="button" aria-haspopup="dialog" title="修行记录、九境历程与收藏" @click="openHomeTool('修行手记')">修行手记</button>
+        <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'shop' })"><CultivationNavIcon kind="shop" />积分坊市</button>
+        <button v-if="game.state.artifacts && game.catalog.artifacts" type="button" aria-haspopup="dialog" @click="openArtifact('bottle')"><CultivationNavIcon kind="artifact" />洞府神器</button>
+        <button type="button" aria-haspopup="dialog" @click="openHomeTool('渡劫调息')"><CultivationNavIcon kind="trial" />渡劫调息<i v-if="trialReadyAlert" class="cult-alert-dot" aria-hidden="true"></i></button>
+        <button type="button" aria-haspopup="dialog" title="挂画、灵宠与灵圃" @click="openHomeTool('洞府事务')"><CultivationNavIcon kind="affairs" />洞府事务<i v-if="gardenRipeAlert" class="cult-alert-dot" aria-hidden="true"></i></button>
+        <button type="button" aria-haspopup="dialog" title="修行记录、九境历程与收藏" @click="openHomeTool('修行手记')"><CultivationNavIcon kind="journal" />修行手记</button>
       </nav>
-      <button v-if="mounted && auth.isLoggedIn" class="abode-refresh" :disabled="game.loading || game.busy" @click="refresh">刷新洞府</button>
+      <button v-if="mounted && auth.isLoggedIn" class="abode-refresh" :disabled="game.loading || game.busy" @click="refresh"><CultivationNavIcon kind="refresh" />刷新洞府</button>
     </header>
     <p v-if="mounted && auth.initialized && !auth.isLoggedIn"><RouterLink :to="{ path: '/login', query: { redirect: route?.fullPath ?? '/cultivation' } }">登录后进入洞府</RouterLink></p>
     <p v-else-if="!mounted || (!game.state && !game.readError)" role="status">正在读取洞府…</p>
@@ -396,11 +440,11 @@ onBeforeUnmount(() => {
               <div class="abode-realm">
                 <span class="abode-seal">洞府</span>
                 <h2>{{ game.state.ascended ? '飞升' : game.state.stageName }}</h2>
-                <span v-if="game.state.path?.discipline">{{ pathName(game.state.path.discipline, game.state.path.oath) }}</span>
+                <span v-if="game.state.path?.discipline" class="abode-path-badge">{{ pathName(game.state.path.discipline, game.state.path.oath) }}</span>
               </div>
-              <p v-if="game.state.hunting && trip">{{ trip.companion ? trip.companion.name + '与你同行' : '独行历练' }}</p>
-              <p v-else-if="game.state.formation?.mode === 'meditate'">洞府打坐中</p>
-              <p v-else-if="game.state.world.companion">{{ game.state.world.companion.name }}在洞府陪伴你</p>
+              <p v-if="game.state.hunting && trip"><i class="abode-status-dot" aria-hidden="true"></i>{{ trip.companion ? trip.companion.name + '与你同行' : '独行历练' }}</p>
+              <p v-else-if="game.state.formation?.mode === 'meditate'"><i class="abode-status-dot" aria-hidden="true"></i>洞府打坐中</p>
+              <p v-else-if="game.state.world.companion"><i class="abode-status-dot" aria-hidden="true"></i>{{ game.state.world.companion.name }}在洞府陪伴你</p>
               <p v-else-if="game.state.world.companion === null">独自修行</p>
               <div class="abode-dispatch" aria-label="人物与历练">
                 <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'gear' })">人物装备</button>
@@ -426,15 +470,28 @@ onBeforeUnmount(() => {
                 <span>换装</span>
               </button>
             </div>
+            <div v-if="companion && companionArt" class="abode-object abode-pet">
+              <img :src="companionArt" alt="" width="140" height="140">
+              <button type="button" class="abode-object-action" aria-haspopup="dialog" :aria-label="companion.name + '手记'" @click="openHomeTool('洞府灵宠', 'cultivation-pet-journal')">
+                <span>灵宠</span>
+              </button>
+            </div>
           </div>
           <div class="abode-ledger">
             <dl class="abode-vitals">
-              <div><dt><MaterialIcon kind="stones" />灵石</dt><dd>{{ game.state.stones.toLocaleString() }}</dd></div>
-              <div><dt>气血</dt><dd>{{ game.state.hp.toLocaleString() }} <span>/ {{ game.state.maxHp.toLocaleString() }}</span></dd></div>
+              <div class="abode-vital-stones"><dt><MaterialIcon kind="stones" />灵石</dt><dd>{{ game.state.stones.toLocaleString() }}</dd></div>
+              <div class="abode-vital-hp"><dt>气血</dt><dd>{{ game.state.hp.toLocaleString() }} <span>/ {{ game.state.maxHp.toLocaleString() }}</span></dd>
+                <div class="abode-hp-bar" aria-hidden="true"><i :style="{ width: hpPercent + '%' }"></i></div>
+              </div>
             </dl>
             <div class="cult-xp">
-              <label for="cult-xp">本境修为 <span><b>{{ game.state.xp.toLocaleString() }}</b> / {{ game.state.threshold.toLocaleString() }}</span></label>
+              <label for="cult-xp">本境修为 <span><b>{{ game.state.xp.toLocaleString() }}</b> / {{ game.state.threshold.toLocaleString() }}<em class="cult-xp-pct">{{ realmPercent(game.state.xp, game.state.threshold) }}</em></span></label>
               <progress id="cult-xp" :max="game.state.threshold" :value="game.state.xp"></progress>
+            </div>
+            <div v-if="abodeBuffs.length" class="abode-buffs" aria-label="当前丹药加持">
+              <span v-for="buff in abodeBuffs" :key="buff.kind" class="abode-buff-chip" :title="buff.title">
+                <CultivationNavIcon :kind="buff.kind" />{{ buff.text }}
+              </span>
             </div>
           </div>
         </section>
@@ -443,6 +500,7 @@ onBeforeUnmount(() => {
             :title="place.hint" :class="{ 'scenic-door': 'scene' in place }" @click="place.name === '炼器坊' ? enterWorkshop({ area: 'forge' }) : tab = place.name">
             <span class="abode-door-art"><img :src="'/images/cultivation/' + place.art + '.webp'" alt="" width="96" height="80"></span>
             <span>{{ place.name }}</span>
+            <i v-if="(place.name === '大地图' && boss?.hp && boss.hp > 0) || (place.name === '山海驿站' && game.state.journey?.incoming?.length)" class="cult-alert-dot" aria-hidden="true"></i>
           </button>
         </nav>
       </div>
@@ -488,12 +546,29 @@ onBeforeUnmount(() => {
               <RealmHistory v-else-if="homeTool === '九境历程'" open :catalog="game.catalog" :player="game.state" @collections="openJournalSection('九境见闻')" />
               <CultivationAtlas v-else-if="homeTool === '九境见闻'" :catalog="game.catalog" :player="game.state" v-on="collectionActions" />
               <RubbingPanel v-else-if="homeTool === '图录拓印'" open :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-              <section v-else-if="homeTool === '境界总览'" class="cult-panel">
-                <h3>九境修行表</h3><p>每日自然修为 {{ game.state.daily.toLocaleString() }} · 丹药加成已用 {{ realmPercent(game.state.bonusUsed, game.state.threshold) }}（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</p>
-                <div class="cult-scroll"><table>
-                  <thead><tr><th scope="col">境界</th><th scope="col">层数</th><th scope="col">修满所需修为</th><th scope="col">基础突破率</th></tr></thead>
-                  <tbody><tr v-for="r in game.catalog.realms" :key="r.id"><th scope="row">{{ r.name }}</th><td>{{ r.stages }}</td><td>{{ r.threshold.toLocaleString() }}</td><td>{{ r.base }}%</td></tr></tbody>
-                </table></div>
+              <section v-else-if="homeTool === '境界总览'" class="cult-panel realm-overview">
+                <header class="realm-overview-head">
+                  <div>
+                    <h3>九境修行表</h3>
+                    <p>每日自然修为 <strong>{{ game.state.daily.toLocaleString() }}</strong> · 丹药加成已用 <strong>{{ realmPercent(game.state.bonusUsed, game.state.threshold) }}</strong>（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</p>
+                  </div>
+                </header>
+                <div class="realm-ladder" role="list" aria-label="九境阶梯">
+                  <div v-for="r in game.catalog.realms" :key="r.id" role="listitem" class="realm-step"
+                    :class="{ current: !game.state.ascended && r.id === game.state.realm, passed: game.state.ascended || r.id < game.state.realm }">
+                    <div class="realm-step-head">
+                      <strong>{{ r.name }}</strong>
+                      <span v-if="!game.state.ascended && r.id === game.state.realm" class="realm-tag">当前</span>
+                      <span v-else-if="game.state.ascended || r.id < game.state.realm" class="realm-tag passed">已破</span>
+                      <span v-else class="realm-tag future">未至</span>
+                    </div>
+                    <dl>
+                      <div><dt>层数</dt><dd>{{ r.stages }} 重</dd></div>
+                      <div><dt>满境修为</dt><dd>{{ r.threshold.toLocaleString() }}</dd></div>
+                      <div><dt>基础突破率</dt><dd>{{ r.base }}%</dd></div>
+                    </dl>
+                  </div>
+                </div>
               </section>
             </template>
             <InventoryPanel v-else-if="tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked"

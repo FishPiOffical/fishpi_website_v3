@@ -24,6 +24,11 @@ function duration(ms: number) {
 }
 const remaining = computed(() => !formation.value?.level ? '尚未布阵' : formation.value.remainingMs
   ? '今日余 ' + duration(formation.value.remainingMs) : '今日阵时已用完')
+const remainingPercent = computed(() => {
+  const daily = props.catalog.formation?.dailyMs ?? 0
+  if (!formation.value?.level || daily <= 0) return 0
+  return Math.max(0, Math.min(100, (formation.value.remainingMs / daily) * 100))
+})
 const nextRealm = computed(() => props.catalog.realms.find(r => r.id === quote.value?.realm)?.name)
 const realm = computed(() => props.catalog.realms.find(r => r.id === props.player.realm))
 const tiers = computed(() => {
@@ -87,9 +92,10 @@ function upgrade() {
         <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level"> · 加速 {{ formation.percent }}%</template></p>
       </section>
       <div class="formation-work">
-        <section aria-label="今日修行">
+        <section class="formation-card" aria-label="今日修行">
           <h3>今日阵时</h3>
-          <p>{{ formation.level ? remaining : '布阵后，每日可加速 ' + duration(catalog.formation.dailyMs) }}</p>
+          <p class="formation-remaining">{{ formation.level ? remaining : '布阵后，每日可加速 ' + duration(catalog.formation.dailyMs) }}</p>
+          <div v-if="formation.level" class="formation-meter" aria-hidden="true"><i :style="{ width: remainingPercent + '%' }"></i></div>
           <small>打坐与巡猎共用阵时，北京时间零点恢复。打坐只涨人物修为，离线最多结算 {{ catalog.offlineHours }} 小时。</small>
           <div class="formation-actions">
             <button type="button" :disabled="locked" @click="emit('command', { action: 'meditate', active: formation.mode !== 'meditate' })">
@@ -99,10 +105,10 @@ function upgrade() {
             <button type="button" @click="emit('map', player.expedition?.region ?? player.realm)">{{ formation.mode === 'hunt' ? '查看巡猎路线' : '选择巡猎路线' }}</button>
           </div>
         </section>
-        <section v-if="quote" class="formation-level" aria-label="升阵预览">
+        <section v-if="quote" class="formation-level formation-card" aria-label="升阵预览">
           <h3>{{ formation.level ? '升至' : '布下' }}{{ tierName(quote.level) }}聚灵阵</h3>
           <dl>
-            <div><dt>自然修为加速</dt><dd>{{ formation.percent }}% → {{ quote.percent }}%</dd></div>
+            <div><dt>自然修为加速</dt><dd><b>{{ formation.percent }}% → {{ quote.percent }}%</b></dd></div>
             <div><dt>每天比现在多得</dt><dd><strong>+{{ amount(quote.dailyGain) }}</strong> 修为</dd></div>
             <div><dt>本次花费</dt><dd>{{ amount(quote.cost) }} 灵石</dd></div>
           </dl>
@@ -168,18 +174,50 @@ function upgrade() {
 .tier-scroll th[scope=row] { font-family: var(--cult-display); color: var(--cult-ink); }
 .tier-scroll small { display: inline-block; font: 500 .73rem/1.2 system-ui, sans-serif; margin: 0 0 0 .25rem; color: var(--cult-jade); }
 .tier-scroll .current { background: var(--fp-primary-soft); }
-.formation-dais { display: grid; align-content: center; justify-items: center; padding: 1rem; text-align: center; border-radius: .6rem; background: radial-gradient(ellipse at center,#526c58,#233e36 72%); }
-.formation-dais > .formation-art { width: min(92%,17rem); height: auto; aspect-ratio: 1; object-fit: contain; }
-.cultivation .formation-dais h3 { margin: .2rem 0; color: #fff1c9; font: 650 1.45rem/1.3 var(--cult-display); }
+.formation-dais {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 1.1rem;
+  text-align: center;
+  border-radius: .65rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-line));
+  background: radial-gradient(ellipse at center, #526c58, #213c34 74%);
+  box-shadow: inset 0 0 0 2px rgba(215, 190, 132, .22);
+}
+.formation-dais > .formation-art { width: min(92%, 17rem); height: auto; aspect-ratio: 1; object-fit: contain; }
+.cultivation .formation-dais h3 { margin: .25rem 0; color: #fff1c9; font: 650 1.45rem/1.3 var(--cult-display); }
 .cultivation .formation-dais p { color: #f4e9cd; margin: .15rem 0; }
-.formation-work { align-self: center; min-width: 0; }
-.formation-work h3 { margin: 0 0 .4rem; }
-.formation-work p { margin: .3rem 0; }
-.formation-level { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--cult-line); }
-.formation-level dl { display: grid; gap: .15rem; margin: .45rem 0; }
-.formation-level dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem 1rem; }
+.formation-work { align-self: center; min-width: 0; display: grid; gap: .75rem; }
+.formation-card {
+  padding: .8rem .95rem;
+  border-radius: .55rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 40%, var(--cult-line));
+  background: linear-gradient(180deg, var(--cult-paper-elevated), var(--cult-paper));
+}
+.formation-work h3 { margin: 0 0 .35rem; font-size: 1.08rem; }
+.formation-work p { margin: .28rem 0; }
+.formation-remaining { font-weight: 650; color: var(--cult-ink); }
+.formation-meter {
+  height: .38rem;
+  margin: .35rem 0 .45rem;
+  border-radius: 999px;
+  background: var(--cult-paper-deep);
+  overflow: hidden;
+}
+.formation-meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--cult-jade), var(--cult-gilt)); }
+.formation-level dl { display: grid; gap: .25rem; margin: .5rem 0; }
+.formation-level dl div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .3rem 1rem;
+  padding: .24rem .45rem;
+  border-radius: .32rem;
+  background: var(--cult-paper-deep);
+}
 .formation-level dt { color: var(--cult-reading); }
-.formation-level dd { margin: 0; font-variant-numeric: tabular-nums; }
+.formation-level dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--cult-ink); }
 .formation-level dd strong { color: var(--cult-jade); }
 .formation-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .cultivation .reserve-note { color: var(--cult-ink); }

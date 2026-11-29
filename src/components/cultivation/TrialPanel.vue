@@ -119,7 +119,8 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
 <template>
   <div class="trial-layout">
     <header class="trial-scene">
-      <img v-if="realm && realm.id >= 0 && realm.id < 9" :src="'/images/cultivation/map-' + realm.id + '.webp'" alt="">
+      <img class="trial-sky-art" src="/images/cultivation/trial-sky.webp" alt="">
+      <img v-if="realm && realm.id >= 0 && realm.id < 9" class="trial-realm-art" :src="'/images/cultivation/map-' + realm.id + '.webp'" alt="">
       <div class="trial-state">
         <span>{{ player.realmName }}<template v-if="!player.ascended"> → {{ target }}</template></span>
         <h2 id="cultivation-trial" tabindex="-1">{{ status }}</h2>
@@ -202,25 +203,75 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
 <style scoped>
 .trial-layout { display: grid; gap: .75rem; --pill-size: 1.6rem; }
 .trial-layout :deep(.pill-icon) { vertical-align: middle; }
-.trial-scene { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: .9rem; min-height: 8.4rem; box-sizing: border-box; padding: 1rem clamp(1rem, 3vw, 1.8rem); border-radius: .5rem; color: #faf5e5; background: #28483e; }
+.trial-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .9rem;
+  min-height: 9rem;
+  box-sizing: border-box;
+  padding: 1.05rem clamp(1rem, 3vw, 1.85rem);
+  border-radius: .6rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-line));
+  color: #faf5e5;
+  background: #234137;
+}
 .trial-scene img, .trial-scene::after { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
-.trial-scene img { object-fit: cover; object-position: 50% 43%; }
-.trial-scene::after { content: ''; background: linear-gradient(90deg,#172e29e8, #1c3b3080 52%, #19362ee8); }
+.trial-sky-art { object-fit: cover; object-position: 50% 35%; }
+.trial-realm-art { object-fit: cover; object-position: 50% 43%; opacity: .34; mix-blend-mode: soft-light; }
+.trial-scene::after { content: ''; background: linear-gradient(90deg, rgba(19, 41, 35, .86), rgba(24, 52, 43, .42) 52%, rgba(19, 41, 35, .86)); }
 .trial-state > span, .trial-rate > span { font-size: .83rem; color: #efdfae; }
 .trial-state h2 { color: #fff9e8; font: 650 clamp(1.5rem, 3vw, 2.15rem)/1.3 var(--cult-display); margin: .2rem 0; }
 .trial-state p, .trial-countdown { font-size: .9rem; margin: .12rem 0; }
 .trial-countdown b { font-variant-numeric: tabular-nums; color: #ffdf96; }
-.trial-rate { text-align: end; flex: none; padding: .35rem .5rem; border-radius: .3rem; }
+.trial-rate {
+  text-align: center;
+  flex: none;
+  padding: .55rem .9rem;
+  border-radius: .55rem;
+  border: 1px solid rgba(235, 206, 141, .52);
+  background: rgba(18, 40, 34, .68);
+  backdrop-filter: blur(4px);
+}
 .trial-scene .trial-rate[data-item-name]:hover { background: #1f3b32; }
 .trial-odds { display: block; color: #ffecb6; font: 650 clamp(1.55rem, 3vw, 2.4rem)/1.2 var(--cult-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trial-odds i { font: inherit; font-size: .64em; color: #f1eddc; }
-.trial-guards { container-type: inline-size; border: 1px solid var(--cult-line); border-radius: .45rem; padding: .8rem 1rem; min-width: 0; }
+.trial-guards {
+  container-type: inline-size;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 42%, var(--cult-line));
+  border-radius: .55rem;
+  padding: .85rem 1.05rem;
+  background: var(--cult-paper-elevated);
+  min-width: 0;
+}
 .trial-guards header, .trial-decision { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .trial-guards h3 { margin: 0; }
 .trial-guards header button { font-size: .85rem; padding: .25rem .5rem; }
-.guard-choices { display: grid; grid-template-columns: repeat(9, minmax(0, 6.4rem)); gap: .35rem; margin: .6rem 0 .75rem; }
-.guard-choices button { --pill-size: 2.65rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .08rem; position: relative; padding: .3rem .12rem; min-height: 5rem; border-radius: .35rem; font-size: .77rem; line-height: 1.25; background: var(--fp-surface-subtle); color: var(--cult-ink); }
-.guard-choices button[aria-pressed="true"] { border-color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); background: var(--fp-primary-soft); }
+.guard-choices { display: grid; grid-template-columns: repeat(9, minmax(0, 6.4rem)); gap: .4rem; margin: .65rem 0 .8rem; }
+.guard-choices button {
+  --pill-size: 2.8rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .12rem;
+  position: relative;
+  padding: .38rem .15rem;
+  min-height: 5.2rem;
+  border-radius: .45rem;
+  font-size: .77rem;
+  line-height: 1.25;
+  background: var(--cult-paper-deep);
+  color: var(--cult-ink);
+}
+.guard-choices button[aria-pressed="true"] {
+  border-color: var(--cult-jade);
+  box-shadow: inset 0 0 0 1px var(--cult-jade), 0 2px 8px rgba(24, 51, 43, .12);
+  background: var(--fp-primary-soft);
+}
 .guard-choices button[aria-disabled="true"] { opacity: .65; cursor: help; }
 .guard-choices small { font-size: .71rem; line-height: 1.05; margin: 0; }
 .guard-stock { position: absolute; top: .2rem; right: .3rem; font-size: .67rem; font-variant-numeric: tabular-nums; }

@@ -174,8 +174,9 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
 .cult-item-hint {
   position: fixed; inset: auto; z-index: 2; margin: 0; box-sizing: border-box;
   width: max-content; max-width: min(21rem, calc(100vw - 1rem)); max-height: calc(100vh - 1rem);
-  padding: .65rem .85rem; overflow: auto; border: 1px solid #8c987e; border-radius: .45rem;
-  background: #20382f; color: #faf6e9; box-shadow: 0 .3rem 1.2rem #14291e38;
+  padding: .72rem .92rem; overflow: auto; border: 1px solid #b79555; border-radius: .55rem;
+  background: linear-gradient(170deg, #213e34, #193129); color: #faf6e9;
+  box-shadow: inset 0 0 0 2px rgba(183, 149, 85, .24), 0 .45rem 1.4rem rgba(14, 32, 26, .42);
   text-align: left; font: 400 .9rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere;
 }
 .hint-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; }

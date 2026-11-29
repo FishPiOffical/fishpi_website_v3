@@ -212,9 +212,16 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
-.region-atlas.cult-panel { container: atlas / inline-size; min-width: 0; padding: .75rem .9rem; margin: 0; }
+.region-atlas.cult-panel {
+  container: atlas / inline-size;
+  min-width: 0;
+  padding: .85rem 1rem;
+  margin: 0;
+  border-color: color-mix(in srgb, var(--cult-gilt) 48%, var(--cult-line));
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
+}
 .atlas-header { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; padding-bottom: .55rem; border-bottom: 1px solid var(--cult-line); }
-.atlas-medallion { width: 2.7rem; height: 2.7rem; object-fit: cover; border: 1px solid var(--cult-line); border-radius: 50%; }
+.atlas-medallion { width: 2.7rem; height: 2.7rem; object-fit: cover; border: 2px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-line)); border-radius: 50%; }
 .atlas-heading h2, .atlas-heading small { margin: 0; }
 .atlas-heading h2 { font: 650 1.25rem/1.3 var(--cult-display); }
 .atlas-count { margin-inline-start: auto; font-size: .91rem; color: var(--cult-jade); }

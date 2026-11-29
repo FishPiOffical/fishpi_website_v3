@@ -48,5 +48,14 @@ const display = computed(() => journeyPageDisplay(props.page))
 .journey-page dt { color: var(--fp-muted); }
 .journey-page dd { margin: 0; }
 .journey-page img { object-fit: contain; vertical-align: middle; margin-inline-end: .25rem; }
-.journey-page img.page-art { width: 100%; height: auto; aspect-ratio: 2; object-fit: cover; border-radius: .4rem; margin: 0 0 .65rem; }
+.journey-page img.page-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2;
+  object-fit: cover;
+  border-radius: .5rem;
+  border: 2px solid color-mix(in srgb, var(--cult-gilt) 52%, var(--cult-line));
+  box-shadow: 0 4px 12px rgba(24, 48, 41, .14);
+  margin: 0 0 .7rem;
+}
 </style>

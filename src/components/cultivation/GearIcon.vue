@@ -2,18 +2,64 @@
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationGearItem } from '@/api/v3-cultivation'
 import { dyeColor, gearArt } from './itemArt'
-const props = defineProps<{ catalog: CultivationCatalog; item: CultivationGearItem }>()
+const props = defineProps<{ catalog: CultivationCatalog; item: CultivationGearItem; grade?: number }>()
 const src = computed(() => gearArt(props.item))
 const swatch = computed(() => props.item.slot === 'dye' ? dyeColor(props.catalog, props.item.id) : undefined)
+const quality = computed(() => [0, 1, 2, 3, 4].includes(props.grade ?? -1) ? props.grade : undefined)
+const frameUrl = computed(() => {
+  if (quality.value === undefined) return undefined
+  const frameGrade = quality.value === 4 ? 3 : quality.value
+  return `url('/images/cultivation/grade-${frameGrade}.webp')`
+})
 </script>
 <template>
-  <span v-if="src || swatch" aria-hidden="true" class="gear-icon">
+  <span v-if="src || swatch" aria-hidden="true" class="gear-icon" :data-grade="quality"
+    :style="frameUrl ? { '--grade-frame': frameUrl } : undefined">
     <img v-if="src" :src="src" alt="" width="120" height="100" loading="lazy" decoding="async">
     <span v-else class="fabric" :style="{ backgroundColor: swatch }"></span>
   </span>
 </template>
 <style scoped>
-.gear-icon { flex: none; display: inline-grid; place-items: center; inline-size: var(--gear-width, 4rem); aspect-ratio: 6 / 5; vertical-align: middle; }
-.gear-icon img { inline-size: 100%; block-size: 100%; object-fit: contain; }
-.fabric { display: block; inline-size: 48%; block-size: 54%; transform: skew(-8deg) rotate(-8deg); border: .1rem solid #0003; border-inline-end: .35rem double #fffc; border-block-end: .25rem double #fffc; }
+.gear-icon {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--gear-width, 4rem);
+  aspect-ratio: 6 / 5;
+  vertical-align: middle;
+}
+.gear-icon img { position: relative; z-index: 1; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.gear-icon[data-grade] { aspect-ratio: 1; }
+.gear-icon[data-grade] img { inline-size: 74%; block-size: 74%; filter: drop-shadow(0 2px 3px rgba(24, 48, 41, .18)); }
+.gear-icon[data-grade="0"] { --glow: #92a6ba; }
+.gear-icon[data-grade="1"] { --glow: #27af83; }
+.gear-icon[data-grade="2"] { --glow: #ad72e5; }
+.gear-icon[data-grade="3"] { --glow: #ecab30; }
+.gear-icon[data-grade="4"] { --glow: #d94d48; }
+.gear-icon[data-grade]::before {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border-radius: .35rem;
+  pointer-events: none;
+  background: radial-gradient(circle closest-side, color-mix(in srgb, var(--glow) 28%, transparent) 15%, transparent 92%);
+}
+.gear-icon[data-grade]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--grade-frame) center / 100% 100% no-repeat;
+}
+.fabric {
+  display: block;
+  inline-size: 48%;
+  block-size: 54%;
+  transform: skew(-8deg) rotate(-8deg);
+  border: .1rem solid #0003;
+  border-inline-end: .35rem double #fffc;
+  border-block-end: .25rem double #fffc;
+}
 </style>

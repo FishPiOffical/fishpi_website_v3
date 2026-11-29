@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
+import MaterialCost from './MaterialCost.vue'
 import WorkshopTabs from './WorkshopTabs.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
@@ -157,6 +158,10 @@ function leave() {
           <label v-for="r in realms" :key="r.id"><input type="radio" :name="realmGroup" :value="r.id"
             :checked="realm?.id === r.id" @change="selectedRealm = r.id"><span>{{ r.name }}</span></label>
         </fieldset>
+        <div v-if="realm" class="guild-recipe-cost">
+          <MaterialCost compact :catalog="catalog" :player="player" :realm="realm.id"
+            :herb="selected.costHerb" :beast="selected.costBeast" :fee-units="selected.feeUnits" />
+        </div>
         <div class="guild-dispatch">
           <button v-if="guild && homeTheme?.id === selected.id" type="button" class="cult-primary"
             :disabled="locked || !!craftReason" @click="craft">{{ owned ? '本境已收藏' : '炼制宗门收藏' }}</button>
@@ -246,7 +251,18 @@ function leave() {
 </template>
 <style scoped>
 .guild-workspace { container-type: inline-size; color: var(--cult-reading); }
-.guild-banner { display: flex; align-items: center; gap: .9rem; padding: .7rem 1.15rem; border-radius: .45rem; background: #27473c; color: #f5f0df; }
+.guild-banner {
+  display: flex;
+  align-items: center;
+  gap: .95rem;
+  padding: .82rem 1.2rem;
+  border-radius: .6rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 58%, #27473c);
+  background: linear-gradient(135deg, #214035, #2b5043);
+  color: #f5f0df;
+  box-shadow: inset 0 0 0 2px rgba(215, 190, 132, .2);
+}
+.guild-recipe-cost { margin-top: .55rem; }
 .guild-banner > img { width: clamp(4rem, 9cqi, 6rem); height: auto; flex: none; object-fit: contain; }
 .guild-identity { min-width: 0; overflow-wrap: anywhere; }
 .guild-identity small { margin: 0; color: #d5dec9; }

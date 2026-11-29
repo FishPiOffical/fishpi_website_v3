@@ -155,6 +155,11 @@ watch(() => world.value.region, (id, previous) => {
   if (destination.value === previous) destination.value = id
 })
 const tier = (id: number) => props.catalog.realms.find(r => r.id === id)
+const bossHpPercent = computed(() => {
+  const m = mapBoss.value
+  return m && m.maxHp > 0 ? Math.max(0, Math.min(100, (m.hp / m.maxHp) * 100)) : 0
+})
+const playerHpPercent = computed(() => props.player.maxHp > 0 ? Math.max(0, Math.min(100, (props.player.hp / props.player.maxHp) * 100)) : 0)
 function joinBoss() {
   const m = boss.value
   if (props.locked || resting.value || bossNeedsPet.value || !m || m.autoBattle !== false || m.hp <= 0) return
@@ -184,11 +189,24 @@ function enterRegion() {
             <option v-for="r in catalog.world.regions" :key="r.id" :value="r.id">{{ r.name }} · {{ tier(r.id)?.name }}{{ r.id > player.realm ? '（未解锁）' : '' }}</option>
           </select>
         </label>
-        <button v-if="!onMap" :disabled="locked || destination > player.realm">进入区域</button>
+        <button v-if="!onMap" class="cult-primary" :disabled="locked || destination > player.realm">进入区域</button>
       </form>
       <div class="cult-tools" role="group" aria-label="地图工具">
         <button v-for="[key, label] in mapTools" :key="key" type="button" :aria-pressed="section === key" @click="section = key">{{ label }}</button>
       </div>
+    </div>
+    <div class="realm-strip" role="group" aria-label="九境地脉">
+      <button v-for="r in catalog.world.regions" :key="r.id" type="button" class="realm-node"
+        :class="{ active: destination === r.id, current: world.region === r.id, locked: r.id > player.realm }"
+        :aria-pressed="destination === r.id" @click="destination = r.id">
+        <span class="realm-node-thumb">
+          <img v-if="r.id >= 0 && r.id < 9" :src="'/images/cultivation/map-' + r.id + '.webp'" width="44" height="44" loading="lazy" alt="">
+        </span>
+        <span class="realm-node-copy">
+          <strong>{{ r.name }}</strong>
+          <small>{{ world.region === r.id ? '所在' : r.id > player.realm ? '未解锁' : tier(r.id)?.name }}</small>
+        </span>
+      </button>
     </div>
     <p v-if="practiceVisit && !visitMatches" ref="visitNotice" tabindex="-1">当前同行灵宠已变更。<RouterLink to="/pets#pet-activities">返回家园查看技能</RouterLink></p>
 
@@ -224,7 +242,7 @@ function enterRegion() {
               <template v-if="mapBoss && mapBoss.hp > 0">
                 <span class="boss-location">{{ mapBoss.autoBattle ? '交战中' : '已现身' }} · 地块（{{ mapBoss.x + 1 }}，{{ mapBoss.y + 1 }}）</span>
                 <progress :value="mapBoss.hp" :max="mapBoss.maxHp" :aria-label="mapBoss.name + '气血'"></progress>
-                <small>气血 {{ mapBoss.hp }} / {{ mapBoss.maxHp }}</small>
+                <div class="boss-hp-meta"><small>气血 {{ mapBoss.hp }} / {{ mapBoss.maxHp }}</small><b>{{ Math.ceil(bossHpPercent) }}%</b></div>
               </template>
               <small v-else-if="mapBoss">已击败 · {{ mapBoss.respawnAt > 0 ? formatDateTime(mapBoss.respawnAt) + ' 再次现身' : '等待再次现身' }}</small>
               <small v-else>{{ onMap ? '本图暂无首领可迎战。' : '进入区域后可查看首领踪迹。' }}</small>
@@ -307,13 +325,31 @@ function enterRegion() {
               <p v-if="boss.fed"><MaterialIcon kind="food" />灵宠已进食，本场首次反击已减伤。</p>
               <label v-else-if="canFeedBoss && !boss.countered && !boss.autoBattle" class="cult-check"><input v-model="feed" type="checkbox" :disabled="locked || !player.food"><span><MaterialIcon kind="food" />首次被反击时喂一份兽粮，减伤 25%（持有 {{ player.food }} 份）</span></label>
               <template v-if="boss.autoBattle">
-                <p>正在自动迎战，已出招 {{ boss.hits }} 次、遭反击 {{ boss.counters }} 次。离开地图后仍会出招。</p>
-                <p v-if="boss.technique">本场战技 · {{ itemName(boss.technique) }}<span v-if="boss.technique === 'tide-seal'"> · 蓄力 {{ boss.charge }}/4</span></p>
-                <div v-if="boss.technique === 'tide-seal' && boss.charge === 4" class="cult-actions">
-                  <button :disabled="locked || !!boss.queuedSeal" @click="useSeal('attack')">放印出击</button>
-                  <button :disabled="locked || !!boss.queuedSeal" @click="useSeal('guard')">结印护身</button>
+                <div class="boss-duel-hud">
+                  <div class="duel-stat-row">
+                    <div><span>我方气血</span><b>{{ player.hp }} / {{ player.maxHp }}</b></div>
+                    <div class="duel-bar player"><i :style="{ width: playerHpPercent + '%' }"></i></div>
+                  </div>
+                  <div class="duel-counters">
+                    <span><b>{{ boss.hits }}</b><small>已出招</small></span>
+                    <span><b>{{ boss.counters }}</b><small>遭反击</small></span>
+                  </div>
                 </div>
-                <small v-if="boss.queuedSeal">下一击将{{ boss.queuedSeal === 'attack' ? '放印出击' : '结印护身' }}。</small>
+                <p class="duel-tip">正在自动迎战，离开地图后仍会出招。</p>
+                <div v-if="boss.technique" class="boss-technique-box">
+                  <div class="technique-head">
+                    <strong>战技 · {{ itemName(boss.technique) }}</strong>
+                    <span v-if="boss.technique === 'tide-seal'" class="charge-orbs" :aria-label="'蓄力 ' + boss.charge + '/4'">
+                      <i v-for="n in 4" :key="n" :class="{ filled: n <= (boss.charge ?? 0) }" aria-hidden="true"></i>
+                      <b>{{ boss.charge }}/4</b>
+                    </span>
+                  </div>
+                  <div v-if="boss.technique === 'tide-seal' && boss.charge === 4" class="cult-actions">
+                    <button class="cult-primary" :disabled="locked || !!boss.queuedSeal" @click="useSeal('attack')">放印出击</button>
+                    <button :disabled="locked || !!boss.queuedSeal" @click="useSeal('guard')">结印护身</button>
+                  </div>
+                  <small v-if="boss.queuedSeal">下一击将{{ boss.queuedSeal === 'attack' ? '放印出击' : '结印护身' }}。</small>
+                </div>
                 <button :disabled="locked" @click="emit('command', { action: 'boss-leave' })">撤离首领战</button>
               </template>
               <template v-else>
@@ -331,9 +367,13 @@ function enterRegion() {
         </template>
         <template v-if="section === 'reports'">
           <h2>历练战报</h2>
-          <p v-if="player.expedition">有效历练 {{ Math.floor(player.expedition.elapsedMs / 3600000) }} 小时 {{ Math.floor(player.expedition.elapsedMs / 60000) % 60 }} 分钟</p>
-          <p>今日领奖（{{ world.daily.date }}，北京时间）<br>
-            普通魔兽 {{ world.daily.normal }}/{{ catalog.world.limits.normal }} · 精英 {{ world.daily.elite }}/{{ catalog.world.limits.elite }} · 探索 {{ world.daily.explore }}/{{ catalog.world.limits.explore }}</p>
+          <p v-if="player.expedition" class="expedition-duration">有效历练 <strong>{{ Math.floor(player.expedition.elapsedMs / 3600000) }} 小时 {{ Math.floor(player.expedition.elapsedMs / 60000) % 60 }} 分钟</strong></p>
+          <div class="daily-quota-grid" aria-label="今日领奖">
+            <div class="quota-card"><small>普通魔兽</small><strong>{{ world.daily.normal }} / {{ catalog.world.limits.normal }}</strong></div>
+            <div class="quota-card"><small>区域精英</small><strong>{{ world.daily.elite }} / {{ catalog.world.limits.elite }}</strong></div>
+            <div class="quota-card"><small>奇遇探索</small><strong>{{ world.daily.explore }} / {{ catalog.world.limits.explore }}</strong></div>
+            <small class="quota-date">今日领奖（{{ world.daily.date }}，北京时间）</small>
+          </div>
           <details v-if="player.expedition"><summary>历练见闻（遇怪 {{ player.expedition.battles }} 次，奇遇 {{ player.expedition.encounters }} 次）</summary>
             <p v-if="!player.expedition.recent.length">还没有历练见闻。</p>
             <ol v-else class="cult-list"><li v-for="{ entry, page, thumbnail, byline } in expeditionReports" :key="[entry.region, entry.at, entry.kind, entry.message].join('/')">
@@ -384,7 +424,109 @@ function enterRegion() {
 </template>
 <style scoped>
 .world-workspace { container-type: inline-size; }
-.atlas-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; padding-bottom: .8rem; }
+.atlas-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; padding-bottom: .55rem; }
+.realm-strip {
+  display: flex;
+  gap: .4rem;
+  overflow-x: auto;
+  padding: .15rem .1rem .65rem;
+  margin-bottom: .45rem;
+  scrollbar-width: thin;
+}
+.realm-node {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .28rem .55rem .28rem .32rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 40%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+  text-align: start;
+}
+.realm-node.locked { opacity: .65; }
+.realm-node.current { border-color: var(--cult-jade); }
+.realm-node.active,
+.realm-node[aria-pressed="true"] {
+  border-color: var(--cult-jade);
+  background: var(--fp-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
+}
+.realm-node-thumb {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-line));
+  flex: none;
+}
+.realm-node-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.realm-node-copy { display: grid; line-height: 1.15; }
+.realm-node-copy strong { font: 650 .83rem/1.2 var(--cult-display); color: var(--cult-ink); }
+.realm-node-copy small { margin: 0; font-size: .7rem; color: var(--cult-reading); }
+.boss-hp-meta { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.boss-hp-meta b { font-size: .8rem; color: #f6df9b; font-variant-numeric: tabular-nums; }
+.boss-duel-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .6rem;
+  align-items: center;
+  margin: .65rem 0;
+  padding: .6rem .72rem;
+  border-radius: .5rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 42%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+}
+.duel-stat-row > div:first-child { display: flex; justify-content: space-between; font-size: .82rem; margin-bottom: .25rem; }
+.duel-stat-row span { color: var(--cult-reading); }
+.duel-stat-row b { color: var(--cult-ink); font-variant-numeric: tabular-nums; }
+.duel-bar { height: .42rem; border-radius: 999px; background: var(--cult-paper-deep); overflow: hidden; }
+.duel-bar.player i { display: block; height: 100%; background: linear-gradient(90deg, #b64738, #df7258); }
+.duel-counters { display: flex; gap: .6rem; }
+.duel-counters span { display: grid; justify-items: center; padding: .2rem .5rem; border-radius: .35rem; background: var(--cult-paper-deep); font-variant-numeric: tabular-nums; }
+.duel-counters b { font-size: .95rem; color: var(--cult-ink); }
+.duel-counters small { margin: 0; font-size: .7rem; }
+.duel-tip { margin: .35rem 0 .55rem; font-size: .86rem; color: var(--cult-reading); }
+.boss-technique-box {
+  margin: .55rem 0 .7rem;
+  padding: .6rem .75rem;
+  border-radius: .48rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-line));
+  background: linear-gradient(180deg, var(--fp-primary-soft), var(--cult-paper-elevated));
+}
+.technique-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem; margin-bottom: .45rem; }
+.technique-head strong { font-family: var(--cult-display); color: var(--cult-ink); }
+.charge-orbs { display: inline-flex; align-items: center; gap: .25rem; }
+.charge-orbs i {
+  width: .72rem;
+  height: .72rem;
+  border-radius: 50%;
+  border: 1px solid var(--cult-jade);
+  background: var(--cult-paper);
+}
+.charge-orbs i.filled {
+  background: radial-gradient(circle at 35% 35%, #9bf1d4, var(--cult-jade));
+  box-shadow: 0 0 6px rgba(36, 101, 85, .45);
+}
+.charge-orbs b { font-size: .82rem; margin-inline-start: .2rem; color: var(--cult-jade); }
+.daily-quota-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .45rem;
+  margin: .55rem 0 .85rem;
+}
+.quota-card {
+  padding: .45rem .55rem;
+  border-radius: .45rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 38%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.quota-card small { margin: 0 0 .12rem; font-size: .74rem; }
+.quota-card strong { color: var(--cult-ink); font-size: .92rem; }
+.quota-date { grid-column: 1 / -1; margin: 0; }
+.expedition-duration { margin: .25rem 0; }
 .world-columns {
   display: grid; grid-template-columns: minmax(0, min(56%, 37rem, max(16rem, calc(100dvh - 15rem)))) minmax(0, 1fr);
   align-items: start; gap: clamp(.8rem, 2.3%, 1.5rem);

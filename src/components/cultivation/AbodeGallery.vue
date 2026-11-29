@@ -87,15 +87,21 @@ function hang(page: string) {
 <style scoped>
 .abode-gallery {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .65rem;
-  min-width: 0; padding: clamp(.65rem, 1.8vw, 1.05rem); border: 1px solid var(--cult-line);
-  border-radius: .5rem; background: var(--fp-card);
+  min-width: 0; padding: clamp(.7rem, 1.8vw, 1.1rem);
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 48%, var(--cult-line));
+  border-radius: .6rem;
+  background: linear-gradient(180deg, var(--cult-paper-elevated), var(--cult-paper));
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
 }
 .gallery-head, .gallery-foot, .gallery-pager { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
 .gallery-head h3 { margin: 0; font: 650 1.15rem/1.4 var(--cult-display); color: var(--cult-ink); }
 .gallery-head button { padding: .32rem .65rem; border-color: var(--cult-jade); color: var(--cult-jade); }
 .gallery-wall, .gallery-empty, .gallery-picker {
   position: relative; min-height: clamp(9.8rem, 23dvh, 15.5rem); min-width: 0; margin: 0;
-  border: 1px solid var(--cult-line); border-radius: .3rem; overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--cult-gilt) 55%, var(--cult-line));
+  border-radius: .42rem;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 224, .22), 0 3px 10px rgba(24, 48, 41, .12);
 }
 .gallery-wall { display: grid; align-items: end; background: #29463d; }
 .gallery-wall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

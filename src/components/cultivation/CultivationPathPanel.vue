@@ -67,9 +67,9 @@ function confirm() {
 </script>
 
 <template>
-  <section v-if="path && rules && level" class="path-room" aria-label="体法修行">
+  <section v-if="path && rules && level" class="path-room" :data-discipline="method" :data-oath="direction || 'base'" aria-label="体法修行">
     <div class="path-book">
-      <header><small>{{ player.stageName }}</small><h3>{{ pathName(path.discipline, path.oath) }}</h3><span v-if="path.level">功法第 {{ path.level }} 重</span></header>
+      <header class="path-book-head"><small>{{ player.stageName }}</small><h3>{{ pathName(path.discipline, path.oath) }}</h3><span v-if="path.level" class="path-level-badge">功法第 {{ path.level }} 重</span></header>
       <fieldset><legend>主修</legend>
         <button v-for="(name, key) in disciplines" :key="key" type="button" :aria-pressed="method === key" :disabled="!!path.discipline && path.discipline !== key" @click="method = key">{{ name }}</button>
       </fieldset>
@@ -122,27 +122,70 @@ function confirm() {
 </template>
 
 <style scoped>
-.path-room { display:grid; grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); gap:1.35rem; color:var(--cult-ink) }
-.path-book { border-inline-end:1px solid var(--cult-line); padding-inline-end:1.2rem }
-.path-room h3 { font:600 1.28rem var(--cult-display); margin:.3rem 0 .6rem }
-.path-room fieldset { display:flex; flex-wrap:wrap; gap:.35rem; padding:0; border:0; margin:.7rem 0 }
-.path-room legend,.path-room small { color:var(--cult-reading); font-size:.86rem }
-.path-room button { padding:.4rem .65rem }
-.path-room button[aria-pressed=true] { color:var(--cult-jade); border-color:var(--cult-jade);background:var(--fp-primary-soft) }
-.path-room p { line-height:1.6; margin:.55rem 0 }
-.path-recipes { display:flex; flex-wrap:wrap; padding:0; gap:.55rem; list-style:none; margin:.75rem 0 }
-.path-recipes li { display:grid; justify-items:center; font-size:.88rem; --gear-width:3.6rem }
-.path-confirm,.path-refine { margin-top:.6rem; padding:.55rem; background:var(--fp-surface-subtle) }
-.path-confirm button+button { margin-inline-start:.35rem }
-.path-trial form { display:flex; gap:.55rem; flex-wrap:wrap; align-items:end }
-.opponent { display:flex; align-items:center; gap:.5rem }
-.opponent img { object-fit:contain; flex:none }
-.path-trial label { display:grid; gap:.2rem; margin:0 }
-.path-trial select { padding:.4rem }
-.path-trial table { margin-top:.6rem; width:100%; table-layout:fixed; font-size:.9rem }
-.path-trial table :is(th,td) { padding:.19rem .35rem; line-height:1.45 }
-.path-trial table th:first-child { width:36%; }
-.path-trial table :is(th,td):last-child { background:var(--fp-primary-soft) }
-.path-trial .trial-hint { color:var(--cult-reading) }
-@media(max-width:42rem) { .path-room {grid-template-columns:1fr} .path-book {border:0;padding:0} }
+.path-room { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 1.35rem; color: var(--cult-ink); }
+.path-book {
+  padding: .95rem 1.05rem;
+  border-radius: .6rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 48%, var(--cult-line));
+  background: linear-gradient(165deg, var(--cult-paper-elevated), var(--cult-paper-deep));
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
+}
+.path-room[data-discipline="body"] .path-book { border-top: 3px solid #b8813a; }
+.path-room[data-discipline="qi"] .path-book { border-top: 3px solid var(--cult-jade); }
+.path-room[data-oath="demon"] .path-book { border-top: 3px solid var(--cult-cinnabar); }
+.path-book-head { padding-bottom: .55rem; border-bottom: 1px solid var(--cult-line); }
+.path-level-badge {
+  display: inline-block;
+  padding: .1rem .5rem;
+  border-radius: 999px;
+  background: var(--fp-primary-soft);
+  color: var(--cult-jade);
+  font-size: .78rem;
+  font-weight: 650;
+}
+.path-room h3 { font: 700 1.28rem var(--cult-display); margin: .25rem 0 .45rem; }
+.path-room fieldset { display: flex; flex-wrap: wrap; gap: .38rem; padding: 0; border: 0; margin: .7rem 0; }
+.path-room legend, .path-room small { color: var(--cult-reading); font-size: .85rem; }
+.path-room button { padding: .4rem .68rem; }
+.path-room button[aria-pressed=true] {
+  color: var(--cult-jade);
+  border-color: var(--cult-jade);
+  background: var(--fp-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--cult-gilt-soft);
+}
+.path-room p { line-height: 1.6; margin: .55rem 0; }
+.path-recipes { display: flex; flex-wrap: wrap; padding: 0; gap: .55rem; list-style: none; margin: .75rem 0; }
+.path-recipes li {
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  padding: .42rem .55rem;
+  border-radius: .45rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 36%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+  font-size: .85rem;
+  --gear-width: 3.4rem;
+}
+.path-confirm, .path-refine {
+  margin-top: .65rem;
+  padding: .68rem .78rem;
+  border-radius: .48rem;
+  border: 1px solid color-mix(in srgb, var(--cult-gilt) 42%, var(--cult-line));
+  background: var(--cult-paper-elevated);
+}
+.path-confirm { border-inline-start: 3px solid var(--cult-cinnabar); background: var(--cult-cinnabar-soft); }
+.path-confirm button + button { margin-inline-start: .35rem; }
+.path-trial form { display: flex; gap: .55rem; flex-wrap: wrap; align-items: end; }
+.opponent { display: flex; align-items: center; gap: .55rem; margin-bottom: .35rem; }
+.opponent img { object-fit: contain; flex: none; }
+.path-trial label { display: grid; gap: .2rem; margin: 0; }
+.path-trial select { padding: .4rem 2rem .4rem .6rem; }
+.path-trial table { margin-top: .65rem; width: 100%; table-layout: fixed; font-size: .9rem; }
+.path-trial table :is(th, td) { padding: .24rem .38rem; line-height: 1.45; }
+.path-trial table th:first-child { width: 36%; }
+.path-trial table :is(th, td):last-child { background: var(--fp-primary-soft); }
+.path-trial .trial-hint { color: var(--cult-reading); }
+@media (max-width: 42rem) {
+  .path-room { grid-template-columns: 1fr; }
+}
 </style>
