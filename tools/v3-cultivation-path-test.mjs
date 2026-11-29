@@ -1386,12 +1386,15 @@ try {
   game.state.gear.equippedInstances = { weapon: wornSword.instanceId }
   await nextTick()
   const beforeSpar = writes.length
-  await click(homeButton('炼器坊'))
-  await click(inWorkspace('镌刻器纹'))
-  await click(document.querySelector('.item-rack [data-item-name="青竹飞剑"]'))
-  const unwornSword = sameNamePieces()[1]
-  assert.ok(unwornSword.hasAttribute('data-dismiss-hint'), '点选同名成品后收起提示，试打入口可操作')
-  await click(unwornSword)
+  async function selectSecondForMark(name) {
+    await click(homeButton('炼器坊'))
+    await click(inWorkspace('镌刻器纹'))
+    await click(document.querySelector('.item-rack [data-item-name="' + name + '"]'))
+    const second = sameNamePieces()[1]
+    assert.ok(second.hasAttribute('data-dismiss-hint'), '点选同名成品后收起提示，试打入口可操作')
+    await click(second)
+  }
+  await selectSecondForMark('青竹飞剑')
   const tryMark = () => inWorkspace('试打刻纹前后')
   const openComparison = async () => { tryMark().focus(); await click(tryMark()) }
   const option = () => document.querySelector('[aria-label="试剑配置"] select[name=item]')
@@ -1403,13 +1406,13 @@ try {
   assert.match(option().closest('.contender-card').querySelector('small').textContent, /筑基阶.*未穿/)
   assert.equal(inWorkspace('破锋 · 刻纹前后').getAttribute('aria-pressed'), 'true')
   assert.equal(sparRequests.length, 0, '从未穿的剑打开试剑前后对照不会自动请求')
-  async function requestReport(target = 'elite') {
+  async function requestReport(target = 'elite', piece = markedSword, mark = 'edge') {
     sparReply = Promise.withResolvers()
     await click(inWorkspace('免费试打'))
     const { url, method } = sparRequests.at(-1)
     assert.equal(method, 'GET')
     assert.equal(url.pathname, '/api/v3/me/cultivation/spar')
-    assert.deepEqual(Object.fromEntries(url.searchParams), { itemId: markedSword.instanceId, target, seal: 'attack', mark: 'edge' })
+    assert.deepEqual(Object.fromEntries(url.searchParams), { itemId: piece.instanceId, target, seal: 'attack', mark })
   }
   // 本地 Rhythm 的两份对照。狼王战能看到多打的伤害，普通战两侧都打满血量仍有破锋贡献。
   const unmarked = { hits: 12, counters: 12, won: false, remainingHp: 0, monsterRemainingHp: 108,
@@ -1433,11 +1436,14 @@ try {
   const impact = report().querySelector('.spar-delta').textContent
   assert.match(impact, /破锋纹追加伤害/)
   assert.ok(impact.includes(enhanced.markDamage + ' 点') && impact.includes('触发 ' + enhanced.edgeTriggers + ' 次'))
-  const opponent = document.querySelector('[aria-label="试剑配置"] select[name=target]')
-  opponent.value = 'normal'
-  opponent.dispatchEvent(new window.Event('change', { bubbles: true }))
-  await nextTick()
-  assert.equal(report(), null, '换小怪后不会继续显示狼王的数据')
+  async function chooseOrdinaryWolf() {
+    const opponent = document.querySelector('[aria-label="试剑配置"] select[name=target]')
+    opponent.value = 'normal'
+    opponent.dispatchEvent(new window.Event('change', { bubbles: true }))
+    await nextTick()
+    assert.equal(report(), null, '换小怪后不会继续显示狼王的数据')
+  }
+  await chooseOrdinaryWolf()
   await requestReport('normal')
   await deliverReport(bambooWolf)
   assert.match(report().querySelector('caption').textContent, /竹影狼/)
@@ -1471,10 +1477,7 @@ try {
 
   await openHome()
   game.state.gear.owned = [wornSword, markedSword]
-  await click(homeButton('炼器坊'))
-  await click(inWorkspace('镌刻器纹'))
-  await click(document.querySelector('.item-rack [data-item-name="青竹飞剑"]'))
-  await click(sameNamePieces()[1])
+  await selectSecondForMark('青竹飞剑')
   tryMark().click()
   game.state.gear.owned = [wornSword]
   await nextTick()
@@ -1497,6 +1500,34 @@ try {
   assert.equal(option().value, '', '最后一件旧版成品消失，目录里同编号的借用图纸不能冒充原件')
   assert.ok(inWorkspace('免费试打').disabled)
   assert.equal(sparRequests.length, 4, '重新进入与候选失效都不自动重读战报')
+
+  await click(inWorkspace('返回炼器坊'))
+  await openHome()
+  const guardRobe = { ...resultRobe, mark: 'guard' }
+  game.state.gear.owned = [olderRobe, guardRobe]
+  game.state.gear.equipped = { robe: olderRobe.id }
+  game.state.gear.equippedInstances = { robe: olderRobe.instanceId }
+  await selectSecondForMark('素纹法衣')
+  await openComparison()
+  assert.equal(option().value, guardRobe.instanceId)
+  await requestReport('elite', guardRobe, 'guard')
+  // 本地守元实测：狼王战两侧均力竭，累计承伤相同，仍有六次有效格挡。
+  const withoutGuard = { ...unmarked, hits: 13, counters: 13, totalDamage: 403, monsterRemainingHp: 77, guardTriggers: 0 }
+  const robeTrial = { ...wolfKing.data, itemId: guardRobe.instanceId, mark: 'guard' }
+  await deliverReport({ code: 0, data: { ...robeTrial, current: withoutGuard, candidate: { ...withoutGuard, markBlocked: 36, guardTriggers: 6 } } })
+  assert.match(report().querySelector('.spar-delta').textContent, /守元纹抵挡伤害.*36 点.*触发 6 次/s,
+    '显示守元的抵挡和触发，不能取零值的破锋字段或两侧累计承伤差')
+  await chooseOrdinaryWolf()
+  await requestReport('normal', guardRobe, 'guard')
+  const withoutGuardNormal = { ...ordinaryFight, remainingHp: 889, damageTaken: 111, guardTriggers: 0 }
+  await deliverReport({ code: 0, data: { ...bambooWolf.data, itemId: guardRobe.instanceId, mark: 'guard', current: withoutGuardNormal,
+    candidate: { ...withoutGuardNormal, remainingHp: 892, damageTaken: 108, markBlocked: 3, guardTriggers: 1 } } })
+  assert.match(report().querySelector('.spar-delta').textContent, /守元纹抵挡伤害.*3 点.*触发 1 次/s)
+  await click(inWorkspace('返回炼器坊'))
+  assert.deepEqual(sameNamePieces().map(b => b.getAttribute('aria-pressed')), ['false', 'true'])
+  assert.deepEqual(game.state.gear.equippedInstances, { robe: olderRobe.instanceId })
+  assert.equal(document.activeElement, tryMark())
+  assert.equal(sparRequests.length, 6)
   assert.equal(writes.length, beforeSpar, '查看战报、返回或断线过程中不装备、不刻纹、不消耗')
 } finally {
   app.unmount()
