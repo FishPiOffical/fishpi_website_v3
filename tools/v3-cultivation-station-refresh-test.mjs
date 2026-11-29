@@ -31,6 +31,9 @@ const { useCultivationStore } = await import(storeModule)
 const time = new URL('../src/utils/time.ts', import.meta.url).href
 const journeyPanel = await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
   '@/utils/time': time,
+  './journeyPageDisplay': await moduleFrom('src/components/cultivation/journeyPageDisplay.ts', {
+    '@/components/pets/species': await moduleFrom('src/components/pets/species.ts'), '@/utils/time': time,
+  }),
   './JourneyInvitations.vue': await moduleFrom('src/components/cultivation/JourneyInvitations.vue', { '@/utils/time': time }),
 })
 const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.vue', {

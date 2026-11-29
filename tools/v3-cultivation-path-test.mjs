@@ -95,7 +95,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
   '@/components/cultivation/AbodeAffairsPanel.vue': abode,
   '@/components/cultivation/FormationPanel.vue': await load('FormationPanel', { './MeditationDais.vue': meditationDais, './FormationStone.vue': stone }),
   '@/components/cultivation/GroveCompanion.vue': await load('GroveCompanion', { ...petArt, '@/utils/time': time }),
-  '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time, './JourneyPage.vue': journeyPage }),
+  '@/components/cultivation/JourneyPanel.vue': await load('JourneyPanel', { '@/utils/time': time, './JourneyPage.vue': journeyPage, './journeyPageDisplay': pageDisplay }),
   '@/components/cultivation/TrialPanel.vue': await trialPanelModule(),
   '@/components/cultivation/AlchemyPanel.vue': alchemy,
   '@/components/cultivation/InventoryPanel.vue': await inventoryPanelModule(),
@@ -148,6 +148,17 @@ try {
   game.state.gear.owned = [{ id: 'linen-robe', realm: 0 }]
   const inWorkspace = name => [...document.querySelectorAll('dialog button')].find(el => el.textContent.trim() === name)
   const title = () => document.querySelector('dialog[open] #cult-workspace-title')?.textContent.trim()
+  const sceneButton = label => document.querySelector('.abode-scene button[aria-label="' + label + '"]')
+  for (const [label, destination] of [['人物换装', '衣橱'], ['丹炉炼丹', '丹房']]) {
+    const trigger = sceneButton(label)
+    assert.ok(trigger, '洞府场景内有可操作的' + label + '入口')
+    assert.equal(trigger.getAttribute('aria-haspopup'), 'dialog')
+    await click(trigger)
+    assert.equal(title(), destination)
+    await openHome()
+    assert.equal(title(), undefined)
+  }
+  assert.equal(writes.length, 0, '点人物只打开衣橱，点丹炉只打开丹房')
   await click(homeButton('人物装备'))
   assert.equal(title(), '人物装备')
   await click(inWorkspace('进入衣橱'))
@@ -820,6 +831,16 @@ try {
   await nextTick()
   assert.equal(seated().length, 2, '洞府及打开的阵盘都应展示正在打坐的角色')
   assert.equal(auras().length, 2, '洞府与阵盘弹窗跟随同一个已确认的打坐状态聚气')
+  await openHome()
+  const seatedCharacter = document.querySelector('.abode-character [data-pose="meditate"]')
+  const fitting = sceneButton('人物换装')
+  assert.ok(seatedCharacter && fitting && seatedCharacter.closest('.abode-character').contains(fitting), '打坐的人物上仍有换装入口')
+  const beforeFitting = writes.length
+  await click(fitting)
+  assert.equal(title(), '衣橱')
+  await openHome()
+  assert.equal(writes.length, beforeFitting, '从打坐角色进入衣橱不会暂停打坐或更换装备')
+  await click(document.querySelector('.formation-entry'))
   for (let level = 1; level <= 9; level++) {
     game.state.formation.level = level
     await nextTick()

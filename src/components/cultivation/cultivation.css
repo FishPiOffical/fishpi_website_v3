@@ -108,7 +108,17 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
 .cultivation .abode-realm h2 { margin: 0; color: #203c33; font: 650 clamp(1.9rem, 1rem + 4.5cqi, 4.1rem)/1.16 var(--cult-display);
   letter-spacing: .035em; text-wrap: balance; overflow-wrap: anywhere; }
 .cultivation .abode-scene-copy p { margin: .65rem 0 0; color: #34493d; font: 550 1rem/1.5 var(--cult-display); overflow-wrap: anywhere; }
-.abode-scene .abode-character { position: absolute; width: clamp(7rem, 16cqi, 12rem); aspect-ratio: 1; right: 15%; bottom: 4%; pointer-events: none; }
+.abode-object { position: absolute; aspect-ratio: 1; }
+.abode-scene .abode-character { width: clamp(7rem, 16cqi, 12rem); right: 15%; bottom: 5%; }
+.abode-kiln { width: clamp(4rem, 9.2cqi, 6.7rem); right: 44%; bottom: 8%; }
+.abode-kiln::before { content: ''; position: absolute; inset: 77% 10% 4%; border-radius: 50%; background: radial-gradient(ellipse, #302b1f82, transparent 73%); }
+.abode-kiln img { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 1px #31271d66); }
+.abode-scene .abode-object-action { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; }
+.abode-object-action span { position: absolute; bottom: -.25rem; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  padding: .1rem .55rem; border: 1px solid #ccb98a; border-radius: 1rem; background: #254237ee; color: #fff2cf; font: 600 .77rem/1.4 var(--cult-display); }
+.cultivation .abode-object-action:not(:disabled):hover { box-shadow: none; }
+.abode-object-action:is(:hover, :focus-visible) span { background: #f8edcb; color: #203d37; border-color: #514e36; }
+.cultivation .abode-object-action:focus-visible { outline: 2px solid #fff1c1; outline-offset: 1px; box-shadow: 0 0 0 4px #365346; }
 .cultivation .abode-scene .formation-entry { position: absolute; top: clamp(.65rem, 1.8cqi, 1.25rem); right: clamp(.65rem, 1.8cqi, 1.25rem); }
 .abode-dispatch { display: flex; flex-wrap: wrap; gap: .35rem .65rem; margin-top: 1.15rem; }
 .cultivation .abode-dispatch button { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.2rem; border-radius: .25rem; border: 1px solid #546a5260;
@@ -147,11 +157,13 @@ html[data-theme='classic-dark'] .cultivation.fp-page {
   .cult-nav button:nth-child(4)::before { display: none; }
   .cult-nav button:nth-child(n+4) { border-top: 1px solid var(--cult-line); }
   .abode-scene .abode-character { right: 8%; }
+  .abode-kiln { right: 35%; }
 }
 @container abode (max-width: 32rem) {
-  .abode-scene { align-items: end; padding: 1rem; }
+  .abode-scene { align-items: start; padding: 1rem 1rem 6.5rem; }
   .abode-scene-copy { max-width: 63%; }
-  .abode-scene .abode-character { right: 3%; bottom: 4%; width: 30%; }
+  .abode-scene .abode-character { right: 3%; bottom: 4%; width: min(30%, 7rem); }
+  .abode-kiln { right: 39%; bottom: 5%; }
   .abode-ledger { grid-template-columns: 1fr; gap: .75rem; }
   .cultivation .cult-xp { border: 0; padding: 0; }
 }

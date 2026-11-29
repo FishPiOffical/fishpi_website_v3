@@ -114,7 +114,7 @@ function openArtifact(target: CultivationArtifact, region?: number) {
 const mounted = ref(false)
 const workspace = computed(() => tab.value === '炼器坊' ? equipmentNames[equipment.value.area] : tab.value === '洞府' ? homeTool.value : tab.value)
 const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, string>> = {
-  大地图: '悬停魔兽看掉落', 炼器坊: '悬停看词条，点图纸看用料', 山海驿站: '悬停路线看条件和画页',
+  大地图: '悬停魔兽看掉落', 炼器坊: '悬停看词条，点图纸看用料', 山海驿站: '选路线看画页，悬停看条件',
   人物装备: '悬停装备看属性与战技', 积分坊市: '悬停商品看属性与效果',
   行囊: '悬停看药效或材料用途，点丹药可确认服用', 宗门: '悬停丹方和收藏看用途与获取条件',
   渡劫调息: '悬停看药效，点选试算成功率', 洞府事务: '悬停画页、灵宠或染植看详情',
@@ -380,9 +380,18 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               </div>
             </div>
             <FormationPanel compact :catalog="game.catalog" :player="game.state" :locked="locked" @open="openHomeTool('聚灵阵')" />
-            <div class="abode-character" aria-hidden="true">
-              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" :catalog="game.catalog" :gear="game.state.gear" :level="game.state.formation.level" />
-              <CultivationLook v-else marker :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" :relic="game.state.gear.equipped.relic" />
+            <div class="abode-object abode-kiln">
+              <img src="/images/cultivation/furnace.webp" alt="" width="560" height="560">
+              <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="丹炉炼丹" @click="tab = '丹房'">
+                <span>炼丹</span>
+              </button>
+            </div>
+            <div class="abode-object abode-character">
+              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" aria-hidden="true" :catalog="game.catalog" :gear="game.state.gear" :level="game.state.formation.level" />
+              <CultivationLook v-else marker aria-hidden="true" :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" :relic="game.state.gear.equipped.relic" />
+              <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="人物换装" @click="enterWorkshop({ area: 'wardrobe' })">
+                <span>换装</span>
+              </button>
             </div>
           </div>
           <div class="abode-ledger">

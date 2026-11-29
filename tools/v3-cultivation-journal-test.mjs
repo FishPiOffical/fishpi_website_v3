@@ -199,6 +199,7 @@ try {
 
 const JourneyPanel = (await import(await moduleFrom('src/components/cultivation/JourneyPanel.vue', {
   '@/utils/time': time,
+  './journeyPageDisplay': pageDisplay,
   './JourneyInvitations.vue': await moduleFrom('src/components/cultivation/JourneyInvitations.vue', { '@/utils/time': time }),
 }))).default
 const stationTarget = ref({ initialRegion: 8, initialRoute: 'cart', initialSection: 'journal' })
@@ -240,6 +241,7 @@ try {
   await nextTick()
   const plan = document.querySelector('form[aria-label="选择驿站路线"]')
   const route = id => plan.querySelector('input[name=route][value="' + id + '"]')
+  const preview = () => plan.querySelector('.destination-scene img')
   const submit = () => plan.querySelector('button[type=submit]').click()
   const peer = plan.querySelector('select[name=peer]')
   assert.ok(peer, '发起同行邀请可以直接在出游表单选择搭子')
@@ -248,18 +250,38 @@ try {
   assert.match(cartDetail, /路线说明-cart/)
   assert.match(cartDetail, /已收录|重游/)
   assert.match(cartDetail, /画页/)
-  assert.match(document.querySelector('[role=tooltip] img').getAttribute('src'), /page-8-cart\.webp$/)
+  assert.equal(document.querySelector('[role=tooltip] img'), null, '悬停只补充路线条件，画面留在所选路线')
+  assert.match(preview().getAttribute('src'), /page-8-foot\.webp$/)
   assert.doesNotMatch(plan.textContent, /路线说明-cart/, '详细路线说明只在提示中显示')
   route('cart').click()
   await nextTick()
   assert.equal(route('cart').checked, true)
+  assert.match(preview().getAttribute('src'), /page-8-cart\.webp$/)
+  assert.match(preview().alt, /地图8.*cart路线/)
   atlasPlayer.value.world.fusion.pet = false
   await nextTick()
   assert.match(await routeDetail('pet', true), /路线条件[^\n]*拥有灵宠/)
   route('pet').click()
   await nextTick()
   assert.equal(route('pet').checked, true)
+  assert.match(preview().getAttribute('src'), /page-8-pet\.webp$/)
   assert.equal(plan.querySelector('button[type=submit]').disabled, true, '可预览未解锁路线但不能据此出发')
+  const destination = plan.querySelector('select[name=region]')
+  const selectRegion = async value => {
+    destination.value = String(value)
+    destination.dispatchEvent(new window.Event('change'))
+    await nextTick()
+  }
+  await selectRegion(0)
+  assert.match(preview().getAttribute('src'), /page-0-pet\.webp$/, '换目的地时保留选择，换为当地画页')
+  atlasCatalog.journey.routes.push({ id: 'future', name: '新路线', description: '' })
+  await nextTick()
+  route('future').click()
+  await nextTick()
+  assert.equal(preview(), null, '未知路线不用其他路线的画页')
+  assert.ok(plan.querySelector('button[type=submit]').disabled)
+  atlasCatalog.journey.routes.pop()
+  await selectRegion(8)
   route('cart').click()
   await nextTick()
   assert.deepEqual(commands, [], '查看画页与锁定条件、选择路线都不会发邀请或出发')
@@ -326,4 +348,4 @@ try {
   returnApp.unmount()
   window.close()
 }
-console.log('PASS 地图见闻定位、驿站画页悬停与路线选择、同行资格和仅显式出发')
+console.log('PASS 地图见闻定位、驿站按目的地和路线预览画页、同行资格和仅显式出发')

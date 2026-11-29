@@ -4,6 +4,7 @@ import AbodeGardenPlot from './AbodeGardenPlot.vue'
 import JourneyPage from './JourneyPage.vue'
 import JourneyInvitations from './JourneyInvitations.vue'
 import StationRouteIcon from './StationRouteIcon.vue'
+import { journeyPageArt, journeyPageRoutes } from './journeyPageDisplay'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
@@ -35,6 +36,8 @@ const atlas = computed(() => props.catalog.world.regions.map(map => {
   return { ...map, routes, collected: routes.filter(r => r.page).length }
 }))
 const selectedMap = computed(() => atlas.value.find(map => map.id === region.value))
+const selectedRoute = computed(() => selectedMap.value?.routes.find(option => option.id === route.value))
+const previewArt = computed(() => selectedRoute.value && journeyPageArt(region.value, selectedRoute.value.id))
 const selectedPeer = computed(() => journal.value.partners.find(p => p.id === peer.value))
 const journalEntry = computed(() => selectedMap.value?.routes.find(r => r.id === journalRoute.value || 'mirror:' + r.id === journalRoute.value)
   ?? selectedMap.value?.routes.find(r => r.page) ?? selectedMap.value?.routes[0])
@@ -55,10 +58,7 @@ watch([() => props.initialRegion, () => props.initialRoute, () => props.initialS
   journalRoute.value = target === 'journal' ? route.value : ''
   section.value = target === 'journal' ? '同行手记' : '出游'
 }, { immediate: true })
-const knownRoute = (id: string) => id === 'foot' || id === 'pet' || id === 'cart'
-function pageArt(id: string) {
-  if (selectedMap.value && region.value >= 0 && region.value < 9 && knownRoute(id)) return '/images/cultivation/page-' + region.value + '-' + id + '.webp'
-}
+const knownRoute = (id: string) => journeyPageRoutes.some(key => key === id)
 function requirement(id: string) {
   if (region.value > props.player.realm) return realmName(region.value) ? '需达到' + realmName(region.value) : '目的地境界尚未解锁'
   if (id === 'pet' && !props.player.world.fusion.pet) return '需拥有灵宠'
@@ -75,7 +75,7 @@ function routeDetail(r: typeof atlas.value[number]['routes'][number]) {
   ].filter(Boolean).join('\n')
 }
 const blockedReason = computed(() => {
-  if (!selectedMap.value?.routes.some(r => r.id === route.value)) return '暂无可用路线'
+  if (!selectedRoute.value) return '暂无可用路线'
   if (requirement(route.value)) return requirement(route.value)
   if (peer.value && !selectedPeer.value) return '该搭子已不可邀请，请重新选择同行人'
   if (peer.value && journal.value.outgoing) return '已有一封邀请等待答复'
@@ -128,7 +128,10 @@ function planRoute(id: string) {
     </div>
     <form v-if="section === '出游'" class="travel-plan" aria-label="选择驿站路线" @submit.prevent="depart">
       <div class="destination-scene">
-        <img v-if="selectedMap && region >= 0 && region < 9" :src="'/images/cultivation/map-' + region + '.webp'" width="640" height="640" alt="">
+        <div class="destination-illustration">
+          <img v-if="previewArt" :key="previewArt" :src="previewArt" :alt="routeLabel(region, route) + '旅行画页'" width="840" height="456">
+          <span v-else>暂无路线画页预览</span>
+        </div>
         <label class="destination-picker">目的地
           <select v-model="region" name="region">
             <option v-for="map in atlas" :key="map.id" :value="map.id">{{ map.name }}{{ realmName(map.id) ? ' · ' + realmName(map.id) : '' }}{{ map.id > player.realm ? '（未解锁）' : '' }}</option>
@@ -139,7 +142,7 @@ function planRoute(id: string) {
         <fieldset class="journey-routes" data-hint-group><legend>出游路线</legend>
           <div class="route-picker">
             <label v-for="r in selectedMap?.routes" :key="r.id" class="route-option" :class="{ 'route-selected': route === r.id }"
-              :data-item-name="r.name" :data-item-detail="routeDetail(r)" :data-item-image="pageArt(r.id)" data-dismiss-hint>
+              :data-item-name="r.name" :data-item-detail="routeDetail(r)" data-dismiss-hint>
               <input v-model="route" type="radio" name="route" :value="r.id"
                 :aria-label="r.name" :aria-description="routeDetail(r)">
               <StationRouteIcon :route="r.id" />
@@ -198,9 +201,10 @@ function planRoute(id: string) {
 .station-field { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; margin-block: .75rem; }
 .station-field select { min-width: 0; }
 .travel-plan { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: stretch; gap: clamp(.8rem, 2cqi, 1.4rem); }
-.destination-scene { display: grid; position: relative; overflow: hidden; min-height: clamp(12rem, 34dvh, 21rem); border-radius: .5rem; background: #304c41; }
-.destination-scene > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.destination-scene .destination-picker { position: relative; align-self: end; align-content: end; justify-items: start; gap: .25rem; padding: 2.6rem 1rem .85rem; margin: 0; color: #f5f3dc; font-size: .85rem; background: linear-gradient(transparent, #183a31ed); }
+.destination-scene { align-self: start; min-width: 0; overflow: hidden; border-radius: .5rem; background: #304c41; color: #f5f3dc; }
+.destination-illustration { display: grid; place-items: center; aspect-ratio: 840 / 456; }
+.destination-illustration img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.destination-scene .destination-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .7rem; padding: .45rem .8rem; margin: 0; color: #f5f3dc; font-size: .85rem; border-top: 1px solid #bca675; }
 .destination-picker select { max-width: 100%; color: #fcf7de; background: #244237; border: 1px solid #92a693; font: 600 1.24rem/1.3 var(--cult-display); padding: .35rem .5rem; }
 .destination-picker select option { color: var(--fp-text); background: var(--cult-paper); }
 .travel-options { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .75rem; }
@@ -230,6 +234,5 @@ function planRoute(id: string) {
 }
 @container (max-width: 34rem) {
   .travel-plan { grid-template-columns: minmax(0, 1fr); }
-  .destination-scene { min-height: 7rem; }
 }
 </style>
