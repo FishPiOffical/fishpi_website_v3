@@ -12,7 +12,7 @@ import { formatCultivationQuantity } from './quantity'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
-  stockRealm?: number; pill?: string; grade?: number
+  stockRealm?: number; pill?: string; grade?: number; fromKiln?: boolean
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; trial: []; alchemy: []; 'show-region': [region: number] }>()
 type Stack = CultivationState['inventory'][number]
@@ -79,7 +79,7 @@ const visiblePills = computed(() => pills.value.slice((pillPage.value - 1) * pil
   }))
 const visibleMaterials = computed(() => materials.value.slice((materialPage.value - 1) * materialsPerPage, materialPage.value * materialsPerPage))
 
-const picked = ref<{ key: string; preview: PillInfo }>()
+const picked = ref<{ key: string; preview: PillInfo; fromKiln: boolean }>()
 const notice = ref('')
 watch(shelf, () => { picked.value = undefined; notice.value = '' }, { flush: 'sync' })
 const detail = ref<HTMLElement>()
@@ -99,25 +99,27 @@ watch(current, info => {
     picked.value = undefined
   }
 })
-function pick(stack: Stack) {
+function pick(stack: Stack, fromKiln = false) {
   notice.value = ''
-  picked.value = { key: keyOf(stack), preview: inventoryPill(props.catalog, props.player, stack) }
+  picked.value = { key: keyOf(stack), preview: inventoryPill(props.catalog, props.player, stack), fromKiln }
 }
 async function inspect(stack: Stack) {
-  pick(stack)
+  pick(stack, picked.value?.key === keyOf(stack) && picked.value.fromKiln)
   await nextTick()
   detail.value?.focus({ preventScroll: true })
 }
 // Direct links from the trial or kiln open the specified stack.
-watch([() => props.stockRealm, () => props.pill, () => props.grade], ([realm, pill, grade]) => {
+watch([() => props.stockRealm, () => props.pill, () => props.grade, () => props.fromKiln], ([realm, pill, grade, fromKiln]) => {
+  picked.value = undefined
+  notice.value = ''
   if (realm === undefined) return
   shelf.value = '丹药'
-  if (!includesRealm(realm)) changeFilter(realm)
+  if (fromKiln || !includesRealm(realm)) changeFilter(realm)
   const index = pills.value.findIndex(s => s.realm === realm && s.pill === pill && s.grade === grade)
   const requested = pills.value[index]
-  if (!requested) { picked.value = undefined; notice.value = '这组丹药已不在行囊中。'; return }
+  if (!requested) { notice.value = '这组丹药已不在行囊中。'; return }
   pillPage.value = Math.floor(index / pillsPerPage) + 1
-  pick(requested)
+  pick(requested, fromKiln)
 }, { immediate: true })
 function changeFilter(value: number | 'all') {
   picked.value = undefined
@@ -182,7 +184,10 @@ function confirmUse() {
               <b class="slot-qty">×{{ formatCultivationQuantity(item.quantity) }}</b>
             </div>
             <span class="stock-label"><strong>{{ info.name }}</strong> <small>{{ info.realmLabel }}</small></span>
-            <span class="stock-meta"><small class="grade-pill" :data-grade="item.grade">{{ info.gradeLabel }}</small></span>
+            <span class="stock-meta">
+              <small class="grade-pill" :data-grade="item.grade">{{ info.gradeLabel }}</small>
+              <small v-if="picked?.fromKiln && picked.key === key" class="kiln-seal">刚出炉</small>
+            </span>
           </button>
         </div>
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有丹药。' : '这一境阶没有丹药。' }} <button type="button" @click="emit('alchemy')">去丹房</button></p>
@@ -209,6 +214,7 @@ function confirmUse() {
       tabindex="-1" aria-labelledby="pack-preview-name" aria-describedby="pack-preview-effect">
       <PillIcon :pill="active.pill" :grade="active.grade" />
       <div class="pack-preview-copy"><h3 id="pack-preview-name">{{ current.fullName }}</h3>
+        <p v-if="picked.fromKiln">行囊现存 {{ active.quantity.toLocaleString('zh-CN') }} 枚</p>
         <p id="pack-preview-effect"><strong>{{ guard ? '本关护劫' : '本次服用' }}</strong> {{ current.benefit }} {{ current.reason }}</p>
       </div>
       <div class="pack-actions">
@@ -279,6 +285,14 @@ function confirmUse() {
 }
 .stock-label, .stock-meta { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: .12rem .3rem; }
 .stock-label small { white-space: nowrap; }
+.stock-meta .kiln-seal {
+  padding: .04rem .26rem;
+  border: 1px solid currentColor;
+  border-radius: .15rem;
+  color: var(--cult-cinnabar);
+  background: var(--cult-cinnabar-soft);
+  font-family: var(--cult-display);
+}
 .grade-pill {
   padding: .04rem .38rem;
   border-radius: 999px;

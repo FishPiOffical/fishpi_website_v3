@@ -1,7 +1,14 @@
-import type { CultivationCatalog, CultivationReagent, CultivationReagents, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationInput, CultivationReagent, CultivationReagents, CultivationState } from '@/api/v3-cultivation'
 import type { ItemHintSection } from './itemHint'
 
 export type MaterialKind = 'herb' | 'beast' | 'catalyst' | 'stones' | 'food' | 'legacy' | CultivationReagent
+export type KilnRecipe = Omit<Extract<CultivationInput, { action: 'refine' }>, 'action'>
+export function kilnFormula(catalog: CultivationCatalog, choice: KilnRecipe) {
+  const pill = catalog.pills.find(p => p.id === choice.pill)
+  const variant = choice.recipe ? pill?.variants?.find(v => v.id === choice.recipe) : undefined
+  const formula = choice.recipe ? variant : pill
+  if (pill && formula && catalog.catalysts[choice.grade]) return { pill, formula, variant }
+}
 export const reagentKinds = ['dew', 'grit', 'marrow'] as const
 const reagentTitles = { dew: '灵露', grit: '灵砂', marrow: '兽髓' }
 export function reagentName(catalog: CultivationCatalog, realm: number, kind: CultivationReagent) {

@@ -29,9 +29,11 @@ const player = ref({
     { realm: 1, herb: 0, beast: 27, legacyMain: 5, catalysts: [0,9,0,0] }],
 })
 const writes = [], locked = ref(false)
+const directTarget = ref({}), owner = ref('当前玩家')
 let visits = 0
 const main = document.querySelector('main')
-const app = createApp(() => h(Panel, { catalog, player: player.value, locked: locked.value, onCommand: input => writes.push(input), onTrial: () => visits++ }))
+const app = createApp(() => h(Panel, { key: owner.value, catalog, player: player.value, locked: locked.value,
+  ...directTarget.value, onCommand: input => writes.push(input), onTrial: () => visits++ }))
 app.mount(main)
 const hints = createApp(() => h(Hint, { host: main }))
 hints.mount('aside')
@@ -234,6 +236,41 @@ try {
   const herb = materials().find(el => el.dataset.itemName === '卧云芝')
   assert.match(herb.textContent, /×14\.4K/)
   assert.match(await hintFor(herb), /14,400/)
+
+  // 同名的旧境丹和不同品级共存，最近一炉的成品在第二页以后。
+  player.value.inventory = catalog.realms.flatMap(r => catalog.pills.flatMap(p => grades.map((_, i) => stack(r.id, p.id, i, i + 1))))
+  directTarget.value = { stockRealm: 0, pill: 'mend', grade: 2, fromKiln: true }
+  await nextTick()
+  assert.equal(main.querySelector('.realm-filter input:checked').value, '0')
+  assert.match(main.querySelector('[aria-label="丹药翻页"]').textContent, /第 3 页/)
+  const fresh = () => [...main.querySelectorAll('[data-stock-key]')].filter(el => el.textContent.includes('刚出炉'))
+  assert.deepEqual(fresh(), [pill('0-mend-2')])
+  assert.match(selected().textContent, /养元丹.*炼气阶.*上品.*行囊现存 3 枚/s)
+  assert.equal(writes.length, 2, '查看出炉的丹药只定位实际堆叠')
+  directTarget.value = { stockRealm: 0, pill: 'mend', grade: 2 }
+  await nextTick()
+  assert.deepEqual(fresh(), [], '普通跳转到同一堆叠也没有出炉印记')
+  assert.equal(selected().id, 'cultivation-stock-0-mend-2')
+  directTarget.value = { stockRealm: 1, pill: 'guard', grade: 1, fromKiln: true }
+  await nextTick()
+  assert.deepEqual(fresh(), [pill('1-guard-1')], '换到另一炉品级时仅标出新目标')
+  player.value.inventory.find(s => s.realm === 1 && s.pill === 'guard' && s.grade === 1).quantity = 0
+  await nextTick()
+  assert.deepEqual(fresh(), [])
+  assert.equal(selected(), null)
+  assert.match(main.querySelector('[role=status]').textContent, /已不在行囊/)
+  directTarget.value = { stockRealm: 1, pill: 'guard', grade: 4, fromKiln: true }
+  await nextTick()
+  assert.equal(selected(), null, '缺少实际堆叠时，不能以同丹其他境阶或品级替代')
+  assert.deepEqual(fresh(), [])
+  directTarget.value = { stockRealm: 1, pill: 'mend', grade: 0, fromKiln: true }
+  await nextTick()
+  assert.deepEqual(fresh(), [pill('1-mend-0')])
+  directTarget.value = {}
+  owner.value = '另一位玩家'
+  await nextTick()
+  assert.equal(selected(), null)
+  assert.deepEqual(fresh(), [], '换号后相同的库存也不沿用原玩家的出炉记录')
   assert.equal(writes.length, 2)
 } finally {
   hints.unmount()

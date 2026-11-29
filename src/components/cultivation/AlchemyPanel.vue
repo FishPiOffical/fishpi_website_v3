@@ -7,7 +7,7 @@ import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
 import { cultivationPillSections, cultivationPillName, inventoryPillName } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
-import { materialHintSections, reagentKinds, type MaterialKind } from './materialDescription'
+import { materialHintSections, reagentKinds, type KilnRecipe, type MaterialKind } from './materialDescription'
 import { formatCultivationQuantity } from './quantity'
 
 type Stack = CultivationState['inventory'][number]
@@ -15,7 +15,7 @@ const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
   refined?: Stack | null; refining?: boolean
 }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; artifact: []; 'show-region': [region: number]; 'show-stock': [realm: number, pill: string, grade: number] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; artifact: []; 'show-region': [choice: KilnRecipe]; 'show-stock': [realm: number, pill: string, grade: number] }>()
 const selected = defineModel<string>('pill', { required: true })
 const grade = defineModel<number>('grade', { required: true })
 watch(grade, value => { if (!props.catalog.catalysts[value]) grade.value = 0 }, { immediate: true })
@@ -37,7 +37,7 @@ function chooseFamily(name: string) {
   const first = props.catalog.pills.find(row => familyOf(row.id) === name)
   if (first) selected.value = first.id
 }
-const formulaId = ref('')
+const formulaId = defineModel<string>('formula', { default: '' })
 const variant = computed(() => recipe.value?.variants?.find(row => row.id === formulaId.value))
 const formula = computed(() => variant.value ?? recipe.value)
 watch([selected, () => props.player.realm], () => { formulaId.value = '' }, { flush: 'sync' })
@@ -60,10 +60,13 @@ function stock(n: number) { return supplies.value?.catalysts[n] ?? 0 }
 function supplyHint(kind: MaterialKind, held?: number, grade?: number) {
   return itemHintAttributes(materialHintSections(props.catalog, kind, props.player.realm, grade, held))
 }
+const choice = computed<KilnRecipe | undefined>(() => {
+  if (!recipe.value || (formulaId.value && !variant.value) || !props.catalog.catalysts[grade.value]) return
+  return { realm: props.player.realm, pill: recipe.value.id, grade: grade.value, ...(variant.value ? { recipe: variant.value.id } : {}) }
+})
 function refine() {
-  if (props.locked || props.refining || !cost.value?.affordable || !recipe.value || (formulaId.value && !variant.value)) return
-  emit('command', { action: 'refine', realm: props.player.realm, pill: recipe.value.id, grade: grade.value,
-    ...(variant.value ? { recipe: variant.value.id } : {}) })
+  if (props.locked || props.refining || !cost.value?.affordable || !choice.value) return
+  emit('command', { action: 'refine', ...choice.value })
 }
 </script>
 
@@ -104,11 +107,11 @@ function refine() {
                   <div><small>最近一炉</small><strong>{{ stockName(refined) }} ×{{ refined.quantity }}</strong></div>
                 </div>
               </div>
-              <button v-if="refinedStock" type="button" @click="emit('show-stock', refinedStock.realm, refinedStock.pill, refinedStock.grade)">查看行囊</button>
+              <button v-if="refinedStock" type="button" :disabled="locked" @click="emit('show-stock', refinedStock.realm, refinedStock.pill, refinedStock.grade)">查看行囊</button>
             </div>
           </section>
           <div v-if="recipe && formula" class="recipe-work">
-            <h3>{{ pillName(recipe.id, player.realm) }}</h3>
+            <h3 id="cultivation-kiln-recipe" tabindex="-1">{{ pillName(recipe.id, player.realm) }}</h3>
             <label v-if="recipe.variants?.length" class="formula-pick"><span>配方</span>
               <select v-model="formulaId" aria-label="选择配方"><option value="">原方</option><option v-for="v in recipe.variants" :key="v.id" :value="v.id">{{ v.name }}</option></select>
             </label>
@@ -143,6 +146,7 @@ function refine() {
         <span v-if="cost && realmAt(player.realm)"><MaterialIcon kind="stones" /> 炉费 {{ cost.fee.toLocaleString('zh-CN') }} <small v-if="!cost.affordable">用料未齐</small></span>
         <button type="button" class="cult-primary" :disabled="refining || locked || !cost?.affordable"
           @click="refine">{{ refining ? '正在炼制…' : '开炉炼丹' }}</button>
+        <button v-if="cost && !cost.affordable && choice && region" type="button" @click="emit('show-region', choice)">去{{ region.name }}备料</button>
       </footer>
     </section>
     <section v-else-if="room === 'materials'" class="cult-panel supplies">
@@ -151,7 +155,7 @@ function refine() {
           <h2>同阶药材</h2>
           <p v-if="region">{{ region.source }}</p>
         </div>
-        <button v-if="region" type="button" @click="emit('show-region', region.id)">查看{{ region.name }}掉落</button>
+        <button v-if="region && choice" type="button" @click="emit('show-region', choice)">查看{{ region.name }}掉落</button>
       </div>
       <div v-if="supplies" class="supply-stocks">
         <span class="supply-card" tabindex="0" :data-item-name="realmAt(player.realm)?.herbName" v-bind="supplyHint('herb', supplies.herb)"><MaterialIcon kind="herb" :realm="player.realm" /><div><small>{{ realmAt(player.realm)?.herbName }}</small><b>×{{ formatCultivationQuantity(supplies.herb) }}</b></div></span>

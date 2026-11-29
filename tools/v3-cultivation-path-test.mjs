@@ -101,7 +101,7 @@ const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
     import WorldPanel from '${worldPanel}'
     export default { inheritAttrs: false, props: ['mode', 'initialRegion', 'initialSection', 'initialPath'],
       render() {
-        return this.mode === '宗门' ? h(WorldPanel, { ...this.$attrs, ...this.$props })
+        return this.mode === '宗门' || this.initialSection === 'resources' ? h(WorldPanel, { ...this.$attrs, ...this.$props })
           : h('output', { id: 'map-destination' }, [this.initialRegion, this.initialSection, this.initialPath].join('/'))
       } }
   `),
@@ -664,7 +664,7 @@ try {
   const spiritRecipe = game.catalog.pills.find(p => p.id === 'spirit')
   spiritRecipe.variants = [{ id: 'regional', name: '凝露方', herb: 4, beast: 0, feeUnits: 1, reagents: { dew: 2 } }]
   const localStock = game.state.materials.find(r => r.realm === 1)
-  Object.assign(localStock, { reagents: { dew: 1 }, legacyMain: 100 })
+  Object.assign(localStock, { reagents: { dew: 1 }, legacyMain: 100, catalysts: [4, 2, 0, 0] })
   await click(document.querySelector('.recipe-shelf input[value=spirit]'))
   const formulaSelect = document.querySelector('select[aria-label="选择配方"]')
   assert.equal(formulaSelect.value, '')
@@ -681,7 +681,31 @@ try {
     [{ label: '需要', text: '2' }, { label: '持有', text: '1' }])
   assert.ok(refine().disabled, '旧主材不能代替灵露')
   assert.ok(!document.querySelector('.ingredient-tray [data-item-name="猿髓"]'), '本炉只显示实际耗用的配料')
-  localStock.reagents.dew++
+
+  const alchemyBack = () => inWorkspace('返回丹房')
+  const currentFormula = () => document.querySelector('select[aria-label="选择配方"]')
+  async function visitAlchemyMap(from) {
+    const before = writes.length
+    await click(inWorkspace(from))
+    assert.equal(title(), '大地图')
+    assert.equal(document.querySelector('.region-picker select').value, '1', '备料地图与这炉的筑基境阶一致')
+    assert.equal(inWorkspace('物产').getAttribute('aria-pressed'), 'true')
+    assert.ok(alchemyBack())
+    assert.equal(inWorkspace('返回宗门丹坊'), undefined)
+    assert.equal(writes.length, before, '备料只打开物产，不消耗材料或启动历练')
+  }
+  await chooseCatalyst(1)
+  await visitAlchemyMap('去区域1备料')
+  assert.match(document.querySelector('.map-supply').textContent, /筑基阶.*聚灵丹.*凝露方.*精制.*去历练备料/s)
+  await click(alchemyBack())
+  assert.equal(title(), '丹房')
+  assert.equal(document.activeElement.id, 'cultivation-kiln-recipe', '回丹房后键盘焦点落在原丹方')
+  assert.equal(document.querySelector('.recipe-shelf :checked').value, 'spirit')
+  assert.equal(currentFormula().value, 'regional')
+  assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 1)
+  assert.match(document.querySelector('.cost-shortfall').textContent, /卧云露 1 份/, '回到原炉后重新核对该境地方方的库存')
+  game.state.materials.find(r => r.realm === 1).reagents.dew++
+  await chooseCatalyst(0)
   await nextTick()
   assert.ok(!refine().disabled)
   const tier = game.catalog.realms[1], originalRate = tier.stoneRate, originalStones = game.state.stones
@@ -709,8 +733,54 @@ try {
   await chooseFamily('修为')
   await click(document.querySelector('.recipe-shelf input[value=spirit]'))
   assert.equal(document.querySelector('select[aria-label="选择配方"]').value, '', '换丹后从当前丹方的原方报价开始')
+  await chooseCatalyst(1)
+  await click(inWorkspace('查看药材'))
+  await visitAlchemyMap('查看区域1掉落')
+  assert.match(document.querySelector('.map-supply').textContent, /筑基阶.*聚灵丹.*精制.*用料已齐/s)
+  assert.doesNotMatch(document.querySelector('.map-supply').textContent, /凝露方/)
+  await click(alchemyBack())
+  assert.equal(document.querySelector('.recipe-shelf :checked').value, 'spirit')
+  assert.equal(currentFormula().value, '', '从药材区返回常规方时不会恢复之前的地方方')
+  assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 1)
+  const recipeBeforeReadFailure = currentFormula()
+  recipeBeforeReadFailure.value = 'regional'
+  recipeBeforeReadFailure.dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
+  const beforeReadFailure = writes.length
+  const rereadPlayer = JSON.parse(JSON.stringify(game.state))
+  game.readError = '洞府读取失败'
+  game.state = null
+  await nextTick()
+  assert.equal(recipeBeforeReadFailure.isConnected, false, '读取失败使原丹炉卸载')
+  game.readError = ''
+  game.state = rereadPlayer
+  await nextTick()
+  assert.equal(currentFormula().value, 'regional', '丹房重挂后保留回程手选的凝露方，不恢复出门备料时的原方')
+  assert.equal(writes.length, beforeReadFailure, '重新读到丹炉时不会自动开炉')
+  currentFormula().value = ''
+  currentFormula().dispatchEvent(new window.Event('change', { bubbles: true }))
+  await nextTick()
+  game.refined = null
   await click(refine())
-  assert.deepEqual(writes.at(-1), { action: 'refine', realm: 1, pill: 'spirit', grade: 0 })
+  assert.deepEqual(writes.at(-1), { action: 'refine', realm: 1, pill: 'spirit', grade: 1 })
+  const afterRefine = writes.length
+  game.refined = row('spirit', 2, 1)
+  game.state.inventory = [row('entry', 3, 1), row('spirit', 1, 1), row('spirit', 2, 0), row('qi', 2, 1)]
+  await nextTick()
+  assert.equal(inWorkspace('查看行囊'), undefined, '同药异品、异境或异丹的库存均不对应本炉成品')
+  game.state.inventory.push(row('spirit', 2, 1))
+  await nextTick()
+  await click(inWorkspace('查看行囊'))
+  assert.equal(selectedStock(), '1-spirit-2', '精制药引炼出上品，行囊按实际成丹匹配')
+  const fresh = [...document.querySelectorAll('[data-stock-key]')].filter(el => el.textContent.includes('刚出炉'))
+  assert.deepEqual(fresh.map(el => el.dataset.stockKey), ['1-spirit-2'], '只给回执对应的那一格标记刚出炉')
+  assert.equal(writes.length, afterRefine, '查看成品不重复开炉或服用')
+  await openHome()
+  await click(homeButton('丹房'))
+  assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 1, '看过上品成品后，丹房仍选原来的精制药引')
+  await openHome()
+  await click(homeButton('大地图'))
+  assert.equal(alchemyBack(), undefined, '从洞府自行开地图不继承丹房备料入口')
   await openHome()
   const pack = () => [...document.querySelectorAll('.cult-nav button')].find(b => b.textContent === '行囊')
   await click(pack())
@@ -1015,8 +1085,11 @@ try {
     assert.equal(selectedRealm(), '1', '从缺藏选筑基丹方，当前人物已结丹')
     await click(inWorkspace('去区域1备料'))
     assert.equal(title(), '大地图')
-    assert.equal(document.querySelector('#map-destination').textContent, '1/resources/')
+    assert.equal(document.querySelector('.region-picker select').value, '1')
+    assert.equal(inWorkspace('物产').getAttribute('aria-pressed'), 'true')
+    assert.match(document.querySelector('.map-supply').textContent, /筑基阶.*沧浪凝珠丹/s)
     assert.ok(guildBack(), '只有宗门丹坊的备料行程带有返回入口')
+    assert.equal(alchemyBack(), undefined, '宗门物产不出现个人丹房的返回按钮')
   }
 
   game.owner = 'guild-A'
@@ -1079,9 +1152,47 @@ try {
   assert.ok(found, '读取失败重挂载后，首个含目标的快照应恢复藏阁')
   assert.match(found.textContent, /沧浪凝珠丹.*筑基阶/s)
   assert.equal(writes.length, beforeGuildTrips + 1, '读失败后恢复收藏不需要再炼一次')
+
+  function alchemist() {
+    const account = player()
+    account.realm = 1
+    account.materials.push({ ...account.materials[0], realm: 1, catalysts: [1, 1, 0, 0], reagents: { dew: 0 } })
+    return account
+  }
+  async function startRegionalTrip() {
+    await click(homeButton('丹房'))
+    await chooseFamily('修为')
+    await click(document.querySelector('.recipe-shelf input[value=spirit]'))
+    const formula = currentFormula()
+    formula.value = 'regional'
+    formula.dispatchEvent(new window.Event('change', { bubbles: true }))
+    await chooseCatalyst(1)
+    await visitAlchemyMap('去区域1备料')
+  }
+  game.owner = '炼丹甲'
+  game.state = alchemist()
+  await nextTick()
+  const beforeTravel = writes.length
+  await startRegionalTrip()
+  game.state.realm = 2
+  await nextTick()
+  assert.equal(alchemyBack(), undefined, '在地图期间升境，原境的炉不能悄悄改成新境丹方')
+  await openHome()
+  game.state = alchemist()
+  await startRegionalTrip()
+  game.owner = '炼丹乙'
+  game.state = alchemist()
+  await nextTick()
+  await click(homeButton('大地图'))
+  assert.equal(alchemyBack(), undefined, '换号后相同境阶也不能接着上一人的炉备料')
+  await openHome()
+  await click(homeButton('丹房'))
+  assert.equal(document.querySelector('.recipe-shelf :checked').value, 'qi')
+  assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 0)
+  assert.equal(writes.length, beforeTravel)
 } finally {
   app.unmount()
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口与返回、丹房和渡劫、宗门选方物产往返、焦点导航及飞升历程')
+console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口与返回、丹方备料往返与成丹入囊、渡劫、宗门选方物产往返、焦点导航及飞升历程')

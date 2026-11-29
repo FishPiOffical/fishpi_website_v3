@@ -15,6 +15,7 @@ import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
 import type { CultivationArtifact, CultivationDrawGear, CultivationInput, CultivationMark } from '@/api/v3-cultivation'
 import type { GuildRecipe } from '@/components/cultivation/GuildPanel.vue'
+import { kilnFormula, type KilnRecipe } from '@/components/cultivation/materialDescription'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import type { BattleSlot, EquipmentArea, ForgeTask } from '@/components/cultivation/gearDetails'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
@@ -207,8 +208,17 @@ const mapPreview = ref<number>()
 const mapPath = ref<EncounterPath>()
 const stationRegion = ref<number>()
 const stationRoute = ref<string>()
-const alchemyPill = ref('qi'), alchemyGrade = ref(0)
-const stockRealm = ref<number>()
+const alchemyPill = ref('qi'), alchemyGrade = ref(0), alchemyFormula = ref('')
+const stockTarget = shallowRef<{ realm: number; pill: string; grade: number; fromKiln: boolean }>()
+const kilnTrip = shallowRef<KilnRecipe & { owner: string }>()
+const currentKilnRecipe = computed(() => {
+  const choice = kilnTrip.value
+  if (choice && choice.owner === game.owner && choice.realm === game.state?.realm
+    && game.catalog && kilnFormula(game.catalog, choice)) return choice
+})
+watch(currentKilnRecipe, choice => {
+  if (!choice && game.state && game.catalog) kilnTrip.value = undefined
+})
 const guildRecipe = shallowRef<GuildRecipe & { guildId: string; owner: string }>()
 const currentGuildRecipe = computed(() => {
   const recipe = guildRecipe.value, player = game.state
@@ -221,6 +231,7 @@ watch(currentGuildRecipe, target => {
   if (!target && game.state && game.catalog) guildRecipe.value = undefined
 })
 function openMap(region: number, path?: EncounterPath, section?: 'boss' | 'explore' | 'resources') {
+  kilnTrip.value = undefined
   guildRecipe.value = undefined
   mapSection.value = section
   practiceVisit.value = undefined
@@ -234,9 +245,20 @@ function gatherForGuild(region: number, theme: number) {
   openMap(region, undefined, 'resources')
   guildRecipe.value = { owner: game.owner, guildId: guild.id, theme, realm: region }
 }
-function returnToGuild() {
-  if (!currentGuildRecipe.value) return
-  tab.value = '宗门'
+function gatherForKiln(choice: KilnRecipe) {
+  if (choice.realm !== game.state?.realm || !game.catalog || !kilnFormula(game.catalog, choice)) return
+  openMap(choice.realm, undefined, 'resources')
+  kilnTrip.value = { ...choice, owner: game.owner }
+}
+function returnFromGathering() {
+  if (currentKilnRecipe.value) {
+    alchemyPill.value = currentKilnRecipe.value.pill
+    alchemyGrade.value = currentKilnRecipe.value.grade
+    alchemyFormula.value = currentKilnRecipe.value.recipe ?? ''
+    tab.value = '丹房'
+    void focusPanel('cultivation-kiln-recipe')
+  } else if (currentGuildRecipe.value) tab.value = '宗门'
+  else return
   autoRefresh()
 }
 function worldCommand(input: CultivationInput) {
@@ -265,6 +287,7 @@ function routeTarget() {
   const query = route?.query
   practiceVisit.value = undefined
   if ((query?.practice === 'boss' || query?.practice === 'encounter') && typeof query.petId === 'string' && query.petId) {
+    kilnTrip.value = undefined
     guildRecipe.value = undefined
     mapPreview.value = undefined
     mapSection.value = undefined
@@ -288,11 +311,9 @@ async function focusPanel(id: string) {
   target?.focus({ preventScroll:true })
   target?.scrollIntoView?.({ block:'center' })
 }
-function openStock(pill: string, grade: number, realm = game.state?.realm) {
+function openStock(pill: string, grade: number, realm = game.state?.realm, fromKiln = false) {
   if (realm === undefined) return
-  stockRealm.value = realm
-  alchemyPill.value = pill
-  alchemyGrade.value = grade
+  stockTarget.value = { realm, pill, grade, fromKiln }
   tab.value = '行囊'
   void focusPanel('cultivation-stock-' + realm + '-' + pill + '-' + grade)
 }
@@ -410,6 +431,8 @@ function realmPercent(xp: number, threshold: number) {
 }
 watch(() => game.owner, () => {
   readOnReconnect = false
+  kilnTrip.value = undefined
+  stockTarget.value = undefined
   guildRecipe.value = undefined
   mapPreview.value = undefined
   mapPath.value = undefined
@@ -419,6 +442,7 @@ watch(() => game.owner, () => {
   gardenRegion.value = undefined
   alchemyPill.value = 'qi'
   alchemyGrade.value = 0
+  alchemyFormula.value = ''
   goHome()
   mapSection.value = undefined
   routeTarget()
@@ -426,8 +450,10 @@ watch(() => game.owner, () => {
 }, { flush: 'post' })
 watch(() => route?.fullPath, routeTarget)
 watch(tab, name => {
+  if (name !== '大地图') kilnTrip.value = undefined
+  if (name !== '丹房') alchemyFormula.value = ''
   if (name !== '宗门' && name !== '大地图') guildRecipe.value = undefined
-  if (name !== '行囊') stockRealm.value = undefined
+  if (name !== '行囊') stockTarget.value = undefined
   if (name !== '山海驿站') { stationRegion.value = undefined; stationRoute.value = undefined; stationSection.value = undefined }
   if (name !== '大地图') { mapPreview.value = undefined; mapPath.value = undefined; mapSection.value = undefined; practiceVisit.value = undefined }
   if (name !== '洞府') homeTool.value = undefined
@@ -542,7 +568,7 @@ onBeforeUnmount(() => {
         <template v-if="workspace">
           <header class="workspace-head">
             <button v-if="previousWorkshop && (tab === '炼器坊' || workspace === '洞府神器')" class="workshop-back" type="button" @click="backToWorkshop">返回{{ previousWorkshop }}</button>
-            <button v-if="tab === '大地图' && currentGuildRecipe && !quickPage" class="workshop-back" type="button" @click="returnToGuild">返回宗门丹坊</button>
+            <button v-if="tab === '大地图' && (currentGuildRecipe || currentKilnRecipe) && !quickPage" class="workshop-back" type="button" @click="returnFromGathering">{{ currentKilnRecipe ? '返回丹房' : '返回宗门丹坊' }}</button>
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ quickPage ? '奇遇画页' : workspace }}</h2>
             <div v-if="workspace === '洞府神器'" ref="workspaceTabsHost" class="workspace-tabs-host"></div>
             <small v-else-if="!quickPage" class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
@@ -607,19 +633,19 @@ onBeforeUnmount(() => {
               </section>
             </template>
             <InventoryPanel v-else-if="tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked"
-              :stock-realm="stockRealm" :pill="alchemyPill" :grade="alchemyGrade" @command="game.submit"
+              :stock-realm="stockTarget?.realm" :pill="stockTarget?.pill" :grade="stockTarget?.grade" :from-kiln="stockTarget?.fromKiln" @command="game.submit"
               @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="tab = '丹房'" @show-region="r => openMap(r, undefined, 'resources')" />
-            <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade"
+            <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade" v-model:formula="alchemyFormula"
               @artifact="openArtifact('bottle')"
-              :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r)"
-              :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="r => openMap(r, undefined, 'resources')" />
+              :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r, true)"
+              :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="gatherForKiln" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
               :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
               :initial-forge-task="equipment.forgeTask" :forged-item="game.forgedItem"
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
-              :guild-recipe="currentGuildRecipe" @show-region="gatherForGuild"
+              :guild-recipe="currentGuildRecipe" :kiln-recipe="currentKilnRecipe" @show-region="gatherForGuild"
               @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="worldCommand" />
           </div>

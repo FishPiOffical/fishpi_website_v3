@@ -10,7 +10,8 @@ import MaterialIcon from './MaterialIcon.vue'
 import RegionLoot from './RegionLoot.vue'
 import RegionDrops from './RegionDrops.vue'
 import { monsterDropDescription } from './monsterDrops'
-import { craftMaterialCost, materialDescription } from './materialDescription'
+import { craftMaterialCost, kilnFormula, materialDescription, type KilnRecipe } from './materialDescription'
+import { cultivationPillName } from './inventoryPill'
 import { battleCompanion } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
@@ -24,6 +25,7 @@ const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
   practiceVisit?: PetPracticeVisit
   guildRecipe?: GuildRecipe
+  kilnRecipe?: KilnRecipe
   initialRegion?: number; initialPath?: EncounterPath; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
 const emit = defineEmits<{
@@ -59,7 +61,15 @@ const canFeedBoss = computed(() => !!battleCompanion(props.player))
 const itemName = (id: string) => props.catalog.gear.items.find(i => i.id === id)?.name
 const destination = ref(props.catalog.world.regions.find(r => r.id === props.initialRegion)?.id ?? world.value.region)
 const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id === destination.value))
-const guildSupplies = computed(() => {
+const mapSupplies = computed(() => {
+  const batch = props.kilnRecipe
+  if (batch && batch.realm === destination.value) {
+    const selected = kilnFormula(props.catalog, batch)
+    if (!selected) return
+    const cost = craftMaterialCost(props.catalog, props.player, batch.realm, selected.formula)
+    const recipe = [cultivationPillName(props.catalog, batch.pill, batch.realm), selected.variant?.name, props.catalog.catalysts[batch.grade]].filter(Boolean).join(' · ')
+    return { recipe, realm: cost.tier?.name, ready: cost.affordable && (cost.stock?.catalysts[batch.grade] ?? 0) > 0, owned: false }
+  }
   const target = props.guildRecipe
   if (!target || target.realm !== destination.value) return
   const theme = props.catalog.world.themes.find(t => t.id === target.theme)
@@ -304,10 +314,10 @@ function enterRegion() {
         </div>
         <template v-if="section === 'resources'">
           <h2>{{ previewRegion?.name }}物产</h2>
-          <div v-if="guildSupplies" class="guild-supply">
-            <span>{{ guildSupplies.realm }}阶 · {{ guildSupplies.recipe }}</span>
-            <small v-if="guildSupplies.owned">藏阁已收录</small>
-            <small v-else-if="guildSupplies.ready">用料已齐</small>
+          <div v-if="mapSupplies" class="map-supply">
+            <span>{{ mapSupplies.realm }}阶 · {{ mapSupplies.recipe }}</span>
+            <small v-if="mapSupplies.owned">藏阁已收录</small>
+            <small v-else-if="mapSupplies.ready">用料已齐</small>
             <button v-else type="button" @click="openRoute">去历练备料</button>
           </div>
           <RegionDrops :catalog="catalog" :region-id="destination" />
@@ -441,9 +451,9 @@ function enterRegion() {
 </template>
 <style scoped>
 .world-workspace { container-type: inline-size; }
-.guild-supply { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding-block: .28rem; border-block-end: 1px solid var(--cult-line); }
-.guild-supply span { margin-inline-end: auto; color: var(--cult-ink); font-family: var(--cult-display); }
-.guild-supply small { color: var(--cult-jade); }
+.map-supply { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding-block: .28rem; border-block-end: 1px solid var(--cult-line); }
+.map-supply span { margin-inline-end: auto; color: var(--cult-ink); font-family: var(--cult-display); }
+.map-supply small { color: var(--cult-jade); }
 .atlas-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; padding-bottom: .55rem; }
 .realm-strip {
   display: flex;
