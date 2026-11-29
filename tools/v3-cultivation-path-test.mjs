@@ -743,7 +743,36 @@ try {
   await click(action('奇遇手记'))
   assert.match(dialog().textContent, /青竹谷奇遇手记/)
   assert.equal(dialog().querySelector('#cultivation-pet-journal').open, true)
-  await click(action('返回洞府事务'))
+  const oldTrail = { path: 'scent', title: '竹风捎来的气味', story: '竹桥下初遇白露',
+    at: start - 86400000, companion: { id: 'first', name: '白露', species: 'momota' } }
+  game.state.world.groveJournal = [oldTrail]
+  await nextTick()
+  const groveGroup = dialog().querySelector('.journal-region')
+  groveGroup.open = true
+  const readTrail = groveGroup.querySelector('button[aria-label="翻开画页 · 竹风捎来的气味"]')
+  await click(readTrail.querySelector('img'))
+  const folio = () => dialog().querySelector('.encounter-folio')
+  assert.equal(document.activeElement, folio().querySelector('h3'))
+  assert.match(folio().textContent, /竹桥下初遇白露.*白露.*摸摸獭/s)
+  assert.doesNotMatch(folio().textContent, /圆栗/)
+  assert.equal(folio().querySelector('.folio-art').getAttribute('src'), '/images/cultivation/encounter-0-scent.webp')
+  document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await nextTick()
+  await nextTick()
+  assert.equal(folio(), null)
+  assert.equal(document.activeElement, readTrail, '返回后仍能从同一张图卡继续浏览')
+  assert.equal(groveGroup.open, true)
+  await click(readTrail)
+  game.state.world.groveJournal = []
+  await nextTick()
+  await nextTick()
+  assert.equal(folio(), null, '收录记录失效时立即收起旧的历史画页')
+  const missing = groveGroup.querySelector('[aria-label^="查看携宠路线"]')
+  await click(missing)
+  assert.equal(dialog().querySelector('#map-destination').textContent, '0/explore/scent')
+  assert.equal(writes.length, beforeAffairs + 2, '翻画、返回和定位缺页均不提交历练')
+  await openHome()
+  await enterAffairs()
   const companion = () => dialog().querySelector('[aria-label="洞府灵宠"]')
   game.state.world.companion = { id: 'other-pet', name: '小井', species: 'future-species' }
   await nextTick()

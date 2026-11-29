@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import type { EncounterPath } from '@/components/cultivation/encounterPages'
 import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import RegionExplore from './RegionExplore.vue'
 import CultivationLook from './CultivationLook.vue'
@@ -21,9 +22,12 @@ import { formatDateTime } from '@/utils/time'
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
   practiceVisit?: PetPracticeVisit
-  initialRegion?: number; initialPath?: 'footprints' | 'scent'; initialSection?: 'explore' | 'boss' | 'resources'
+  initialRegion?: number; initialPath?: EncounterPath; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string] }>()
+const emit = defineEmits<{
+  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]
+  'read-encounter': [region: number, path: EncounterPath, trigger: HTMLButtonElement]
+}>()
 const world = computed(() => props.player.world)
 const playerLook = computed(() => playerLookFromGear(props.player.gear))
 const playerDye = computed(() => dyeColor(props.catalog, outfitDye(props.catalog, wornOutfit(playerLook.value), props.player.gear.equipped.dye)))
@@ -249,7 +253,8 @@ function enterRegion() {
         <div v-show="section === 'explore'">
           <button v-if="catalog.artifacts && player.artifacts && destination <= player.realm" class="station-link" type="button" @click="emit('artifact', destination)">山海留影镜 · 指定奇遇 ›</button>
           <RegionExplore ref="exploreForm" v-if="previewRegion" :area="previewRegion" :player="player" :locked="locked" :specialties="catalog.petSpecialties"
-            :initial-path="initialRegion === destination ? initialPath : undefined" @command="emit('command', $event)" />
+            :initial-path="initialRegion === destination ? initialPath : undefined" @command="emit('command', $event)"
+            @read-encounter="(region, path, trigger) => emit('read-encounter', region, path, trigger)" />
           <template v-if="visitMatches && destination === world.region">
             <p v-if="practiceVisit?.source === 'encounter' && world.daily.explore >= catalog.world.limits.explore">今日奇遇奖励已领满，明天的有奖奇遇可以继续练习。</p>
             <button v-if="practiceVisit?.source === 'boss' && boss" type="button" @click="openBoss">查看{{ boss.name }}</button>

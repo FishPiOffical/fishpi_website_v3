@@ -77,6 +77,7 @@ const catalog = {
 const trip = ref(undefined), hunting = ref(false), realm = ref(0)
 const practiceVisit = ref(), initialSection = ref()
 const actor = ref('A'), mounted = ref(true), locked = ref(false), writes = []
+const readings = []
 const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, fusion: {}, collection: [], recent: [] })
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
@@ -84,6 +85,7 @@ const app = createApp({ render: () => mounted.value ? h(WorldPanel, {
   key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
   player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value, relic: 'wood-seal' } } },
   onCommand(input) { locked.value = true; writes.push(input) },
+  onReadEncounter(region, path, trigger) { readings.push({ region, path, trigger }) },
 }) : null })
 app.component('RouterLink', { setup(_, { slots }) { return () => h('a', {}, slots.default?.()) } })
 app.mount('#app')
@@ -320,6 +322,22 @@ try {
   assert.equal(writes.length, beforeRoute, '选择路线只显示选项，确认出发才开始后台历练')
   const depart = () => document.querySelector('.cult-choices').closest('form').querySelector('[type=submit]')
   assert.equal(depart().disabled, true, '旧服务无历练能力时不可发新命令')
+  const readButtons = () => [...document.querySelectorAll('.explore-route button')]
+  assert.equal(readButtons().length, 0, '未知收录状态不能打开画页')
+  const guidePage = { region: 1, path: 'scent', title: '松烟里的干草香', story: '旧宠领着你穿过山雾。', at: 1,
+    companion: { id: '12', name: '旧宠', species: 'momota' } }
+  world.value.encounterJournal = [guidePage]
+  await nextTick()
+  const [guideButton] = readButtons()
+  assert.equal(readButtons().length, 1)
+  assert.ok(document.querySelector('input[value=scent]').disabled)
+  assert.equal(guideButton.type, 'button')
+  guideButton.click()
+  assert.deepEqual(readings.pop(), { region: 1, path: 'scent', trigger: guideButton }, '手边没有灵宠也可翻阅旧宠的画页')
+  assert.ok(document.querySelector('input[value=footprints]').checked, '看携宠画页不切换独行选项')
+  await choose(8)
+  assert.equal(readButtons().length, 0, '切换预览不沿用上一张地图的收录')
+  await choose(1)
   const pet = { id: '65', name: '阿团', species: 'yubingmiao' }
   const boss = { target: 'elite', name: '云顶金猿', generation: 14, hp: 960, maxHp: 960,
     x: 3, y: 1, autoBattle: false, hits: 0, counters: 0, charge: 0 }
@@ -331,6 +349,14 @@ try {
   await nextTick()
   assert.equal(supplies(), undefined, '旧服务未提供补给保护时不展示未生效的选项')
   document.querySelector('input[value=footprints]').click(); await nextTick()
+  world.value.encounterJournal.push({ region: 1, path: 'footprints', title: '雾梯上的鹿蹄', story: '你独自上山。', at: 2, companion: null })
+  await nextTick()
+  const both = readButtons()
+  assert.deepEqual(both.map(b => b.getAttribute('aria-label')), ['翻开雾梯上的鹿蹄画页', '翻开松烟里的干草香画页'])
+  for (const button of both) button.click()
+  assert.deepEqual(readings.map(({ region, path }) => [region, path]), [[1, 'footprints'], [1, 'scent']])
+  assert.ok(document.querySelector('input[value=footprints]').checked)
+  assert.equal(writes.length, beforeRoute, '换宠后翻两张画页均不提交表单或移动')
   depart().click(); await nextTick()
   assert.deepEqual(writes.at(-1), { action: 'hunt', active: true, region: 1, path: 'footprints' }, '旧服务沿用原命令')
   locked.value = false

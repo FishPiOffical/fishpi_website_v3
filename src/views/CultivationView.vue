@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { siteDialogCountKey } from '@/composables/useDialog'
 import MaterialIcon from '@/components/cultivation/MaterialIcon.vue'
@@ -8,6 +8,7 @@ import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vu
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
 import CultivationJournal from '@/components/cultivation/CultivationJournal.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
+import { encounterPageArt, encounterPagesForRegion, type EncounterPath } from '@/components/cultivation/encounterPages'
 import InventoryPanel from '@/components/cultivation/InventoryPanel.vue'
 import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
@@ -125,6 +126,22 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const workspaceBody = ref<HTMLElement | null>(null)
 const workspaceHeading = ref<HTMLElement | null>(null)
 const workspaceTabsHost = ref<HTMLElement | null>(null)
+const quickPage = shallowRef<{ region: number; path: EncounterPath; trigger: HTMLElement; backLabel: string }>()
+function openEncounter(region: number, path: EncounterPath, trigger: HTMLElement) {
+  if (!game.state || !encounterPageArt(region, path)
+    || !encounterPagesForRegion(game.state.world, region)?.some(page => page.path === path)) return
+  quickPage.value = { region, path, trigger, backLabel: tab.value === '大地图' ? '返回历练' : '返回奇遇手记' }
+}
+async function closeEncounter() {
+  const page = quickPage.value
+  if (!page) return
+  quickPage.value = undefined
+  await nextTick()
+  if (quickPage.value || !dialog.value?.open) return
+  if (workspaceBody.value?.contains(page.trigger)) page.trigger.focus({ preventScroll: true })
+  else workspaceHeading.value?.focus({ preventScroll: true })
+}
+watch([workspace, () => game.owner, () => !!game.state], () => { quickPage.value = undefined }, { flush: 'sync' })
 const mapSection = ref<'boss' | 'explore' | 'resources'>()
 const gardenRegion = ref<number>()
 const stationSection = ref<'journal'>()
@@ -182,12 +199,12 @@ watch([dialog, workspace, interrupted], ([el, active, blocked], previous) => {
 const route = inject(routeLocationKey, null)
 const practiceVisit = ref<PetPracticeVisit>()
 const mapPreview = ref<number>()
-const mapPath = ref<'footprints' | 'scent'>()
+const mapPath = ref<EncounterPath>()
 const stationRegion = ref<number>()
 const stationRoute = ref<string>()
 const alchemyPill = ref('qi'), alchemyGrade = ref(0)
 const stockRealm = ref<number>()
-function openMap(region: number, path?: 'footprints' | 'scent', section?: 'boss' | 'explore' | 'resources') {
+function openMap(region: number, path?: EncounterPath, section?: 'boss' | 'explore' | 'resources') {
   mapSection.value = section
   practiceVisit.value = undefined
   mapPreview.value = region
@@ -205,7 +222,7 @@ function openTrip(region: number | undefined, path: string, collected = false) {
   tab.value = '山海驿站'
 }
 const collectionActions = {
-  'show-region': (region: number, path?: 'footprints' | 'scent') => openMap(region, path, path ? 'explore' : 'resources'),
+  'show-region': (region: number, path?: EncounterPath) => openMap(region, path, path ? 'explore' : 'resources'),
   'show-trip': openTrip,
   'show-garden': showGarden,
 }
@@ -414,17 +431,20 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
         </nav>
         <CultivationFeedback v-if="!workspace" class="abode-feedback" @refresh="refresh" />
       </div>
-      <dialog ref="dialog" class="cult-workspace" :class="{ 'artifact-workspace': workspace === '洞府神器' }" aria-labelledby="cult-workspace-title" @cancel.prevent="goHome">
+      <dialog ref="dialog" class="cult-workspace" :class="{ 'artifact-workspace': workspace === '洞府神器' }" aria-labelledby="cult-workspace-title" @cancel.prevent="quickPage ? closeEncounter() : goHome()">
         <template v-if="workspace">
           <header class="workspace-head">
             <button v-if="previousWorkshop && (tab === '炼器坊' || workspace === '洞府神器')" class="workshop-back" type="button" @click="backToWorkshop">返回{{ previousWorkshop }}</button>
-            <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ workspace }}</h2>
+            <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ quickPage ? '奇遇画页' : workspace }}</h2>
             <div v-if="workspace === '洞府神器'" ref="workspaceTabsHost" class="workspace-tabs-host"></div>
-            <small v-else class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
+            <small v-else-if="!quickPage" class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
           <CultivationFeedback v-if="workspace !== '洞府神器'" @refresh="refresh" />
-          <div ref="workspaceBody" class="workspace-body" :key="game.owner">
+          <div v-if="quickPage" class="workspace-body">
+            <CultivationAtlas :catalog="game.catalog" :player="game.state" :direct-page="quickPage" @back="closeEncounter" />
+          </div>
+          <div v-show="!quickPage" ref="workspaceBody" class="workspace-body" :key="game.owner">
             <template v-if="tab === '洞府'">
               <div v-if="journalSection" class="affairs-back">
                 <button type="button" @click="openHomeTool('修行手记', 'journal-link-' + journalSection)">返回修行手记</button>
@@ -442,7 +462,8 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
                 @command="game.submit" @station="openTrip" @garden="openHomeTool('洞府灵圃', 'cultivation-garden')"
                 @companion="openHomeTool('洞府灵宠', 'cultivation-pet-journal')" />
               <template v-else-if="homeTool === '洞府灵宠'">
-                <GroveCompanion v-if="game.state.world.groveJournal !== undefined" :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm" @visit="openMap" />
+                <GroveCompanion v-if="game.state.world.groveJournal !== undefined" :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm"
+                  @visit="(r, path) => openMap(r, path, path ? 'explore' : undefined)" @read-encounter="openEncounter" />
                 <p v-else>当前服务未提供洞府灵宠手记。</p>
               </template>
               <JourneyPanel v-else-if="homeTool === '洞府灵圃'" :initial-region="gardenRegion" garden @show-region="r => openMap(r, undefined, 'resources')" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
@@ -473,11 +494,11 @@ onBeforeUnmount(() => { mounted.value = false; clearTimeout(timer); document.rem
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
-              @artifact="r => openArtifact('mirror', r)"
+              @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="game.submit" />
           </div>
           <CultivationFeedback v-if="workspace === '洞府神器'" @refresh="refresh" />
-          <CultivationItemHint v-if="!interrupted" :key="game.owner + '/' + workspace" :host="workspaceBody" />
+          <CultivationItemHint v-if="!interrupted && !quickPage" :key="game.owner + '/' + workspace" :host="workspaceBody" />
         </template>
       </dialog>
     </template>

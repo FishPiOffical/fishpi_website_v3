@@ -32,8 +32,10 @@ const pages = regions.flatMap(({ id }) => ['footprints', 'scent'].map(path => ({
 })))
 const world = ref({ region: 0, companion: null, groveJournal: [], encounterJournal: [] })
 const visits = []
+const books = []
 const app = createApp({ render: () => h(GroveCompanion, {
-  catalog: catalog.value, realm: 0, world: world.value, onVisit: region => visits.push(region),
+  catalog: catalog.value, realm: 0, world: world.value, onVisit: (...target) => visits.push(target),
+  onReadEncounter: (...target) => books.push(target),
 }) })
 app.component('RouterLink', { setup: (_, { slots }) => () => h('a', slots.default?.()) })
 app.mount('#app')
@@ -49,7 +51,11 @@ try {
 
   world.value.encounterJournal = pages.slice(0, -1)
   await nextTick()
-  assert.ok(rows().some(text => text.includes('旧灵宠') && text.includes('旧见闻0scent')))
+  const firstPetCard = document.querySelector('[aria-label="翻开画页 · 初访0scent"]')
+  assert.ok(firstPetCard.textContent.includes('旧灵宠'))
+  firstPetCard.querySelector('img').click()
+  assert.deepEqual(books[0].slice(0,2), [0, 'scent'])
+  assert.equal(books[0][2], firstPetCard, '从缩略图点击也返回所属按钮')
   filter()
   await nextTick()
   assert.equal(summaries().length, 1)
@@ -58,7 +64,7 @@ try {
   assert.match(rows()[0], /气味8.*携宠.*未收录/)
   assert.deepEqual(visits, [])
   document.querySelector('details details button').click()
-  assert.deepEqual(visits, [8])
+  assert.deepEqual(visits, [[8, 'scent']])
   assert.equal(world.value.region, 0)
   assert.equal(world.value.encounterJournal.length, 17)
   world.value.encounterJournal = pages
@@ -72,7 +78,7 @@ try {
   world.value = { region: legacyRegion, companion: null, groveJournal: [grovePage] }
   await nextTick()
   assert.equal(summaries().length, 1)
-  assert.ok(rows().some(text => text.includes('旧见闻0scent')))
+  assert.ok(document.querySelector('[aria-label="翻开画页 · 初访0scent"]'))
   assert.ok(!document.body.textContent.includes('地图8'))
 
   // 同一次滚动升级可能先读到旧目录，再读到含九图收藏的本人状态。
@@ -80,7 +86,7 @@ try {
   world.value.encounterJournal = [pages[1], pages[17]]
   await nextTick()
   assert.equal(summaries().length, 2)
-  assert.ok(rows().some(text => text.includes('旧见闻8scent')))
+  assert.ok(document.querySelector('[aria-label="翻开画页 · 初访8scent"]'))
   assert.ok(!rows().some(text => text.includes('足迹8')))
 } finally {
   app.unmount()

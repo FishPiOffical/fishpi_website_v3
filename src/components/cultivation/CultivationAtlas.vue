@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 import { petSpeciesChoices } from '@/components/pets/species'
+import { encounterPageArt, encounterPagesForRegion, type EncounterPath } from '@/components/cultivation/encounterPages'
 import { formatDateTime, timeISO } from '@/utils/time'
 import { journeyPageArt, journeyPageDisplay, journeyPageRoutes } from './journeyPageDisplay'
 import StationRouteIcon from './StationRouteIcon.vue'
 
-const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; current?: boolean }>()
+type Folio = { region: number; path: EncounterPath }
+const props = defineProps<{
+  catalog: CultivationCatalog; player: CultivationState; current?: boolean
+  directPage?: Folio & { backLabel: string }
+}>()
 const emit = defineEmits<{
-  'show-region': [region: number, path?: 'footprints' | 'scent']
+  'show-region': [region: number, path?: EncounterPath]
   'show-trip': [region: number, route: string, collected?: boolean]
   'show-garden': [region: number]
+  back: []
 }>()
 const selected = ref(props.player.world.region)
-const mapId = computed(() => props.current ? props.player.world.region : selected.value)
+const mapId = computed(() => props.directPage?.region ?? (props.current ? props.player.world.region : selected.value))
 const region = computed(() => props.catalog.world.regions.find(r => r.id === mapId.value))
 const hasMapArt = computed(() => !!region.value && Number.isInteger(mapId.value) && mapId.value >= 0 && mapId.value < 9)
 const realm = computed(() => props.catalog.realms.find(r => r.id === mapId.value)?.name)
@@ -24,8 +30,7 @@ type CollectionItem = {
 }
 const paths = ['footprints', 'scent'] as const
 const groveTitles = { footprints: '竹泥里的足印', scent: '竹风捎来的气味' }
-type Trail = typeof paths[number]
-const artDescriptions: Record<Trail, string>[] = [
+const artDescriptions: Record<EncounterPath, string>[] = [
   { footprints: '修士俯身查看竹林湿泥里的足印。', scent: '灵宠循着竹风中的气味引路，修士跟在后面。' },
   { footprints: '半月形鹿蹄印沿着石梯拐进山雾。', scent: '灵宠领路来到歪松旁，树后是角挂草绳的云纹鹿。' },
   { footprints: '热风吹开浮灰，灰坡上显出赤羽鸮两翼扫过的浅沟。', scent: '灵宠循着焦花香找到背阴岩，岩下是赤羽鸮的歇脚处。' },
@@ -36,26 +41,23 @@ const artDescriptions: Record<Trail, string>[] = [
   { footprints: '霜翎鹤的三趾印穿过雪阶，阶上的铜钉仍闪着电光。', scent: '灵宠沿雨后的石栏找到铜柱，霜翎鹤正甩去翅上的冰珠。' },
   { footprints: '古阙门前，两道石兽磨出的深辙绕过翻起的地砖。', scent: '石隙里探出金穗，灵宠跟随低头的守阙石兽走过半扇门。' },
 ]
-const encounterPages = computed(() => props.player.world.encounterJournal?.filter(p => p.region === mapId.value)
-  ?? (mapId.value === 0 ? props.player.world.groveJournal : undefined))
-const reading = ref<{ region: number; path: Trail }>()
+const encounterPages = computed(() => encounterPagesForRegion(props.player.world, mapId.value))
+const reading = ref<Folio>()
 const openPage = computed(() => {
-  const selection = reading.value
+  const selection = props.directPage ?? reading.value
   return selection?.region === mapId.value && hasMapArt.value
     ? encounterPages.value?.find(page => page.path === selection.path) : undefined
 })
 const companionSpecies = computed(() => petSpeciesChoices.find(species => species.id === openPage.value?.companion?.species))
 const atlas = ref<HTMLElement>()
 const pageTitle = ref<HTMLElement>()
-function picture(id: number, path: Trail, thumbnail = false) {
-  return '/images/cultivation/encounter-' + id + '-' + path + (thumbnail ? '-thumb' : '') + '.webp'
-}
-async function readPage(path: Trail) {
+async function readPage(path: EncounterPath) {
   reading.value = { region: mapId.value, path }
   await nextTick()
   pageTitle.value?.focus()
 }
 async function closePage() {
+  if (props.directPage) { emit('back'); return }
   const selection = reading.value
   reading.value = undefined
   await nextTick()
@@ -69,7 +71,18 @@ function escapePage(event: KeyboardEvent) {
   event.stopPropagation()
   void closePage()
 }
-watch(openPage, page => { if (!page) reading.value = undefined }, { flush: 'sync' })
+onMounted(() => {
+  if (props.directPage) {
+    if (openPage.value) pageTitle.value?.focus({ preventScroll: true })
+    else emit('back')
+  }
+})
+watch(openPage, page => {
+  if (!page) {
+    if (props.directPage) emit('back')
+    else reading.value = undefined
+  }
+}, { flush: 'sync' })
 const encounters = computed<CollectionItem[]>(() => {
   const id = mapId.value, pages = encounterPages.value
   if (!pages) return []
@@ -85,7 +98,7 @@ const encounters = computed<CollectionItem[]>(() => {
           ? '首次遇到该路线的有奖奇遇时收录。' : '首次遇见就会收录，当天奇遇奖励领满也能补页。']
     const illustrated = hasMapArt.value && !!page
     return [{ key: path, name, icon: path === 'footprints' ? 'foot' : 'pet',
-      art: illustrated ? picture(id, path, true) : undefined, collected: !!page,
+      art: illustrated ? encounterPageArt(id, path, true) : undefined, collected: !!page,
       status: page ? '已收录' : '未收录', detail: detail.filter(Boolean).join('\n'),
       action: illustrated ? '翻开画页' : '查看' + mode + '路线',
       visit: illustrated ? () => readPage(path) : () => emit('show-region', id, path) }]
@@ -142,21 +155,21 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <section ref="atlas" class="cult-panel region-atlas" :aria-label="current ? '当前地图收藏' : '九境见闻'" @keydown.esc="escapePage">
+  <section v-if="!directPage || openPage" ref="atlas" class="cult-panel region-atlas" :aria-label="directPage ? '奇遇画页' : current ? '当前地图收藏' : '九境见闻'" @keydown.esc="escapePage">
     <header class="atlas-header">
       <img v-if="hasMapArt" class="atlas-medallion" :src="'/images/cultivation/map-' + mapId + '.webp'" alt="" width="48" height="48">
       <div class="atlas-heading">
-        <small>{{ current ? '当前地图收藏' : '九境见闻' }}<template v-if="!current && region"> · {{ realm }}{{ realm ? ' · ' : '' }}{{ mapId > player.realm ? '未解锁' : '已解锁' }}</template></small>
+        <small>{{ directPage ? '历练奇遇' : current ? '当前地图收藏' : '九境见闻' }}<template v-if="!current && !directPage && region"> · {{ realm }}{{ realm ? ' · ' : '' }}{{ mapId > player.realm ? '未解锁' : '已解锁' }}</template></small>
         <h2>{{ region?.name ?? '地图资料未知' }}</h2>
       </div>
-      <button v-if="openPage" type="button" class="folio-back" @click="closePage">返回收藏</button>
+      <button v-if="openPage" type="button" class="folio-back" @click="closePage">{{ directPage?.backLabel ?? '返回收藏' }}</button>
       <strong v-else-if="region" class="atlas-count">{{ summary }}</strong>
-      <label v-if="!current">收藏地图<select id="cultivation-collection-region" v-model="selected">
+      <label v-if="!current && !directPage">收藏地图<select id="cultivation-collection-region" v-model="selected">
         <option v-for="area in catalog.world.regions" :key="area.id" :value="area.id">{{ area.name }}</option>
       </select></label>
     </header>
     <figure v-if="openPage && region" class="encounter-folio">
-      <img class="folio-art" :src="picture(mapId, openPage.path)" :alt="artDescriptions[mapId]?.[openPage.path]" width="1536" height="1024">
+      <img class="folio-art" :src="encounterPageArt(mapId, openPage.path)" :alt="artDescriptions[mapId]?.[openPage.path]" width="1536" height="1024">
       <figcaption>
         <h3 ref="pageTitle" tabindex="-1">{{ openPage.title }}</h3>
         <p class="folio-story">{{ openPage.story }}</p>
@@ -172,7 +185,7 @@ const summary = computed(() => {
             <dd><time v-if="openPage.at" :datetime="timeISO(openPage.at)">{{ formatDateTime(openPage.at) }}</time><template v-else>时间未记录</template></dd>
           </div>
         </dl>
-        <button type="button" @click="emit('show-region', mapId, openPage.path)">查看{{ openPage.path === 'footprints' ? '独行' : '携宠' }}路线</button>
+        <button v-if="!directPage" type="button" @click="emit('show-region', mapId, openPage.path)">查看{{ openPage.path === 'footprints' ? '独行' : '携宠' }}路线</button>
       </figcaption>
     </figure>
     <div v-else-if="region" class="atlas-shelves" :class="{ 'illustrated-shelves': encounters.some(item => item.art) }">
