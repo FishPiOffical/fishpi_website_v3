@@ -13,6 +13,9 @@ globalThis.innerHeight = 240
 const { createApp, h, nextTick, ref, shallowRef } = await import('vue')
 const path = new URL('../src/components/cultivation/CultivationItemHint.vue', import.meta.url).pathname
 const Hint = (await import(await moduleFrom(path))).default
+const { gearHint } = await import(await moduleFrom('src/components/cultivation/gearDetails.ts', {
+  './materialDescription': await moduleFrom('src/components/cultivation/materialDescription.ts'),
+}))
 const dialog = document.querySelector('dialog')
 const host = shallowRef(dialog.querySelector('section')), owner = ref('甲')
 const writes = []
@@ -108,6 +111,26 @@ try {
   first.radio.removeAttribute('data-item-sections')
   await flush()
   assert.match(tip().querySelector('.hint-detail').textContent, /极品 · 1%/, '纯文本提示仍可用')
+  const sword = { id: 'sword', name: '青竹飞剑', source: 'craft', slot: 'weapon', description: '增加出招伤害' }
+  const gearCatalog = { realms: [{ id: 0, name: '炼气' }], gear: { items: [sword] } }
+  first.radio.parentElement.dataset.itemName = sword.name
+  for (const grade of [2, 3, undefined]) {
+    const attrs = gearHint(gearCatalog, { gear: {} }, sword, { realm: 0, grade })
+    for (const [attribute, value] of Object.entries(attrs)) first.radio.setAttribute(attribute, value)
+    await flush()
+    const title = tip().querySelector('.hint-name')
+    assert.equal(title.textContent, sword.name)
+    assert.match(tip().textContent, /炼气阶/)
+    if (grade === undefined) {
+      assert.equal(tip().querySelector('.hint-label[data-grade]'), null, '旧武器缺品质时不能沿用上一把的品级')
+    } else {
+      const badge = title.nextElementSibling
+      assert.ok(badge?.matches('.hint-label[data-grade]'))
+      assert.equal(badge.dataset.grade, String(grade))
+      assert.equal(badge.textContent, grades[grade])
+      assert.equal(tip().textContent.split(grades[grade]).length - 1, 1)
+    }
+  }
   first.radio.parentElement.remove()
   await flush()
   hidden()

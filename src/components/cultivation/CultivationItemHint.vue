@@ -5,11 +5,12 @@ import { readItemHintSections, type ItemHintSection } from './itemHint'
 const props = defineProps<{ host: HTMLElement | null }>()
 const card = ref<HTMLElement | null>(null)
 const info = ref<{ name: string; detail: string; sections?: ItemHintSection[]; image?: string } | null>(null)
-const gearSummary = computed(() => {
+const summary = computed(() => {
   const first = info.value?.sections?.[0]
-  return first?.layout === 'gear-summary' ? first : undefined
+  return first?.layout === 'item-summary' ? first : undefined
 })
-const sections = computed(() => gearSummary.value ? info.value?.sections?.slice(1) : info.value?.sections)
+const identity = computed(() => summary.value?.rows[0])
+const sections = computed(() => summary.value ? info.value?.sections?.slice(1) : info.value?.sections)
 
 function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
   let anchor: HTMLElement | null = null
@@ -146,16 +147,14 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
 </script>
 
 <template>
-  <div ref="card" v-show="info" popover="hint" role="tooltip" class="cult-item-hint" :class="{ 'grouped-hint': info?.sections, 'gear-hint': gearSummary }">
+  <div ref="card" v-show="info" popover="hint" role="tooltip" class="cult-item-hint" :class="{ 'grouped-hint': info?.sections, 'summary-hint': summary }">
     <template v-if="info">
-      <div v-if="gearSummary" class="gear-summary">
-        <div class="gear-heading"><strong class="hint-name">{{ info.name }}</strong>
-          <span v-if="gearSummary.rows[0]?.label" class="hint-label" :data-grade="gearSummary.rows[0].grade">{{ gearSummary.rows[0].label }}</span>
-        </div>
-        <small class="gear-type">{{ gearSummary.rows[0]?.text }}</small>
-        <p v-for="row in gearSummary.rows.slice(1)" :key="row.text" class="gear-stat">{{ row.text }}</p>
+      <div class="hint-heading">
+        <strong class="hint-name" :data-grade="identity?.label ? identity.grade : undefined">{{ info.name }}</strong>
+        <span v-if="identity?.label" class="hint-label" :data-grade="identity.grade">{{ identity.label }}</span>
       </div>
-      <strong v-else class="hint-name">{{ info.name }}</strong>
+      <small v-if="identity?.text" class="hint-type">{{ identity.text }}</small>
+      <p v-for="row in summary?.rows.slice(1)" :key="row.text" class="hint-stat">{{ row.text }}</p>
       <img v-if="info.image" :src="info.image" alt="" width="320" height="160">
       <div v-if="sections" class="hint-groups">
         <div v-for="section in sections" :key="section.title" class="hint-section">
@@ -179,7 +178,8 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
   background: #20382f; color: #faf6e9; box-shadow: 0 .3rem 1.2rem #14291e38;
   text-align: left; font: 400 .9rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere;
 }
-.cult-item-hint .hint-name { display: block; color: #f3dc9a; font: 650 1.02rem/1.45 var(--cult-display, serif); }
+.hint-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; }
+.hint-name { color: var(--hint-grade-color, #f3dc9a); font: 650 1.02rem/1.45 var(--cult-display, serif); }
 .cult-item-hint img { display: block; width: min(16rem, 100%); height: auto; aspect-ratio: 2; object-fit: cover; margin-block: .35rem; border-radius: .25rem; }
 .hint-detail { display: block; margin-top: .2rem; white-space: pre-line; }
 .grouped-hint { max-width: min(24rem, calc(100vw - 1rem)); }
@@ -188,21 +188,21 @@ watch([() => props.host, card], ([host, box], _, cleanup) => {
 .hint-row { display: flex; align-items: baseline; gap: .5rem; }
 .hint-row + .hint-row { margin-top: .17rem; }
 .hint-value { min-width: 0; white-space: pre-line; }
-.hint-label { flex: none; color: #e1e7da; font-size: .8rem; }
+.hint-label { flex: none; color: var(--hint-grade-color, #e1e7da); font-size: .8rem; }
 .hint-label[data-grade] { padding: 0 .35rem; border: 1px solid currentColor; border-radius: .26rem; font-weight: 650; line-height: 1.35; }
-.hint-label[data-grade="0"] { color: #cbd9e8; }
-.hint-label[data-grade="1"] { color: #92e5bc; }
-.hint-label[data-grade="2"] { color: #ddbafa; }
-.hint-label[data-grade="3"] { color: #ffce77; }
-.hint-label[data-grade="4"] { color: #ffb0a6; border-color: #efc27d; }
-.gear-hint { max-width:min(22rem,calc(100vw - 1rem)); padding:.72rem .9rem; }
-.gear-heading { display:flex; align-items:center; gap:.5rem; }
-.gear-type { display:block; margin-top:.08rem; color:#c0d2bd; font-size:.8rem; }
-.gear-stat { margin:.45rem 0 0; color:#fff9e6; font-weight:650; }
-.gear-hint .hint-groups:not(:empty) { border-top:1px solid #b5c6ab42; margin-top:.5rem; padding-top:.45rem; }
-.gear-hint .hint-section { border:0; margin:0; padding:0; }
-.gear-hint .hint-section + .hint-section { margin-top:.4rem; }
-.gear-hint .hint-row { display:block; }
-.gear-hint .hint-label:not([data-grade]) { color:#eff3df; font-weight:650; margin-inline-end:.45rem; }
-.gear-hint .hint-section-title { margin:0; font-weight:400; }
+[data-grade="0"] { --hint-grade-color: #cbd9e8; }
+[data-grade="1"] { --hint-grade-color: #92e5bc; }
+[data-grade="2"] { --hint-grade-color: #ddbafa; }
+[data-grade="3"] { --hint-grade-color: #ffce77; }
+[data-grade="4"] { --hint-grade-color: #ffb0a6; }
+.hint-label[data-grade="4"] { border-color: #efc27d; }
+.summary-hint { max-width:min(22rem,calc(100vw - 1rem)); padding:.72rem .9rem; }
+.hint-type { display:block; margin-top:.08rem; color:#c0d2bd; font-size:.8rem; }
+.hint-stat { margin:.45rem 0 0; color:#fff9e6; font-weight:650; white-space:pre-line; }
+.summary-hint .hint-groups:not(:empty) { border-top:1px solid #b5c6ab42; margin-top:.5rem; padding-top:.45rem; }
+.summary-hint .hint-section { border:0; margin:0; padding:0; }
+.summary-hint .hint-section + .hint-section { margin-top:.4rem; }
+.summary-hint .hint-row { display:block; }
+.summary-hint .hint-label:not([data-grade]) { color:#eff3df; font-weight:650; margin-inline-end:.45rem; }
+.summary-hint .hint-section-title { margin:0; font-weight:400; }
 </style>

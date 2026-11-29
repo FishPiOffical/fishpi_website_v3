@@ -59,7 +59,7 @@ export function gearHint(catalog: CultivationCatalog, player: CultivationState, 
   const identity = [tier && (piece ? tier + '阶' : tier + '可用'), slot,
     item.discipline && pathName(item.discipline, item.oath || ''),
     piece && !piece.affix && item.rolls?.length ? (piece.affix === '' ? '无词条' : '词条未记录') : ''].filter(Boolean).join(' · ')
-  const attributes: ItemHintSection = { layout: 'gear-summary', title: '主属性', rows: [{ text: identity, grade: piece?.grade,
+  const attributes: ItemHintSection = { layout: 'item-summary', title: '主属性', rows: [{ text: identity, grade: piece?.grade,
     label: piece?.grade !== undefined ? qualityNames[piece.grade] : undefined }] }
   groups.push(attributes)
   const { primary, technique } = gearEffects(catalog, item, piece)

@@ -59,7 +59,10 @@ watch(materialPages, count => { materialPage.value = Math.max(1, Math.min(materi
 const visiblePills = computed(() => pills.value.slice((pillPage.value - 1) * pillsPerPage, pillPage.value * pillsPerPage)
   .map(item => {
     const info = inventoryPill(props.catalog, props.player, item)
-    const hint = info.benefit || [info.gradeEffect, info.reason].filter(Boolean).join('\n')
+    const effect = info.benefit || [info.gradeEffect, info.reason].filter(Boolean).join('\n')
+    const hint = itemHintAttributes([{ layout: 'item-summary', title: '药效', rows: [
+      { text: info.realmLabel, label: info.gradeLabel, grade: item.grade }, { text: effect },
+    ] }], effect)
     return { item, info, key: keyOf(item), hint }
   }))
 const visibleMaterials = computed(() => materials.value.slice((materialPage.value - 1) * materialsPerPage, materialPage.value * materialsPerPage))
@@ -152,8 +155,8 @@ function confirmUse() {
         <header><h2 id="cultivation-inventory" tabindex="-1">丹药</h2><small>{{ pills.length }} 组</small></header>
         <div v-if="pills.length" class="pack-pills" data-hint-group>
           <button v-for="{ item, key, info, hint } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
-            :data-stock-key="key" :data-item-name="info.fullName"
-            :aria-description="hint" data-dismiss-hint
+            :data-stock-key="key" :data-item-name="info.name"
+            v-bind="hint" data-dismiss-hint
             :aria-pressed="key === picked?.key" @click="inspect(item)">
             <PillIcon :pill="item.pill" :grade="item.grade" />
             <span class="stock-label"><strong>{{ info.name }}</strong> <small>{{ info.realmLabel }}</small></span>

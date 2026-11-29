@@ -1,13 +1,13 @@
 export interface ItemHintSection {
   title: string
-  layout?: 'gear-summary'
+  layout?: 'item-summary'
   rows: { text: string; label?: string; grade?: number }[]
 }
 
-export function itemHintAttributes(sections: ItemHintSection[]) {
+export function itemHintAttributes(sections: ItemHintSection[], description?: string) {
   const groups = sections.filter(section => section.rows.length)
   return {
-    'aria-description': groups.map(({ title, rows }) => [
+    'aria-description': description ?? groups.map(({ title, rows }) => [
       title,
       ...rows.map(row => row.label ? row.label + ' · ' + row.text : row.text),
     ].join('\n')).join('\n'),
