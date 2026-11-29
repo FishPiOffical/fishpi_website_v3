@@ -62,10 +62,12 @@ const panel = (await import(await equipmentPanelModule(api))).default
 const pinia = createPinia(), game = useCultivationStore(pinia)
 await game.load()
 const destination = shallowRef({ area: 'forge' })
+const equipmentPanel = shallowRef(null)
+const pieceGatherings = []
 const visit = (area, initialItem, initialMark) => { destination.value = { area, initialItem, initialMark } }
-const app = createApp({ render: () => game.catalog && game.state ? h(panel, { ...destination.value, key: destination.value.area,
+const app = createApp({ render: () => game.catalog && game.state ? h(panel, { ...destination.value, ref: equipmentPanel, key: destination.value.area,
   catalog: game.catalog, player: game.state, locked: game.busy || !!game.pending || game.loading,
-  forgedItem: game.forgedItem, onCommand: game.submit, onNavigate: visit }) : null })
+  forgedItem: game.forgedItem, onCommand: game.submit, onNavigate: visit, onGatherPiece: target => pieceGatherings.push(target) }) : null })
 app.use(pinia)
 app.component('RouterLink', { render: () => null })
 app.mount('#app')
@@ -480,6 +482,104 @@ async function strictForgeReceipt() {
   noSubstitute()
 }
 
+async function gatherForOwnedPieces() {
+  const old = { id: sword.id, realm: 0 }
+  const second = { id: sword.id, instanceId: 'spare-sword', realm: 0, grade: 2, power: 13, affix: 'guard' }
+  player.gear.owned = [old, second]
+  player.gear.equipped.weapon = player.gear.equippedInstances.weapon = sword.id
+  player.realm = 1; player.stones = 800
+  player.materials = [0,1].map(realm => ({ realm, herb: 0, beast: 0, legacyMain: 0, reagents: { grit: 0, marrow: 0 } }))
+  catalog.world.regions = [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }]
+  await game.load({ refreshCatalog: true })
+  async function openTarget(task, piece, identity, slot, mark, pieceRealm) {
+    destination.value = { area: 'forge', initialForgeTask: task, initialItem: piece, initialIdentity: identity,
+      initialSlot: slot, initialMark: mark, initialPieceRealm: pieceRealm }
+    await nextTick()
+  }
+  const writesBefore = writes.length
+  await openTarget('reforge', second.instanceId, 'instance', '')
+  await click(button('去云栖山备料'))
+  assert.deepEqual(pieceGatherings.at(-1), { task: 'reforge', item: sword.id, piece: second.instanceId, identity: 'instance', pieceRealm: 0, realm: 1, slot: '' })
+  visit('gear'); await nextTick()
+  player.materials[1].herb = 12; player.materials[1].beast = 8
+  await game.load()
+  await openTarget('reforge', second.instanceId, 'instance', '')
+  assert.equal(document.getElementById('cultivation-forge-piece').textContent, sword.name)
+  assert.equal(button('去云栖山备料'), undefined)
+  assert.equal(writes.length, writesBefore)
+  await pressTwice('重铸筑基阶青竹飞剑', { action:'gear-reforge', item:second.instanceId, realm:1 })
+  second.realm = 1; await save()
+  assert.equal(button('去云栖山备料'), undefined, '最高境阶没有下一档可备料')
+
+  await openTarget('engrave', second.instanceId, 'instance', 'weapon', 'edge')
+  await click(button('去青竹谷备料'))
+  assert.deepEqual(pieceGatherings.at(-1), { task: 'engrave', item: sword.id, piece: second.instanceId, identity:'instance', pieceRealm: 1, realm: 0, slot: 'weapon', mark:'edge' })
+  const originalMark = catalog.gear.marks[0]
+  const fallbackMark = { ...originalMark, id: 'guard', name: '替代器纹' }
+  for (const marks of [[fallbackMark], []]) {
+    catalog.gear.marks = marks
+    await game.load({ refreshCatalog: true }); await nextTick()
+    assert.match(document.querySelector('[data-area=forge]').textContent, /原器纹的配方已不可用/)
+    assert.equal(button('去青竹谷备料'), undefined, '缺原配方不能改看同槽的替代器纹')
+    assert.equal(button('消耗材料刻纹'), undefined)
+    assert.equal(button('镌刻器纹').getAttribute('aria-selected'), 'true')
+  }
+  catalog.gear.marks = [fallbackMark, originalMark]
+  visit('gear'); await nextTick()
+  Object.assign(player.materials[0].reagents, { grit: 2, marrow: 1 })
+  await game.load({ refreshCatalog: true })
+  await openTarget('engrave', second.instanceId, 'instance', 'weapon', 'edge')
+  assert.match(document.querySelector('.engraving h4').textContent, /破锋/)
+  assert.equal(button('去青竹谷备料'), undefined)
+  await pressTwice('消耗材料刻纹', { action:'gear-engrave', item:second.instanceId, mark:'edge' })
+  second.mark = 'edge'
+  await save()
+  assert.equal(button('消耗材料刻纹'), undefined)
+  assert.equal(button('去青竹谷备料'), undefined)
+
+  player.materials[1].herb = 0; await game.load()
+  await openTarget('reforge', sword.id, 'legacy', 'weapon')
+  await click(button('去云栖山备料'))
+  assert.equal(pieceGatherings.at(-1).identity, 'legacy')
+  assert.equal(pieceGatherings.at(-1).piece, sword.id)
+  await openTarget('reforge', sword.id, 'instance', 'weapon')
+  assert.equal(document.getElementById('cultivation-forge-piece'), null, '旧档同名同键不能顶替显式实例')
+  assert.equal(button('去云栖山备料'), undefined)
+  player.gear.owned = [{ ...old, instanceId: sword.id }, second]; await game.load()
+  await openTarget('reforge', sword.id, 'legacy', 'weapon')
+  assert.equal(document.getElementById('cultivation-forge-piece'), null, '显式首件也不能顶替已消失的旧档成品')
+  assert.equal(button('重铸筑基阶青竹飞剑'), undefined)
+  assert.equal(writes.length, writesBefore + 2, '只有本人确认的重铸、刻纹各发送一次')
+
+  // 地图离开时还是筑基阶，回到工坊的 GET 才看到另一窗口已经重铸到了结丹。
+  catalog.realms.push({ ...catalog.realms[1], id: 2, name:'结丹' }, { ...catalog.realms[1], id: 3, name:'元婴' })
+  player.realm = 3; player.stones = 3200
+  player.materials.push(...[2,3].map(realm => ({ realm, herb:12, beast:8, legacyMain:0 })))
+  await game.load({ refreshCatalog: true })
+  await openTarget('reforge', second.instanceId, 'instance', 'weapon', undefined, 1)
+  const oldUpgrade = button('重铸结丹阶青竹飞剑')
+  assert.ok(oldUpgrade && !oldUpgrade.disabled)
+  second.realm = 2
+  await game.load({ background:true }); await nextTick()
+  await click(oldUpgrade)
+  assert.equal(writes.length, writesBefore + 2)
+  assert.equal(equipmentPanel.value.getSelection().pieceRealm, 1)
+  assert.equal(button('重铸元婴阶青竹飞剑'), undefined)
+  assert.match(document.querySelector('.bench-controls [role=status]').textContent, /备料时为筑基阶.*现为结丹阶/)
+  await click(button('镌刻器纹'))
+  assert.equal(equipmentPanel.value.getSelection().pieceRealm, undefined, '切换工序清除原阶确认，成品仍保留')
+  assert.match(document.querySelector('.chosen-heading').textContent, /结丹阶/)
+  visit('gear'); await nextTick()
+  await openTarget('reforge', second.instanceId, 'instance', 'weapon', undefined, 1)
+  await click(button('查看下一阶重铸'))
+  assert.equal(writes.length, writesBefore + 2, '查看下一阶只是重算用料')
+  assert.equal(equipmentPanel.value.getSelection().pieceRealm, 2)
+  await pressTwice('重铸元婴阶青竹飞剑', { action:'gear-reforge', item:second.instanceId, realm:3 })
+  second.realm = 3; await save()
+  assert.match(document.querySelector('.bench-controls [role=status]').textContent, /现为元婴阶/)
+  assert.equal(writes.length, writesBefore + 3)
+}
+
 try {
   assert.ok(tile(sword.name))
   checkBlueprintHint(tile(sword.name))
@@ -630,8 +730,9 @@ try {
   await independentPieces()
   await otherSparReports()
   await strictForgeReceipt()
+  await gatherForOwnedPieces()
 } finally {
   app.unmount()
   delete globalThis.equipmentFixture
 }
-console.log('PASS 炼器与装配、图纸与成品词条分区、永久定修立道、精修同键核对、同名装备实例、出炉回执与跨境用料')
+console.log('PASS 炼器与装配、图纸与成品词条、定修立道与精修、同名实例与出炉回执、重铸和刻纹备料、回坊跨阶重读')

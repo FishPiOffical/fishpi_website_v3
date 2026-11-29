@@ -8,19 +8,20 @@ import CultivationPathPanel from './CultivationPathPanel.vue'
 import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames } from './pathDetails'
 import SparPanel from './SparPanel.vue'
 import PetSparPanel from './PetSparPanel.vue'
-import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, slotNames, type BattleSlot, type EquipmentArea, type ForgeTask } from './gearDetails'
+import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, gearMarkCost, slotNames, type BattleSlot, type EquipmentArea, type ForgeTask, type GearGatheringPiece } from './gearDetails'
 import WorkshopTabs from './WorkshopTabs.vue'
-import { craftMaterialCost } from './materialDescription'
 import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 
 const props = defineProps<{
   area: EquipmentArea; catalog: CultivationCatalog; player: CultivationState; locked: boolean
   initialItem?: string; initialMark?: CultivationMark; initialSlot?: BattleSlot | ''; initialForgeRealm?: number; initialForgeTask?: ForgeTask; forgedItem?: string
+  initialIdentity?: GearGatheringPiece['identity']; initialPieceRealm?: number
 }>()
 const emit = defineEmits<{
   command: [input: CultivationInput]
   gather: [item: string, realm: number]
+  'gather-piece': [target: GearGatheringPiece]
   draw: [id: CultivationDrawGear]
   navigate: [area: EquipmentArea, item?: string, mark?: CultivationMark, slot?: BattleSlot]
 }>()
@@ -34,9 +35,12 @@ const sparNames = { gear: '装备试打', pet: '灵宠试打', path: '路线试�
 const sparView = ref<'gear' | 'pet' | 'path'>('gear')
 const showOtherPaths = ref(false)
 const pieceId = ref('')
-const matchPieceBy = ref<'instance' | 'legacy'>()
+const matchPieceBy = ref<GearGatheringPiece['identity']>()
+const requestedMark = ref<CultivationMark>()
+const reforgeFromRealm = ref<number>()
 const forgeTask = ref<ForgeTask>('craft')
-const forgeTasks = computed<ForgeTask[]>(() => props.catalog.gear.marks?.length ? ['craft', 'reforge', 'engrave'] : ['craft', 'reforge'])
+const forgeTasks = computed<ForgeTask[]>(() => props.catalog.gear.marks?.length || requestedMark.value
+  ? ['craft', 'reforge', 'engrave'] : ['craft', 'reforge'])
 const forgeNames = { craft: '打造新器', reforge: '重铸升阶', engrave: '镌刻器纹' }
 const forgeShelves = { craft: '炼器图谱', reforge: '我的成品', engrave: '可配器纹的装备' }
 const taskHeader = ref<HTMLElement | null>(null)
@@ -106,22 +110,43 @@ const forgedAffix = computed(() => selected.value?.affixes?.find(a => a.id === o
 const commandItem = computed(() => missingPiece.value ? '' : owned.value?.instanceId || selected.value?.id || '')
 const allowed = computed(() => !!selected.value && pathAllows(selected.value, props.player.path))
 const attuned = computed(() => (gear.value.activeInstance || gear.value.active) === commandItem.value)
-const markRecipe = computed(() => props.catalog.gear.marks?.find(row => row.slot === selected.value?.slot))
-const markCost = computed(() => markRecipe.value && craftMaterialCost(props.catalog, props.player, markRecipe.value.realm,
-  { herb: 0, beast: 0, feeUnits: 0, reagents: markRecipe.value.cost }))
+const markRecipe = computed(() => props.catalog.gear.marks?.find(row => row.slot === selected.value?.slot
+  && (!requestedMark.value || row.id === requestedMark.value)))
+const markCost = computed(() => markRecipe.value && gearMarkCost(props.catalog, props.player, markRecipe.value))
+const markRegion = computed(() => props.catalog.world.regions.find(r => r.id === markRecipe.value?.realm))
+const missingMark = computed(() => !!requestedMark.value && !props.catalog.gear.marks?.some(m => m.id === requestedMark.value))
 const isWorn = computed(() => !!selected.value && wornPieceId.value === commandItem.value && !!owned.value)
 const singleCrafted = computed(() => blueprint.value && !!pieces.value.length && !selected.value?.rolls?.length)
-const forgeable = computed(() => props.area === 'forge' && forgeTask.value !== 'engrave' && !missingPiece.value && !singleCrafted.value && !!selected.value && (owned.value || selected.value.source === 'craft'))
+const reforgeChanged = computed(() => forgeTask.value === 'reforge' && reforgeFromRealm.value !== undefined
+  && !!owned.value && reforgeFromRealm.value !== owned.value.realm)
+const forgeable = computed(() => props.area === 'forge' && forgeTask.value !== 'engrave' && !missingPiece.value && !reforgeChanged.value && !singleCrafted.value && !!selected.value && (owned.value || selected.value.source === 'craft'))
 const targetRealm = computed(() => owned.value ? owned.value.realm + 1 : selected.value?.forgeRealm ?? forgeRealm.value)
 const targetTier = computed(() => tierName(targetRealm.value))
 const forgeRegion = computed(() => props.catalog.world.regions.find(r => r.id === targetRealm.value))
 const cost = computed(() => forgeable.value && targetTier.value ? gearForgeCost(props.catalog, props.player, targetRealm.value) : undefined)
 const atForge = computed(() => allowed.value && forgeable.value && !!targetTier.value && targetRealm.value <= props.player.realm
   && !!selected.value && targetRealm.value >= selected.value.minRealm)
+const pieceGathering = computed<GearGatheringPiece | undefined>(() => {
+  const piece = owned.value
+  if (props.area !== 'forge' || !piece || !allowed.value) return
+  const identity: GearGatheringPiece['identity'] = piece.instanceId ? 'instance' : 'legacy'
+  const target = { item: piece.id, piece: piece.instanceId || piece.id, identity, pieceRealm: piece.realm, slot: rackSlot.value }
+  if (forgeTask.value === 'reforge' && atForge.value && forgeRegion.value && cost.value && !cost.value.affordable) {
+    return { ...target, task: 'reforge', realm: targetRealm.value }
+  }
+  const mark = markRecipe.value, materials = markCost.value
+  if (forgeTask.value === 'engrave' && !piece.mark && mark && mark.realm <= props.player.realm
+    && markRegion.value && materials?.tier && materials.stock && !materials.affordable) {
+    return { ...target, task: 'engrave', realm: mark.realm, mark: mark.id }
+  }
+})
 function getSelection() {
   return {
     item: props.area === 'wardrobe' ? wardrobe.value?.getSelection() : props.area === 'spar' ? props.initialItem : (missingPiece.value ? pieceId.value : commandItem.value) || undefined,
-    mark: props.initialMark, slot: rackSlot.value, forgeRealm: forgeRealm.value, forgeTask: props.area === 'forge' ? forgeTask.value : undefined,
+    identity: props.area === 'forge' && !blueprint.value ? matchPieceBy.value : undefined,
+    pieceRealm: reforgeFromRealm.value,
+    mark: props.area === 'forge' && forgeTask.value === 'engrave' ? requestedMark.value ?? markRecipe.value?.id : props.initialMark,
+    slot: rackSlot.value, forgeRealm: forgeRealm.value, forgeTask: props.area === 'forge' ? forgeTask.value : undefined,
   }
 }
 defineExpose({ getSelection })
@@ -133,7 +158,10 @@ const rackItems = computed(() => items.value.map(i => {
   return { item: i, grade: piece?.grade, levels: props.area === 'gear' ? pieceLevels(piece) : [], hint: gearHint(props.catalog, props.player, i, piece),
     status: blueprint.value ? (tierName(i.minRealm) ? tierName(i.minRealm) + '解锁' : '图纸') : worn ? '已装备' : held(i.id) ? '已拥有' : i.source === 'points' ? i.price.toLocaleString('zh-CN') + ' 积分' : '未持有' }
 }))
-function resetPreview() { pieceId.value = ''; matchPieceBy.value = undefined; selectedId.value = ''; quote.value = null; previewTrigger = null }
+function resetPreview() {
+  pieceId.value = ''; matchPieceBy.value = undefined; requestedMark.value = undefined; reforgeFromRealm.value = undefined
+  selectedId.value = ''; quote.value = null; previewTrigger = null
+}
 function preferredItem(slot: BattleSlot) {
   return items.value.find(i => i.id === gear.value.equipped[slot]) ?? items.value.find(i => i.slot === slot && held(i.id))
     ?? items.value.find(i => i.slot === slot)
@@ -143,14 +171,19 @@ function undoPreview(event: MouseEvent) {
   resetPreview()
   if (event.detail === 0) trigger?.focus({ preventScroll: true })
 }
-watch([() => props.area, () => props.initialItem, () => props.initialSlot, () => props.initialForgeRealm, () => props.initialForgeTask], ([area, id, slot, realm, task]) => {
+watch([() => props.area, () => props.initialItem, () => props.initialSlot, () => props.initialForgeRealm,
+  () => props.initialForgeTask, () => props.initialIdentity, () => props.initialMark, () => props.initialPieceRealm],
+([area, id, slot, realm, task, identity, mark, pieceRealm]) => {
   resetPreview()
-  const instance = id && gear.value.owned.find(row => row.instanceId === id)
-  const initial = entry(instance ? instance.id : id)
+  const instance = id && gear.value.owned.find(row => identity === 'legacy' ? !row.instanceId && row.id === id : row.instanceId === id)
+  const initial = entry(instance ? instance.id : identity ? undefined : id)
   const unavailableId = !!id && !initial
+  if (identity && task === 'engrave') requestedMark.value = mark
+  if (identity && task === 'reforge') reforgeFromRealm.value = pieceRealm
   forgeTask.value = task && forgeTasks.value.includes(task) ? task : unavailableId || (initial && held(initial.id)) ? 'reforge' : 'craft'
   pieceId.value = id ?? ''
-  if (instance || unavailableId || (id && id === props.forgedItem)) matchPieceBy.value = 'instance'
+  if (identity) matchPieceBy.value = identity
+  else if (instance || unavailableId || (id && id === props.forgedItem)) matchPieceBy.value = 'instance'
   else if (id && gear.value.owned.some(p => !p.instanceId && p.id === id)) matchPieceBy.value = 'legacy'
   const initialSlot = slot ?? battleSlots.find(key => key === initial?.slot)
   if (area === 'gear') {
@@ -170,6 +203,8 @@ watch([() => selected.value?.id, () => selected.value?.price, () => selected.val
 function select(i: CultivationGearItem, event: MouseEvent) {
   pieceId.value = ''
   matchPieceBy.value = undefined
+  requestedMark.value = undefined
+  reforgeFromRealm.value = undefined
   quote.value = null
   previewTrigger = event.currentTarget as HTMLButtonElement
   if (blueprint.value) forgeRealm.value = Math.min(props.player.realm, Math.max(i.minRealm, forgeRealm.value))
@@ -182,6 +217,7 @@ function selectSlot(slot: BattleSlot | '', event: MouseEvent) {
   if (current) select(current, event)
 }
 function selectPiece(piece: CultivationOwnedGear) {
+  reforgeFromRealm.value = undefined
   pieceId.value = piece.instanceId || piece.id
   matchPieceBy.value = piece.instanceId ? 'instance' : 'legacy'
 }
@@ -322,7 +358,7 @@ function equip(i: CultivationGearItem) {
           <button id="equipment-try-empty" type="button" @click="emit('navigate', 'spar')">前往试剑台</button>
         </div>
       </div>
-      <p v-if="missingPiece" role="status" class="empty-detail">这件成品已不在当前库存中，请重新选择器物。</p>
+      <p v-if="missingPiece" role="status" class="empty-detail">{{ missingMark ? '原器纹的配方已不可用，请重新选择器物。' : '这件成品已不在当前库存中，请重新选择器物。' }}</p>
       <section v-else-if="selected" ref="pieceDetail" class="bench-actions" aria-label="当前器物" tabindex="-1">
         <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" />
         <div v-else-if="area !== 'gear'" class="blueprint-art" :class="{ 'forge-hearth': area === 'forge' }" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
@@ -331,7 +367,7 @@ function equip(i: CultivationGearItem) {
           <GearIcon :catalog="catalog" :item="selected" :grade="owned?.grade" />
         </div>
         <div class="chosen-heading">
-          <h3 :id="blueprint ? 'cultivation-forge-blueprint' : undefined" tabindex="-1">{{ selected.name }}</h3>
+          <h3 :id="blueprint ? 'cultivation-forge-blueprint' : area === 'forge' && owned ? 'cultivation-forge-piece' : undefined" tabindex="-1">{{ selected.name }}</h3>
           <small v-for="level in combatItem(selected) ? pieceLevels(owned) : []" :key="level">{{ level }}</small>
           <button v-if="area === 'shop' && !combatItem(selected)" type="button" class="untry" @click="undoPreview">还原试穿</button>
         </div>
@@ -375,6 +411,11 @@ function equip(i: CultivationGearItem) {
               :herb="catalog.gear.herb" :beast="catalog.gear.beast" :fee-units="catalog.gear.feeUnits" />
           </section>
           <div class="bench-controls">
+            <template v-if="reforgeChanged && owned && reforgeFromRealm !== undefined">
+              <span role="status">备料时为{{ tierName(reforgeFromRealm) }}阶，这件成品现为{{ tierName(owned.realm) }}阶。</span>
+              <button v-if="targetTier && targetRealm <= player.realm" type="button" @click="reforgeFromRealm = owned.realm">查看下一阶重铸</button>
+              <small v-else>{{ targetTier ? '人物达到' + targetTier + '后可继续重铸。' : '已达最高境阶。' }}</small>
+            </template>
             <template v-if="forgeable">
               <label v-if="!owned && selected.forgeRealm === undefined && selected.minRealm <= player.realm">打造境阶
                 <select v-model="forgeRealm">
@@ -384,6 +425,8 @@ function equip(i: CultivationGearItem) {
               <button v-if="atForge" type="button" class="cult-primary" :disabled="locked || !cost?.affordable" @click="forge">{{ owned ? '重铸' : '打造' }}{{ targetTier }}阶{{ selected.name }}</button>
               <button v-if="blueprint && atForge && cost && !cost.affordable && forgeRegion" type="button"
                 @click="emit('gather', selected.id, targetRealm)">去{{ forgeRegion.name }}备料</button>
+              <button v-if="pieceGathering?.task === 'reforge' && forgeRegion" type="button"
+                @click="pieceGathering && emit('gather-piece', pieceGathering)">去{{ forgeRegion.name }}备料</button>
             </template>
             <button v-if="area === 'shop' && selected.source === 'points' && !owned" ref="exchange" type="button" class="cult-primary"
               :disabled="locked || !!buyReason(selected)" @click="confirmPrice(selected)">{{ buyReason(selected) || '兑换 · ' + selected.price.toLocaleString('zh-CN') + ' 积分' }}</button>
@@ -409,8 +452,11 @@ function equip(i: CultivationGearItem) {
               </span>
               <button v-if="owned" type="button" class="cult-primary" :disabled="locked || !markCost.affordable" @click="engrave">{{ !markCost.affordable ? '材料不足' : '消耗材料刻纹' }}</button>
               <button v-else type="button" @click="openForgeTask('craft')">先打造{{ selected.name }}</button>
+              <button v-if="pieceGathering?.task === 'engrave' && markRegion" type="button"
+                @click="pieceGathering && emit('gather-piece', pieceGathering)">去{{ markRegion.name }}备料</button>
             </div>
           </section>
+          <p v-else-if="area === 'forge' && forgeTask === 'engrave' && requestedMark && !markRecipe" role="status">原器纹的配方已不可用，请重新选择器物。</p>
         </template>
       </section>
       <GearFittingMirror v-else-if="area === 'shop'" :catalog="catalog" :gear="gear" />
@@ -553,6 +599,7 @@ function equip(i: CultivationGearItem) {
 .engraving p { margin: .25rem 0; font-size: .85rem; }
 .engraving small { margin: 0; }
 .engraving button { margin-inline-start: auto; padding: .25rem .45rem; }
+.engraving-cost button + button { margin-inline-start: 0; }
 .engraving-cost span { white-space: nowrap; font-size: .82rem; }
 .engraving-cost .short { color: var(--fp-danger, #993f34); }
 @container (max-width: 47rem) {

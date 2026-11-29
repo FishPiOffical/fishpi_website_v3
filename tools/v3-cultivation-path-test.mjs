@@ -1292,9 +1292,81 @@ try {
   await click(homeButton('大地图'))
   assert.equal(forgeBack(), undefined, '同境界的另一个账号不能接着原玩家的图纸备料')
   assert.equal(writes.length, beforeForging + 1)
+
+  const workOrders = [
+    { tab: '重铸升阶', realm: 2, action: '重铸结丹阶素纹法衣', command: { action: 'gear-reforge', item: resultRobe.instanceId, realm: 2 } },
+    { tab: '镌刻器纹', realm: 0, action: '消耗材料刻纹', command: { action: 'gear-engrave', item: resultRobe.instanceId, mark: 'guard' } },
+  ]
+  const sameNamePieces = () => [...document.querySelectorAll('[aria-label="同名成品"] button')]
+  game.catalog.gear.marks = [{ id: 'guard', name: '守元', slot: 'robe', description: '抵挡反击', realm: 0, cost: { grit: 2, marrow: 1 } }]
+  game.forgedItem = ''
+  async function gatherForSecondRobe(work, spare = resultRobe) {
+    await openHome()
+    const account = smith()
+    account.world.region = 1
+    account.materials.push({ ...account.materials[1], realm: 2 })
+    account.materials[0].reagents = { grit: 1, marrow: 0 }
+    account.gear.owned = [{ ...olderRobe }, { ...spare }]
+    account.gear.equipped = { robe: robePlan.id }
+    account.gear.equippedInstances = { robe: olderRobe.instanceId }
+    game.state = account
+    await nextTick()
+    await click(homeButton('炼器坊'))
+    await click(inWorkspace(work.tab))
+    await click(document.querySelector('.item-rack [data-item-name="素纹法衣"]'))
+    const copies = sameNamePieces()
+    assert.match(copies[0].textContent, /在穿/)
+    await click(copies[1])
+    await click(inWorkspace('去区域' + work.realm + '备料'))
+    assert.equal(title(), '大地图')
+    assert.equal(document.querySelector('.region-picker select').value, String(work.realm))
+    assert.equal(inWorkspace('物产').getAttribute('aria-pressed'), 'true')
+    const supply = document.querySelector('.map-supply').textContent
+    assert.match(supply, /素纹法衣/)
+    assert.match(supply, work.realm === 2 ? /重铸/ : /守元/)
+    assert.ok(forgeBack())
+  }
+  for (const work of workOrders) {
+    const started = writes.length
+    await gatherForSecondRobe(work)
+    const list = game.state.gear.owned
+    game.state.gear.owned = [list[1], list[0]]
+    if (work.realm === 2) Object.assign(game.state.materials.find(r => r.realm === 2), { herb: 12, beast: 8 })
+    else game.state.materials[0].reagents = { grit: 2, marrow: 1 }
+    await nextTick()
+    assert.match(document.querySelector('.map-supply').textContent, /用料已齐/)
+    await click(forgeBack())
+    assert.equal(title(), '炼器坊')
+    assert.equal(document.activeElement.id, 'cultivation-forge-piece')
+    assert.equal(inWorkspace(work.tab).getAttribute('aria-selected'), 'true')
+    assert.deepEqual(sameNamePieces().map(b => b.getAttribute('aria-pressed')), ['true', 'false'], '库存次序改变后仍选择原来未穿的实例')
+    if (work.command.action === 'gear-engrave') assert.equal(document.querySelector('.engraving h4').textContent, '守元纹')
+    const submit = inWorkspace(work.action)
+    assert.equal(submit.disabled, false)
+    assert.equal(writes.length, started, '备料往返与库存刷新不提交重铸或刻纹')
+    await click(submit)
+    assert.deepEqual(writes.slice(started), [work.command])
+  }
+
+  const beforeInvalidTrips = writes.length
+  async function invalidateWork(work, update, spare) {
+    await gatherForSecondRobe(work, spare)
+    const oldBack = forgeBack()
+    game.state.gear.owned = update(game.state.gear.owned)
+    await click(oldBack)
+    assert.equal(title(), '大地图', '同一刻点击原入口也不能恢复已失效的工序')
+    assert.equal(forgeBack(), undefined)
+    assert.equal(document.querySelector('.map-supply'), null)
+  }
+  await invalidateWork(workOrders[0], ([worn, spare]) => [worn, { ...spare, realm: 2 }])
+  await invalidateWork(workOrders[1], ([worn, spare]) => [worn, { ...spare, mark: 'guard' }])
+  await invalidateWork(workOrders[0], ([worn]) => [worn])
+  const legacyRobe = { id: robePlan.id, realm: 1 }
+  await invalidateWork(workOrders[1], ([worn, legacy]) => [worn, { ...legacy, instanceId: robePlan.id }], legacyRobe)
+  assert.equal(writes.length, beforeInvalidTrips, '另一窗口已完成、实例已消失或被同名新件替代，均不补发操作')
 } finally {
   app.unmount()
   window.close()
   delete globalThis.pathTest
 }
-console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口、丹方与炼器图纸备料、成品定位、渡劫、宗门选方、焦点导航及飞升历程')
+console.log('PASS 洞府事务、修行手记与收藏、装备/神器入口、丹方与炼器备料、成品重铸刻纹、渡劫、宗门选方、焦点导航及飞升历程')

@@ -12,7 +12,7 @@ import RegionDrops from './RegionDrops.vue'
 import { monsterDropDescription } from './monsterDrops'
 import { craftMaterialCost, kilnFormula, materialDescription, type KilnRecipe } from './materialDescription'
 import { cultivationPillName } from './inventoryPill'
-import { battleCompanion, gearForgeCost, type BattleSlot } from './gearDetails'
+import { battleCompanion, gearForgeCost, gearMarkCost, type BattleSlot, type GearGatheringPiece } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
@@ -24,7 +24,8 @@ import { formatDateTime } from '@/utils/time'
 export type GatheringTarget =
   | ({ from: '丹房' } & KilnRecipe)
   | ({ from: '宗门丹坊'; guildId: string } & GuildRecipe)
-  | { from: '炼器坊'; realm: number; item: string; slot?: BattleSlot | '' }
+  | { from: '炼器坊'; task: 'craft'; realm: number; item: string; slot?: BattleSlot | '' }
+  | ({ from: '炼器坊' } & GearGatheringPiece)
 
 const props = defineProps<{
   player: CultivationState; catalog: CultivationCatalog; mode: '大地图' | '宗门'; locked: boolean
@@ -70,8 +71,16 @@ const mapSupplies = computed(() => {
   if (!target || target.realm !== destination.value) return
   if (target.from === '炼器坊') {
     const item = props.catalog.gear.items.find(i => i.id === target.item)
+    if (!item) return
+    if (target.task === 'engrave') {
+      const mark = props.catalog.gear.marks?.find(m => m.id === target.mark && m.slot === item.slot)
+      if (!mark) return
+      const cost = gearMarkCost(props.catalog, props.player, mark)
+      const realm = props.catalog.realms.find(r => r.id === target.pieceRealm)?.name
+      return { recipe: item.name + ' · ' + mark.name + '纹', realm, ready: cost.affordable, owned: false }
+    }
     const cost = gearForgeCost(props.catalog, props.player, target.realm)
-    if (item && cost) return { recipe: item.name + '图纸', realm: cost.tier?.name, ready: cost.affordable, owned: false }
+    if (cost) return { recipe: item.name + (target.task === 'reforge' ? '重铸' : '图纸'), realm: cost.tier?.name, ready: cost.affordable, owned: false }
     return
   }
   if (target.from === '丹房') {

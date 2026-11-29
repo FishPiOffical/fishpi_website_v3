@@ -217,6 +217,8 @@ globalThis.cultivationTest.request = currentRequest
 for (const input of [
   { action: 'refine', realm: 0, pill: 'qi', grade: 0 },
   { action: 'gear-forge', realm: 0, item: 'bamboo-sword' },
+  { action: 'gear-reforge', realm: 1, item: 'f-1' },
+  { action: 'gear-engrave', item: 'f-1', mark: 'edge' },
   { action: 'artifact-convert', realm: 0, pill: 'qi', grade: 3 },
 ]) {
   const attempts = []
@@ -229,7 +231,7 @@ for (const input of [
   }
   await game.submit(input)
   assert.ok(game.pending)
-  assert.match(game.message, /未制成且材料足够/, '核对前应说明原操作仍可能首次成功')
+  assert.match(game.message, /未(?:制成|加工)且材料足够/, '核对前应说明原操作仍可能首次成功')
   await game.retry()
   assert.ok(game.pending, '请求键冲突不能证明是否已制作')
   failRead = true
@@ -695,6 +697,8 @@ await assert.rejects(() => writeCultivationReceipt({ action: 'artifact-draw', ar
 globalThis.cultivationTest.request = requestState
 
 for (const [chosen, nextChoice] of [
+  [{ action: 'gear-reforge', realm: 1, item: 'f-1' }, { action: 'gear-reforge', realm: 1, item: 'bamboo-sword' }],
+  [{ action: 'gear-engrave', item: 'f-1', mark: 'edge' }, { action: 'gear-engrave', item: 'bamboo-sword', mark: 'edge' }],
   [{ action: 'use', realm: 0, pill: 'qi', grade: 3 }, { action: 'use', realm: 0, pill: 'qi', grade: 0 }],
   [{ action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 }, { action: 'breakthrough', realm: 8 }],
   [{ action: 'trip-frame', page: '1/cart' }, { action: 'trip-frame', page: '0/foot' }],

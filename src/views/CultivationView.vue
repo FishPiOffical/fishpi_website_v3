@@ -16,7 +16,7 @@ import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
 import type { CultivationArtifact, CultivationDrawGear, CultivationInput, CultivationMark } from '@/api/v3-cultivation'
 import { kilnFormula, type KilnRecipe } from '@/components/cultivation/materialDescription'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
-import type { BattleSlot, EquipmentArea, ForgeTask } from '@/components/cultivation/gearDetails'
+import type { BattleSlot, EquipmentArea, ForgeTask, GearGatheringPiece } from '@/components/cultivation/gearDetails'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
 import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
 import FormationPanel from '@/components/cultivation/FormationPanel.vue'
@@ -52,7 +52,10 @@ const homeTool = ref<HomeTool>()
 const artifactTarget = ref<CultivationArtifact>('bottle')
 const artifactRegion = ref<number>()
 const equipmentNames = { forge: '炼器坊', gear: '人物装备', path: '修行功法', wardrobe: '衣橱', shop: '积分坊市', spar: '试剑台' } as const satisfies Record<EquipmentArea, string>
-type EquipmentScreen = { area: EquipmentArea; item?: string; mark?: CultivationMark; slot?: BattleSlot | ''; forgeRealm?: number; forgeTask?: ForgeTask }
+type EquipmentScreen = {
+  area: EquipmentArea; item?: string; identity?: GearGatheringPiece['identity']; pieceRealm?: number
+  mark?: CultivationMark; slot?: BattleSlot | ''; forgeRealm?: number; forgeTask?: ForgeTask
+}
 type WorkshopScreen = EquipmentScreen | { area: 'artifact'; target: CultivationArtifact; region?: number }
 const equipment = ref<EquipmentScreen>({ area: 'forge' })
 const equipmentPanel = ref<InstanceType<typeof EquipmentPanel> | null>(null)
@@ -217,10 +220,16 @@ function canResume(target: GatheringTarget) {
   if (target.from === '宗门丹坊') return target.guildId === player.world.guild?.id && target.theme === player.world.guild.theme
     && catalog.world.themes.some(t => t.id === target.theme)
   const item = catalog.gear.items.find(i => i.id === target.item)
-  return !!item && item.source === 'craft' && item.minRealm <= target.realm && (item.forgeRealm === undefined || item.forgeRealm === target.realm)
-    && (!target.slot || item.slot === target.slot) && pathAllows(item, player.path)
+  if (!item || (target.slot && item.slot !== target.slot) || !pathAllows(item, player.path)
+    || !catalog.world.regions.some(r => r.id === target.realm)) return false
+  if (target.task === 'craft') return item.source === 'craft' && item.minRealm <= target.realm
+    && (item.forgeRealm === undefined || item.forgeRealm === target.realm)
     && (!!item.rolls?.length || !player.gear.owned.some(p => p.id === item.id))
-    && catalog.world.regions.some(r => r.id === target.realm)
+  const piece = player.gear.owned.find(p => p.id === item.id && (target.identity === 'instance'
+    ? p.instanceId === target.piece : !p.instanceId && p.id === target.piece))
+  if (!piece || piece.realm !== target.pieceRealm || item.minRealm > player.realm) return false
+  if (target.task === 'reforge') return target.realm === piece.realm + 1
+  return !piece.mark && !!catalog.gear.marks?.some(m => m.id === target.mark && m.slot === item.slot && m.realm === target.realm)
 }
 const currentGathering = computed(() => {
   const visit = gathering.value
@@ -250,7 +259,10 @@ function gatherForKiln(choice: KilnRecipe) {
   gather({ ...choice, from: '丹房' })
 }
 function gatherForForge(item: string, realm: number) {
-  gather({ from: '炼器坊', item, realm, slot: equipmentPanel.value?.getSelection().slot })
+  gather({ from: '炼器坊', task: 'craft', item, realm, slot: equipmentPanel.value?.getSelection().slot })
+}
+function gatherForPiece(target: GearGatheringPiece) {
+  gather({ from: '炼器坊', ...target })
 }
 function returnFromGathering() {
   const target = currentGathering.value
@@ -262,8 +274,14 @@ function returnFromGathering() {
     tab.value = '丹房'
     void focusPanel('cultivation-kiln-recipe')
   } else if (target.from === '炼器坊') {
-    showWorkshop({ area: 'forge', forgeTask: 'craft', item: target.item, forgeRealm: target.realm, slot: target.slot })
-    void focusPanel('cultivation-forge-blueprint')
+    if (target.task === 'craft') {
+      showWorkshop({ area: 'forge', forgeTask: 'craft', item: target.item, forgeRealm: target.realm, slot: target.slot })
+      void focusPanel('cultivation-forge-blueprint')
+    } else {
+      showWorkshop({ area: 'forge', forgeTask: target.task, item: target.piece, identity: target.identity, pieceRealm: target.pieceRealm,
+        mark: target.mark, slot: target.slot })
+      void focusPanel('cultivation-forge-piece')
+    }
   } else tab.value = '宗门'
   autoRefresh()
 }
@@ -644,8 +662,8 @@ onBeforeUnmount(() => {
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="gatherForKiln" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
               :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
-              :initial-forge-task="equipment.forgeTask" :forged-item="game.forgedItem"
-              @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" />
+              :initial-forge-task="equipment.forgeTask" :initial-identity="equipment.identity" :initial-piece-realm="equipment.pieceRealm" :forged-item="game.forgedItem"
+              @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" @gather-piece="gatherForPiece" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               :gathering="currentGathering" @show-region="gatherForGuild"

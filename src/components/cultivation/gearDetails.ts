@@ -1,4 +1,4 @@
-import type { CultivationCatalog, CultivationGearItem, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationGearItem, CultivationMark, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
 import { itemHintAttributes, type ItemHintSection } from './itemHint'
 import { qualityNames, pathName } from './pathDetails'
 import { craftMaterialCost } from './materialDescription'
@@ -7,6 +7,14 @@ export type EquipmentArea = 'forge' | 'gear' | 'wardrobe' | 'shop' | 'spar' | 'p
 export type ForgeTask = 'craft' | 'reforge' | 'engrave'
 export const battleSlots = ['weapon', 'robe', 'relic', 'crown', 'bracer', 'boots'] as const
 export type BattleSlot = typeof battleSlots[number]
+export type GearGatheringPiece = {
+  item: string
+  piece: string
+  identity: 'instance' | 'legacy'
+  pieceRealm: number
+  realm: number
+  slot?: BattleSlot | ''
+} & ({ task: 'reforge'; mark?: never } | { task: 'engrave'; mark: CultivationMark })
 export const slotNames = { weapon: '主手', robe: '法衣', relic: '本命法宝', crown: '发冠', bracer: '护腕', boots: '战靴', outfit: '时装', dye: '配色' } as const
 export function combatItem(item: CultivationGearItem) {
   return item.slot !== 'outfit' && item.slot !== 'dye'
@@ -33,6 +41,10 @@ export function battleCompanion(player: CultivationState) {
 export function gearForgeCost(catalog: CultivationCatalog, player: CultivationState, realm: number) {
   const cost = craftMaterialCost(catalog, player, realm, catalog.gear)
   return cost.tier && cost.stock ? cost : undefined
+}
+
+export function gearMarkCost(catalog: CultivationCatalog, player: CultivationState, mark: NonNullable<CultivationCatalog['gear']['marks']>[number]) {
+  return craftMaterialCost(catalog, player, mark.realm, { herb: 0, beast: 0, feeUnits: 0, reagents: mark.cost })
 }
 
 const amount = (value: number) => value.toLocaleString('zh-CN')
