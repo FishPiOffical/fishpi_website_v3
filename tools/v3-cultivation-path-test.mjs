@@ -664,6 +664,23 @@ try {
   localStock.reagents.dew++
   await nextTick()
   assert.ok(!refine().disabled)
+  const tier = game.catalog.realms[1], originalRate = tier.stoneRate, originalStones = game.state.stones
+  for (const [fee, badge] of [[999, '999'], [1_000, '1K'], [14_400, '14.4K'], [999_999, '999.9K'],
+    [1_000_000, '1M'], [1_250_000_000, '1.2B'], [1_000_000_000_000, '1T']]) {
+    tier.stoneRate = fee
+    game.state.stones = fee - 1
+    await nextTick()
+    const stones = document.querySelector('.ingredient-tray [data-item-name="灵石"]')
+    assert.equal(stones.querySelector('b').textContent, '×' + badge)
+    assert.deepEqual(JSON.parse(stones.dataset.itemSections).at(-1).rows, [
+      { label: '需要', text: fee.toLocaleString('zh-CN') }, { label: '持有', text: (fee - 1).toLocaleString('zh-CN') },
+    ])
+    assert.ok(refine().disabled, '即使用料数值简写相同，差一枚灵石也不能开炉')
+    assert.ok(document.querySelector('.refine-action').textContent.includes('炉费 ' + fee.toLocaleString('zh-CN')))
+  }
+  tier.stoneRate = originalRate
+  game.state.stones = originalStones
+  await nextTick()
   await click(refine())
   assert.deepEqual(writes.at(-1), { action: 'refine', realm: 1, pill: 'spirit', grade: 0, recipe: 'regional' })
   await click(document.querySelector('.recipe-shelf input[value=mend]'))

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
@@ -7,6 +7,7 @@ import PillIcon from './PillIcon.vue'
 import { inventoryPill } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
 import { materialHintSections, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
+import { formatCultivationQuantity } from './quantity'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
@@ -19,6 +20,7 @@ type Material = { kind: MaterialKind; name: string; realm: number; quantity: num
 const keyOf = (stack: Stack) => [stack.realm, stack.pill, stack.grade].join('-')
 const realmName = (realm: number) => props.catalog.realms.find(r => r.id === realm)?.name ?? '境阶 ' + realm
 const filter = ref<number | 'all'>('all')
+const realmGroup = useId()
 const pillPage = ref(1), materialPage = ref(1)
 const pillsPerPage = 8, materialsPerPage = 6
 const includesRealm = (realm: number) => filter.value === 'all' || realm === filter.value
@@ -49,8 +51,12 @@ const allMaterials = computed(() => {
   }
   return rows.sort((a, b) => realmOrder(a.realm, b.realm))
 })
-const realms = computed(() => [...new Set([props.player.realm, ...props.player.inventory.filter(p => p.quantity > 0).map(p => p.realm),
-  ...allMaterials.value.map(m => m.realm), ...(filter.value === 'all' ? [] : [filter.value])])].sort((a, b) => a - b))
+const realmChoices = computed(() => {
+  const ids = new Set([props.player.realm, ...props.player.inventory.filter(p => p.quantity > 0).map(p => p.realm),
+    ...allMaterials.value.map(m => m.realm)])
+  if (filter.value !== 'all') ids.add(filter.value)
+  return [{ id: 'all' as const, name: '全部境阶' }, ...[...ids].sort((a, b) => a - b).map(id => ({ id, name: realmName(id) }))]
+})
 const materials = computed(() => allMaterials.value.filter(row => includesRealm(row.realm)))
 const pillPages = computed(() => Math.ceil(pills.value.length / pillsPerPage))
 const materialPages = computed(() => Math.ceil(materials.value.length / materialsPerPage))
@@ -60,9 +66,10 @@ const visiblePills = computed(() => pills.value.slice((pillPage.value - 1) * pil
   .map(item => {
     const info = inventoryPill(props.catalog, props.player, item)
     const effect = info.benefit || [info.gradeEffect, info.reason].filter(Boolean).join('\n')
+    const held = item.quantity >= 1000 ? '持有 ' + item.quantity.toLocaleString('zh-CN') + ' 枚' : ''
     const hint = itemHintAttributes([{ layout: 'item-summary', title: '药效', rows: [
-      { text: info.realmLabel, label: info.gradeLabel, grade: item.grade }, { text: effect },
-    ] }], effect)
+      { text: [info.realmLabel, held].filter(Boolean).join(' · '), label: info.gradeLabel, grade: item.grade }, { text: effect },
+    ] }], [effect, held].filter(Boolean).join('\n'))
     return { item, info, key: keyOf(item), hint }
   }))
 const visibleMaterials = computed(() => materials.value.slice((materialPage.value - 1) * materialsPerPage, materialPage.value * materialsPerPage))
@@ -104,12 +111,11 @@ watch([() => props.stockRealm, () => props.pill, () => props.grade], ([realm, pi
   pillPage.value = Math.floor(index / pillsPerPage) + 1
   pick(requested)
 }, { immediate: true })
-function changeFilter(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
+function changeFilter(value: number | 'all') {
   picked.value = undefined
   notice.value = ''
   pillPage.value = materialPage.value = 1
-  filter.value = value === 'all' ? 'all' : Number(value)
+  filter.value = value
 }
 function changePillPage(page: number) {
   picked.value = undefined
@@ -136,17 +142,22 @@ function confirmUse() {
 <template>
   <div class="inventory-workspace">
     <header class="pack-bar">
-      <label>查看境阶
-        <select name="realm" :value="filter" @change="changeFilter"><option value="all">全部境阶</option>
-          <option v-for="r in realms" :key="r" :value="r">{{ realmName(r) }}</option>
-        </select>
-      </label>
+      <fieldset class="realm-filter">
+        <legend>查看境阶</legend>
+        <div class="realm-choices">
+          <div v-for="realm in realmChoices" :key="realm.id" class="realm-choice">
+            <input :id="realmGroup + '-' + realm.id" type="radio" :name="realmGroup" :value="realm.id"
+              :checked="filter === realm.id" @change="changeFilter(realm.id)">
+            <label :for="realmGroup + '-' + realm.id">{{ realm.name }}<small v-if="realm.id === player.realm">本境</small></label>
+          </div>
+        </div>
+      </fieldset>
       <div class="pack-wallet">
         <span tabindex="0" data-item-name="灵石" v-bind="itemHintAttributes(materialHintSections(catalog, 'stones', player.realm, undefined, player.stones))">
-          <MaterialIcon kind="stones" />灵石 <b>{{ player.stones.toLocaleString('zh-CN') }}</b>
+          <MaterialIcon kind="stones" />灵石 <b>{{ formatCultivationQuantity(player.stones) }}</b>
         </span>
         <span tabindex="0" data-item-name="灵宠兽粮" v-bind="itemHintAttributes(materialHintSections(catalog, 'food', player.realm, undefined, player.food))">
-          <MaterialIcon kind="food" />兽粮 <b>{{ player.food.toLocaleString('zh-CN') }}</b>
+          <MaterialIcon kind="food" />兽粮 <b>{{ formatCultivationQuantity(player.food) }}</b>
         </span>
       </div>
     </header>
@@ -160,7 +171,7 @@ function confirmUse() {
             :aria-pressed="key === picked?.key" @click="inspect(item)">
             <PillIcon :pill="item.pill" :grade="item.grade" />
             <span class="stock-label"><strong>{{ info.name }}</strong> <small>{{ info.realmLabel }}</small></span>
-            <span class="stock-meta"><small>{{ info.gradeLabel }}</small> <b>×{{ item.quantity.toLocaleString('zh-CN') }}</b></span>
+            <span class="stock-meta"><small>{{ info.gradeLabel }}</small> <b>×{{ formatCultivationQuantity(item.quantity) }}</b></span>
           </button>
         </div>
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有丹药。' : '这一境阶没有丹药。' }} <button type="button" @click="emit('alchemy')">去丹房</button></p>
@@ -173,7 +184,7 @@ function confirmUse() {
             :data-item-name="row.name" v-bind="itemHintAttributes(materialHintSections(catalog, row.kind, row.realm, row.grade, row.quantity))">
             <MaterialIcon :kind="row.kind" :realm="row.realm" :grade="row.grade" />
             <span><strong>{{ row.name }}</strong><small>{{ realmName(row.realm) }}阶</small></span>
-            <b>×{{ row.quantity.toLocaleString('zh-CN') }}</b>
+            <b>×{{ formatCultivationQuantity(row.quantity) }}</b>
           </li>
         </ul>
         <p v-else class="pack-empty">{{ filter === 'all' ? '行囊里还没有材料。' : '这一境阶没有材料。' }}</p>
@@ -198,14 +209,24 @@ function confirmUse() {
 
 <style scoped>
 .inventory-workspace { container-type: inline-size; color: var(--cult-reading); }
-.pack-bar, .pack-wallet, .pack-wallet > span, .pack-bar label, .pack-shelves section > header { display: flex; align-items: center; }
-.pack-bar { flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .6rem .85rem; border-radius: .45rem; background: #27473c; color: #fbf5df; }
-.pack-bar label { gap: .55rem; margin: 0; font-size: .9rem; }
-.pack-bar select { padding: .28rem .45rem; }
-.pack-wallet { gap: .65rem 1.1rem; flex-wrap: wrap; }
+.pack-bar, .pack-wallet, .pack-wallet > span, .pack-shelves section > header { display: flex; align-items: center; }
+.pack-bar { flex-wrap: wrap; justify-content: space-between; gap: .45rem .8rem; padding-block: .1rem .55rem; border-bottom: 1px solid var(--cult-line); }
+.realm-filter { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; }
+.realm-choices { display: flex; flex-wrap: wrap; gap: .22rem; }
+.realm-choice { position: relative; }
+.realm-filter legend, .realm-choice input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.realm-choice label { display: flex; align-items: center; gap: .25rem; margin: 0; padding: .36rem .5rem; border-radius: .32rem; color: var(--cult-reading); font-size: .9rem; line-height: 1.4; cursor: pointer; }
+.realm-choice label:hover { color: var(--cult-ink); background: var(--fp-surface-subtle); }
+.realm-choice input:checked + label { background: #285849; color: #fff6df; box-shadow: inset 0 -2px #bb9e63; font-weight: 650; }
+.realm-choice input:focus-visible + label { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
+.realm-choice label small { margin: 0; padding-inline: .15rem; border: 1px solid currentColor; border-radius: .15rem; font-size: .65rem; font-weight: 400; line-height: 1.3; color: inherit; }
+.pack-wallet { gap: .35rem .8rem; flex-wrap: wrap; color: var(--cult-ink); font-size: .86rem; }
 .pack-wallet > span { gap: .35rem; --material-size: 1.8rem; }
 .pack-wallet b, .pack-shelves b { font-variant-numeric: tabular-nums; }
-.pack-bar .pack-wallet > span:hover, .pack-bar .pack-wallet > span:focus-visible { color: #fbf5df; background: #3f6254; outline-color: #ecdca8; }
+.pack-bar .pack-wallet > span:hover, .pack-bar .pack-wallet > span:focus-visible { background: var(--fp-primary-soft); }
+@media (forced-colors: active) {
+  .realm-choice input:checked + label { outline: 1px solid Highlight; outline-offset: -1px; text-decoration: underline; }
+}
 .pack-shelves { display: grid; grid-template-columns: 1.15fr 1fr; align-items: start; gap: clamp(.8rem, 2.5cqi, 1.65rem); margin-top: .8rem; }
 .pack-shelves section { min-width: 0; }
 .pack-shelves section > header { justify-content: space-between; margin-bottom: .5rem; }

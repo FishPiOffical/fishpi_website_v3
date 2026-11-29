@@ -62,15 +62,17 @@ async function click(el) {
   await nextTick()
 }
 async function chooseRealm(value) {
-  const select = main.querySelector('select[name=realm]')
-  select.value = value
-  select.dispatchEvent(new window.Event('change', { bubbles: true }))
-  await nextTick()
+  const radio = main.querySelector('.realm-filter input[value="' + value + '"]')
+  assert.ok(radio?.labels.length)
+  await click(radio.labels[0])
+  assert.equal(radio.checked, true)
 }
 
 try {
   await nextTick()
   assert.equal(selected(), null, '打开行囊只浏览，默认没有待服用的药')
+  assert.equal(main.querySelector('.realm-filter input:checked').value, 'all')
+  assert.match(main.querySelector('.realm-filter input[value="1"]').labels[0].textContent, /筑基.*本境/)
   assert.equal(confirm(), undefined)
   assert.ok(main.querySelector('[aria-label="丹药库存"]') && main.querySelector('[aria-label="材料库存"]'))
   assert.equal(pill('1-entry-2'), null, '不把数量为零的堆叠当成现有丹药')
@@ -123,6 +125,7 @@ try {
   assert.equal(visits, 1)
   assert.equal(writes.length, 1, '护劫丹仅去渡劫选择，在行囊中不消费')
   await chooseRealm('0')
+  assert.equal(selected(), null, '切换境阶时收起上一组丹药的服用确认')
   assert.equal(pill('1-qi-3'), null)
   assert.ok(materials().every(el => !el.textContent.includes('云纹灵骨')))
   assert.match(pill('0-qi-3').textContent, /聚气丹.*炼气阶.*极品/s)
@@ -203,6 +206,19 @@ try {
   const materialsPager = main.querySelector('[aria-label="材料翻页"]')
   await click(button('下一页', materialsPager))
   assert.deepEqual(stockKeys(), second, '翻动材料页保持丹药页码')
+  await chooseRealm('1')
+  assert.equal(stockKeys()[0], first[0], '切换境阶从第一页开始')
+  player.value.stones = 14561
+  player.value.inventory = [stack(1, 'qi', 3, 1200345)]
+  player.value.materials[1].herb = 14400
+  await nextTick()
+  assert.match(main.querySelector('.pack-wallet').textContent, /14\.5K/)
+  assert.match(await hintFor(main.querySelector('.pack-wallet [data-item-name="灵石"]')), /14,561/)
+  assert.match(pill('1-qi-3').textContent, /×1\.2M/)
+  assert.match(await hintFor(pill('1-qi-3')), /1,200,345/)
+  const herb = materials().find(el => el.dataset.itemName === '卧云芝')
+  assert.match(herb.textContent, /×14\.4K/)
+  assert.match(await hintFor(herb), /14,400/)
   assert.equal(writes.length, 2)
 } finally {
   hints.unmount()

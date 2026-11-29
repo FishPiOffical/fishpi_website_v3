@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import MaterialIcon from './MaterialIcon.vue'
 import { craftMaterialCost, materialHintSections } from './materialDescription'
 import { itemHintAttributes } from './itemHint'
+import { formatCultivationQuantity } from './quantity'
 import type { CultivationCatalog, CultivationReagents, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
@@ -40,7 +41,7 @@ defineExpose({ affordable, fee })
   <div v-if="cost.tier && cost.stock" class="material-cost">
     <ul v-if="compact" class="ingredient-tray" aria-label="本炉用料">
       <li v-for="row in ingredients" :key="row.kind" tabindex="0" :data-item-name="row.name" v-bind="row.hint">
-        <MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span><b>×{{ row.amount.toLocaleString('zh-CN') }}</b>
+        <MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span><b>×{{ formatCultivationQuantity(row.amount) }}</b>
       </li>
     </ul>
     <table v-else class="cult-cost">

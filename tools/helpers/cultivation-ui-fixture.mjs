@@ -8,6 +8,7 @@ const itemHint = new URL('../../src/components/cultivation/itemHint.ts', import.
 export async function moduleFrom(file, aliases = {}) {
   const paths = new URL('../../src/components/cultivation/pathDetails.ts', import.meta.url).href
   const imports = { './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
+    './quantity': new URL('../../src/components/cultivation/quantity.ts', import.meta.url).href,
     '@/components/cultivation/encounterPages': new URL('../../src/components/cultivation/encounterPages.ts', import.meta.url).href, ...aliases }
   let source = await readFile(file, 'utf8')
   if (file.endsWith('.vue')) {
