@@ -456,12 +456,28 @@ export async function readCultivationMyPetSpar(region: number, scenario: Cultiva
   }
   return result
 }
+export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' }>
+
+export async function readCultivationPaymentReceipt(input: CultivationPayment, key: string) {
+  const result = record(await data(base + '/' + input.action + '/receipt', {
+    method: 'GET', headers: { 'Idempotency-Key': key },
+  }))
+  if (result.status === 'not_found' && result.receipt === undefined) return null
+  if (result.status !== 'completed') return invalid()
+  return decodeCultivationReceipt(input, result.receipt)
+}
+
 export async function writeCultivationReceipt(input: CultivationInput, key: string) {
   const { action, ...body } = input
-  const result = record(await data(base + '/' + action, {
+  const result = await data(base + '/' + action, {
     method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body),
-  }))
-  if (result.action !== action) return invalid()
+  })
+  return decodeCultivationReceipt(input, result)
+}
+
+function decodeCultivationReceipt(input: CultivationInput, value: unknown) {
+  const result = record(value)
+  if (result.action !== input.action) return invalid()
   const message = string(result.message)
   if (input.action === 'gear-buy' && (result.item !== input.item || result.revision !== input.revision
       || result.paidPoints !== input.price)) return invalid()

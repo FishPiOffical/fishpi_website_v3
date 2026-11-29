@@ -51,6 +51,7 @@ const api = moduleUrl(`
   export const useAuthStore = () => ({ account: { oId: 'owner' }, accessToken: 'test', isLoggedIn: true })
   export const { key: profileOperationKey, catalog: readCultivationCatalog, player: readCultivation,
     write: writeCultivationReceipt } = globalThis.equipmentFixture
+  export const readCultivationPaymentReceipt = () => { throw Error('Unexpected paid receipt lookup') }
   export const { spar: readCultivationSpar, spar: readCultivationPetSpar, spar: readCultivationMyPetSpar, spar: readCultivationPathSpar } = globalThis.equipmentFixture
 `)
 const { useCultivationStore } = await import(await moduleFrom('src/stores/cultivation.ts', {

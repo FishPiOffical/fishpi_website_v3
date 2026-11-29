@@ -2,8 +2,18 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
-import { readCultivation, readCultivationCatalog, writeCultivationReceipt, type CultivationCatalog, type CultivationInput, type CultivationRefinedPill, type CultivationState } from '@/api/v3-cultivation'
+import { readCultivation, readCultivationCatalog, readCultivationPaymentReceipt, writeCultivationReceipt, type CultivationCatalog, type CultivationInput, type CultivationPayment, type CultivationRefinedPill, type CultivationState } from '@/api/v3-cultivation'
 import { useAuthStore } from './auth'
+
+function isCultivationPayment(input: CultivationInput): input is CultivationPayment {
+  return input.action === 'gear-buy' || input.action === 'artifact-draw'
+}
+
+function paymentSelection(order: CultivationPayment) {
+  return JSON.stringify(order.action === 'gear-buy'
+    ? [order.action, order.item, order.revision, order.price]
+    : [order.action, order.artifact, order.price])
+}
 
 export const useCultivationStore = defineStore('cultivation', () => {
   const auth = useAuthStore()
@@ -18,6 +28,9 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const forgedItem = ref('')
   const noticeAction = ref<CultivationInput['action']>()
   const refining = computed(() => busy.value && pending.value?.input.action === 'refine')
+  const pendingPayment = computed(() => !!pending.value && isCultivationPayment(pending.value.input))
+  // 查无记录只代表查询当时尚未成交。同一选择重新确认时复用原键，避免迟到的旧单再扣一次。
+  const unrecordedPayments = new Map<string, string>()
   let sequence = 0, uncertain = false
   let catalogNeedsRefresh = false
 
@@ -25,6 +38,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     sequence++
     receivedAt.value = 0
     state.value = catalog.value = pending.value = null
+    unrecordedPayments.clear()
     catalogNeedsRefresh = false
     refined.value = null
     converted.value = null
@@ -62,24 +76,38 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (sequence === seq) loading.value = false
     }
   }
-  async function retry() {
+  async function execute(recover: boolean) {
     const command = pending.value
     if (!command || busy.value || !auth.isLoggedIn) return
     const actor = owner.value
+    const input = command.input
+    const lookup = recover && isCultivationPayment(input)
     busy.value = true
     try {
-      const result = await writeCultivationReceipt(command.input, command.key)
+      const result = lookup
+        ? await readCultivationPaymentReceipt(input, command.key)
+        : await writeCultivationReceipt(input, command.key)
       if (command !== pending.value) return
       pending.value = null
+      uncertain = false
+      if (!result) {
+        if (lookup) unrecordedPayments.set(paymentSelection(input), command.key)
+        message.value = '未查到这次操作的成交记录。如需兑换或抽取，请重新确认。'
+        await load({ refreshCatalog: true })
+        return
+      }
       message.value = result.message
       noticeAction.value = command.input.action
       if (command.input.action === 'refine') refined.value = result.refined
       if (result.converted) converted.value = result.converted
       if (command.input.action === 'gear-forge') forgedItem.value = result.instanceId ?? ''
-      uncertain = false
       await load()
     } catch (e) {
       if (command !== pending.value) return
+      if (lookup) {
+        message.value = '暂时无法核实上次结果，请稍后再查。查询不会扣分或使用抽数。'
+        return
+      }
       const purchase = command.input
       if (uncertain && e instanceof ApiError && e.status === 409 &&
           (((purchase.action === 'trip-accept' || purchase.action === 'trip-cancel') && e.code === 'cultivation_journey_conflict')
@@ -127,14 +155,12 @@ export const useCultivationStore = defineStore('cultivation', () => {
         }
         return
       }
-      const paid = purchase.action === 'gear-buy' || purchase.action === 'artifact-draw'
+      const paid = isCultivationPayment(purchase)
       const crafting = purchase.action === 'refine' || purchase.action === 'gear-forge' || purchase.action === 'artifact-convert'
       // 服务端先重放同键成功回执。这些业务拒绝可结束原命令，后续只重读积分、库存和目录。
       const rejected = e instanceof ApiError && e.status === 409 && (
         (purchase.action === 'guild-leave' && e.code === 'guild_membership_changed')
-        || ((crafting || paid) && e.code === 'cultivation_unavailable')
-        || (paid && (e.code === 'insufficient_points' || e.code === 'quote_changed'))
-        || (purchase.action === 'gear-buy' && e.code === 'already_owned')
+        || (crafting && e.code === 'cultivation_unavailable')
       )
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
           && (!uncertain || rejected) && e.code !== 'invalid_response') {
@@ -145,7 +171,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       } else {
         uncertain = true
         if (paid) {
-          message.value = `尚未确认扣分结果。已扣分会取回原结果。若上次未成交，核对时可能按原选择扣 ${purchase.price} 社区积分。`
+          message.value = '尚未收到成交结果。可以查询上次结果，查询不会扣分或使用抽数。'
         } else if (crafting) {
           message.value = '尚未确认制作结果。核对时会取回已制成的丹药或装备。若上次未制成且材料足够，会按原选择制作一次。'
         } else {
@@ -156,19 +182,25 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (owner.value === actor) busy.value = false
     }
   }
+  function retry() {
+    return execute(true)
+  }
   function submit(input: CultivationInput) {
     if (pending.value || busy.value || loading.value || readError.value || !state.value || !auth.isLoggedIn) return
     const snapshot = input.action === 'gear-look' && 'face' in input && input.face
       ? { ...input, face: { ...input.face } }
       : { ...input }
-    pending.value = { input: snapshot, key: profileOperationKey() }
+    const selection = isCultivationPayment(input) ? paymentSelection(input) : undefined
+    const key = selection && unrecordedPayments.get(selection)
+    if (selection) unrecordedPayments.delete(selection)
+    pending.value = { input: snapshot, key: key || profileOperationKey() }
     if (input.action === 'refine') refined.value = null
     forgedItem.value = ''
     converted.value = null
     noticeAction.value = undefined
     message.value = ''
     uncertain = false
-    return retry()
+    return execute(false)
   }
-  return { owner, state, catalog, receivedAt, pending, loading, busy, readError, message, refined, converted, forgedItem, refining, noticeAction, load, submit, retry }
+  return { owner, state, catalog, receivedAt, pending, pendingPayment, loading, busy, readError, message, refined, converted, forgedItem, refining, noticeAction, load, submit, retry }
 })

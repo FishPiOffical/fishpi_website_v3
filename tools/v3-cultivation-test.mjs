@@ -120,63 +120,76 @@ assert.equal(catalogReads, 3)
 assert.equal(game.message, '报价已变更')
 globalThis.cultivationTest.request = currentRequest
 
-// 同键明确拒绝旧报价后，即使刷新失败也只查新报价，不再发送扣分命令。
-const quote = { id:'tide-sword', name:'潮生剑', slot:'weapon', source:'points', minRealm:0, price:600,
-  revision:2, requires:'', description:'', technique:'tide-sword' }
-catalog.gear.items = [quote]
-let recoveryAttempt = 0
-const recoveredKeys = []
-globalThis.cultivationTest.request = (path, init) => {
-  if (init.method === 'POST') {
-    recoveredKeys.push(init.headers['Idempotency-Key'])
-    if (!recoveryAttempt++) throw new ApiError('连接中断', 0, 'offline')
-    throw new ApiError('报价已变更', 409, 'quote_changed')
-  }
-  return currentRequest(path, init)
-}
-await game.submit({action:'gear-buy', item:'tide-sword', revision:1, price:512})
-failRead = true
-await game.retry()
-assert.equal(game.pending, null)
-assert.ok(game.readError)
-await game.retry()
-failRead = false
-await game.load()
-assert.deepEqual(recoveredKeys, Array(2).fill(recoveredKeys[0]))
-assert.equal(game.catalog.gear.items[0].price, 600)
-assert.equal(game.state.gear.owned.length, 0)
-globalThis.cultivationTest.request = currentRequest
-
-for (const [input, code] of [
-  [{ action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 }, 'already_owned'],
-  [{ action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 }, 'insufficient_points'],
-  [{ action: 'artifact-draw', artifact: 'bottle', price: 256 }, 'cultivation_unavailable'],
-  [{ action: 'artifact-draw', artifact: 'mirror', price: 256 }, 'quote_changed'],
-  [{ action: 'artifact-draw', artifact: 'mirror', price: 256 }, 'insufficient_points'],
+// 查询失败保留原单。查到历史成交、或明确查无记录后，只通过 GET 刷新当前资产。
+for (const [input, receipt] of [
+  [{ action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 },
+    { action: 'gear-buy', item: 'tide-sword', revision: 1, paidPoints: 512, message: '已兑换潮生剑' }],
+  [{ action: 'artifact-draw', artifact: 'mirror', price: 256 },
+    { action: 'artifact-draw', artifact: 'mirror', won: false, paidPoints: 256, weeklyUsed: 5, message: '未抽中山海留影镜' }],
 ]) {
-  const attempts = []
+  const endpoint = '/api/v3/me/cultivation/' + input.action
+  const writes = [], reads = []
+  let storedReceipt = null
+  let readFailure
   globalThis.cultivationTest.request = (path, init) => {
-    if (init.method !== 'POST') return currentRequest(path, init)
-    attempts.push([path, init.headers['Idempotency-Key'], init.body])
-    if (attempts.length === 1) throw new ApiError('回执断流', 0, 'offline')
-    if (attempts.length === 2) throw new ApiError('请求键冲突', 409, 'idempotency_conflict')
-    throw new ApiError('本次请求未成交', 409, code)
+    if (path === endpoint) {
+      assert.equal(init.method, 'POST')
+      writes.push([init.headers['Idempotency-Key'], init.body])
+      throw new ApiError('回执断流', 0, 'offline')
+    }
+    if (path === endpoint + '/receipt') {
+      assert.equal(init.method, 'GET')
+      assert.equal(init.body, undefined)
+      assert.equal(init.cache, 'no-store')
+      reads.push(init.headers['Idempotency-Key'])
+      if (readFailure) throw readFailure
+      return { code: 0, data: storedReceipt ?? { status: 'not_found' } }
+    }
+    return currentRequest(path, init)
   }
   await game.submit(input)
   assert.ok(game.pending)
-  assert.ok(game.message.includes(String(input.price)), '手动核对前展示原操作可能扣取的积分')
-  await game.retry()
-  assert.ok(game.pending, '不能从请求键冲突推断是否扣过分')
+  assert.match(game.message, /查询不会扣分/)
+  for (const error of [new ApiError('读取失败', 503, 'offline'), new ApiError('路由不存在', 404, 'not_found')]) {
+    readFailure = error
+    await game.retry()
+    assert.ok(game.pending, '接口不通不能当作未成交')
+  }
+  readFailure = undefined
+  for (const bad of [
+    { status: 'not_found', receipt }, { status: 'unknown' },
+    { status: 'completed', receipt: { ...receipt, paidPoints: 1 } },
+  ]) {
+    storedReceipt = bad
+    await game.retry()
+    assert.ok(game.pending, '无效回执不能清除原单或付款')
+  }
+  storedReceipt = null
   failRead = true
   await game.retry()
-  assert.equal(game.pending, null, '原订单已被明确拒绝，即使库存读取失败也不再发送收费请求')
-  assert.equal(game.message, '本次请求未成交')
+  assert.equal(game.pending, null)
+  assert.match(game.message, /未查到这次操作的成交记录/)
   assert.ok(game.readError)
   failRead = false
   await game.load()
   await game.retry()
-  assert.ok(attempts[0][1])
-  assert.deepEqual(attempts, Array(3).fill(attempts[0]))
+  assert.equal(writes.length, 1, '补积分、跨周恢复额度和点击查询都不会发收费请求')
+  assert.ok(writes[0][0])
+  assert.deepEqual(reads, Array(6).fill(writes[0][0]))
+
+  // 旧单可能在查询后才到达。只有玩家再次确认相同选项才能发 POST，并沿用原键防止重复成交。
+  await game.submit(input)
+  assert.deepEqual(writes, Array(2).fill(writes[0]))
+  storedReceipt = { status: 'completed', receipt }
+  failRead = true
+  await game.retry()
+  assert.equal(game.pending, null)
+  assert.equal(game.message, receipt.message)
+  assert.equal(reads.at(-1), writes[0][0])
+  failRead = false
+  await game.load()
+  await game.retry()
+  assert.equal(writes.length, 2, '已查到回执后，读取资产失败也不能重复付款')
 }
 globalThis.cultivationTest.request = currentRequest
 
@@ -685,7 +698,6 @@ for (const [chosen, nextChoice] of [
   [{ action: 'use', realm: 0, pill: 'qi', grade: 3 }, { action: 'use', realm: 0, pill: 'qi', grade: 0 }],
   [{ action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 }, { action: 'breakthrough', realm: 8 }],
   [{ action: 'trip-frame', page: '1/cart' }, { action: 'trip-frame', page: '0/foot' }],
-  [{ action: 'artifact-draw', artifact: 'bottle', price: 256 }, { action: 'artifact-draw', artifact: 'mirror', price: 256 }],
   [{ action: 'artifact-convert', realm: 1, pill: 'qi', grade: 2 }, { action: 'artifact-convert', realm: 1, pill: 'qi', grade: 3 }],
   [{ action: 'artifact-designate', region: 0, event: 'ore' }, { action: 'artifact-designate', region: 0, event: 'healer' }],
   [{ action: 'garden-harvest' }, { action: 'garden-harvest' }],
@@ -696,8 +708,7 @@ for (const [chosen, nextChoice] of [
     if (path !== '/api/v3/me/cultivation/' + action) return requestState(path, init)
     attempts.push({ key: init.headers['Idempotency-Key'], input: JSON.parse(init.body) })
     if (attempts.length === 1) throw new ApiError('回执未到达', 0, 'offline')
-    const result = action === 'artifact-draw' ? { artifact: 'bottle', won: false, weeklyUsed: 5, paidPoints: 256 }
-      : action === 'artifact-convert' ? { realm: 1, pill: 'qi', grade: 4, quantity: 1, spentGrade: 2 } : {}
+    const result = action === 'artifact-convert' ? { realm: 1, pill: 'qi', grade: 4, quantity: 1, spentGrade: 2 } : {}
     return { code: 0, data: { action, ...result, message: '已结算' } }
   }
   await game.submit(chosen)

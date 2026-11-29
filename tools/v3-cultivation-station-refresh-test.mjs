@@ -19,6 +19,7 @@ const api = moduleUrl(`
   export const useAuthStore = () => globalThis.stationTest.auth
   export const readCultivation = () => globalThis.stationTest.read()
   export const readCultivationCatalog = () => globalThis.stationTest.catalog
+  export const readCultivationPaymentReceipt = () => { throw Error('Unexpected paid receipt lookup') }
   export const writeCultivationReceipt = async () => ({ message: await globalThis.stationTest.write(), refined: null })
   export const profileOperationKey = () => 'test-key'
   export const usePageSeo = () => {}

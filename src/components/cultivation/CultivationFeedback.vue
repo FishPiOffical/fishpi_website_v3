@@ -12,7 +12,9 @@ defineEmits<{ refresh: [] }>()
       'invite-sent-notice': game.noticeAction === 'trip-invite',
     }">{{ game.message }}</p>
     <button v-if="game.pending && !game.busy" type="button" @click="game.retry()">
-      {{ game.pending.input.action === 'formation-upgrade' ? '核对原升阵 · 第 ' + game.pending.input.level + ' 重 · ' + game.pending.input.cost.toLocaleString('zh-CN') + ' 灵石' : '核对原操作' }}
+      <template v-if="game.pendingPayment">查询上次结果</template>
+      <template v-else-if="game.pending.input.action === 'formation-upgrade'">核对原升阵 · 第 {{ game.pending.input.level }} 重 · {{ game.pending.input.cost.toLocaleString('zh-CN') }} 灵石</template>
+      <template v-else>核对原操作</template>
     </button>
   </div>
 </template>
