@@ -82,6 +82,17 @@ try {
   const left = parseFloat(tip().style.left), top = parseFloat(tip().style.top)
   assert.ok(left >= 0 && left + 128 <= innerWidth && top >= 0 && top + 64 <= 178, '右下方的提示向上展开并留在视口内')
 
+  first.button.dataset.hintGroup = 'beside'
+  const originalRect = first.button.getBoundingClientRect
+  first.button.getBoundingClientRect = () => new window.DOMRect(168, 20, 68, 35)
+  pointer(first.icon, 'pointerover', first.radio)
+  await settleHover()
+  assert.ok(parseFloat(tip().style.left) + 128 < 168, '概率栏上方不足时，文字说明也应让出下面的开炉按钮')
+  delete first.button.dataset.hintGroup
+  first.button.getBoundingClientRect = originalRect
+  pointer(first.icon, 'pointerout')
+  await settleHover()
+
   tip().getBoundingClientRect = () => new window.DOMRect(0, 0, 128, 210)
   first.button.focus()
   await flush()

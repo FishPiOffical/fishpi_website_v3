@@ -16,10 +16,10 @@ export function reagentName(catalog: CultivationCatalog, realm: number, kind: Cu
 }
 
 export function craftMaterialCost(catalog: CultivationCatalog, player: CultivationState, realm: number,
-  recipe: Pick<CultivationCatalog['gear'], 'herb' | 'beast' | 'feeUnits'> & { reagents?: CultivationReagents }) {
+  recipe: { herb: number; beast: number; reagents?: CultivationReagents } & ({ feeUnits: number; stones?: undefined } | { stones: number; feeUnits?: undefined })) {
   const tier = catalog.realms.find(row => row.id === realm)
   const stock = player.materials.find(row => row.realm === realm)
-  const fee = recipe.feeUnits * (tier?.stoneRate ?? 0)
+  const fee = recipe.stones ?? recipe.feeUnits * (tier?.stoneRate ?? 0)
   const short = Math.max(0, recipe.herb - (stock?.herb ?? 0)) + Math.max(0, recipe.beast - (stock?.beast ?? 0))
   const credit = Math.min(stock?.legacyMain ?? 0, short)
   const reagents = reagentKinds.flatMap(kind => {

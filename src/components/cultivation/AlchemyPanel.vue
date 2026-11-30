@@ -110,7 +110,7 @@ function refine() {
               <button v-if="refinedStock" type="button" :disabled="locked" @click="emit('show-stock', refinedStock.realm, refinedStock.pill, refinedStock.grade)">查看行囊</button>
             </div>
           </section>
-          <div v-if="recipe && formula" class="recipe-work">
+          <div v-if="recipe && formula" class="recipe-work" data-hint-group="beside">
             <h3 id="cultivation-kiln-recipe" tabindex="-1">{{ pillName(recipe.id, player.realm) }}</h3>
             <label v-if="recipe.variants?.length" class="formula-pick"><span>配方</span>
               <select v-model="formulaId" aria-label="选择配方"><option value="">原方</option><option v-for="v in recipe.variants" :key="v.id" :value="v.id">{{ v.name }}</option></select>
@@ -127,7 +127,7 @@ function refine() {
               </button>
             </div>
             <h4>成丹概率</h4>
-            <div class="quality-strip" role="group" aria-label="本炉成丹概率">
+            <div class="quality-strip" role="group" aria-label="本炉成丹概率" data-hint-group="beside">
               <div v-for="(chance, i) in chances" :key="i" class="quality-result" tabindex="0"
                 :class="{ zero: chance === 0 }"
                 :data-item-name="catalog.grades[i] + pillName(recipe.id, player.realm)" v-bind="pillHint(recipe.id, player.realm, i)">

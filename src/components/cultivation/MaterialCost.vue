@@ -8,8 +8,8 @@ import type { CultivationCatalog, CultivationReagents, CultivationState } from '
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; realm: number
-  herb: number; beast: number; feeUnits: number; reagents?: CultivationReagents; grade?: number; catalysts?: number; compact?: boolean
-}>()
+  herb: number; beast: number; reagents?: CultivationReagents; grade?: number; catalysts?: number; compact?: boolean; ingredientLabel?: string
+} & ({ feeUnits: number; stones?: undefined } | { stones: number; feeUnits?: undefined })>()
 const cost = computed(() => craftMaterialCost(props.catalog, props.player, props.realm, props))
 const fee = computed(() => cost.value.fee)
 const catalystStock = computed(() => props.grade === undefined ? 0 : cost.value.stock?.catalysts[props.grade] ?? 0)
@@ -27,7 +27,7 @@ const ingredients = computed(() => {
   return rows.filter(row => row.amount || row.kind === 'stones').map(row => {
     const hint = itemHintAttributes([
       ...materialHintSections(props.catalog, row.kind, props.realm, props.grade),
-      { title: props.compact ? '本炉用量' : '本次用量', rows: [
+      { title: props.ingredientLabel ?? (props.compact ? '本炉用量' : '本次用量'), rows: [
         { label: '需要', text: row.amount.toLocaleString('zh-CN') },
         { label: '持有', text: row.held.toLocaleString('zh-CN') },
       ] },
@@ -39,7 +39,7 @@ defineExpose({ affordable, fee })
 </script>
 <template>
   <div v-if="cost.tier && cost.stock" class="material-cost">
-    <ul v-if="compact" class="ingredient-tray" aria-label="本炉用料">
+    <ul v-if="compact" class="ingredient-tray" :aria-label="ingredientLabel ?? '本炉用料'">
       <li v-for="row in ingredients" :key="row.kind" :class="{ short: row.held < row.amount }" tabindex="0" :data-item-name="row.name" v-bind="row.hint">
         <MaterialIcon :kind="row.kind" :realm="realm" :grade="grade" /><span class="ingredient-name">{{ row.name }}</span><b>×{{ formatCultivationQuantity(row.amount) }}</b>
       </li>
@@ -55,14 +55,14 @@ defineExpose({ affordable, fee })
   <p v-else role="alert">当前境阶的用料信息缺失，请刷新洞府。</p>
   <small v-if="cost.stock?.legacyMain"><MaterialIcon kind="legacy" /> 本境另有旧主材 {{ cost.stock.legacyMain }} 份，可逐份抵扣缺少的灵植或兽材。本次抵扣 {{ cost.credit }} 份。</small>
   <p v-if="cost.stock && cost.tier && !affordable" class="cost-shortfall">还缺
-    <template v-if="cost.short > cost.credit"><template v-if="cost.credit">灵植或兽材合计 {{ cost.short - cost.credit }} 份</template><template v-else>
-      <span v-if="herb > cost.stock.herb">{{ cost.tier.herbName }} {{ herb - cost.stock.herb }} 份 </span><span v-if="beast > cost.stock.beast">{{ cost.tier.beastName }} {{ beast - cost.stock.beast }} 份</span>
+    <template v-if="cost.short > cost.credit"><template v-if="cost.credit && herb > cost.stock.herb && beast > cost.stock.beast">灵植或兽材合计 {{ cost.short - cost.credit }} 份</template><template v-else>
+      <span v-if="herb > cost.stock.herb">{{ cost.tier.herbName }} {{ herb - cost.stock.herb - cost.credit }} 份 </span><span v-if="beast > cost.stock.beast">{{ cost.tier.beastName }} {{ beast - cost.stock.beast - cost.credit }} 份</span>
     </template> </template>
     <template v-for="row in cost.reagents" :key="row.kind"><span v-if="row.amount > row.held">{{ row.name }} {{ row.amount - row.held }} 份 </span></template>
     <span v-if="grade !== undefined && (catalysts ?? 0) > catalystStock">{{ catalog.catalysts[grade] }} {{ (catalysts ?? 0) - catalystStock }} 份 </span>
     <span v-if="player.stones < fee">灵石 {{ (fee - player.stones).toLocaleString('zh-CN') }} 枚</span>
   </p>
-  <slot :affordable="affordable" :herbs-and-fee-ready="cost.affordable" />
+  <slot :affordable="affordable" :herbs-and-fee-ready="cost.affordable" :has-stock="!!cost.stock" />
 </template>
 <style scoped>
 .ingredient-tray { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; margin: .5rem 0; padding: 0; }

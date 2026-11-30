@@ -39,9 +39,10 @@ function bind(host: HTMLElement, dialog: HTMLDialogElement, box: HTMLElement) {
     const below = trigger.bottom + gap
     let x = trigger.left
     let y = below + bounds.height > innerHeight - gap && above >= gap ? above : below
-    const group = anchor.closest('[data-hint-group]')?.getBoundingClientRect()
-    if (group && info.value?.image && group.left >= bounds.width + 2 * gap) {
-      // Wide, illustrated previews sit beside the route picker.
+    const shelf = anchor.closest<HTMLElement>('[data-hint-group]')
+    const group = shelf?.getBoundingClientRect()
+    if (group && (info.value?.image || shelf?.dataset.hintGroup === 'beside') && group.left >= bounds.width + 2 * gap) {
+      // Keep route previews and long pill descriptions beside their controls when space permits.
       x = group.left - gap - bounds.width
       y = group.top
     } else if (group && group.top >= bounds.height + 2 * gap) {

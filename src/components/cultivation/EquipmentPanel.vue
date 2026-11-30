@@ -5,7 +5,7 @@ import GearFittingMirror from './GearFittingMirror.vue'
 import GearIcon from './GearIcon.vue'
 import PaperDollWardrobe from './PaperDollWardrobe.vue'
 import CultivationPathPanel from './CultivationPathPanel.vue'
-import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames } from './pathDetails'
+import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames, type PathRefinement } from './pathDetails'
 import SparPanel from './SparPanel.vue'
 import PetSparPanel from './PetSparPanel.vue'
 import { battleSlots, combatItem, gearEffect, gearForgeCost, gearHint, gearMarkCost, pieceIdentity, slotNames, type BattleSlot, type EquipmentArea, type ForgeTask, type GearGatheringPiece } from './gearDetails'
@@ -22,6 +22,7 @@ const emit = defineEmits<{
   command: [input: CultivationInput]
   gather: [item: string, realm: number]
   'gather-piece': [target: GearGatheringPiece]
+  'gather-path': [target: PathRefinement]
   draw: [id: CultivationDrawGear]
   navigate: [area: EquipmentArea, item?: string, mark?: CultivationMark, slot?: BattleSlot]
 }>()
@@ -462,7 +463,8 @@ function equip(i: CultivationGearItem) {
       <GearFittingMirror v-else-if="area === 'shop'" :catalog="catalog" :gear="gear" />
       <div v-else-if="area === 'forge' && forgeTask === 'reforge'" class="empty-detail"><button type="button" @click="openForgeTask('craft')">去选打造图纸</button></div>
     </section>
-    <CultivationPathPanel v-if="area === 'path' && hasPath" :catalog="catalog" :player="player" :locked="locked" @command="emit('command',$event)" />
+    <CultivationPathPanel v-if="area === 'path' && hasPath" :catalog="catalog" :player="player" :locked="locked"
+      @command="emit('command',$event)" @gather="emit('gather-path', $event)" />
     <PaperDollWardrobe v-if="area === 'wardrobe'" ref="wardrobe" role="tabpanel" :aria-label="outfitNames[outfitView]" :view="outfitView" :initial-item="initialItem"
       :catalog="catalog" :gear="gear" :locked="locked" @command="emit('command', $event)" @draw-outfit="emit('draw', 'bamboo-traveler')" />
     <template v-if="area === 'spar'">

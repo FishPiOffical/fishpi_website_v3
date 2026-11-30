@@ -566,6 +566,60 @@ try {
   }
   assert.equal(writes.length, totalTrials)
 
+  {
+    const directRecipe = () => inWorkspace('打开筑基丹方')
+    const backToTrial = () => inWorkspace('返回渡劫')
+    const foundation = { ...player(), xp: 3999, stones: 800, inventory: [row('violet', 2), row('entry', 0, 1)] }
+    Object.assign(foundation.materials[0], { herb: 16, beast: 8 })
+    game.refined = row('violet', 2)
+    game.state = foundation
+    await nextTick()
+    assert.equal(directRecipe(), undefined, '修为未满时保留历练入口')
+    game.state.xp = 4000
+    game.state.inventory.push(row('entry', 0))
+    await nextTick()
+    assert.equal(directRecipe(), undefined, '已有本境丹药时不能引导再炼一炉')
+    game.state.inventory.pop()
+    await nextTick()
+    await click(directRecipe())
+    assert.equal(document.activeElement.id, 'cultivation-kiln-recipe')
+    assert.equal(document.querySelector('.recipe-shelf :checked').value, 'entry')
+    assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 0)
+    assert.equal(inWorkspace('查看行囊'), undefined, '不能把仍有库存的旧炉回执当成筑基丹')
+    assert.equal(writes.length, totalTrials)
+    await click(inWorkspace('开炉炼丹'))
+    game.refined = row('entry', 2)
+    await nextTick()
+    assert.equal(inWorkspace('查看行囊'), undefined, '回执先到，等待本境对应品级入囊')
+    game.state.inventory.push(row('entry', 2))
+    game.state.previews = [{ pill: 'entry', grade: 2, usable: true, detail: '开启筑基' }]
+    await nextTick()
+    await click(inWorkspace('查看行囊'))
+    assert.equal(selectedStock(), '0-entry-2')
+    await click(inWorkspace('确认服用'))
+    assert.equal(backToTrial(), undefined, '提交服丹后等待本人的渡劫状态')
+    const opened = { ...game.state, trial: { ...game.state.trial, opened: true }, inventory: [row('violet', 2)], previews: [] }
+    game.readError = '读取洞府失败'
+    game.state = null
+    await nextTick()
+    game.readError = ''
+    game.state = opened
+    await nextTick()
+    assert.doesNotMatch(document.querySelector('.inventory-workspace').textContent, /这组丹药已不在行囊中/)
+    await click(backToTrial())
+    assert.equal(document.activeElement.id, 'cultivation-trial')
+    const breakthrough = inWorkspace('确认渡劫')
+    assert.equal(breakthrough.disabled, false)
+    assert.equal(directRecipe(), undefined)
+    assert.deepEqual(writes.slice(totalTrials), [
+      { action: 'refine', realm: 0, pill: 'entry', grade: 0 },
+      { action: 'use', realm: 0, pill: 'entry', grade: 2 },
+    ], '往返、重读和开关成功都不会自动突破')
+    await click(breakthrough)
+    assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm: 0 })
+    game.refined = null
+  }
+
   game.state = { ...player(), trial: { ...player().trial, guaranteed: true, chance: 100, failures: 0 } }
   await nextTick()
   await openHome()
@@ -1591,6 +1645,46 @@ try {
   assert.equal(document.activeElement, tryMark())
   assert.equal(sparRequests.length, 6)
   assert.equal(writes.length, beforeSpar, '查看战报、返回或断线过程中不装备、不刻纹、不消耗')
+  game.owner = '气修甲'
+  game.state = { ...smith(), realm: 4, path: { discipline: 'qi', oath: 'immortal', level: 1 }, stones: 1500 }
+  game.catalog.path = { disciplineRealm: 1, oathRealm: 4, levels: [
+    { level: 1, realm: 1, percent: 12, herb: 0, beast: 0, stones: 0 },
+    { level: 2, realm: 2, percent: 14, herb: 12, beast: 8, stones: 1600 },
+    { level: 3, realm: 4, percent: 16, herb: 12, beast: 8, stones: 4800 },
+  ] }
+  Object.assign(game.catalog.realms[2], { herbName: '丹霞花', beastName: '赤焰翎', stoneRate: 321 })
+  game.state.materials.push({ realm: 2, herb: 12, beast: 5, legacyMain: 2, catalysts: [0,0,0,0] })
+  await nextTick()
+  const beforeRefinement = writes.length
+  await click(homeButton('人物装备'))
+  await click(inWorkspace('修习功法'))
+  const refineDetails = () => document.querySelector('#cultivation-path-refine-2')
+  const refineBack = () => inWorkspace('返回修行功法')
+  await click(refineDetails().querySelector('summary'))
+  assert.match(refineDetails().querySelector('.cost-shortfall').textContent, /赤焰翎 1 份.*灵石 100 枚/s,
+    '按目录灵石报价、抵扣旧主材后的净缺口显示')
+  await click(inWorkspace('去区域2备料'))
+  assert.equal(document.querySelector('.region-picker select').value, '2', '化神角色补练第二重，需去结丹材料地图')
+  assert.match(document.querySelector('.map-supply').textContent, /结丹阶.*气修 · 仙道.*功法第 2 重/s)
+  await click(refineBack())
+  assert.ok(refineDetails().open)
+  assert.equal(document.activeElement, refineDetails().querySelector('summary'))
+  assert.ok(inWorkspace('材料或灵石不足').disabled, '材料未齐时也能回来看原功法')
+  await click(inWorkspace('去区域2备料'))
+  game.state.stones = 1600
+  game.state.materials.at(-1).beast = 6
+  await nextTick()
+  assert.match(document.querySelector('.map-supply').textContent, /用料已齐/)
+  await click(refineBack())
+  assert.equal(writes.length, beforeRefinement, '地图往返只导航，不启动巡猎或精修')
+  await click(inWorkspace('消耗材料精修'))
+  assert.deepEqual(writes.slice(beforeRefinement), [{ action: 'path-refine', level: 2 }])
+  game.state.stones = 0
+  await nextTick()
+  await click(inWorkspace('去区域2备料'))
+  game.state.path.level = 2
+  await nextTick()
+  assert.equal(refineBack(), undefined, '另一窗口已精修，旧备料行程不能改投下一重')
 } finally {
   app.unmount()
   window.close()

@@ -1,8 +1,13 @@
-import type { CultivationDiscipline, CultivationOath, CultivationGearItem, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationDiscipline, CultivationOath, CultivationGearItem, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
 
 export const disciplines = { body: '体修', qi: '气修' } as const
 export const oaths = { immortal: '仙道', demon: '魔道' } as const
 export const qualityNames = ['下品', '中品', '上品', '极品'] as const
+export type PathRefinement = { discipline: CultivationDiscipline; oath: CultivationOath | ''; level: number; realm: number }
+export function nextPathLevel(catalog: CultivationCatalog, player: CultivationState) {
+  const path = player.path
+  if (path?.discipline) return catalog.path?.levels.find(row => row.level === path.level + 1)
+}
 export function pathName(method: CultivationDiscipline | '', direction: CultivationOath | '') {
   if (!method) return '尚未定主修'
   return disciplines[method] + (direction ? ' · ' + oaths[direction] : '')

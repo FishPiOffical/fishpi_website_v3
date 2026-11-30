@@ -22,7 +22,7 @@ import AbodeAffairsPanel from '@/components/cultivation/AbodeAffairsPanel.vue'
 import FormationPanel from '@/components/cultivation/FormationPanel.vue'
 import MeditationDais from '@/components/cultivation/MeditationDais.vue'
 import CultivationLook from '@/components/cultivation/CultivationLook.vue'
-import { pathAllows, pathName } from '@/components/cultivation/pathDetails'
+import { nextPathLevel, pathAllows, pathName } from '@/components/cultivation/pathDetails'
 import { playerLookFromGear } from '@/components/cultivation/paperDoll'
 import JourneyPanel from '@/components/cultivation/JourneyPanel.vue'
 import RubbingPanel from '@/components/cultivation/RubbingPanel.vue'
@@ -158,6 +158,7 @@ const stationSection = ref<'journal'>()
 let invoker: HTMLElement | null = null
 let interruptedField: HTMLElement | null = null
 function goHome() {
+  resultBeforeTrialRecipe.value = null
   equipmentHistory.value = []
   equipment.value = { area: 'forge' }
   homeTool.value = undefined
@@ -213,6 +214,15 @@ const mapPath = ref<EncounterPath>()
 const stationRegion = ref<number>()
 const stationRoute = ref<string>()
 const alchemyPill = ref('qi'), alchemyGrade = ref(0), alchemyFormula = ref('')
+const resultBeforeTrialRecipe = shallowRef<typeof game.refined>(null)
+function openFoundationRecipe() {
+  resultBeforeTrialRecipe.value = game.refined
+  alchemyPill.value = 'entry'
+  alchemyGrade.value = 0
+  alchemyFormula.value = ''
+  tab.value = '丹房'
+  void focusPanel('cultivation-kiln-recipe')
+}
 const stockTarget = shallowRef<{ realm: number; pill: string; grade: number; fromKiln: boolean }>()
 const gathering = shallowRef<{ owner: string; target: GatheringTarget }>()
 function canResume(target: GatheringTarget) {
@@ -221,6 +231,11 @@ function canResume(target: GatheringTarget) {
   if (target.from === '丹房') return target.realm === player.realm && !!kilnFormula(catalog, target)
   if (target.from === '宗门丹坊') return target.guildId === player.world.guild?.id && target.theme === player.world.guild.theme
     && catalog.world.themes.some(t => t.id === target.theme)
+  if (target.from === '修行功法') {
+    const next = nextPathLevel(catalog, player)
+    return next?.level === target.level && next.realm === target.realm && player.path?.discipline === target.discipline
+      && player.path.oath === target.oath && catalog.world.regions.some(r => r.id === target.realm)
+  }
   const item = catalog.gear.items.find(i => i.id === target.item)
   if (!item || (target.slot && item.slot !== target.slot) || !pathAllows(item, player.path)
     || !catalog.world.regions.some(r => r.id === target.realm)) return false
@@ -275,6 +290,9 @@ function returnFromGathering() {
     alchemyFormula.value = target.recipe ?? ''
     tab.value = '丹房'
     void focusPanel('cultivation-kiln-recipe')
+  } else if (target.from === '修行功法') {
+    showWorkshop({ area: 'path' })
+    void focusPanel('cultivation-path-refine-' + target.level)
   } else if (target.from === '炼器坊') {
     if (target.task === 'craft') {
       showWorkshop({ area: 'forge', forgeTask: 'craft', item: target.item, forgeRealm: target.realm, slot: target.slot })
@@ -640,7 +658,7 @@ onBeforeUnmount(() => {
               <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
-                @inventory="openStock" @map="r => openMap(r, undefined, 'explore')" />
+                @inventory="openStock" @foundation-recipe="openFoundationRecipe" @map="r => openMap(r, undefined, 'explore')" />
               <AbodeAffairsPanel v-else-if="homeTool === '洞府事务'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @station="openTrip" @garden="openHomeTool('洞府灵圃', 'cultivation-garden')"
                 @companion="openHomeTool('洞府灵宠', 'cultivation-pet-journal')" />
@@ -687,12 +705,13 @@ onBeforeUnmount(() => {
               @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="tab = '丹房'" @show-region="r => openMap(r, undefined, 'resources')" />
             <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade" v-model:formula="alchemyFormula"
               @artifact="openArtifact('bottle')"
-              :refined="game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r, true)"
+              :refined="game.refined === resultBeforeTrialRecipe ? null : game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r, true)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="gatherForKiln" />
             <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
               :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
               :initial-forge-task="equipment.forgeTask" :initial-identity="equipment.identity" :initial-piece-realm="equipment.pieceRealm" :forged-item="game.forgedItem"
-              @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" @gather-piece="gatherForPiece" />
+              @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" @gather-piece="gatherForPiece"
+              @gather-path="target => gather({ from: '修行功法', ...target })" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               :gathering="currentGathering" @show-region="gatherForGuild"

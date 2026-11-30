@@ -3,13 +3,14 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { readCultivationPathSpar, type CultivationCatalog, type CultivationDiscipline, type CultivationInput,
   type CultivationOath, type CultivationSparScenario, type CultivationState } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
+import MaterialCost from './MaterialCost.vue'
 import { gearHint, sparLoadout } from './gearDetails'
 import { showsWard, useSparReport } from './useSparReport'
 import PetBattleHelp from './PetBattleHelp.vue'
-import { disciplines, oaths, pathName, techniqueText } from './pathDetails'
+import { disciplines, nextPathLevel, oaths, pathName, techniqueText, type PathRefinement } from './pathDetails'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; practiceOnly?: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; gather: [target: PathRefinement] }>()
 const path = computed(() => props.player.path)
 const rules = computed(() => props.catalog.path)
 const method = ref<CultivationDiscipline>(path.value?.discipline || 'body')
@@ -18,14 +19,9 @@ const region = ref(0), scenario = ref<CultivationSparScenario>('normal')
 const confirming = ref(false), cancel = ref<HTMLButtonElement | null>(null), choose = ref<HTMLButtonElement | null>(null)
 const canPreviewOath = computed(() => !!rules.value && props.player.realm >= rules.value.oathRealm)
 const level = computed(() => rules.value?.levels.find(row => row.level === (path.value?.level || 1)))
-const next = computed(() => path.value?.discipline && rules.value?.levels.find(row => row.level === (path.value?.level ?? 0) + 1))
-const stock = computed(() => props.player.materials.find(row => row.realm === (next.value && next.value.realm)))
-const tier = computed(() => props.catalog.realms.find(row => row.id === (next.value && next.value.realm)))
-const canRefine = computed(() => {
-  const n = next.value, s = stock.value
-  return n && s && props.player.realm >= n.realm && props.player.stones >= n.stones &&
-    Math.max(0, n.herb - s.herb) + Math.max(0, n.beast - s.beast) <= s.legacyMain
-})
+const next = computed(() => nextPathLevel(props.catalog, props.player))
+const tier = computed(() => props.catalog.realms.find(row => row.id === next.value?.realm))
+const source = computed(() => props.catalog.world.regions.find(row => row.id === next.value?.realm))
 const recipeItems = computed(() => props.catalog.gear.items.filter(i => i.discipline === method.value &&
   (direction.value ? i.oath === direction.value : !i.oath)))
 const decision = computed<CultivationInput | undefined>(() => {
@@ -58,6 +54,10 @@ function confirm() {
   if (!confirming.value || !decision.value || props.locked) return
   emit('command', decision.value); confirming.value = false
 }
+function gather() {
+  if (next.value && path.value?.discipline) emit('gather', { discipline: path.value.discipline,
+    oath: path.value.oath, level: next.value.level, realm: next.value.realm })
+}
 </script>
 
 <template>
@@ -82,10 +82,12 @@ function confirm() {
         <button v-else-if="decision" ref="choose" type="button" class="cult-primary" :disabled="locked" @click="startConfirmation">{{ decision.action === 'path-discipline' ? '定主修' : '立仙魔道' }} · {{ choiceName }}</button>
         <small v-else-if="!path.discipline">达到筑基可定主修，现在可以免费试修。</small>
         <small v-else-if="!path.oath">{{ canPreviewOath ? '选择仙道或魔道可试修、立道。' : '化神开放仙魔立道。' }}</small>
-        <details v-if="next && tier" class="path-refine"><summary>精修至第 {{ next.level }} 重 · {{ tier.name }}解锁</summary>
+        <details v-if="next && tier" :id="'cultivation-path-refine-' + next.level" :key="next.level" class="path-refine"><summary>精修至第 {{ next.level }} 重 · {{ tier.name }}解锁</summary>
           <p>{{ techniqueText(path.discipline || method, path.oath, next.percent) }}</p>
-          <p>{{ tier.herbName }} ×{{ next.herb }} · {{ tier.beastName }} ×{{ next.beast }} · 灵石 {{ next.stones.toLocaleString() }}</p>
-          <button type="button" :disabled="locked || !canRefine" @click="emit('command', { action: 'path-refine', level: next.level })">{{ player.realm < next.realm ? '境界尚未达到' : canRefine ? '消耗材料精修' : '材料或灵石不足' }}</button>
+          <MaterialCost compact ingredient-label="精修用料" :catalog="catalog" :player="player" :realm="next.realm" :herb="next.herb" :beast="next.beast" :stones="next.stones" v-slot="{ affordable, hasStock }">
+            <button type="button" :disabled="locked || player.realm < next.realm || !affordable" @click="emit('command', { action: 'path-refine', level: next.level })">{{ player.realm < next.realm ? '境界尚未达到' : affordable ? '消耗材料精修' : '材料或灵石不足' }}</button>
+            <button v-if="source && hasStock && !affordable && player.realm >= next.realm" type="button" :disabled="locked" @click="gather">去{{ source.name }}备料</button>
+          </MaterialCost>
         </details>
       </template>
     </div>

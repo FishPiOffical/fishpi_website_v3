@@ -43,10 +43,11 @@ export async function equipmentPanelModule(api) {
   const dir = 'src/components/cultivation/'
   const materials = await moduleFrom(dir + 'materialDescription.ts')
   const details = await moduleFrom(dir + 'gearDetails.ts', { './materialDescription': materials })
+  const materialCost = await moduleFrom(dir + 'MaterialCost.vue', { './materialDescription': materials })
   return moduleFrom(dir + 'EquipmentPanel.vue', {
-    './CultivationPathPanel.vue': await moduleFrom(dir + 'CultivationPathPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),
+    './CultivationPathPanel.vue': await moduleFrom(dir + 'CultivationPathPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details, './MaterialCost.vue': materialCost }),
     './WorkshopTabs.vue': await moduleFrom(dir + 'WorkshopTabs.vue'),
-    './MaterialCost.vue': await moduleFrom(dir + 'MaterialCost.vue', { './materialDescription': materials }),
+    './MaterialCost.vue': materialCost,
     './gearDetails': details, './materialDescription': materials,
     './GearFittingMirror.vue': await moduleFrom(dir + 'GearFittingMirror.vue', {
       './itemArt': await moduleFrom(dir + 'itemArt.ts'), './paperDoll': await moduleFrom(dir + 'paperDoll.ts'),

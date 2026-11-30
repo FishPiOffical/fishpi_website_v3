@@ -280,6 +280,26 @@ try {
   assert.equal(selected(), null)
   assert.deepEqual(fresh(), [], '换号后相同的库存也不沿用原玩家的出炉记录')
   assert.equal(writes.length, 2)
+
+  Object.assign(player.value, { realm: 0, xp: player.value.threshold, inventory: [stack(0, 'entry', 2, 1)],
+    previews: [{ pill: 'entry', grade: 2, usable: true, detail: '开启筑基' }] })
+  player.value.trial.opened = false
+  await nextTick()
+  await click(pill('0-entry-2'))
+  await click(confirm())
+  assert.deepEqual(writes.at(-1), { action: 'use', realm: 0, pill: 'entry', grade: 2 })
+  assert.equal(button('返回渡劫'), undefined, '自行服用筑基丹也要等服务端确认开关')
+  player.value.inventory = []
+  player.value.trial.opened = true
+  await nextTick()
+  assert.equal(pill('0-entry-2'), null)
+  await click(button('返回渡劫'))
+  assert.equal(visits, 2, '最后一颗从行囊手选服下后仍能返回渡劫')
+  assert.equal(writes.length, 3)
+  player.value.inventory = [stack(0, 'qi', 3, 1)]
+  directTarget.value = { stockRealm: 0, pill: 'qi', grade: 3, fromKiln: true }
+  await nextTick()
+  assert.equal(selected().id, 'cultivation-stock-0-qi-3', '筑基开启后依然能直接查看其他丹药')
 } finally {
   hints.unmount()
   app.unmount()

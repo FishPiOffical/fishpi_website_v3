@@ -211,8 +211,9 @@ async function permanentPaths() {
   player.materials.push({ realm: 2, herb: 12, beast: 8, legacyMain: 0 })
   await game.load(); await nextTick()
   assert.equal(button('材料或灵石不足').disabled, true)
-  assert.match(document.querySelector('.path-refine').textContent, /丹霞花.*12.*赤焰翎.*8.*1,600/,
+  assert.match(document.querySelector('.path-refine [aria-label="精修用料"]').textContent, /丹霞花.*12.*赤焰翎.*8.*1\.6K/,
     '老玩家补练结丹功法使用解锁境阶的材料和炉费')
+  assert.match(document.querySelector('.path-refine [data-item-name="灵石"]').getAttribute('aria-description'), /需要 · 1,600.*持有 · 1,599/s)
   player.stones = 1600; await game.load(); await nextTick()
   await pressTwice('消耗材料精修', { action: 'path-refine', level: 2 })
   const refine = writes.at(-1)

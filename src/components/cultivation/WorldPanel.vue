@@ -14,6 +14,7 @@ import { craftMaterialCost, kilnFormula, materialDescription, type KilnRecipe } 
 import { cultivationPillName } from './inventoryPill'
 import { battleCompanion, gearForgeCost, gearMarkCost, type BattleSlot, type GearGatheringPiece } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
+import { nextPathLevel, pathName, type PathRefinement } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
 import CultivationTerrain from './CultivationTerrain.vue'
@@ -24,6 +25,7 @@ import { formatDateTime } from '@/utils/time'
 export type GatheringTarget =
   | ({ from: '丹房' } & KilnRecipe)
   | ({ from: '宗门丹坊'; guildId: string } & GuildRecipe)
+  | ({ from: '修行功法' } & PathRefinement)
   | { from: '炼器坊'; task: 'craft'; realm: number; item: string; slot?: BattleSlot | '' }
   | ({ from: '炼器坊' } & GearGatheringPiece)
 
@@ -69,6 +71,12 @@ const previewRegion = computed(() => props.catalog.world.regions.find(r => r.id 
 const mapSupplies = computed(() => {
   const target = props.gathering
   if (!target || target.realm !== destination.value) return
+  if (target.from === '修行功法') {
+    const next = nextPathLevel(props.catalog, props.player)
+    if (!next || next.level !== target.level || next.realm !== target.realm) return
+    const cost = craftMaterialCost(props.catalog, props.player, next.realm, next)
+    return { recipe: pathName(target.discipline, target.oath) + ' · 功法第 ' + next.level + ' 重', realm: cost.tier?.name, ready: cost.affordable, owned: false }
+  }
   if (target.from === '炼器坊') {
     const item = props.catalog.gear.items.find(i => i.id === target.item)
     if (!item) return
