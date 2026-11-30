@@ -382,6 +382,35 @@ try {
   await flush()
   assert.equal(confirm().disabled, false, '服务端确认调息完毕后才能提交')
   assert.equal(writes, 2, '调息结束和选择无丹都不自动渡劫')
+  readyAt = Date.now() + clockSkew + 11_000
+  await game.load()
+  await flush()
+  await advance(1_000)
+  assert.equal(remaining(), '00:00:10', '前一次已到零的显示时钟会随新快照恢复')
+  // 模拟服归元丹后的本人快照先到，目录另需三秒。保留本人快照自己的时间基准。
+  const directory = fixtures.catalog
+  const slowCatalog = Promise.withResolvers()
+  fixtures.catalog = slowCatalog.promise
+  const recoverySnapshotAt = Date.now()
+  readyAt = recoverySnapshotAt + clockSkew + 5_000
+  const loadingRecovery = game.load({ refreshCatalog: true })
+  await flush()
+  previous = calls
+  await advance(3_000)
+  fixtures.catalog = directory
+  slowCatalog.resolve(directory)
+  await loadingRecovery
+  await flush()
+  assert.equal(game.receivedAt, recoverySnapshotAt, '到时核对与倒计时都以本人快照的接收时间为准')
+  assert.equal(remaining(), '00:00:02', '目录加载的三秒已经过去，不能加回调息')
+  await advance(1_000)
+  assert.equal(remaining(), '00:00:01')
+  await advance(1_200)
+  assert.equal(calls, ++previous, '缩短后的到期时间只发起一次本人读取')
+  assert.equal(remaining(), undefined)
+  await advance(5_000)
+  assert.equal(calls, previous, '旧截止时间不会再触发核对')
+  assert.equal(writes, 2, '新截止时间不会自动渡劫')
   await choose('洞府')
   fixtures.read = beforeRecovery
   hunting = true

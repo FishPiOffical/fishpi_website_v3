@@ -89,7 +89,7 @@ const active = computed(() => {
 })
 const current = computed(() => active.value && inventoryPill(props.catalog, props.player, active.value))
 const guard = computed(() => active.value?.pill === 'guard' || active.value?.pill === 'violet')
-const foundationOpened = computed(() => props.player.realm === 0 && !props.player.ascended && props.player.trial.opened
+const trialOpened = computed(() => !props.player.ascended && props.player.trial.opened
   && props.player.threshold > 0 && props.player.xp === props.player.threshold)
 function stillMatches(info: PillInfo, previous: PillInfo) {
   return info.usable === previous.usable && info.actual === previous.actual && info.benefit === previous.benefit && info.reason === previous.reason
@@ -120,7 +120,7 @@ watch([() => props.stockRealm, () => props.pill, () => props.grade, () => props.
   const index = pills.value.findIndex(s => s.realm === realm && s.pill === pill && s.grade === grade)
   const requested = pills.value[index]
   if (!requested) {
-    if (!(realm === 0 && pill === 'entry' && foundationOpened.value)) notice.value = '这组丹药已不在行囊中。'
+    if (!(realm === props.player.realm && pill === 'entry' && trialOpened.value)) notice.value = '这组丹药已不在行囊中。'
     return
   }
   pillPage.value = Math.floor(index / pillsPerPage) + 1
@@ -158,7 +158,7 @@ function confirmUse() {
   <div class="inventory-workspace">
     <header class="pack-bar">
       <WorkshopTabs v-model="shelf" :options="shelves" :names="shelfLabels" label="行囊分柜" />
-      <button v-if="foundationOpened" type="button" class="cult-primary" :disabled="locked" @click="emit('trial')">返回渡劫</button>
+      <button v-if="trialOpened" type="button" class="cult-primary" :disabled="locked" @click="emit('trial')">{{ player.trial.readyAt > player.serverNow ? '返回渡劫调息' : '返回渡劫' }}</button>
       <div class="pack-wallet">
         <span tabindex="0" data-item-name="灵石" v-bind="itemHintAttributes(materialHintSections(catalog, 'stones', player.realm, undefined, player.stones))">
           <MaterialIcon kind="stones" />灵石 <b>{{ formatCultivationQuantity(player.stones) }}</b>

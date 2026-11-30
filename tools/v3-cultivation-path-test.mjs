@@ -566,39 +566,48 @@ try {
   }
   assert.equal(writes.length, totalTrials)
 
-  {
-    const directRecipe = () => inWorkspace('打开筑基丹方')
+  for (const [realm, entryName] of entryNames.entries()) {
+    const before = writes.length
+    const directRecipe = () => inWorkspace('打开' + entryName + '方')
     const backToTrial = () => inWorkspace('返回渡劫')
-    const foundation = { ...player(), xp: 3999, stones: 800, inventory: [row('violet', 2), row('entry', 0, 1)] }
-    Object.assign(foundation.materials[0], { herb: 16, beast: 8 })
-    game.refined = row('violet', 2)
-    game.state = foundation
+    const entrant = { ...player(), realm, xp: 3999, stones: 800,
+      inventory: [row('violet', 2, realm), row('entry', 2, (realm + 1) % 9)] }
+    Object.assign(entrant.materials[0], { realm, herb: 16, beast: 8 })
+    entrant.trial.guaranteed = realm === 0
+    game.refined = row('violet', 2, realm)
+    game.state = entrant
     await nextTick()
     assert.equal(directRecipe(), undefined, '修为未满时保留历练入口')
     game.state.xp = 4000
-    game.state.inventory.push(row('entry', 0))
+    game.state.inventory.push(row('entry', 0, realm))
+    game.state.previews = [{ pill: 'entry', grade: 0, usable: true, detail: '开启本关' }]
     await nextTick()
     assert.equal(directRecipe(), undefined, '已有本境丹药时不能引导再炼一炉')
+    await click(inWorkspace('查看' + entryName + ' →'))
+    assert.equal(selectedStock(), realm + '-entry-0')
+    await openHome()
+    await enterTrial()
     game.state.inventory.pop()
     await nextTick()
     await click(directRecipe())
     assert.equal(document.activeElement.id, 'cultivation-kiln-recipe')
+    assert.equal(document.activeElement.textContent, entryName)
     assert.equal(document.querySelector('.recipe-shelf :checked').value, 'entry')
     assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 0)
-    assert.equal(inWorkspace('查看行囊'), undefined, '不能把仍有库存的旧炉回执当成筑基丹')
-    assert.equal(writes.length, totalTrials)
+    assert.equal(inWorkspace('查看行囊'), undefined, '不能把仍有库存的旧炉回执当成本关引境丹')
+    assert.equal(writes.length, before)
     await click(inWorkspace('开炉炼丹'))
-    game.refined = row('entry', 2)
+    game.refined = row('entry', 2, realm)
     await nextTick()
     assert.equal(inWorkspace('查看行囊'), undefined, '回执先到，等待本境对应品级入囊')
-    game.state.inventory.push(row('entry', 2))
-    game.state.previews = [{ pill: 'entry', grade: 2, usable: true, detail: '开启筑基' }]
+    game.state.inventory.push(row('entry', 2, realm))
+    game.state.previews = [{ pill: 'entry', grade: 2, usable: true, detail: '服用' + entryName + '开启本关' }]
     await nextTick()
     await click(inWorkspace('查看行囊'))
-    assert.equal(selectedStock(), '0-entry-2')
+    assert.equal(selectedStock(), realm + '-entry-2')
     await click(inWorkspace('确认服用'))
     assert.equal(backToTrial(), undefined, '提交服丹后等待本人的渡劫状态')
-    const opened = { ...game.state, trial: { ...game.state.trial, opened: true }, inventory: [row('violet', 2)], previews: [] }
+    const opened = { ...game.state, trial: { ...game.state.trial, opened: true }, inventory: [row('violet', 2, realm)], previews: [] }
     game.readError = '读取洞府失败'
     game.state = null
     await nextTick()
@@ -609,15 +618,46 @@ try {
     await click(backToTrial())
     assert.equal(document.activeElement.id, 'cultivation-trial')
     const breakthrough = inWorkspace('确认渡劫')
+    if (realm !== 0) {
+      assert.equal(breakthrough.disabled, true, '后八关仍须玩家选定本次护劫方式')
+      await click(document.querySelector('[data-guard-key="none"]'))
+    }
     assert.equal(breakthrough.disabled, false)
     assert.equal(directRecipe(), undefined)
-    assert.deepEqual(writes.slice(totalTrials), [
-      { action: 'refine', realm: 0, pill: 'entry', grade: 0 },
-      { action: 'use', realm: 0, pill: 'entry', grade: 2 },
+    assert.deepEqual(writes.slice(before), [
+      { action: 'refine', realm, pill: 'entry', grade: 0 },
+      { action: 'use', realm, pill: 'entry', grade: 2 },
     ], '往返、重读和开关成功都不会自动突破')
     await click(breakthrough)
-    assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm: 0 })
+    assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm })
     game.refined = null
+  }
+
+  {
+    const before = writes.length
+    const trial = { ...player().trial, guaranteed: false, opened: true, failures: 1, readyAt: start + 6 * 3600000 }
+    game.catalog.pills.push({ ...recipe, id: 'recovery', name: '归元丹' })
+    game.state = { ...player(), realm: 2, xp: 4000, trial,
+      inventory: [row('recovery', 0, 0), row('recovery', 2, 2)],
+      previews: [{ pill: 'recovery', grade: 2, usable: true, detail: '缩短剩余调息时间' }] }
+    await nextTick()
+    assert.equal(inWorkspace('打开凝婴丹方'), undefined, '本关已经开启，渡劫失败也不用再炼引境丹')
+    await click(inWorkspace('查看归元丹 →'))
+    assert.equal(selectedStock(), '2-recovery-2')
+    await click(inWorkspace('确认服用'))
+    game.state = { ...game.state, trial: { ...trial, readyAt: start + 2 * 3600000 },
+      inventory: [row('recovery', 0, 0)], previews: [] }
+    await nextTick()
+    assert.equal(document.querySelector('[data-stock-key="2-recovery-2"]'), null)
+    await click(inWorkspace('返回渡劫调息'))
+    assert.equal(document.activeElement.id, 'cultivation-trial')
+    assert.equal(inWorkspace('查看归元丹 →'), undefined, '本次归元丹已经用尽，异境余丹不在本关使用')
+    assert.ok(inWorkspace('确认渡劫').disabled)
+    assert.deepEqual(writes.slice(before), [{ action: 'use', realm: 2, pill: 'recovery', grade: 2 }])
+    game.state = { ...player(), realm: 8, xp: 4000, ascended: true }
+    await nextTick()
+    assert.equal(inWorkspace('打开飞升丹方'), undefined)
+    game.catalog.pills.pop()
   }
 
   game.state = { ...player(), trial: { ...player().trial, guaranteed: true, chance: 100, failures: 0 } }

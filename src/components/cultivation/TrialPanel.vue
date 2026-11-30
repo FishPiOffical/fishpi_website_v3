@@ -9,7 +9,7 @@ import { materialDescription } from './materialDescription'
 
 type Guard = CultivationState['trial']['options'][number]
 const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; receivedAt: number; locked: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; inventory: [pill: string, grade: number]; 'foundation-recipe': [] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; inventory: [pill: string, grade: number]; 'entry-recipe': [] }>()
 const trial = computed(() => props.player.trial)
 // 旧服务端的聚灵丹均为八小时。新存档按本次服用时的总时长显示。
 const spiritHours = computed(() => (props.player.buffs.spiritDurationMs ?? 8 * 3_600_000) / 3_600_000)
@@ -30,10 +30,10 @@ const aid = computed(() => {
   return props.player.inventory.filter(s => s.realm === props.player.realm && s.pill === pill && s.quantity > 0
     && props.player.previews.some(p => p.pill === pill && p.grade === s.grade && p.usable)).sort((a, b) => a.grade - b.grade)[0]
 })
-const needsFoundationPill = computed(() => props.player.realm === 0 && !props.player.ascended && full.value
+const needsEntryPill = computed(() => !props.player.ascended && full.value
   && !trial.value.opened && !cooling.value
-  && !props.player.inventory.some(s => s.realm === 0 && s.pill === 'entry' && s.quantity > 0))
-const hasFoundationRecipe = computed(() => props.catalog.pills.some(p => p.id === 'entry') && !!props.catalog.catalysts[0])
+  && !props.player.inventory.some(s => s.realm === props.player.realm && s.pill === 'entry' && s.quantity > 0))
+const hasEntryRecipe = computed(() => !!realm.value && props.catalog.pills.some(p => p.id === 'entry') && !!props.catalog.catalysts[0])
 
 // 本地时钟只更新显示；可否出手由重新读取的服务端状态决定。
 const now = ref(Date.now())
@@ -131,7 +131,7 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
         <div v-if="cooling && !player.ascended" class="trial-countdown">剩余调息时间 <b role="timer" aria-label="剩余调息时间">{{ timeLeft }}</b></div>
         <p v-else-if="player.ascended">九境修行已圆满。</p>
         <p v-else-if="!full">还需 {{ Math.max(0, player.threshold - player.xp).toLocaleString('zh-CN') }} 修为。</p>
-        <p v-else-if="needsFoundationPill">行囊里还缺一枚{{ pillName('entry') }}，下品即可开启筑基。</p>
+        <p v-else-if="needsEntryPill">行囊里还缺一枚{{ pillName('entry') }}。{{ player.realm === 0 ? '下品即可开启筑基。' : '服用后可开启本关。' }}</p>
         <p v-else-if="!trial.opened">在行囊服用{{ pillName('entry') }}，开启本关。</p>
         <p v-else>{{ trial.guaranteed ? guaranteedReason : '第 ' + (trial.failures + 1) + ' 次渡劫 · 引境丹药力已锁定' }}</p>
       </div>
@@ -143,7 +143,7 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
     <section v-if="!player.ascended" class="trial-guards" aria-label="渡劫准备">
       <header><h3>{{ trial.guaranteed ? '本境护劫丹' : '选择护劫丹' }}</h3>
         <button v-if="aid && (!cooling || remaining > 0)" type="button" :disabled="locked" @click="emit('inventory', aid.pill, aid.grade)">查看{{ pillName(aid.pill) }} →</button>
-        <button v-else-if="needsFoundationPill && hasFoundationRecipe" type="button" :disabled="locked" @click="emit('foundation-recipe')">打开筑基丹方</button>
+        <button v-else-if="needsEntryPill && hasEntryRecipe" type="button" :disabled="locked" @click="emit('entry-recipe')">打开{{ pillName('entry') }}方</button>
         <button v-else-if="!full" type="button" @click="emit('map', player.expedition?.region ?? player.realm)">前往历练 →</button>
       </header>
       <div v-if="!trial.guaranteed || options.length" class="guard-choices" role="group" aria-label="选择护劫丹" data-hint-group>

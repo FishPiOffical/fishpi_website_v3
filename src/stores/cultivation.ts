@@ -55,15 +55,16 @@ export const useCultivationStore = defineStore('cultivation', () => {
     loading.value = true
     readError.value = ''
     try {
-      const [directory, player] = await Promise.all([
+      const [directory, snapshot] = await Promise.all([
         catalogNeedsRefresh || !catalog.value ? readCultivationCatalog() : catalog.value,
-        readCultivation(),
+        // serverNow 属于本人快照；目录晚到的时间也要从调息中扣除。
+        Promise.resolve(readCultivation()).then(player => ({ player, receivedAt: Date.now() })),
       ])
       if (sequence === seq) {
         catalog.value = directory
         catalogNeedsRefresh = false
-        state.value = player
-        receivedAt.value = Date.now()
+        state.value = snapshot.player
+        receivedAt.value = snapshot.receivedAt
       }
     } catch (e) {
       if (sequence === seq) {

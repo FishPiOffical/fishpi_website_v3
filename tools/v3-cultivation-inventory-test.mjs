@@ -300,6 +300,16 @@ try {
   directTarget.value = { stockRealm: 0, pill: 'qi', grade: 3, fromKiln: true }
   await nextTick()
   assert.equal(selected().id, 'cultivation-stock-0-qi-3', '筑基开启后依然能直接查看其他丹药')
+  Object.assign(player.value, { realm: 1, serverNow: 1000 })
+  player.value.trial.readyAt = 9000
+  directTarget.value = { stockRealm: 1, pill: 'recovery', grade: 1 }
+  await nextTick()
+  assert.match(main.querySelector('[role=status]').textContent, /已不在行囊/, '已开关不能证明另一窗口消失的归元丹已经服下')
+  assert.ok(button('返回渡劫调息'))
+  player.value.ascended = true
+  await nextTick()
+  assert.equal(button('返回渡劫调息'), undefined)
+  assert.equal(button('返回渡劫'), undefined)
 } finally {
   hints.unmount()
   app.unmount()
