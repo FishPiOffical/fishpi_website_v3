@@ -459,7 +459,7 @@ try {
   assert.deepEqual(writes.at(-1), { action: 'boss-leave' })
   const homeGrowth = { petId: 'old-pet', petName: '阿团', experience: 1, skillExperience: 0, archived: false }
   trip.value.recent = [
-    { kind: 'battle', region: 0, at: 1, rewarded: true, message: '击退竹影狼', homeGrowth, reward: {
+    { kind: 'battle', region: 0, at: 1, rewarded: true, message: '击退竹影狼', homeGrowth, markDamage: 2, markBlocked: 3, reward: {
       herb: 0, beast: 4, catalysts: [1, 0, 0, 0], stones: 100, food: 0, reagents: { marrow: 1 },
     } },
     { kind: 'encounter', region: 1, at: 2, rewarded: false, message: '旧日见闻' },
@@ -469,7 +469,8 @@ try {
   world.value.bossReports = [{ region: 0, generation: 14, at: 4, outcome: 'victory', rewarded: true, wardBlocked: 6,
     homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', skillExperience: 1 } },
   { region: 0, generation: 15, at: 5, outcome: 'victory', rewarded: true,
-    homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', neededHomeExperience: 8 } }]
+    homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', neededHomeExperience: 8 } },
+  { region: 0, generation: 16, at: 6, outcome: 'exhausted', rewarded: false, markDamage: 8, markBlocked: 36 }]
   world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 4, forageHerb: 2, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
     homeGrowth: { ...homeGrowth, skillId: 'knowledge', skillExperience: 1 } }]
   await nextTick()
@@ -484,6 +485,10 @@ try {
   assert.ok(!log.textContent.includes('云纹灵骨'), '查看另一地区时仍然按事件产地显示掉落')
   assert.ok(log.textContent.includes('旧日见闻'))
   const row = text => [...log.querySelectorAll('li')].find(li => li.textContent.includes(text)).textContent
+  assert.match(row('击退竹影狼'), /器纹多打 2 点、少挨 3 点/)
+  const bossHistory = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent === '近期首领战报')
+  const exhausted = [...bossHistory.querySelectorAll('li')].find(li => li.textContent.includes('力竭退场'))
+  assert.match(exhausted.textContent, /器纹多打 8 点、少挨 36 点/)
   assert.match(row('击退竹影狼'), /阿团 · 家园经验 \+1。/)
   assert.match(row('采到灵植'), /知识经验 \+0。\s*在家园再学 4 点知识经验/)
   assert.doesNotMatch(row('旧日见闻'), /家园经验/)
