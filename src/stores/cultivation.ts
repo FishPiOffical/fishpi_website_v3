@@ -20,7 +20,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const owner = computed(() => [auth.account?.oId, !!auth.accessToken, getAuthContextVersion()].join('|'))
   const catalog = shallowRef<CultivationCatalog | null>(null)
   const state = shallowRef<CultivationState | null>(null)
-  const pending = shallowRef<{ input: CultivationInput; key: string } | null>(null)
+  const pending = shallowRef<{ input: CultivationInput; key: string; trialFailures?: number } | null>(null)
   const receivedAt = ref(0)
   const loading = ref(false), busy = ref(false), readError = ref(''), message = ref('')
   const refined = shallowRef<CultivationRefinedPill | null>(null)
@@ -85,6 +85,25 @@ export const useCultivationStore = defineStore('cultivation', () => {
     const lookup = recover && isCultivationPayment(input)
     busy.value = true
     try {
+      if (recover && input.action === 'breakthrough') {
+        // 同境失败后调息可能已经结束。先辨认原轮次，避免用旧选择参加下一轮。
+        await load()
+        const player = state.value
+        if (command !== pending.value || !player || loading.value || readError.value) return
+        if (player.ascended || player.realm > input.realm || (player.realm === input.realm
+            && command.trialFailures !== undefined && player.trial.failures > command.trialFailures)) {
+          pending.value = null
+          uncertain = false
+          if (player.ascended) message.value = '已核对，角色已飞升。'
+          else if (player.realm !== input.realm) message.value = '已核对，本轮渡劫已结束，当前境界为' + player.realmName + '。'
+          else message.value = '已核对，本轮渡劫未过。' + (player.trial.readyAt > player.serverNow ? '当前正在调息。' : '调息已结束，可重新选择后渡劫。')
+          return
+        }
+        if (player.realm !== input.realm || player.trial.failures !== command.trialFailures) {
+          message.value = '暂时无法核实原渡劫轮次，请稍后核对。'
+          return
+        }
+      }
       const result = lookup
         ? await readCultivationPaymentReceipt(input, command.key)
         : await writeCultivationReceipt(input, command.key)
@@ -163,7 +182,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       // 服务端先重放同键成功回执。这些业务拒绝可结束原命令，后续只重读积分、库存和目录。
       const rejected = e instanceof ApiError && e.status === 409 && (
         (purchase.action === 'guild-leave' && e.code === 'guild_membership_changed')
-        || ((purchase.action === 'use' || crafting || equipmentWork) && e.code === 'cultivation_unavailable')
+        || ((purchase.action === 'use' || purchase.action === 'breakthrough' || crafting || equipmentWork) && e.code === 'cultivation_unavailable')
       )
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
           && (!uncertain || rejected) && e.code !== 'invalid_response') {
@@ -175,6 +194,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
         uncertain = true
         if (paid) {
           message.value = '尚未收到成交结果。可以查询上次结果，查询不会扣分或使用抽数。'
+        } else if (purchase.action === 'breakthrough') {
+          message.value = '尚未确认渡劫结果。核对会先查看本轮是否结束。已结束时只显示当前状态，仍是原轮且上次未结算时，会按原选择再试一次。'
         } else if (purchase.action === 'use') {
           message.value = '尚未确认服丹结果。核对时会取回已服用的结果。若上次未服用且仍可服用，会按原选择服用一枚。'
         } else if (crafting) {
@@ -200,7 +221,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
     const selection = isCultivationPayment(input) ? paymentSelection(input) : undefined
     const key = selection && unrecordedPayments.get(selection)
     if (selection) unrecordedPayments.delete(selection)
-    pending.value = { input: snapshot, key: key || profileOperationKey() }
+    pending.value = { input: snapshot, key: key || profileOperationKey(),
+      ...(input.action === 'breakthrough' ? { trialFailures: state.value.trial.failures } : {}) }
     if (input.action === 'refine') refined.value = null
     if (input.action === 'gear-forge') forgedItem.value = ''
     converted.value = null

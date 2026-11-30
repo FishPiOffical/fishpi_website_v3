@@ -277,6 +277,88 @@ globalThis.cultivationTest.request = currentRequest
   globalThis.cultivationTest.request = currentRequest
 }
 
+// 两窗口同点 95% 渡劫。核对时只允许原轮，并按当前角色实际进度收尾。
+{
+  const original = { ...fixture, realm: 1, realmName: '筑基', xp: fixture.threshold,
+    trial: { ...fixture.trial, base: 85, failures: 1, failBonus: 10, guaranteed: false, opened: true, chance: 95 } }
+  const advanced = { ...fixture, realm: 2, realmName: '结丹' }
+  const cooled = { ...original, trial: { ...original.trial, failures: 2, readyAt: 4000 } }
+  const input = { action: 'breakthrough', realm: 1 }
+  const attempts = [], requests = []
+  let snapshot = original, reject, readFails = false
+  globalThis.cultivationTest.request = async (path, init) => {
+    requests.push(init.method || 'GET')
+    if (path.endsWith('/breakthrough')) {
+      attempts.push([init.headers['Idempotency-Key'], init.body])
+      throw reject
+    }
+    if (readFails) throw new ApiError('洞府读取失败', 503, 'offline')
+    return { code: 0, data: path.endsWith('/catalog') ? catalog : snapshot }
+  }
+  // 另一窗口已通过，服务器明确拒绝，立即重读。即使后续 GET 失败也只重试读。
+  await game.load()
+  snapshot = advanced
+  reject = new ApiError('适用境界已变化，请重新查看', 409, 'cultivation_unavailable')
+  readFails = true
+  await game.submit(input)
+  assert.equal(game.pending, null)
+  assert.equal(game.state, null)
+  assert.ok(game.readError)
+  readFails = false
+  await game.load()
+  assert.equal(game.state.realm, 2)
+  assert.equal(attempts.length, 1)
+
+  for (const current of [advanced, cooled, { ...cooled, serverNow: 5000 },
+    { ...original, realm: 8, realmName: '渡劫', ascended: true }]) {
+    snapshot = current.ascended ? { ...original, realm: 8, realmName: '渡劫' } : original
+    await game.load()
+    reject = new ApiError('渡劫回执未到达', 0, 'offline')
+    await game.submit({ ...input, realm: snapshot.realm })
+    const unknown = game.pending
+    assert.ok(unknown)
+    assert.match(game.message, /已结束时只显示当前状态.*上次未结算.*按原选择再试/)
+    const count = attempts.length
+    readFails = true
+    await game.retry()
+    assert.equal(game.pending.key, unknown.key)
+    assert.equal(attempts.length, count, '没有读到当前轮次，不得发送旧操作')
+    readFails = false
+    snapshot = current
+    await game.retry()
+    assert.equal(game.pending, null)
+    assert.equal(game.noticeAction, undefined, '另一窗口也可能完成本轮，不把结果当作本键的成功回执')
+    assert.equal(game.state.trial.failures, current.trial.failures)
+    assert.equal(game.state.trial.readyAt, current.trial.readyAt)
+    assert.equal(game.state.realm, current.realm)
+    assert.equal(game.state.ascended, current.ascended)
+    assert.equal(attempts.length, count, '已换轮、调息结束或升境飞升都不能再发旧渡劫')
+  }
+  snapshot = original
+  await game.load()
+  await game.submit(input)
+  const first = attempts.at(-1)
+  reject = new ApiError('幂等请求仍在处理', 409, 'idempotency_conflict')
+  await game.retry()
+  assert.equal(game.pending.key, first[0])
+  assert.deepEqual(attempts.at(-1), first)
+  // 核对 GET 仍是原轮，另一个窗口在确认 POST 前先通过。
+  reject = new ApiError('适用境界已变化，请重新查看', 409, 'cultivation_unavailable')
+  const transportForTrial = globalThis.cultivationTest.request
+  globalThis.cultivationTest.request = (path, init) => {
+    if (path.endsWith('/breakthrough')) snapshot = advanced
+    return transportForTrial(path, init)
+  }
+  requests.length = 0
+  await game.retry()
+  assert.deepEqual(requests, ['GET', 'POST', 'GET'])
+  assert.deepEqual(attempts.at(-1), first, '仍是原轮时只能用原键和原选择核对')
+  assert.equal(game.pending, null)
+  assert.equal(game.state.realm, 2)
+  globalThis.cultivationTest.request = currentRequest
+  await game.load()
+}
+
 // 过期的邀请和首领只能核对原目标，不能把操作转给下一封邀请或下一代首领。
 const invitation = { ticket: 'first-trip', fromName: '甲', toName: '乙', route: 'foot', region: 0, expiresAt: 5 }
 const boss = { target: 'elite', name: '狼王', x: 2, y: 2, generation: 5, hp: 80, maxHp: 480, respawnAt: 0,
@@ -748,7 +830,7 @@ for (const [chosen, nextChoice] of [
   [{ action: 'gear-reforge', realm: 1, item: 'f-1' }, { action: 'gear-reforge', realm: 1, item: 'bamboo-sword' }],
   [{ action: 'gear-engrave', item: 'f-1', mark: 'edge' }, { action: 'gear-engrave', item: 'bamboo-sword', mark: 'edge' }],
   [{ action: 'use', realm: 0, pill: 'qi', grade: 3 }, { action: 'use', realm: 0, pill: 'qi', grade: 0 }],
-  [{ action: 'breakthrough', realm: 8, guard: 'violet', grade: 3 }, { action: 'breakthrough', realm: 8 }],
+  [{ action: 'breakthrough', realm: fixture.realm, guard: 'violet', grade: 3 }, { action: 'breakthrough', realm: fixture.realm }],
   [{ action: 'trip-frame', page: '1/cart' }, { action: 'trip-frame', page: '0/foot' }],
   [{ action: 'artifact-convert', realm: 1, pill: 'qi', grade: 2 }, { action: 'artifact-convert', realm: 1, pill: 'qi', grade: 3 }],
   [{ action: 'artifact-designate', region: 0, event: 'ore' }, { action: 'artifact-designate', region: 0, event: 'healer' }],

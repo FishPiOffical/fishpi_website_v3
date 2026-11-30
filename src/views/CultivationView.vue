@@ -658,7 +658,7 @@ onBeforeUnmount(() => {
               <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
-                @inventory="openStock" @entry-recipe="openEntryRecipe" @map="r => openMap(r, undefined, 'explore')" />
+                @inventory="openStock" @entry-recipe="openEntryRecipe" @cooldown-elapsed="!locked && autoRefresh()" @map="r => openMap(r, undefined, 'explore')" />
               <AbodeAffairsPanel v-else-if="homeTool === '洞府事务'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @station="openTrip" @garden="openHomeTool('洞府灵圃', 'cultivation-garden')"
                 @companion="openHomeTool('洞府灵宠', 'cultivation-pet-journal')" />

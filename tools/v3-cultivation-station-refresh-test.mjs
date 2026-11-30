@@ -411,6 +411,32 @@ try {
   await advance(5_000)
   assert.equal(calls, previous, '旧截止时间不会再触发核对')
   assert.equal(writes, 2, '新截止时间不会自动渡劫')
+  // 模拟可见窗口从休眠恢复，墙钟前进，但原先两小时的 setTimeout 没有提前到期。
+  const wallNow = Date.now
+  let skipped = 0
+  const wallClock = mock.method(Date, 'now', () => wallNow() + skipped)
+  readyAt = Date.now() + clockSkew + 2 * hour
+  await game.load()
+  await flush()
+  previous = calls
+  skipped = 2 * hour - 2_000
+  await advance(1_000)
+  assert.equal(remaining(), '00:00:01')
+  assert.equal(calls, previous)
+  failStatus = 503
+  await advance(1_000)
+  assert.equal(remaining(), '00:00:00')
+  assert.equal(calls, ++previous, '可见倒计时跨零会主动核对，不再等原来的两小时定时器')
+  assert.ok(confirm().disabled)
+  await advance(9_000)
+  assert.equal(calls, previous, '一次核对失败后不会每秒重读')
+  failStatus = 0
+  document.querySelector('.cult-feedback [role=alert] button').click()
+  await flush()
+  assert.equal(calls, ++previous)
+  assert.equal(remaining(), undefined)
+  assert.equal(writes, 2)
+  wallClock.mock.restore()
   await choose('洞府')
   fixtures.read = beforeRecovery
   hunting = true

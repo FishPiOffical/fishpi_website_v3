@@ -9,7 +9,7 @@ import { materialDescription } from './materialDescription'
 
 type Guard = CultivationState['trial']['options'][number]
 const props = defineProps<{ player: CultivationState; catalog: CultivationCatalog; receivedAt: number; locked: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; inventory: [pill: string, grade: number]; 'entry-recipe': [] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; inventory: [pill: string, grade: number]; 'entry-recipe': []; 'cooldown-elapsed': [] }>()
 const trial = computed(() => props.player.trial)
 // 旧服务端的聚灵丹均为八小时。新存档按本次服用时的总时长显示。
 const spiritHours = computed(() => (props.player.buffs.spiritDurationMs ?? 8 * 3_600_000) / 3_600_000)
@@ -35,7 +35,7 @@ const needsEntryPill = computed(() => !props.player.ascended && full.value
   && !props.player.inventory.some(s => s.realm === props.player.realm && s.pill === 'entry' && s.quantity > 0))
 const hasEntryRecipe = computed(() => !!realm.value && props.catalog.pills.some(p => p.id === 'entry') && !!props.catalog.catalysts[0])
 
-// 本地时钟只更新显示；可否出手由重新读取的服务端状态决定。
+// 本地时钟到零时只唤醒核对；可否出手以重新读取的服务端状态为准。
 const now = ref(Date.now())
 const mounted = ref(false)
 const remaining = computed(() => Math.max(0, Math.ceil((trial.value.readyAt - props.player.serverNow
@@ -49,15 +49,21 @@ onMounted(() => { mounted.value = true })
 watch([mounted, cooling, () => props.receivedAt, () => trial.value.readyAt], ([active, waiting], _, cleanup) => {
   if (!active || !waiting) return
   let timer: ReturnType<typeof setTimeout> | undefined
+  let notified = false
   function tick() {
     clearTimeout(timer)
     now.value = Date.now()
-    if (remaining.value > 0 && !document.hidden) timer = setTimeout(tick, 1000)
+    if (document.hidden) return
+    if (remaining.value > 0) timer = setTimeout(tick, 1000)
+    else if (!notified) {
+      notified = true
+      emit('cooldown-elapsed')
+    }
   }
   tick()
   document.addEventListener('visibilitychange', tick)
   cleanup(() => { clearTimeout(timer); document.removeEventListener('visibilitychange', tick) })
-}, { flush: 'sync' })
+}, { flush: 'post' })
 
 const status = computed(() => {
   if (props.player.ascended) return '已飞升'
