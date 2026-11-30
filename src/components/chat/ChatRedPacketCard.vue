@@ -16,6 +16,9 @@ const checking = ref(false)
 const detailsOnly = ref(false)
 const notice = ref('')
 let check: AbortController | null = null
+const alreadyClaimed = computed(() => detailsOnly.value || (
+  store.receipt?.kind === 'claim' && store.receipt.data.id === props.packetId
+) || Boolean(userId.value && props.packet.who?.some(row => row.userId === userId.value)))
 
 const outcome = computed(() => {
   const receipt = store.receipt
@@ -40,7 +43,7 @@ async function open(gesture?: number) {
   const packetComplete = Number(props.packet.count) > 0 && Number(props.packet.got) >= Number(props.packet.count)
   const selfRestricted = props.packet.senderId === userId.value && (type === 'specify' || type === 'rockPaperScissors')
   if (!auth.accessToken || !userId.value || !PACKET_TYPES.includes(type) || packetComplete
-      || detailsOnly.value || outcome.value || selfRestricted
+      || alreadyClaimed.value || outcome.value || selfRestricted
       || type === 'rockPaperScissors' && gesture === undefined) {
     void store.open(props.packetId)
     return
@@ -75,6 +78,9 @@ watch(identity, () => {
   detailsOnly.value = false
   notice.value = ''
 }, { flush: 'sync' })
+watch(() => store.detail, detail => {
+  if (detail?.id === props.packetId && detail.currentUserClaim) detailsOnly.value = true
+}, { immediate: true })
 onBeforeUnmount(cancelCheck)
 </script>
 
@@ -83,7 +89,8 @@ onBeforeUnmount(cancelCheck)
     :packet="packet"
     :user-id="userId"
     :is-sender="packet.senderId === userId"
-    :details-only="!auth.accessToken || !userId || !packet.senderId || detailsOnly || !!outcome"
+    :claimed="alreadyClaimed"
+    :details-only="!auth.accessToken || !userId || !packet.senderId || alreadyClaimed || !!outcome"
     :gestures-disabled="checking || store.busy || !!store.pending"
     @open="open"
   />

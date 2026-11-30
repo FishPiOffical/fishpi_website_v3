@@ -19,6 +19,8 @@ const { useAppearanceShopStore } = await import(url(source))
 const product = { id: 'mount-paper-plane', kind: 'mount', styleId: 'paper-plane', name: '纸飞机', version: 1, price7: 1024, price30: 3584, enabled: true, revision: 1 }
 const sakuraFrame = { ...product, id: 'frame-night-sakura', kind: 'frame', styleId: 'sakura-letter', name: '花瓣折笺头像框', price7: 128, price30: 0, vipIncluded: true }
 const moonBubble = { ...sakuraFrame, id: 'bubble-sakura-moon', kind: 'bubble', styleId: 'sakura-moon', name: '月弧夜樱气泡', price7: 256 }
+const petCover = { ...product, id: 'packet-test-pet', kind: 'redPacket', styleId: 'pet-momota', name: '河湾手帐', price7: 128, price30: 0 }
+const moonCover = { ...moonBubble, id: 'packet-test-moon', kind: 'redPacket', name: '月弧夜樱红包' }
 const inventory = { list: [], mountId: '', serverNow: Date.now(), balance: 10000 }
 const envelope = data => ({ code: 0, data })
 let losesResponse = false, readFails = false, deductions = 0
@@ -30,13 +32,14 @@ state.dispatch = async (path, init) => {
     if (losesResponse) { losesResponse = false; throw Error('响应丢失') }
     return envelope(receipts.get(key))
   }
-  if (path === '/api/v3/appearance-shop?includeVipWeekly=1') return envelope({ list: [product, sakuraFrame, moonBubble] })
+  if (path === '/api/v3/appearance-shop?includeVipWeekly=1&includeRedPacketSkins=1') return envelope({ list: [product, sakuraFrame, moonBubble, petCover, moonCover] })
   if (readFails) throw Error('读取失败')
   return envelope(inventory)
 }
 const pinia = createPinia(), store = useAppearanceShopStore(pinia), user = auth(pinia)
 assert.equal(state.calls.length, 0)
-await store.load(); assert.deepEqual(store.products, [product, sakuraFrame, moonBubble])
+await store.load(); assert.deepEqual(store.products, [product, sakuraFrame, moonBubble, petCover, moonCover])
+await store.buy(petCover, 30); assert.equal(deductions, 0)
 await store.buy(moonBubble, 30); assert.equal(deductions, 0)
 losesResponse = true; await store.buy(product, 7)
 assert.equal(deductions, 1); const key = store.pending.key

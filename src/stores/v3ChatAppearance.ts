@@ -3,7 +3,7 @@ import { onScopeDispose, ref, watch } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { readChatAppearance, setChatAppearance, type AppearanceCommand } from '@/api/v3-chat-appearance'
-import { isChatAppearance, type ChatAppearance } from '@/utils/chatAppearance'
+import { isChatAppearance, redPacketSkin, type ChatAppearance, type ChatAppearanceKind } from '@/utils/chatAppearance'
 import { useAuthStore } from '@/stores/auth'
 
 export const useV3ChatAppearanceStore = defineStore('v3-chat-appearance', () => {
@@ -28,8 +28,14 @@ export const useV3ChatAppearanceStore = defineStore('v3-chat-appearance', () => 
     catch(e){if(valid()){writeError.value=e instanceof Error?e.message:'聊天外观保存失败';if(!recovering&&e instanceof ApiError&&e.status>=400&&e.status<500&&e.code!=='confirmation_required')pending.value=null}}
     finally{if(valid())busy.value=false}
   }
-  function choose(kind:'bubble'|'frame',id:string){
+  function choose(kind:ChatAppearanceKind,id:string){
     if(!current.value||pending.value||busy.value||loading.value)return
+    if(kind==='redPacket'){
+      const skin=id==='classic'?'classic':redPacketSkin(id)
+      if(!skin){writeError.value='当前客户端不支持此红包封面';return}
+      if(skin===(current.value.redPacketSkinId||'classic'))return
+      return execute({redPacketSkinId:skin,key:profileOperationKey()},false)
+    }
     const input={...current.value,[kind==='bubble'?'bubbleId':'frameId']:id}
     if(!isChatAppearance(input)){writeError.value='当前客户端不支持此样式';return}
     if(input.bubbleId===current.value.bubbleId&&input.frameId===current.value.frameId)return

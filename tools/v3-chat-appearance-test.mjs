@@ -19,7 +19,7 @@ const storeURL=url(replace(compile((await fs.readFile('src/stores/v3ChatAppearan
 const {useV3ChatAppearanceStore}=await import(storeURL)
 const orange={bubbleId:'paipai-orange',frameId:'paipai-orange',version:1},blue={bubbleId:'fishpond-blue',frameId:'paipai-orange',version:1};let current={...orange},lose=false,readFail=false,applied=0
 const clone=value=>JSON.parse(JSON.stringify(value)),receipts=new Map(),envelope=data=>({code:0,data})
-async function dispatch(path,init){assert.equal(path,'/api/v3/me/chat-appearance');if(init?.method==='PUT'){const key=init.headers['Idempotency-Key'];if(!receipts.has(key)){current={...JSON.parse(init.body),version:1};receipts.set(key,clone(current));applied++}if(lose){lose=false;throw Error('outcome unknown')}return envelope(clone(receipts.get(key)))}if(readFail)throw new ApiError('read failed',503);return envelope(clone(current))}
+async function dispatch(path,init){assert.equal(path,'/api/v3/me/chat-appearance');if(init?.method==='PUT'){const key=init.headers['Idempotency-Key'];if(!receipts.has(key)){current={...current,...JSON.parse(init.body),version:1};receipts.set(key,clone(current));applied++}if(lose){lose=false;throw Error('outcome unknown')}return envelope(clone(receipts.get(key)))}if(readFail)throw new ApiError('read failed',503);return envelope(clone(current))}
 state.dispatch=dispatch
 const tick=async()=>{for(let i=0;i<30;i++)await Promise.resolve();await nextTick()}
 function mount(){const pinia=createPinia(),store=useV3ChatAppearanceStore(pinia);return {store,user:auth(pinia)}}
@@ -34,6 +34,21 @@ console.log('PASS appearance client 4 old owner read cannot restore another acco
 state.ssr=true;view=mount();let count=state.calls.length;await view.store.load();assert.equal(state.calls.length,count);view.store.$dispose();state.ssr=false
 view=mount();view.user.accessToken=null;count=state.calls.length;await view.store.load();assert.equal(state.calls.length,count);view.store.$dispose()
 console.log('PASS appearance client 5 SSR and guests issue no personal requests')
+current={...orange,redPacketSkinId:'pet-momota'};view=mount();await view.store.load()
+current.redPacketSkinId='sakura-letter'
+await view.store.choose('frame','gold')
+const lastWrite=()=>JSON.parse(state.calls.filter(c=>c.init?.method==='PUT').at(-1).init.body)
+assert.deepEqual(lastWrite(),{bubbleId:orange.bubbleId,frameId:'gold'})
+assert.equal(view.store.current.redPacketSkinId,'sakura-letter')
+current.bubbleId='candy'
+lose=true;await view.store.choose('redPacket','sakura-moon')
+assert.deepEqual(lastWrite(),{redPacketSkinId:'sakura-moon'})
+const packetAttempts=applied;await view.store.retry();assert.equal(applied,packetAttempts)
+assert.equal(view.store.current.bubbleId,'candy');assert.equal(view.store.current.redPacketSkinId,'sakura-moon')
+await view.store.choose('redPacket','classic');assert.deepEqual(lastWrite(),{redPacketSkinId:'classic'})
+const beforeUnknown=applied;await view.store.choose('redPacket','unknown');assert.equal(applied,beforeUnknown)
+view.store.$dispose()
+console.log('PASS 红包单独穿戴与原键恢复，跨窗更换气泡和红包保留另一项最新外观')
 const messageURL=url(compile(await fs.readFile('src/api/v3-chat-messages.ts','utf8')).replaceAll("'./v3-reactions'", "'"+url(compile(await fs.readFile('src/api/v3-reactions.ts','utf8')).replace("from './http'",`from '${http}'`))+"'").replace("from './http'",`from '${http}'`)),{decodeChatMessage}=await import(messageURL)
 const base={id:'10',createdAt:10,type:'text',content:'text',contentHtml:'<p>text</p>',author:{id:'1',userName:'same-owner',userNickname:'',userAvatarURL:''},client:'',card:{}}
 const messages=[orange,orange,blue,blue].map((appearance,i)=>decodeChatMessage({...base,id:String(10+i),appearance:{...appearance,privateField:'SECRET'}}))

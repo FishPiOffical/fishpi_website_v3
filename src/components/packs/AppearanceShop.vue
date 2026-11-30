@@ -1,20 +1,25 @@
 <script setup lang="ts">
 import ManagedBubbleShape from '@/components/packs/ManagedBubbleShape.vue'
 import SakuraDecoration from '@/components/packs/SakuraDecoration.vue'
+import RedPacketCover from '@/components/chat/RedPacketCover.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import FpDialog from '@/components/FpDialog.vue'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
 import { useV3ChatAppearanceStore } from '@/stores/v3ChatAppearance'
 import { useAuthStore } from '@/stores/auth'
+import { useChatPreferencesStore } from '@/stores/chatPreferences'
 import { getAuthContextVersion } from '@/api/http'
-import type { AppearanceKind, ShopProduct } from '@/api/v3-appearance-shop'
+import type { ShopProduct } from '@/api/v3-appearance-shop'
 import { mountAssets } from '@/utils/mounts'
 import { findPack } from '@/packs'
 import { bubbleAttributes, isCustomBubbleId } from '@/utils/bubbleStyle'
-import { isLoopingSakura, NIGHT_SAKURA } from '@/utils/chatAppearance'
+import { isLoopingSakura, NIGHT_SAKURA, redPacketSkin } from '@/utils/chatAppearance'
 
 const shop = useAppearanceShopStore(), appearance = useV3ChatAppearanceStore(), auth = useAuthStore()
-const category = ref<AppearanceKind>('mount'), ownedOnly = ref(false), days = ref<7 | 30>(7)
+const chatPreferences = useChatPreferencesStore()
+const { category } = storeToRefs(shop)
+const ownedOnly = ref(false), days = ref<7 | 30>(7)
 const confirmation = ref<{ product: ShopProduct; days: 7 | 30 } | null>(null)
 const previewId = ref('')
 const clock = ref(Date.now())
@@ -33,9 +38,10 @@ function resetPreview() {
   previewId.value = ''
 }
 watch([() => shop.open, category], resetPreview)
+watch(() => chatPreferences.showSakuraEffects, enabled => { if (!enabled) resetPreview() })
 onBeforeUnmount(resetPreview)
 async function preview(product: ShopProduct) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!chatPreferences.showSakuraEffects || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const stopping = isLoopingSakura(product.styleId) && previewId.value === product.id
   resetPreview()
   if (stopping) return
@@ -50,12 +56,14 @@ const included = (product: ShopProduct) => product.vipIncluded === true && auth.
 const canEquip = (product: ShopProduct) => owned(product.id) || included(product) && product.enabled
 const supported = (product: ShopProduct) => product.version === 1 && (
   product.kind === 'mount' ? !!mountAssets[product.styleId]
+    : product.kind === 'redPacket' ? !!redPacketSkin(product.styleId)
     : !!findPack(product.kind, product.styleId) || product.kind === 'bubble' && isCustomBubbleId(product.styleId) && !!product.bubbleStyle
 )
 const products = computed(() => shop.products.filter(product => supported(product) && product.kind === category.value && (ownedOnly.value ? expiration(product.id) > 0 || canEquip(product) : product.enabled || owned(product.id))))
 const blocked = computed(() => shop.busy || shop.loading || !!shop.pending || appearance.busy || !!appearance.pending || !shop.inventory)
-const price = (product: ShopProduct, duration = days.value) => duration === 7 ? product.price7 : product.price30
-const selected = (product: ShopProduct) => product.kind === 'mount' ? shop.inventory?.mountId === product.styleId : appearance.current?.[product.kind === 'bubble' ? 'bubbleId' : 'frameId'] === product.styleId
+const duration = computed(() => category.value === 'redPacket' ? 7 : days.value)
+const price = (product: ShopProduct, term = duration.value) => term === 7 ? product.price7 : product.price30
+const selected = (product: ShopProduct) => product.kind === 'mount' ? shop.inventory?.mountId === product.styleId : appearance.current?.[product.kind === 'redPacket' ? 'redPacketSkinId' : product.kind === 'bubble' ? 'bubbleId' : 'frameId'] === product.styleId
 function expiryText(product: ShopProduct) {
   const time = expiration(product.id)
   if (!time) return ''
@@ -65,7 +73,7 @@ function expiryText(product: ShopProduct) {
 async function equip(product: ShopProduct) {
   if (blocked.value || !canEquip(product)) return
   if (product.kind === 'mount') await shop.equip(selected(product) ? '' : product.id)
-  else await appearance.choose(product.kind, selected(product) ? product.kind === 'bubble' ? 'classic' : 'none' : product.styleId)
+  else await appearance.choose(product.kind, selected(product) ? product.kind === 'frame' ? 'none' : 'classic' : product.styleId)
 }
 async function confirmPurchase() {
   const selection = confirmation.value
@@ -80,17 +88,19 @@ async function confirmPurchase() {
   <FpDialog v-model:open="shop.open" title="外观商城" :width="940">
     <div class="shop-toolbar">
       <div class="shop-tabs" aria-label="外观分类">
-        <button v-for="item in ([['mount', '座驾'], ['bubble', '气泡'], ['frame', '头像框']] as const)" :key="item[0]" :aria-pressed="category === item[0]" @click="category = item[0]">{{ item[1] }}</button>
+        <button v-for="item in ([['mount', '座驾'], ['bubble', '气泡'], ['frame', '头像框'], ['redPacket', '红包封面']] as const)" :key="item[0]" type="button" :aria-pressed="category === item[0]" @click="category = item[0]">{{ item[1] }}</button>
       </div>
       <span v-if="shop.inventory" class="balance">{{ shop.inventory.balance.toLocaleString() }} 积分</span>
       <button class="refresh" title="刷新商城" aria-label="刷新商城" :disabled="shop.loading || shop.busy" @click="shop.load">↻</button>
     </div>
     <div class="shop-options">
       <label><input v-model="ownedOnly" type="checkbox"> 我的外观</label>
-      <div class="durations"><button v-for="duration in ([7, 30] as const)" :key="duration" :aria-pressed="days === duration" @click="days = duration">{{ duration }} 天</button></div>
+      <span v-if="category === 'redPacket'">租期 7 天</span>
+      <div v-else class="durations"><button v-for="term in ([7, 30] as const)" :key="term" :aria-pressed="days === term" @click="days = term">{{ term }} 天</button></div>
     </div>
     <p v-if="!auth.accessToken" class="muted">登录后可以购买并装备。</p>
     <p v-if="shop.error" role="alert" class="error">{{ shop.error }}</p>
+    <p v-if="category !== 'mount' && appearance.error" role="alert" class="error">{{ appearance.error }} <button type="button" :disabled="appearance.loading" @click="appearance.load">重新读取穿戴</button></p>
     <p v-if="shop.writeError || appearance.writeError" role="alert" class="error">{{ shop.writeError || appearance.writeError }}</p>
     <p v-if="shop.notice" role="status" class="muted">{{ shop.notice }}</p>
     <div v-if="shop.pending" class="pending">有一项操作尚未确认。<button :disabled="shop.busy" @click="shop.retry">恢复原操作</button></div>
@@ -99,6 +109,7 @@ async function confirmPurchase() {
       <article v-for="product in products" :key="product.id" class="product">
         <div class="product-art fp-msg is-room" :class="{ 'has-sakura-arrival': previewId === product.id }" data-appearance-snapshot="v1" :data-bubble="product.kind === 'bubble' ? product.styleId : 'classic'" :data-frame="product.kind === 'frame' ? product.styleId : 'none'">
           <img v-if="product.kind === 'mount'" class="mount-image" :src="mountAssets[product.styleId]" :alt="product.name" loading="lazy">
+          <RedPacketCover v-else-if="product.kind === 'redPacket'" class="packet-preview" :skin-id="product.styleId" :animated="chatPreferences.showSakuraEffects && previewId === product.id" />
           <div v-else-if="product.kind === 'bubble'" class="fp-bubble" v-bind="bubbleAttributes(product.bubbleStyle)">今天也要开心摸鱼。<SakuraDecoration v-if="isLoopingSakura(product.styleId)" :style-id="product.styleId" kind="bubble" :enabled="previewId === product.id" /><ManagedBubbleShape v-if="product.bubbleStyle?.shape" :shape="product.bubbleStyle.shape" /><img v-if="product.bubbleStyle?.image" class="managed-bubble-mark" :src="product.bubbleStyle.image" alt=""></div>
           <span v-else class="fp-avatar-frame"><img class="fp-avatar" src="/logo.png" :alt="product.name"><SakuraDecoration v-if="isLoopingSakura(product.styleId)" :style-id="product.styleId" kind="frame" :enabled="previewId === product.id" /></span>
         </div>
@@ -106,10 +117,10 @@ async function confirmPurchase() {
           <h3>{{ product.name }} <span v-if="selected(product) && canEquip(product)">已装备</span></h3>
           <p class="expiry">{{ included(product) ? 'VIP 期间免费使用' : expiryText(product) || (product.vipIncluded ? 'VIP 免费 · 积分周租' : '购买后可随时装备') }}</p>
           <div class="product-actions">
-            <button v-if="!included(product) && product.enabled && price(product) > 0" class="purchase" :disabled="blocked || (shop.inventory?.balance ?? 0) < price(product)" @click="confirmation = { product: { ...product }, days }">{{ expiration(product.id) ? '续期' : '购买' }} · {{ price(product) }} 积分</button>
+            <button v-if="!included(product) && product.enabled && price(product) > 0" class="purchase" :disabled="blocked || (shop.inventory?.balance ?? 0) < price(product)" @click="confirmation = { product: { ...product }, days: duration }">{{ expiration(product.id) ? '续期' : '购买' }} · {{ price(product) }} 积分</button>
             <span v-else-if="!included(product) || !product.enabled" class="muted">{{ product.enabled ? '仅提供 7 天档' : '已下架' }}</span>
             <button v-if="canEquip(product)" class="equip" :disabled="blocked || (product.kind !== 'mount' && (!appearance.current || appearance.loading))" @click="equip(product)">{{ selected(product) ? '卸下' : '装备' }}</button>
-            <button v-if="product.styleId === NIGHT_SAKURA || isLoopingSakura(product.styleId)" class="motion-preview" type="button" @click="preview(product)">{{ isLoopingSakura(product.styleId) && previewId === product.id ? '停止预览' : '预览动效' }}</button>
+            <button v-if="chatPreferences.showSakuraEffects && (product.styleId === NIGHT_SAKURA || isLoopingSakura(product.styleId))" class="motion-preview" type="button" @click="preview(product)">{{ isLoopingSakura(product.styleId) && previewId === product.id ? '停止预览' : '预览动效' }}</button>
           </div>
         </div>
       </article>
@@ -132,7 +143,7 @@ async function confirmPurchase() {
 .motion-preview { border: 0; background: transparent; color: var(--fp-link); font: inherit; font-size: 12px; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .motion-preview { display: none; } }
 .shop-toolbar { border-bottom:1px solid var(--fp-border); padding-bottom:12px; }
-.shop-tabs { flex:1; }
+.shop-tabs { flex:1; flex-wrap:wrap; gap:4px; }
 .shop-tabs button { border:0; background:none; color:var(--fp-muted); padding:6px; }
 .shop-tabs button[aria-pressed=true] { color:var(--fp-primary); font-weight:650; box-shadow:0 2px var(--fp-primary); }
 .balance,.muted,.footnote,.expiry,.shop-options { color:var(--fp-muted); font-size:12px; }
@@ -147,6 +158,7 @@ async function confirmPurchase() {
 .product-art .fp-bubble { position:relative; font-size:13px; max-width:85%; }
 .product-art .fp-avatar { width:56px; height:56px; object-fit:contain; border-radius:8px; }
 .mount-image { height:100%; width:100%; object-fit:contain; }
+.packet-preview { width: min(85%, 210px); max-height: 95%; }
 .product-info { padding:14px; }
 h3 { margin:0; font-size:15px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
 h3 span { color:var(--fp-primary); font-size:10px; font-weight:400; }

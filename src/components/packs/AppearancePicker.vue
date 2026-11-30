@@ -3,6 +3,7 @@ import ManagedBubbleShape from '@/components/packs/ManagedBubbleShape.vue'
 import SakuraDecoration from '@/components/packs/SakuraDecoration.vue'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
 import ChatAppearanceRecovery from '@/components/chat/ChatAppearanceRecovery.vue'
+import RedPacketCover from '@/components/chat/RedPacketCover.vue'
 import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
 import { computed, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
@@ -50,7 +51,7 @@ function selected(kind: PackKind) {
 <template>
   <div class="picker" :class="{ compact }">
     <ChatAppearanceRecovery />
-    <button type="button" class="shop-entry" @click="shop.show">外观商城 <span>座驾 · 气泡 · 头像框 ↗</span></button>
+    <button type="button" class="shop-entry" @click="shop.show()">外观商城 <span>座驾 · 气泡 · 头像框 · 红包封面 ↗</span></button>
     <section v-for="group in groups" :key="group.kind">
       <h4>{{ group.title }}</h4>
       <div class="grid">
@@ -74,7 +75,17 @@ function selected(kind: PackKind) {
         </button>
       </div>
     </section>
-    <p class="hint">气泡与头像框只影响之后发送的消息，历史消息保留发送时外观。</p>
+    <section v-if="chatAppearance.current" class="packet-setting">
+      <h4>红包封面</h4>
+      <div class="packet-selection">
+        <RedPacketCover class="worn-cover" :skin-id="chatAppearance.current.redPacketSkinId" />
+        <div class="packet-buttons">
+          <button type="button" @click="shop.show('redPacket')">挑选封面</button>
+          <button v-if="chatAppearance.current.redPacketSkinId && chatAppearance.current.redPacketSkinId !== 'classic'" type="button" :disabled="blocked" @click="chatAppearance.choose('redPacket','classic')">恢复默认封面</button>
+        </div>
+      </div>
+    </section>
+    <p class="hint">外观用于之后发送的消息和红包，历史消息保留发送时的样子。</p>
     <p v-if="!auth.accessToken" class="hint">登录后设置个人聊天外观。</p>
     <p v-else-if="chatAppearance.loading" class="hint" role="status">正在读取个人外观…</p>
     <p v-if="chatAppearance.error" class="notice" role="alert">{{ chatAppearance.error }} <button type="button" :disabled="chatAppearance.loading" @click="chatAppearance.load">重新读取外观</button></p>
@@ -89,6 +100,10 @@ function selected(kind: PackKind) {
 <style scoped>
 .shop-entry { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:10px 12px; border:1px solid var(--fp-border); border-radius:10px; background:var(--fp-card); color:var(--fp-text); cursor:pointer; }
 .shop-entry span { color:var(--fp-muted); font-size:11px; }
+.packet-selection { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.worn-cover { width:126px; }
+.packet-buttons { display:grid; gap:6px; }
+.packet-buttons button { font:inherit; font-size:12px; }
 .picker {
   display: flex;
   flex-direction: column;

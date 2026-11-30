@@ -1,4 +1,5 @@
 import {ApiError,request} from './http'
+import {redPacketSkin} from '@/utils/chatAppearance'
 export const PACKET_TYPES=['random','average','specify','heartbeat','rockPaperScissors'] as const
 export type PacketType=typeof PACKET_TYPES[number]
 export interface PacketInput{type:PacketType;money:number;message:string;count?:number;recipientIds?:string[];riskAccepted?:true;gesture?:number}
@@ -24,7 +25,7 @@ interface ClassicPacketDetail {
   poolPoints?:never
   taxPoints?:never
 }
-export type PacketDetail = SettledPacketDetail | ClassicPacketDetail
+export type PacketDetail = (SettledPacketDetail | ClassicPacketDetail) & {redPacketSkinId?: string}
 
 export function canClaimPacket(detail: PacketDetail, viewerId: string | undefined): detail is SettledPacketDetail {
   return Boolean(viewerId && !detail.legacy && !detail.currentUserClaim && detail.got < detail.count
@@ -71,7 +72,8 @@ export async function packetDetail(id:string,owner:string,signal?:AbortSignal):P
  const currentUserClaim=d.currentUserClaim===null?null:claimData(row(d.currentUserClaim),type),mine=claims.find(c=>c.user.id===owner);if(!!mine!==!!currentUserClaim||mine&&currentUserClaim&&JSON.stringify(claimData(row(mine),type))!==JSON.stringify(currentUserClaim))throw bad()
  if(type==='rockPaperScissors'&&claims.some(c=>![base.poolPoints,0,-base.poolPoints].includes(c.amount)||c.senderRefundPoints!==base.poolPoints-c.amount))throw bad()
  const money=num(d.money,type==='rockPaperScissors'?256:32,10240);if(type==='rockPaperScissors'&&count!==1||base.principalPoints!==money*(type==='average'||type==='specify'?count:1))throw bad()
- const result:SettledPacketDetail={...base,type,message:str(d.message,20),money,count,got,sender,claims,currentUserClaim}
+ const skin=redPacketSkin(d.redPacketSkinId)
+ const result:SettledPacketDetail & {redPacketSkinId?: string}={...base,type,message:str(d.message,20),money,count,got,sender,claims,currentUserClaim,...(skin?{redPacketSkinId:skin}:{})}
  if(d.senderGesture!==undefined){if(type!=='rockPaperScissors'||sender.id!==owner&&got!==count)throw bad();result.senderGesture=num(d.senderGesture,0,2)}
  if(d.recipientIds!==undefined){if(type!=='specify'||sender.id!==owner||!Array.isArray(d.recipientIds)||d.recipientIds.length!==count)throw bad();result.recipientIds=d.recipientIds.map(identity);if(new Set(result.recipientIds).size!==count||result.recipientIds.includes(sender.id))throw bad()}
  return result

@@ -1,7 +1,7 @@
 import { defineStore, storeToRefs } from 'pinia'
 import { ref, watch, onScopeDispose } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
-import { readShop, readShopInventory, executeShop, type ShopProduct, type ShopInventory, type ShopCommand } from '@/api/v3-appearance-shop'
+import { readShop, readShopInventory, executeShop, type AppearanceKind, type ShopProduct, type ShopInventory, type ShopCommand } from '@/api/v3-appearance-shop'
 import { profileOperationKey } from '@/api/v3-profile'
 import { useAuthStore } from './auth'
 
@@ -9,6 +9,7 @@ export const useAppearanceShopStore = defineStore('appearance-shop', () => {
   const auth = useAuthStore()
   const { accessToken, account } = storeToRefs(auth)
   const products = ref<ShopProduct[]>([])
+  const category = ref<AppearanceKind>('mount')
   const inventory = ref<ShopInventory | null>(null)
   const open = ref(false), loading = ref(false), busy = ref(false)
   const error = ref(''), writeError = ref(''), notice = ref('')
@@ -33,7 +34,11 @@ export const useAppearanceShopStore = defineStore('appearance-shop', () => {
       }
     } finally { if (captured === current() && run === sequence) loading.value = false }
   }
-  function show() { open.value = true; void load() }
+  function show(kind?: AppearanceKind) {
+    if (kind) category.value = kind
+    open.value = true
+    void load()
+  }
   async function execute(command: ShopCommand, recovering = false) {
     if (!accessToken.value || busy.value) return
     const captured = current()
@@ -74,5 +79,5 @@ export const useAppearanceShopStore = defineStore('appearance-shop', () => {
     if (open.value && !busy.value) void load()
   }, { flush: 'sync' })
   onScopeDispose(() => { stop(); generation++; controller?.abort() })
-  return { open, products, inventory, loading, busy, error, writeError, notice, pending, show, load, buy, equip, retry }
+  return { open, category, products, inventory, loading, busy, error, writeError, notice, pending, show, load, buy, equip, retry }
 })

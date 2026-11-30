@@ -1,4 +1,4 @@
-import {chatAppearanceSnapshot,NIGHT_SAKURA,type ChatAppearance} from '@/utils/chatAppearance'
+import {chatAppearanceSnapshot,NIGHT_SAKURA,redPacketSkin,type ChatAppearance} from '@/utils/chatAppearance'
 import {ApiError,request} from './http'
 import {decodeReactionSnapshot,type ReactionState} from './v3-reactions'
 import type { PetSpeciesId } from './v3-pets'
@@ -56,7 +56,15 @@ export function chatMessageId(id:string){if(typeof id!=='string'||!/^\d{1,32}$/.
 export function decodeChatMessage(value:unknown):ChatMessage{const r=row(value),id=text(r.id);if(!/^\d{1,32}$/.test(id))throw invalid();const createdAt=integer(r.createdAt),type=text(r.type) as ChatMessageType;if(!['text','music','weather','redPacket','unavailable'].includes(type))throw invalid()
  if(type==='unavailable')return{id,createdAt,type,reactions:null,content:'',contentHtml:'',author:{id:'',userName:'',userNickname:'',userAvatarURL:''},client:'',card:{}}
  const a=row(r.author),authorId=text(a.id);if(authorId&&!/^\d{1,32}$/.test(authorId))throw invalid();const author={id:authorId,userName:text(a.userName),userNickname:text(a.userNickname),userAvatarURL:text(a.userAvatarURL)},client=text(r.client),card:Record<string,string|number>={}
- if(type!=='text'){const c=row(r.card);for(const field of type==='music'?['title','source','coverURL','from']:type==='weather'?['date','weatherCode','max','min','t','st']:['type','message'])card[field]=text(c[field]);if(type==='redPacket')for(const field of ['money','count','got'])card[field]=integer(c[field])}
+ if(type!=='text'){
+  const c=row(r.card)
+  for(const field of type==='music'?['title','source','coverURL','from']:type==='weather'?['date','weatherCode','max','min','t','st']:['type','message'])card[field]=text(c[field])
+  if(type==='redPacket'){
+   for(const field of ['money','count','got'])card[field]=integer(c[field])
+   const skin=redPacketSkin(c.redPacketSkinId)
+   if(skin)card.redPacketSkinId=skin
+  }
+ }
  const petStatus = type === 'text' && authorId ? decodeChatPetStatus(r.petStatus) : undefined
  const medals = authorId ? decodeChatMedals(r.medals) : []
  const tail = type === 'text' ? decodeChatTail(r.tail) : undefined

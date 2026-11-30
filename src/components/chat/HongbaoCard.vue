@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RedPacketContent } from '@/api/fishpi'
+import { redPacketSkin } from '@/utils/chatAppearance'
+import { useChatPreferencesStore } from '@/stores/chatPreferences'
+import RedPacketCover from './RedPacketCover.vue'
 
 const props = withDefaults(
   defineProps<{
     detailsOnly?: boolean
     gesturesDisabled?: boolean
+    claimed?: boolean
     packet: RedPacketContent
     /** 当前用户是否为发红包的人 */
     isSender?: boolean
@@ -18,6 +22,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   open: [gesture?: number]
 }>()
+const preferences = useChatPreferencesStore()
+const skin = computed(() => preferences.simpleMode ? undefined : redPacketSkin(props.packet.redPacketSkinId))
 
 const empty = computed(
   () => Number(props.packet.count || 0) > 0 && Number(props.packet.got || 0) >= Number(props.packet.count),
@@ -59,14 +65,24 @@ const desc = computed(() => {
   return props.packet.type === 'dice' ? '已开盘' : '已经被抢光啦'
 })
 
+const coverStatus = computed(() => {
+  if (props.claimed || alreadyJoined.value) return '我已领取'
+  if (empty.value) return props.packet.type === 'dice' ? '已开盘' : '已领完'
+  if (props.detailsOnly || props.packet.type === 'dice' || props.packet.type === 'rockPaperScissors'
+      || props.isSender && props.packet.type === 'specify') return '查看详情'
+  return '领红包'
+})
+const amountLabel = computed(() => props.packet.money == null ? '' :
+  `${['average','specify'].includes(props.packet.type || '') ? '每份' : '红包金额'} ${props.packet.money} 积分`)
+
 </script>
 
 <template>
   <div
     class="hongbao__item"
-    :class="{ opened: empty, 'is-rps': showGestures }"
+    :class="{ opened: empty, 'is-rps': showGestures, 'has-cover': skin }"
   >
-    <button type="button" class="hongbao__open" :aria-label="typeLabel + '：打开红包'" @click="emit('open')" />
+    <button type="button" class="hongbao__open" :title="skin ? [packet.msg, amountLabel].filter(Boolean).join(' · ') : undefined" :aria-label="skin ? [typeLabel, packet.msg || '摸鱼者，事竟成！', amountLabel, coverStatus].filter(Boolean).join('，') : typeLabel + '：打开红包'" @click="emit('open')" />
     <div v-if="showGestures" class="hongbao__finger_guessing" role="group" aria-label="选择出拳，可能扣除积分">
       <button
         type="button"
@@ -94,29 +110,34 @@ const desc = computed(() => {
       />
     </div>
 
-    <svg class="hongbao__icon" viewBox="0 0 48 48" aria-hidden="true">
-      <rect x="8" y="6" width="32" height="38" rx="4" fill="#e74c3c" />
-      <rect x="8" y="18" width="32" height="4" fill="#c0392b" />
-      <circle cx="24" cy="20" r="5" fill="#f1c40f" />
-      <text x="24" y="23.5" text-anchor="middle" font-size="7" font-weight="700" fill="#c0392b">開</text>
-    </svg>
+    <RedPacketCover v-if="skin" :skin-id="skin" :message="packet.msg || '摸鱼者，事竟成！'"
+      :type-label="typeLabel" :footer-label="showGestures ? '出拳输会扣积分' : '摸鱼派红包'"
+      :status="coverStatus" :exhausted="empty" :animated="preferences.showSakuraEffects" />
+    <template v-else>
+      <svg class="hongbao__icon" viewBox="0 0 48 48" aria-hidden="true">
+        <rect x="8" y="6" width="32" height="38" rx="4" fill="#e74c3c" />
+        <rect x="8" y="18" width="32" height="4" fill="#c0392b" />
+        <circle cx="24" cy="20" r="5" fill="#f1c40f" />
+        <text x="24" y="23.5" text-anchor="middle" font-size="7" font-weight="700" fill="#c0392b">開</text>
+      </svg>
 
-    <div class="hongbao__body">
-      <div class="hongbao__msg">
-        {{ packet.msg || '摸鱼者，事竟成！' }}
+      <div class="hongbao__body">
+        <div class="hongbao__msg">
+          {{ packet.msg || '摸鱼者，事竟成！' }}
+        </div>
+        <div class="hongbao__type">{{ typeLabel }}</div>
       </div>
-      <div class="hongbao__type">{{ typeLabel }}</div>
-    </div>
-    <div class="hongbao__footer">
-      <span class="hongbao__desc">{{ desc || (showGestures ? '点手势出拳，输会扣积分' : '摸鱼派红包') }}</span>
-      <span v-if="packet.money != null" class="hongbao__money">
-        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-          <circle cx="8" cy="8" r="7" fill="#f0c040" stroke="#d4a017" stroke-width="1" />
-          <text x="8" y="11.5" text-anchor="middle" font-size="9" font-weight="700" fill="#8a6d1b">¥</text>
-        </svg>
-        {{ packet.money }}<small>积分</small>
-      </span>
-    </div>
+      <div class="hongbao__footer">
+        <span class="hongbao__desc">{{ desc || (showGestures ? '点手势出拳，输会扣积分' : '摸鱼派红包') }}</span>
+        <span v-if="packet.money != null" class="hongbao__money">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+            <circle cx="8" cy="8" r="7" fill="#f0c040" stroke="#d4a017" stroke-width="1" />
+            <text x="8" y="11.5" text-anchor="middle" font-size="9" font-weight="700" fill="#8a6d1b">¥</text>
+          </svg>
+          {{ packet.money }}<small>积分</small>
+        </span>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -174,6 +195,15 @@ const desc = computed(() => {
   min-height: 116px;
   margin-right: 42px;
   max-width: calc(100% - 42px);
+}
+.hongbao__item.has-cover {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  vertical-align: middle;
 }
 .hongbao__icon {
   flex-shrink: 0;

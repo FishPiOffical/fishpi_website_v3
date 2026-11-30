@@ -40,7 +40,7 @@ function observeDecoration(element: Element, update: (visible: boolean) => void)
 <script setup lang="ts">
 const props = defineProps<{
   styleId: 'sakura-letter' | 'sakura-moon'
-  kind: 'bubble' | 'frame'
+  kind: 'bubble' | 'frame' | 'packet'
   enabled?: boolean
   own?: boolean
 }>()
@@ -78,7 +78,7 @@ const playing = computed(() => props.enabled && visible.value && pageVisible.val
       <template v-if="kind === 'bubble'">
         <i class="sakura-paper sakura-rim" /><i class="sakura-paper sakura-fill" /><i class="sakura-trim" />
       </template>
-      <i class="sakura-seal" />
+      <i v-if="kind !== 'packet'" class="sakura-seal" />
       <span v-if="playing" class="sakura-flight">
         <i v-for="(petal, index) in petals" :key="index" class="sakura-petal" :style="petal" />
       </span>

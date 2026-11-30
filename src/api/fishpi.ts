@@ -735,6 +735,7 @@ export interface ChatHistoryItem {
 
 export interface RedPacketContent {
   msgType?: string
+  redPacketSkinId?: string
   money?: number
   count?: number
   got?: number

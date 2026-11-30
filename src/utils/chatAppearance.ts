@@ -1,7 +1,13 @@
 import { decodeBubbleStyle, isCustomBubbleId, type BubbleStyle } from '@/utils/bubbleStyle'
 export { bubbleAttributes, isCustomBubbleId } from '@/utils/bubbleStyle'
 
-export interface ChatAppearance { bubbleId: string; frameId: string; version: number; bubbleRevision?: number; bubbleStyle?: BubbleStyle }
+export const RED_PACKET_SKINS = ['pet-momota', 'pet-hexiaotun', 'pet-yubingmiao', 'sakura-moon', 'sakura-letter'] as const
+export type RedPacketSkinId = typeof RED_PACKET_SKINS[number]
+export function redPacketSkin(raw: unknown): RedPacketSkinId | undefined {
+  return RED_PACKET_SKINS.find(id => id === raw)
+}
+export type ChatAppearanceKind = 'bubble' | 'frame' | 'redPacket'
+export interface ChatAppearance { bubbleId: string; frameId: string; version: number; redPacketSkinId?: RedPacketSkinId | 'classic'; bubbleRevision?: number; bubbleStyle?: BubbleStyle }
 export const NIGHT_SAKURA = 'night-sakura'
 const SAKURA_STYLES = ['sakura-letter', 'sakura-moon'] as const
 export function isLoopingSakura(id: string): id is typeof SAKURA_STYLES[number] {
@@ -19,10 +25,12 @@ export function isChatAppearance(value: unknown): value is ChatAppearance {
 /** Old messages and unsupported versions get a deterministic default, never the viewer's current preference. */
 export function chatAppearanceSnapshot(value: unknown): ChatAppearance {
   if (!isChatAppearance(value)) return defaultChatAppearance()
-  if (!isCustomBubbleId(value.bubbleId)) return { bubbleId: value.bubbleId, frameId: value.frameId, version: 1 }
+  const skin = value.redPacketSkinId === 'classic' ? 'classic' : redPacketSkin(value.redPacketSkinId)
+  const snapshot: ChatAppearance = { bubbleId: value.bubbleId, frameId: value.frameId, version: 1, ...(skin ? { redPacketSkinId: skin } : {}) }
+  if (!isCustomBubbleId(value.bubbleId)) return snapshot
   const style = decodeBubbleStyle(value.bubbleStyle)
   const revision = value.bubbleRevision
   if (!style || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1)
-    return { ...defaultChatAppearance(), frameId: value.frameId }
-  return { bubbleId: value.bubbleId, frameId: value.frameId, version: 1, bubbleStyle: style, bubbleRevision: revision }
+    return { ...snapshot, bubbleId: 'classic' }
+  return { ...snapshot, bubbleStyle: style, bubbleRevision: revision }
 }

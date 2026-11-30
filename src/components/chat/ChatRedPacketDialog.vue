@@ -6,6 +6,10 @@ import {computed,onBeforeUnmount,ref,watch} from 'vue'
 import { RouterLink } from 'vue-router'
 import { avatarUrl, DEFAULT_AVATAR, avatarThumbnail } from '@/utils/avatar'
 import FpDialog from '@/components/FpDialog.vue'
+import SakuraDecoration from '@/components/packs/SakuraDecoration.vue'
+import { useChatPreferencesStore } from '@/stores/chatPreferences'
+import { isLoopingSakura, redPacketSkin } from '@/utils/chatAppearance'
+import './redPacketSkins.css'
 import {useAuthStore} from '@/stores/auth'
 import {useV3ChatRedPacketsStore} from '@/stores/v3ChatRedPackets'
 import {getAuthContextVersion} from '@/api/http'
@@ -24,6 +28,8 @@ watch(()=>store.detail,()=>{cancel();gesture.value='';localError.value=''});watc
 const hands=[{value:0,label:'石头',image:'/images/redpacket/gesture/rock.png'},{value:1,label:'剪刀',image:'/images/redpacket/gesture/scissors.png'},{value:2,label:'布',image:'/images/redpacket/gesture/paper.png'}] as const
 const hand=(g:number)=>hands[g]?.label||'未知'
 const detail=computed(()=>store.detail)
+const preferences = useChatPreferencesStore()
+const skin = computed(() => preferences.simpleMode ? undefined : redPacketSkin(detail.value?.redPacketSkinId))
 const luckiestUserId = computed(() => {
   const packet = detail.value
   if (!packet || packet.got !== packet.count) return ''
@@ -64,12 +70,13 @@ function fallback(event:Event){const img=event.target as HTMLImageElement;if(img
 </script>
 
 <template>
-  <FpDialog :open="!!store.selectedId" :title="typeLabel" :width="520" @close="store.close">
-    <template #title><span class="packet-dialog-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h14v18H5z M5 8l7 4 7-4 M9 15h6" /></svg>{{ typeLabel }}<span v-if="detail">红包详情</span></span></template>
+  <FpDialog :open="!!store.selectedId" :title="typeLabel" :width="skin ? 420 : 520" @close="store.close">
+    <template #title><span class="packet-dialog-title" :data-packet-skin="skin"><svg v-if="!skin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h14v18H5z M5 8l7 4 7-4 M9 15h6" /></svg>{{ typeLabel }}<span v-if="detail">红包详情</span></span></template>
     <div v-if="store.loading" class="packet-state" role="status"><span class="state-symbol" aria-hidden="true">🧧</span><p>正在读取红包…</p></div>
     <div v-else-if="store.detailError" class="packet-state is-error" role="alert"><span class="state-symbol" aria-hidden="true">!</span><h3>暂时无法查看红包</h3><p>{{ store.detailError }}</p><button type="button" class="subtle-button" @click="store.open()">重试红包详情</button></div>
-    <div v-else-if="detail" class="packet-detail" :class="{'is-duel':isDuel}">
+    <div v-else-if="detail" class="packet-detail" :data-packet-skin="skin" :class="{'is-duel':isDuel}">
       <section class="packet-hero" :class="{'has-claim':detail.currentUserClaim}">
+        <SakuraDecoration v-if="skin && isLoopingSakura(skin) && preferences.showSakuraEffects" :style-id="skin" kind="packet" enabled />
         <div class="sender-line">
           <RouterLink v-if="detail.sender.userName" :to="`/member/${encodeURIComponent(detail.sender.userName)}`" :data-user-card="detail.sender.userName" class="sender-avatar" @click="store.close" :aria-label="`查看 ${detail.sender.userNickname||detail.sender.userName} 的主页`"><img :src="avatarThumbnail(avatarUrl(detail.sender), 28)" alt="" @error="fallback" /></RouterLink>
           <img v-else class="sender-avatar" :src="avatarThumbnail(avatarUrl(detail.sender), 28)" alt="" @error="fallback" />
@@ -84,55 +91,57 @@ function fallback(event:Event){const img=event.target as HTMLImageElement;if(img
         <p v-else-if="!detail.currentUserClaim && detail.got===detail.count" class="hero-caption">红包已领完</p>
       </section>
 
-      <div class="packet-stats">
-        <div><span>已领取</span><strong>{{ detail.got }}<small> / {{ detail.count }} 份</small></strong></div>
-        <div v-if="detail.legacy && detail.money!==undefined"><span>{{ detail.type==='average'||detail.type==='specify'?'每份积分':'红包积分' }}</span><strong>{{ detail.money }}<small> 积分</small></strong></div>
-        <div v-if="!detail.legacy"><span>初始奖池</span><strong>{{ detail.poolPoints }}<small> 积分</small></strong></div>
-        <div v-if="!detail.legacy"><span>税额</span><strong>{{ detail.taxPoints }}<small> 积分</small></strong></div>
+      <div class="packet-sheet">
+        <div class="packet-stats">
+          <div><span>已领取</span><strong>{{ detail.got }}<small> / {{ detail.count }} 份</small></strong></div>
+          <div v-if="detail.legacy && detail.money!==undefined"><span>{{ detail.type==='average'||detail.type==='specify'?'每份积分':'红包积分' }}</span><strong>{{ detail.money }}<small> 积分</small></strong></div>
+          <div v-if="!detail.legacy"><span>初始奖池</span><strong>{{ detail.poolPoints }}<small> 积分</small></strong></div>
+          <div v-if="!detail.legacy"><span>税额</span><strong>{{ detail.taxPoints }}<small> 积分</small></strong></div>
+        </div>
+        <div class="claim-progress" role="progressbar" aria-label="红包领取进度" :aria-valuenow="detail.got" :aria-valuemin="0" :aria-valuemax="detail.count"><i :style="{width:`${progress}%`}" /></div>
+
+        <section v-if="isDuel && !detail.legacy" class="duel-section" aria-label="猜拳对局">
+          <div class="duel-arena">
+            <div class="duel-player">
+              <span>发起方</span>
+              <strong>{{ playerName(detail.sender) }}</strong>
+              <img v-if="detail.senderGesture!==undefined" :src="hands[detail.senderGesture]?.image" :alt="hand(detail.senderGesture)" />
+              <span v-else class="unknown-hand" aria-label="出拳尚未揭晓">?</span>
+              <small>{{ detail.senderGesture!==undefined?hand(detail.senderGesture):'待揭晓' }}</small>
+            </div>
+            <div class="duel-center"><span>VS</span><small v-if="duelResult">{{ duelResult }}</small><small v-else>{{ detail.poolPoints }} 积分对局</small></div>
+            <div class="duel-player">
+              <span>挑战方</span>
+              <strong>{{ challenger ? playerName(challenger.user) : '待挑战' }}</strong>
+              <img v-if="opponentHand!==undefined" :src="hands[opponentHand]?.image" :alt="hand(opponentHand)" />
+              <span v-else class="unknown-hand" aria-label="尚未选择出拳">?</span>
+              <small>{{ opponentHand!==undefined?hand(opponentHand):'等待出拳' }}</small>
+            </div>
+          </div>
+          <div v-if="canClaim" class="hand-picker" role="group" aria-label="选择出拳并领取">
+            <button v-for="option in hands" :key="option.value" type="button" :aria-pressed="gesture===option.value" :disabled="store.busy||!!store.pending||confirming" @click="selectHand(option.value)"><img :src="option.image" alt="" /><span>{{ option.label }} · 领取</span><i v-if="gesture===option.value" aria-hidden="true">✓</i></button>
+          </div>
+          <p v-if="canClaim" class="risk-note">胜得 {{ detail.poolPoints }}，负扣 {{ detail.poolPoints }}，平局不增减。领取前余额需至少 {{ detail.poolPoints }} 积分。</p>
+          <p v-else-if="detail.sender.id===auth.account?.oId&&!detail.got" class="quiet-note">这是你发起的挑战，等待其他鱼油出拳。</p>
+        </section>
+        <p v-else-if="canClaim&&detail.type==='heartbeat'" class="risk-note">心跳红包可能领取负积分并扣款，领取前余额需至少 {{ detail.poolPoints }} 积分。</p>
+
+        <div v-if="canClaim && !isDuel" class="claim-action"><button type="button" class="claim-button" :disabled="store.busy||!!store.pending||confirming" @click="claim">{{ store.busy?'正在领取…':confirming?'等待确认…':'领取一份' }}</button></div>
+        <p v-if="localError" class="inline-error" role="alert">{{ localError }}</p>
+
+        <section class="claim-records" aria-label="红包领取记录">
+          <header><h3>领取记录 <span>{{ detail.got }}</span></h3><button type="button" class="refresh-button" :disabled="store.loading" @click="store.open()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5 M4 17v-5h5 M6 7a7 7 0 0 1 12-2l2 2 M4 17l2 2a7 7 0 0 0 12-2" /></svg>刷新详情</button></header>
+          <ul v-if="detail.claims.length"><li v-for="row in detail.claims" :key="row.user.id">
+            <RouterLink v-if="row.user.userName" :to="`/member/${encodeURIComponent(row.user.userName)}`" :data-user-card="row.user.userName" class="record-avatar" @click="store.close" :aria-label="`查看 ${row.user.userNickname||row.user.userName} 的主页`"><img :src="avatarThumbnail(avatarUrl(row.user), 28)" alt="" @error="fallback" /></RouterLink><img v-else class="record-avatar" :src="avatarThumbnail(avatarUrl(row.user), 28)" alt="" @error="fallback" />
+            <div class="record-person"><strong>{{ row.user.userNickname||row.user.userName||row.user.id }}<small v-if="skin && row.user.id === auth.account?.oId" class="record-self">我</small></strong>
+              <span v-if="row.user.id===luckiestUserId" class="record-badge is-luckiest">来自老王的认可</span>
+              <span v-else-if="row.amount===0" class="record-badge is-zero">0溢事件</span>
+              <time v-if="row.claimedAt">{{ formatDateTime(row.claimedAt) }}</time><small v-if="row.gesture!==undefined" class="record-duel">{{ hand(row.gesture) }} · {{ resultLabel(row.outcome) }}<span v-if="row.senderRefundPoints!==undefined"> · 退回发送者 {{ row.senderRefundPoints }} 积分</span></small></div>
+            <div class="record-amount" :class="{'is-debit':row.amount<0}"><strong>{{ signed(row.amount) }}</strong><small>{{ row.amount<0?'积分 · 扣款':'积分' }}</small></div>
+          </li></ul>
+          <p v-else class="records-empty">暂无领取记录</p>
+        </section>
       </div>
-      <div class="claim-progress" role="progressbar" aria-label="红包领取进度" :aria-valuenow="detail.got" :aria-valuemin="0" :aria-valuemax="detail.count"><i :style="{width:`${progress}%`}" /></div>
-
-      <section v-if="isDuel && !detail.legacy" class="duel-section" aria-label="猜拳对局">
-        <div class="duel-arena">
-          <div class="duel-player">
-            <span>发起方</span>
-            <strong>{{ playerName(detail.sender) }}</strong>
-            <img v-if="detail.senderGesture!==undefined" :src="hands[detail.senderGesture]?.image" :alt="hand(detail.senderGesture)" />
-            <span v-else class="unknown-hand" aria-label="出拳尚未揭晓">?</span>
-            <small>{{ detail.senderGesture!==undefined?hand(detail.senderGesture):'待揭晓' }}</small>
-          </div>
-          <div class="duel-center"><span>VS</span><small v-if="duelResult">{{ duelResult }}</small><small v-else>{{ detail.poolPoints }} 积分对局</small></div>
-          <div class="duel-player">
-            <span>挑战方</span>
-            <strong>{{ challenger ? playerName(challenger.user) : '待挑战' }}</strong>
-            <img v-if="opponentHand!==undefined" :src="hands[opponentHand]?.image" :alt="hand(opponentHand)" />
-            <span v-else class="unknown-hand" aria-label="尚未选择出拳">?</span>
-            <small>{{ opponentHand!==undefined?hand(opponentHand):'等待出拳' }}</small>
-          </div>
-        </div>
-        <div v-if="canClaim" class="hand-picker" role="group" aria-label="选择出拳并领取">
-          <button v-for="option in hands" :key="option.value" type="button" :aria-pressed="gesture===option.value" :disabled="store.busy||!!store.pending||confirming" @click="selectHand(option.value)"><img :src="option.image" alt="" /><span>{{ option.label }} · 领取</span><i v-if="gesture===option.value" aria-hidden="true">✓</i></button>
-        </div>
-        <p v-if="canClaim" class="risk-note">胜得 {{ detail.poolPoints }}，负扣 {{ detail.poolPoints }}，平局不增减。领取前余额需至少 {{ detail.poolPoints }} 积分。</p>
-        <p v-else-if="detail.sender.id===auth.account?.oId&&!detail.got" class="quiet-note">这是你发起的挑战，等待其他鱼油出拳。</p>
-      </section>
-      <p v-else-if="canClaim&&detail.type==='heartbeat'" class="risk-note">心跳红包可能领取负积分并扣款，领取前余额需至少 {{ detail.poolPoints }} 积分。</p>
-
-      <div v-if="canClaim && !isDuel" class="claim-action"><button type="button" class="claim-button" :disabled="store.busy||!!store.pending||confirming" @click="claim">{{ store.busy?'正在领取…':confirming?'等待确认…':'领取一份' }}</button></div>
-      <p v-if="localError" class="inline-error" role="alert">{{ localError }}</p>
-
-      <section class="claim-records" aria-label="红包领取记录">
-        <header><h3>领取记录 <span>{{ detail.got }}</span></h3><button type="button" class="refresh-button" :disabled="store.loading" @click="store.open()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5 M4 17v-5h5 M6 7a7 7 0 0 1 12-2l2 2 M4 17l2 2a7 7 0 0 0 12-2" /></svg>刷新详情</button></header>
-        <ul v-if="detail.claims.length"><li v-for="row in detail.claims" :key="row.user.id">
-          <RouterLink v-if="row.user.userName" :to="`/member/${encodeURIComponent(row.user.userName)}`" :data-user-card="row.user.userName" class="record-avatar" @click="store.close" :aria-label="`查看 ${row.user.userNickname||row.user.userName} 的主页`"><img :src="avatarThumbnail(avatarUrl(row.user), 28)" alt="" @error="fallback" /></RouterLink><img v-else class="record-avatar" :src="avatarThumbnail(avatarUrl(row.user), 28)" alt="" @error="fallback" />
-          <div class="record-person"><strong>{{ row.user.userNickname||row.user.userName||row.user.id }}</strong>
-            <span v-if="row.user.id===luckiestUserId" class="record-badge is-luckiest">来自老王的认可</span>
-            <span v-else-if="row.amount===0" class="record-badge is-zero">0溢事件</span>
-            <time v-if="row.claimedAt">{{ formatDateTime(row.claimedAt) }}</time><small v-if="row.gesture!==undefined" class="record-duel">{{ hand(row.gesture) }} · {{ resultLabel(row.outcome) }}<span v-if="row.senderRefundPoints!==undefined"> · 退回发送者 {{ row.senderRefundPoints }} 积分</span></small></div>
-          <div class="record-amount" :class="{'is-debit':row.amount<0}"><strong>{{ signed(row.amount) }}</strong><small>{{ row.amount<0?'积分 · 扣款':'积分' }}</small></div>
-        </li></ul>
-        <p v-else class="records-empty">暂无领取记录</p>
-      </section>
     </div>
     <div v-else class="packet-state"><p>红包详情尚未就绪。</p></div>
     <ChatRedPacketRecovery kind="claim" :packet-id="store.selectedId" />
@@ -162,6 +171,7 @@ button:disabled { opacity:.55; cursor:default; }
 .refresh-button,.subtle-button { display:inline-flex; align-items:center; gap:4px; padding:5px 7px; border:0; border-radius:6px; background:transparent; color:var(--fp-muted); font-size:11px; cursor:pointer; &:hover:not(:disabled) { background:var(--fp-hover); color:var(--fp-title); } svg { width:13px; height:13px; } }
 .record-avatar { display:block; flex:none; width:28px; height:28px; border-radius:var(--fp-avatar-radius); object-fit:cover; img { display:block; width:100%; height:100%; border-radius:inherit; object-fit:cover; } }
 .record-person { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; strong { color:var(--fp-title); font-size:12px; font-weight:500; } time,.record-duel { color:var(--fp-muted); font-size:10px; line-height:1.5; } }
+.record-self { margin-left: 5px; color: var(--fp-muted); font-weight: 400; }
 .record-badge {
   align-self:flex-start;
   padding:2px 6px;
@@ -184,4 +194,80 @@ button:disabled { opacity:.55; cursor:default; }
 .packet-state { min-height:180px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; text-align:center; p { margin:0; font-size:13px; color:var(--fp-muted); } h3 { margin:0; font-size:15px; color:var(--fp-title); } .state-symbol { display:grid; place-items:center; width:48px; height:48px; border-radius:50%; background:var(--fp-hover); font-size:28px; color:var(--fp-muted); } }
 @media(max-width:480px) { .packet-hero { padding:16px 12px 18px; h2 { font-size:19px; } }.packet-stats strong { font-size:15px; }.duel-arena { gap:8px; padding-right:2px; padding-left:2px; }.hand-picker { gap:6px; }.record-duel { max-width:190px; }.claim-records { margin-top:16px; } }
 @media(prefers-reduced-motion:reduce) { * { transition:none!important; } }
+</style>
+
+<style>
+/* The fixed header and scrollable hero show adjoining slices of one transparent illustration. */
+.fp-dialog:has(.packet-dialog-title[data-packet-skin]) {
+  --packet-header-height: 57px;
+  --packet-art-height: 211px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.fp-dialog:has(.packet-dialog-title[data-packet-skin]) .fp-dialog-head {
+  isolation: isolate;
+  position: relative;
+  box-sizing: border-box;
+  height: var(--packet-header-height);
+  padding: 12px 16px 0 24px;
+  margin-bottom: -1px;
+  z-index: 1;
+  border: 0;
+}
+.packet-dialog-title[data-packet-skin] { color: var(--packet-ink); }
+.packet-dialog-title[data-packet-skin] > span { color: inherit; opacity: .8; }
+.packet-dialog-title[data-packet-skin]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--packet-detail-art) center top / 100% var(--packet-art-height) no-repeat;
+  pointer-events: none;
+}
+.fp-dialog:has(.packet-dialog-title[data-packet-skin]) .fp-dialog-x {
+  border-radius: 50%;
+  color: var(--packet-ink);
+  background: var(--packet-close);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--packet-ink) 48%, transparent);
+}
+.fp-dialog:has(.packet-dialog-title[data-packet-skin]) .fp-dialog-body {
+  padding: 0;
+  border-radius: 0 0 14px 14px;
+}
+.packet-detail[data-packet-skin] .packet-hero {
+  box-sizing: border-box;
+  min-height: calc(var(--packet-art-height) - var(--packet-header-height));
+  padding: 10px 38% 18px 5.7%;
+  border-radius: 0;
+  background: var(--packet-detail-art) center bottom / 100% calc(100% + var(--packet-header-height)) no-repeat;
+  text-align: left;
+  color: var(--packet-ink);
+}
+.packet-detail[data-packet-skin] .packet-hero::before,
+.packet-detail[data-packet-skin] .packet-hero::after { content: none; }
+.packet-detail[data-packet-skin] .sender-line { justify-content: flex-start; }
+.packet-detail[data-packet-skin] .sender-line small,
+.packet-detail[data-packet-skin] .claim-result p,
+.packet-detail[data-packet-skin] .hero-caption { color: var(--packet-ink); }
+.packet-detail[data-packet-skin] .packet-hero h2 {
+  margin: 8px 0 4px;
+  font: 600 clamp(17px, 4.2vw, 23px)/1.4 'Songti SC',STSong,serif;
+}
+.packet-detail[data-packet-skin] .claim-result { margin-top: 4px; }
+.packet-detail[data-packet-skin] .claim-result strong {
+  color: var(--packet-gold);
+  font: 500 41px/1.1 Georgia,serif;
+}
+.packet-detail[data-packet-skin] .claim-result > span { color: var(--packet-gold); }
+.packet-detail[data-packet-skin] .packet-sheet { padding: 0 5.7% 13px; background: var(--fp-card); }
+.packet-detail[data-packet-skin] .claim-progress i { background: var(--packet-progress); }
+.packet-detail[data-packet-skin] .packet-stats > div + div { border-inline-start: 1px solid var(--fp-border); }
+.fp-dialog:has(.packet-dialog-title[data-packet-skin]) .packet-recovery {
+  width: 100%; margin: 0; padding: 8px 5.7%; background: var(--fp-card);
+}
+.packet-detail[data-packet-skin] .sakura-decoration[data-part="packet"] {
+  mask: var(--packet-detail-art) center bottom / 100% calc(100% + var(--packet-header-height));
+}
 </style>
