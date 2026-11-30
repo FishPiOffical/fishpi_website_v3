@@ -98,14 +98,14 @@ function gearDirectory(value: unknown) {
   return { ...directory, items: items.concat(drawItems ?? [], accessoryItems ?? [], pathItems ?? []) }
 }
 const lookLayers = fields({ robe: boolean, hat: boolean, basket: boolean, sword: boolean })
-function readLook(value: unknown): CultivationPaperDoll {
+export function readCultivationLook(value: unknown): CultivationPaperDoll {
   const layers: CultivationPaperDoll = lookLayers(value)
   const { face, outfit } = record(value)
   if (face !== undefined) layers.face = readFace(face)
   if (outfit !== undefined) layers.outfit = string(outfit)
   return layers
 }
-const paperDoll = optional(value => value === null ? null : readLook(value))
+const paperDoll = optional(value => value === null ? null : readCultivationLook(value))
 const ownedGear = fields({ id: string, realm: natural, mark: optional(string), instanceId: optional(string),
   grade: optional(natural), power: optional(natural), affix: optional(string) })
 export type CultivationOwnedGear = ReturnType<typeof ownedGear>

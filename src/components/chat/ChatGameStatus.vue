@@ -24,12 +24,15 @@ function observeAuthor(element: HTMLElement, update: (visible: boolean) => void)
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { chatPetStatusLabels, type ChatPetStatus } from '@/api/v3-chat-messages'
 import { formatPartnerValue } from '@/api/v3-partners'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { useChatGameStatus } from '@/stores/chatGameStatus'
+import { chatGameUserId } from '@/api/v3-chat-game-status'
+
+const ChatCultivationScene = defineAsyncComponent(() => import('./ChatCultivationScene.vue'))
 
 const props = defineProps<{
   authorLine: HTMLElement | null
@@ -40,15 +43,18 @@ const props = defineProps<{
   petTo: RouteLocationRaw
 }>()
 const visible = ref(false)
-watch(() => props.authorLine, (element, _, cleanup) => {
+watch([() => props.authorLine, () => props.userId], ([element, id], _, cleanup) => {
   visible.value = false
-  if (element) {
+  if (element && chatGameUserId.test(id)) {
     const stop = observeAuthor(element, value => { visible.value = value })
     if (stop) cleanup(stop)
   }
 }, { immediate: true, flush: 'post' })
 const { status } = useChatGameStatus(() => visible.value ? props.userId : undefined)
-const available = computed(() => status.value?.parkingFree !== undefined || !!status.value?.partner)
+const cultivation = computed(() => status.value?.cultivation)
+const hasPark = computed(() => status.value?.parkingFree !== undefined || !!status.value?.partner)
+const available = computed(() => !!cultivation.value || hasPark.value)
+const title = computed(() => cultivation.value ? props.name + '的修仙名片' : props.name + '的游园状态')
 const route = useRoute()
 const panelId = useId()
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -64,9 +70,9 @@ async function toggle() {
   if (!trigger.value || !available.value) return
   const rect = trigger.value.getBoundingClientRect()
   const gutter = 8
-  const width = Math.min(276, window.innerWidth - 2 * gutter)
+  const width = Math.min(cultivation.value ? 348 : 276, window.innerWidth - 2 * gutter)
   const below = window.innerHeight - rect.bottom
-  const above = below < 210 && rect.top > below
+  const above = below < (cultivation.value ? 320 : 210) && rect.top > below
   position.value = {
     left: Math.max(gutter, Math.min(rect.left, window.innerWidth - width - gutter)) + 'px',
     ...(above ? { bottom: window.innerHeight - rect.top + 4 + 'px' } : { top: rect.bottom + 4 + 'px' }),
@@ -97,31 +103,37 @@ watch(position, (open, _, cleanup) => {
     window.removeEventListener('resize', dismissOnResize)
   })
 })
-watch([available, () => props.userId, () => route.fullPath], () => close())
+watch([available, () => !!cultivation.value, () => props.userId, () => route.fullPath], () => close())
 </script>
 
 <template>
-  <button v-if="available" ref="trigger" type="button" class="park-trigger" aria-haspopup="dialog"
-    :aria-label="'查看' + name + '的游园状态'" :aria-expanded="!!position" :aria-controls="position ? panelId : undefined"
+  <slot v-if="!cultivation" />
+  <button v-if="available" ref="trigger" type="button" class="park-trigger" :class="{ 'realm-seal': cultivation }" aria-haspopup="dialog"
+    :aria-label="'查看' + title" :aria-expanded="!!position" :aria-controls="position ? panelId : undefined"
     @click="toggle" @keydown.esc.stop="close(true)">
-    <PetIcon name="play" />游园<PetIcon class="caret" name="chevron" />
+    <template v-if="cultivation"><img src="/images/cultivation/gear-bamboo-sword.webp" alt="" width="16" height="16">修仙 · {{ cultivation.realmName }}</template>
+    <template v-else><PetIcon name="play" />游园</template><PetIcon class="caret" name="chevron" />
   </button>
   <Teleport v-if="position && available" to="body">
-    <section :id="panelId" ref="panel" class="park-popover" :style="position" role="dialog" :aria-label="name + '的游园状态'"
+    <section :id="panelId" ref="panel" class="park-popover" :class="{ 'cultivation-card': cultivation }" :style="position" role="dialog" :aria-label="title"
       @keydown.esc.stop.prevent="close(true)">
-      <header><strong>游园状态</strong><button ref="closeButton" type="button" aria-label="收起游园状态" @click="close(true)"><PetIcon name="close" /></button></header>
-      <RouterLink v-if="pet" :to="petTo" @click="close()">
-        <span class="tile pet"><PetIcon name="pet" /></span><span>宠物家园</span>
-        <span class="value">{{ pet.name }} · {{ chatPetStatusLabels[pet.state] }}<template v-if="pet.level"> · Lv.{{ pet.level }}</template></span>
-      </RouterLink>
-      <RouterLink v-if="status?.parkingFree !== undefined" :to="own ? '/parking' : { path: '/parking', query: { host: userId } }" @click="close()">
-        <span class="tile parking" aria-hidden="true">P</span><span>抢车位</span>
-        <span class="value">{{ status.parkingFree ? '车位空闲' : '车位已占用' }}</span>
-      </RouterLink>
-      <RouterLink v-if="status?.partner" :to="own ? '/partners' : { path: '/partners', query: { peer: userId } }" @click="close()">
-        <span class="tile partner"><PetIcon name="work" /></span><span>抢搭子</span>
-        <span class="value">{{ status.partner.full ? '已满价' : '名片已开放' }}<small v-if="status.partner.displayValue">身价 {{ formatPartnerValue(status.partner.displayValue) }}</small></span>
-      </RouterLink>
+      <header><strong>{{ cultivation ? title : '游园状态' }}</strong><button ref="closeButton" type="button" :aria-label="cultivation ? '收起修仙名片' : '收起游园状态'" @click="close(true)"><PetIcon name="close" /></button></header>
+      <ChatCultivationScene v-if="cultivation" :card="cultivation" />
+      <component :is="cultivation ? 'details' : 'div'" v-if="pet || hasPark" class="park-links">
+        <summary v-if="cultivation">更多游园状态</summary>
+        <RouterLink v-if="pet" :to="petTo" @click="close()">
+          <span class="tile pet"><PetIcon name="pet" /></span><span>宠物家园</span>
+          <span class="value">{{ pet.name }} · {{ chatPetStatusLabels[pet.state] }}<template v-if="pet.level"> · Lv.{{ pet.level }}</template></span>
+        </RouterLink>
+        <RouterLink v-if="status?.parkingFree !== undefined" :to="own ? '/parking' : { path: '/parking', query: { host: userId } }" @click="close()">
+          <span class="tile parking" aria-hidden="true">P</span><span>抢车位</span>
+          <span class="value">{{ status.parkingFree ? '车位空闲' : '车位已占用' }}</span>
+        </RouterLink>
+        <RouterLink v-if="status?.partner" :to="own ? '/partners' : { path: '/partners', query: { peer: userId } }" @click="close()">
+          <span class="tile partner"><PetIcon name="work" /></span><span>抢搭子</span>
+          <span class="value">{{ status.partner.full ? '已满价' : '名片已开放' }}<small v-if="status.partner.displayValue">身价 {{ formatPartnerValue(status.partner.displayValue) }}</small></span>
+        </RouterLink>
+      </component>
     </section>
   </Teleport>
 </template>
@@ -135,12 +147,20 @@ watch([available, () => props.userId, () => route.fullPath], () => close())
 .park-trigger[aria-expanded=true],.park-trigger:hover { background:var(--fp-primary-soft); color:var(--fp-primary-ink); }
 .park-trigger svg { width:13px; height:13px; }
 .park-trigger .caret { width:9px; transform:rotate(90deg); }
+.park-trigger.realm-seal { border-color:color-mix(in srgb,#6b967c 50%,var(--fp-border)); background:color-mix(in srgb,#74994e 14%,var(--fp-card)); color:var(--fp-primary-ink); font-weight:650; }
+.realm-seal img { object-fit:contain; }
+.realm-seal[aria-expanded=true] .caret { transform:rotate(-90deg); }
 .park-popover {
   position:fixed; z-index:1460; width:min(276px,calc(100vw - 16px)); box-sizing:border-box; overflow:auto;
   padding:9px 12px; border:1px solid var(--fp-border); border-radius:12px; background:var(--fp-card);
   color:var(--fp-text); box-shadow:0 6px 24px #18281e24; font-size:13px; line-height:1.5;
 }
 .park-popover header { display:flex; align-items:center; justify-content:space-between; }
+.park-popover.cultivation-card { width:min(348px,calc(100vw - 16px)); }
+.cultivation-card header { padding-bottom:7px; gap:8px; }
+.cultivation-card header strong { min-width:0; overflow-wrap:anywhere; }
+.cultivation-card .park-links { border-top:1px solid var(--fp-border); margin-top:8px; }
+.park-links summary { cursor:pointer; padding:7px 0 0; font-size:12px; color:var(--fp-primary-ink); }
 .park-popover header button { border:0; background:transparent; color:var(--fp-muted); padding:4px; display:grid; cursor:pointer; }
 .park-popover header svg { width:14px; height:14px; }
 .park-popover a { display:grid; grid-template-columns:24px auto minmax(0,1fr); align-items:center; gap:6px; color:inherit; padding:8px 0; text-decoration:none; }

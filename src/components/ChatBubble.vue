@@ -288,16 +288,17 @@ function openBodyImage(img: HTMLImageElement) {
               <small v-if="nickname && nickname !== userName">({{ userName }})</small>
             </span>
           </component>
-          <RouterLink v-if="petStatus && messageId && !simpleMode" :to="petDestination" class="fp-chat-pet-status" :data-species="petStatus.speciesId"
-            :title="`宠物：${petStatus.name} · ${chatPetStatusLabels[petStatus.state]}${petStatus.level ? ' · Lv.' + petStatus.level : ''} · ${isOwnUser ? '前往宠物家园' : '查看宠物资料'}`">
-            <span class="fp-chat-pet-info">
-              <span class="fp-chat-pet-name">{{ petStatus.name }}</span>
-              <span class="fp-chat-pet-state">{{ chatPetStatusLabels[petStatus.state] }}</span>
-            </span>
-            <span v-if="petStatus.level" class="fp-chat-pet-level" :data-tier="Math.floor(petStatus.level / 10)">Lv.{{ petStatus.level }}</span>
-          </RouterLink>
-          <ChatGameStatus v-if="mounted && auth.isLoggedIn && !simpleMode && messageId && /^[1-9][0-9]{0,18}$/.test(userId)"
-            :author-line="authorLine" :user-id="userId" :name="nickname || userName" :own="isOwnUser" :pet="petStatus" :pet-to="petDestination" />
+          <ChatGameStatus v-if="messageId && !simpleMode" :author-line="authorLine"
+            :user-id="mounted && auth.isLoggedIn ? userId : ''" :name="nickname || userName" :own="isOwnUser" :pet="petStatus" :pet-to="petDestination">
+            <RouterLink v-if="petStatus" :to="petDestination" class="fp-chat-pet-status" :data-species="petStatus.speciesId"
+              :title="`宠物：${petStatus.name} · ${chatPetStatusLabels[petStatus.state]}${petStatus.level ? ' · Lv.' + petStatus.level : ''} · ${isOwnUser ? '前往宠物家园' : '查看宠物资料'}`">
+              <span class="fp-chat-pet-info">
+                <span class="fp-chat-pet-name">{{ petStatus.name }}</span>
+                <span class="fp-chat-pet-state">{{ chatPetStatusLabels[petStatus.state] }}</span>
+              </span>
+              <span v-if="petStatus.level" class="fp-chat-pet-level" :data-tier="Math.floor(petStatus.level / 10)">Lv.{{ petStatus.level }}</span>
+            </RouterLink>
+          </ChatGameStatus>
         </div>
         <MedalList class="chat-medals" :items="medals" variant="mini" />
       </div>
