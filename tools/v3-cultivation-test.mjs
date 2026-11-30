@@ -249,6 +249,34 @@ for (const input of [
 }
 globalThis.cultivationTest.request = currentRequest
 
+// 另一窗口服掉最后一颗丹后，落空的窗口核对同一笔操作，再从最新状态继续巡猎。
+{
+  const use = { action: 'use', realm: 0, pill: 'qi', grade: 0 }
+  const attempts = []
+  globalThis.cultivationTest.request = (path, init) => {
+    if (!path.endsWith('/use')) return currentRequest(path, init)
+    attempts.push([init.headers['Idempotency-Key'], init.body])
+    if (attempts.length === 1) throw new ApiError('回执中断', 0, 'offline')
+    if (attempts.length === 2) throw new ApiError('请求键冲突', 409, 'idempotency_conflict')
+    throw new ApiError('背包中没有这颗丹药', 409, 'cultivation_unavailable')
+  }
+  await game.submit(use)
+  await game.retry()
+  assert.ok(game.pending, '未收到最终结果时仍应保留原服丹操作')
+  failRead = true
+  await game.retry()
+  assert.equal(game.pending, null)
+  assert.equal(game.message, '背包中没有这颗丹药')
+  assert.ok(game.readError, '最终拒绝后读库存失败，应只重读')
+  failRead = false
+  await game.load()
+  await game.retry()
+  assert.deepEqual(attempts, Array(3).fill(attempts[0]))
+  await game.submit({ action: 'hunt', active: true })
+  assert.equal(game.message, '已开始巡猎')
+  globalThis.cultivationTest.request = currentRequest
+}
+
 // 过期的邀请和首领只能核对原目标，不能把操作转给下一封邀请或下一代首领。
 const invitation = { ticket: 'first-trip', fromName: '甲', toName: '乙', route: 'foot', region: 0, expiresAt: 5 }
 const boss = { target: 'elite', name: '狼王', x: 2, y: 2, generation: 5, hp: 80, maxHp: 480, respawnAt: 0,
@@ -321,6 +349,8 @@ const arrayOffer = { level: 1, realm: 0, percent: 3, cost: 1200, dailyGain: 125,
 catalog.formation = { dailyMs: 7200000, levels: [{ level: 1, realm: 0, percent: 3, cost: 1200 }] }
 fixture.formation = { level: 0, mode: 'idle', remainingMs: 0, percent: 0, next: arrayOffer }
 assert.deepEqual((await readCultivationCatalog()).formation, catalog.formation)
+assert.deepEqual((await readCultivation()).formation.next, { ...arrayOffer, ascended: undefined })
+arrayOffer.ascended = false
 assert.deepEqual((await readCultivation()).formation, fixture.formation)
 fixture.formation.next.cost = -1
 await assert.rejects(readCultivation, e => e.code === 'invalid_response')
@@ -363,6 +393,18 @@ assert.deepEqual(arrayPosts[0], arrayPosts[1], '核对旧报价必须带原境�
 assert.deepEqual(arrayPosts[1][2], { level:1, cost:1200, realm:0 })
 assert.match(game.message, /重新确认/)
 assert.equal(game.state.formation.next.dailyGain, 500)
+arrayPosts.length = 0
+fixture.realm = 8
+await game.load()
+await game.submit({ action:'formation-upgrade', level:1, cost:1200, realm:8, ascended:false })
+fixture.ascended = true
+fixture.formation.next = { ...arrayOffer, ascended:true, dailyGain:0 }
+await game.retry()
+assert.deepEqual(arrayPosts[0], arrayPosts[1])
+assert.equal(game.pending, null, '渡劫和飞升在同一境阶，旧收益报价仍应作废')
+assert.match(game.message, /重新确认/)
+assert.equal(game.state.formation.next.dailyGain, 0)
+fixture.ascended = false
 fixture.realm = 0
 fixture.stones = originalBalance
 delete catalog.formation

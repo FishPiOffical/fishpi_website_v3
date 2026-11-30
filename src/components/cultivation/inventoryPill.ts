@@ -25,7 +25,12 @@ export function inventoryPillName(catalog: CultivationCatalog, stack: Stack) {
   return realm + '阶 · ' + grade + cultivationPillName(catalog, stack.pill, stack.realm)
 }
 
-export const protectionRule = '普通护劫丹与紫霄护劫丹每次只能选一枚。除首次筑基外，前三次渡劫最高 95%，第四次必成并保留丹药。'
+export const protectionRule = '普通护劫丹与紫霄护劫丹每次只能选一枚，实际提高成功率才消耗。首次筑基必成。其余境界前三次最高 95%，第四次必成。'
+type Trial = CultivationState['trial']
+export function consumesGuard(trial: Trial, option: Trial['options'][number]) {
+  // 旧版本在达到 95% 后仍可能返回 consumes=true。
+  return !trial.guaranteed && option.consumes && option.chance > trial.chance
+}
 const firstEntryEffect = '首次筑基成功率为 100%。'
 const pillNotes: Record<string, string | undefined> = {
   qi: '本境门槛指修满当前整个大境界所需的修为。快升一层时可用来补差额，实际所得受剩余修为和丹药额度限制。',
@@ -97,10 +102,11 @@ export function inventoryPill(catalog: CultivationCatalog, player: CultivationSt
     const trial = player.trial
     const option = trial.options.find(row => row.guard === stack.pill && row.grade === stack.grade)
     if (!option) return { ...result, reason: '本关的护劫效果暂不可用。' }
-    const benefit = option.consumes
+    const consumes = consumesGuard(trial, option)
+    const benefit = consumes
       ? '本关成功率 ' + trial.chance + '% → ' + option.chance + '%，实际增加 ' + (option.chance - trial.chance) + ' 个百分点。'
-      : '本关必成，成功率 ' + option.chance + '%，保留这枚丹药。'
-    return { ...result, benefit, reason: option.consumes ? '在洞府「渡劫调息」选择护劫丹。' : '可在洞府「渡劫调息」查看本关。' }
+      : (trial.guaranteed ? '本关必成，成功率 ' : '本关成功率 ') + trial.chance + '%，保留这枚丹药。'
+    return { ...result, benefit, reason: consumes ? '在洞府「渡劫调息」选择护劫丹。' : '可在洞府「渡劫调息」查看本关。' }
   }
   const preview = player.previews.find(row => row.pill === stack.pill && row.grade === stack.grade)
   if (!preview?.usable || !preview.detail) return { ...result, reason: preview?.reason || '当前未提供可用的服药预览。' }

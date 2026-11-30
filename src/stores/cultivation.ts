@@ -146,7 +146,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
         await load({ refreshCatalog: true })
         if (pending.value !== command || !state.value?.formation) return
         const { level, next } = state.value.formation
-        const realmChanged = purchase.realm !== undefined && state.value.realm !== purchase.realm
+        const realmChanged = (purchase.realm !== undefined && state.value.realm !== purchase.realm)
+          || (purchase.ascended !== undefined && state.value.ascended !== purchase.ascended)
         if (level >= purchase.level || realmChanged || (next && (next.level !== purchase.level || next.cost !== purchase.cost
             || !next.unlocked || state.value.stones < purchase.cost))) {
           pending.value = null
@@ -161,7 +162,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       // 服务端先重放同键成功回执。这些业务拒绝可结束原命令，后续只重读积分、库存和目录。
       const rejected = e instanceof ApiError && e.status === 409 && (
         (purchase.action === 'guild-leave' && e.code === 'guild_membership_changed')
-        || ((crafting || equipmentWork) && e.code === 'cultivation_unavailable')
+        || ((purchase.action === 'use' || crafting || equipmentWork) && e.code === 'cultivation_unavailable')
       )
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
           && (!uncertain || rejected) && e.code !== 'invalid_response') {
@@ -173,6 +174,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
         uncertain = true
         if (paid) {
           message.value = '尚未收到成交结果。可以查询上次结果，查询不会扣分或使用抽数。'
+        } else if (purchase.action === 'use') {
+          message.value = '尚未确认服丹结果。核对时会取回已服用的结果。若上次未服用且仍可服用，会按原选择服用一枚。'
         } else if (crafting) {
           message.value = '尚未确认制作结果。核对时会取回已制成的丹药或装备。若上次未制成且材料足够，会按原选择制作一次。'
         } else if (equipmentWork) {

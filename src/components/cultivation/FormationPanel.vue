@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MeditationDais from './MeditationDais.vue'
 import FormationStone from './FormationStone.vue'
@@ -14,6 +14,7 @@ const room = ref<typeof rooms[number]>('修行与升阵')
 const numerals = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
 const tierName = (level: number) => (numerals[level] ?? level) + '重'
 const amount = (n: number) => n.toLocaleString('zh-CN')
+const ascendedNoteId = useId()
 const dayMs = 86_400_000n
 function duration(ms: number) {
   if (ms === 0) return '0 分钟'
@@ -34,12 +35,13 @@ const realm = computed(() => props.catalog.realms.find(r => r.id === props.playe
 const tiers = computed(() => {
   const directory = props.catalog.formation
   if (!directory) return []
+  const daily = props.player.ascended ? 0 : props.player.daily
   return [...directory.levels].sort((a, b) => a.level - b.level).map(tier => ({
     ...tier,
     realmName: props.catalog.realms.find(r => r.id === tier.realm)?.name,
     // 按角色当前境界、用满当日阵时计算；整点修为按服务端口径取整。
-    daily: Number.isSafeInteger(props.player.daily) && props.player.daily >= 0
-      ? BigInt(props.player.daily) * BigInt(tier.percent) * BigInt(directory.dailyMs) / (100n * dayMs) : undefined,
+    daily: Number.isSafeInteger(daily) && daily >= 0
+      ? BigInt(daily) * BigInt(tier.percent) * BigInt(directory.dailyMs) / (100n * dayMs) : undefined,
   }))
 })
 const entryFee = computed(() => {
@@ -55,12 +57,13 @@ const confirmation = ref<Upgrade>()
 const cancelButton = ref<HTMLButtonElement>()
 const previewButton = ref<HTMLButtonElement>()
 watch(room, () => { confirmation.value = undefined })
-watch([() => props.player.realm, () => formation.value?.level, () => quote.value?.level, () => quote.value?.realm,
+watch([() => props.player.realm, () => props.player.ascended, () => formation.value?.level, () => quote.value?.level, () => quote.value?.realm,
   () => quote.value?.percent, () => quote.value?.cost, () => quote.value?.dailyGain, () => quote.value?.unlocked],
   () => { confirmation.value = undefined }, { flush: 'sync' })
 async function preview() {
   if (!canUpgrade.value || !quote.value) return
-  confirmation.value = { action: 'formation-upgrade', level: quote.value.level, cost: quote.value.cost, realm: props.player.realm }
+  confirmation.value = { action: 'formation-upgrade', level: quote.value.level, cost: quote.value.cost, realm: props.player.realm,
+    ...(quote.value.ascended === undefined ? {} : { ascended: quote.value.ascended }) }
   await nextTick()
   cancelButton.value?.focus()
 }
@@ -89,14 +92,15 @@ function upgrade() {
         <MeditationDais v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" :level="formation.level" />
         <FormationStone v-else class="formation-art" :level="formation.level" />
         <h3>{{ formation.level ? tierName(formation.level) + '聚灵阵' : '尚未布阵' }}</h3>
-        <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level"> · 加速 {{ formation.percent }}%</template></p>
+        <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level && !player.ascended"> · 加速 {{ formation.percent }}%</template></p>
       </section>
       <div class="formation-work">
         <section class="formation-card" aria-label="今日修行">
           <h3>今日阵时</h3>
           <p class="formation-remaining">{{ formation.level ? remaining : '布阵后，每日可加速 ' + duration(catalog.formation.dailyMs) }}</p>
           <div v-if="formation.level" class="formation-meter" aria-hidden="true"><i :style="{ width: remainingPercent + '%' }"></i></div>
-          <small>打坐与巡猎共用阵时，北京时间零点恢复。打坐只涨人物修为，离线最多结算 {{ catalog.offlineHours }} 小时。</small>
+          <small v-if="player.ascended">已飞升，可继续打坐观阵。</small>
+          <small v-else>打坐与巡猎共用阵时，北京时间零点恢复。打坐只涨人物修为，离线最多结算 {{ catalog.offlineHours }} 小时。</small>
           <div class="formation-actions">
             <button type="button" :disabled="locked" @click="emit('command', { action: 'meditate', active: formation.mode !== 'meditate' })">
               {{ formation.mode === 'meditate' ? '暂停打坐' : formation.mode === 'hunt' ? '转为打坐' : '开始打坐' }}
@@ -108,11 +112,15 @@ function upgrade() {
         <section v-if="quote" class="formation-level formation-card" aria-label="升阵预览">
           <h3>{{ formation.level ? '升至' : '布下' }}{{ tierName(quote.level) }}聚灵阵</h3>
           <dl>
-            <div><dt>自然修为加速</dt><dd><b>{{ formation.percent }}% → {{ quote.percent }}%</b></dd></div>
-            <div><dt>每天比现在多得</dt><dd><strong>+{{ amount(quote.dailyGain) }}</strong> 修为</dd></div>
+            <div v-if="player.ascended"><dt>阵盘外观</dt><dd>{{ tierName(quote.level) }}聚灵阵</dd></div>
+            <template v-else>
+              <div><dt>自然修为加速</dt><dd><b>{{ formation.percent }}% → {{ quote.percent }}%</b></dd></div>
+              <div><dt>每天比现在多得</dt><dd><strong>+{{ amount(quote.dailyGain) }}</strong> 修为</dd></div>
+            </template>
             <div><dt>本次花费</dt><dd>{{ amount(quote.cost) }} 灵石</dd></div>
           </dl>
-          <small>按本境每日用满 {{ duration(catalog.formation.dailyMs) }} 计算。升阵从确认后生效。</small>
+          <p v-if="player.ascended" :id="ascendedNoteId">已飞升，本次升阵仅改变阵盘外观，<strong>修为加成为 0</strong>。</p>
+          <small v-else>按本境每日用满 {{ duration(catalog.formation.dailyMs) }} 计算。升阵从确认后生效。</small>
           <p v-if="!quote.unlocked">{{ nextRealm ? '修到' + nextRealm + '解锁' : '当前境界尚未解锁' }}</p>
           <p v-else-if="balance < 0">持有 {{ amount(player.stones) }} 灵石，还缺 {{ amount(-balance) }}。</p>
           <template v-else>
@@ -122,7 +130,7 @@ function upgrade() {
           <div class="formation-actions">
             <template v-if="confirmation">
               <button ref="cancelButton" type="button" @click="cancel">暂不升阵</button>
-              <button type="button" class="cult-primary" :disabled="!canUpgrade" @click="upgrade">确认花费 {{ amount(confirmation.cost) }} 灵石</button>
+              <button type="button" class="cult-primary" :disabled="!canUpgrade" :aria-describedby="player.ascended ? ascendedNoteId : undefined" @click="upgrade">确认花费 {{ amount(confirmation.cost) }} 灵石</button>
             </template>
             <button v-else ref="previewButton" type="button" class="cult-primary" :disabled="!canUpgrade" @click="preview">{{ formation.level ? '升级阵法' : '布置阵法' }}</button>
           </div>
@@ -135,7 +143,8 @@ function upgrade() {
       <template v-else>
         <div role="region" aria-label="各重阵法对照" tabindex="0" class="tier-scroll">
           <table>
-            <caption>按{{ realm?.name ?? '本境' }}自然修为，每日用满 {{ duration(catalog.formation.dailyMs) }}，与未布阵相比。</caption>
+            <caption v-if="player.ascended">已飞升，各重阵法的每日额外修为均为 0。</caption>
+            <caption v-else>按{{ realm?.name ?? '本境' }}自然修为，每日用满 {{ duration(catalog.formation.dailyMs) }}，与未布阵相比。</caption>
             <thead><tr><th scope="col">阵法</th><th scope="col">解锁境界</th><th scope="col">阵时加速</th><th scope="col">每日额外修为</th><th scope="col">升至该重所需灵石</th></tr></thead>
             <tbody>
               <tr v-for="tier in tiers" :key="tier.level" :class="{ current: tier.level === formation.level }">
@@ -151,7 +160,7 @@ function upgrade() {
             </tbody>
           </table>
         </div>
-        <small v-if="player.xp >= player.threshold || player.ascended">当前修为已满，表中为用满阵时的理论加成。</small>
+        <small v-if="!player.ascended && player.xp >= player.threshold">当前修为已满，表中为用满阵时的理论加成。</small>
       </template>
     </section>
   </template>

@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
-import { cultivationPillName, protectionRule } from './inventoryPill'
+import { consumesGuard, cultivationPillName, protectionRule } from './inventoryPill'
 import { itemHintAttributes, type ItemHintSection } from './itemHint'
 import { materialDescription } from './materialDescription'
 
@@ -68,7 +68,7 @@ const option = computed(() => options.value.find(o => keyOf(o) === pick.value?.k
 function signature(key: string) {
   const { failures, opened, readyAt, chance, guaranteed } = trial.value
   const o = options.value.find(row => keyOf(row) === key)
-  if (key !== 'none' && (!o || !o.consumes || guaranteed)) return
+  if (key !== 'none' && (!o || !consumesGuard(trial.value, o))) return
   return [props.player.realm, failures, opened, readyAt, chance, guaranteed, canAttempt.value,
     props.player.ascended, full.value, o?.bonus, o?.chance].join('/')
 }
@@ -103,9 +103,9 @@ function guardHint(o: Guard) {
   const sections: ItemHintSection[] = [{ title: '品级药效', rows: [{
     label: props.catalog.grades[o.grade], grade: o.grade, text: '渡劫成功率最多增加 ' + o.bonus + ' 个百分点。',
   }] }]
-  const result = !o.consumes || trial.value.guaranteed
-    ? guaranteedReason.value + '这枚丹药会保留在行囊中。'
-    : '成功率 ' + trial.value.chance + '% → ' + o.chance + '%。确认渡劫时消耗一枚。'
+  const result = consumesGuard(trial.value, o)
+    ? '成功率 ' + trial.value.chance + '% → ' + o.chance + '%。确认渡劫时消耗一枚。'
+    : (trial.value.guaranteed ? guaranteedReason.value : '本次成功率仍为 ' + trial.value.chance + '%。') + '这枚丹药会保留在行囊中。'
   sections.push({ title: '本次渡劫', rows: [{ text: result }] }, { title: '使用条件', rows: [{ text: protectionRule }] })
   return itemHintAttributes(sections)
 }
@@ -147,7 +147,7 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
         </button>
         <button v-for="o in options" :key="keyOf(o)" type="button" :data-guard-key="keyOf(o)" :data-item-name="fullName(o)"
           :aria-label="fullName(o) + '，库存 ' + o.quantity + ' 枚'" v-bind="guardHint(o)"
-          :aria-disabled="locked || trial.guaranteed || !o.consumes" :aria-pressed="pick?.key === keyOf(o)" data-dismiss-hint @click="choose(keyOf(o))">
+          :aria-disabled="locked || !consumesGuard(trial, o)" :aria-pressed="pick?.key === keyOf(o)" data-dismiss-hint @click="choose(keyOf(o))">
           <span class="guard-stock">×{{ o.quantity }}</span>
           <PillIcon :pill="o.guard" :grade="o.grade" /><span>{{ pillName(o.guard) }}</span><small>{{ catalog.grades[o.grade] }}</small>
         </button>
@@ -158,6 +158,7 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
           <p v-if="notice && !trial.guaranteed">{{ notice }}</p>
           <p v-else-if="option">确认消耗 1 枚，实际增加 {{ option.chance - trial.chance }} 个百分点。</p>
           <p v-else-if="pick">本次保留全部护劫丹。</p>
+          <p v-else-if="!trial.guaranteed && options.length && !options.some(o => consumesGuard(trial, o))">本次成功率为 {{ trial.chance }}%，护劫丹会保留。请选择「不用护劫丹」。</p>
           <p v-else-if="!trial.guaranteed">{{ options.length ? '点选丹药，比较本次成功率。' : '行囊暂无本境护劫丹，可选「不用护劫丹」。' }}</p>
         </div>
         <button class="cult-primary" type="button" :disabled="!canConfirm" @click="attempt">确认渡劫</button>

@@ -508,6 +508,26 @@ try {
   assert.equal(canConfirm(), false, '概率变化须重新确认')
   assert.equal(writes.length, issuedTrials)
 
+  await click(guard('violet-3'))
+  game.state.trial.chance = 95
+  for (const consumes of [true, false]) {
+    game.state.trial.options[0].consumes = consumes
+    await nextTick()
+    assert.equal(canConfirm(), false, '裸渡概率已到上限，旧选丹确认失效')
+    const capped = guard('violet-3')
+    assert.equal(capped.getAttribute('aria-disabled'), 'true')
+    const detail = JSON.parse(capped.dataset.itemSections).find(group => group.title === '本次渡劫').rows[0].text
+    assert.match(detail, /95%.*保留/)
+    assert.doesNotMatch(detail, /必成|消耗/)
+    await click(capped)
+    assert.equal(canConfirm(), false, '旧版 consumes=true 也不能选中零增益护劫丹')
+    await click(guard('none'))
+    assert.ok(canConfirm())
+    assert.equal(odds(), '95%')
+    await click(confirm())
+    assert.deepEqual(writes.at(-1), { action: 'breakthrough', realm: 8 })
+  }
+
   for (const [realm, failures] of [[0, 0], [8, 3]]) {
     Object.assign(game.state, { realm, trial: { ...player().trial, opened: true, failures,
       options: [{ guard: 'violet', grade: 3, chance: 100, consumes: false, quantity: 1, bonus: 30 }] } })
@@ -1067,6 +1087,29 @@ try {
   assert.equal(auras().length, 0)
   await click(action('转为打坐'))
   assert.deepEqual(writes.at(-1), { action: 'meditate', active: true })
+  game.state.realm = 8
+  game.state.stones = 5000000
+  game.state.formation = { level: 8, mode: 'idle', remainingMs: 7200000, percent: 17,
+    next: { ...arrayLevels[8], unlocked: true, dailyGain: 1250000 } }
+  await nextTick()
+  await click(action('升级阵法'))
+  assert.ok(action('确认花费 4,320,000 灵石'))
+  game.state.ascended = true
+  await nextTick()
+  assert.equal(action('确认花费 4,320,000 灵石'), undefined, '即便旧目录的境阶和报价不变，飞升也须重新确认')
+  assert.match(dialog().textContent, /仅改变阵盘外观，修为加成为 0/)
+  assert.doesNotMatch(dialog().textContent, /1,250,000/)
+  await click(action('九重加成'))
+  assert.ok(tierRows().every(row => row.cells[3].textContent === '+0'))
+  await click(action('修行与升阵'))
+  game.state.formation.next = { ...arrayLevels[8], unlocked: true, ascended: true, dailyGain: 0 }
+  const beforeAppearance = writes.length
+  await click(action('升级阵法'))
+  const payment = action('确认花费 4,320,000 灵石')
+  assert.match(document.getElementById(payment.getAttribute('aria-describedby')).textContent, /修为加成为 0/)
+  assert.equal(writes.length, beforeAppearance)
+  await click(payment)
+  assert.deepEqual(writes.at(-1), { action: 'formation-upgrade', level: 9, cost: 4320000, realm: 8, ascended: true })
   game.state.formation = { ...game.state.formation, level: 9, percent: 20, next: null }
   await nextTick()
   assert.match(dialog().textContent, /最高重/)

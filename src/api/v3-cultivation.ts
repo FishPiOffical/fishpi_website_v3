@@ -216,7 +216,7 @@ function catalogInteger(minimum: number, legacyValue: number): Reader<number> {
   }
 }
 const formationLevel = { level: natural, realm: natural, percent: natural, cost: natural }
-const formationQuote = fields({ ...formationLevel, dailyGain: natural, unlocked: boolean })
+const formationQuote = fields({ ...formationLevel, dailyGain: natural, unlocked: boolean, ascended: optional(boolean) })
 const formation = fields({
   level: natural, mode: oneOf('idle', 'hunt', 'meditate'), remainingMs: natural, percent: natural,
   next: (value: unknown) => value === null ? null : formationQuote(value),
@@ -376,7 +376,7 @@ export type CultivationInput =
   | { action: 'artifact-convert'; realm: number; pill: string; grade: number }
   | { action: 'artifact-designate'; region: number; event: CultivationMirrorEvent }
   | { action: 'meditate'; active: boolean }
-  | { action: 'formation-upgrade'; level: number; cost: number; realm?: number }
+  | { action: 'formation-upgrade'; level: number; cost: number; realm?: number; ascended?: boolean }
   | { action: 'refine'; realm: number; pill: string; grade: number; recipe?: string }
   | { action: 'use'; realm: number; pill: string; grade: number }
   | { action: 'synthesize'; realm: number; grade: number }

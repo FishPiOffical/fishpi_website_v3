@@ -128,10 +128,18 @@ try {
   await click(pill('1-qi-0'))
   assert.ok(!confirm() || confirm().disabled, '同种已知丹药缺该品级预览，不能借另一品的药效')
   await click(pill('1-guard-1'))
-  assert.match(selected().textContent, /95%/)
+  assert.match(selected().textContent, /92% → 95%，实际增加 3 个百分点/)
   await click(button('前往渡劫调息'))
   assert.equal(visits, 1)
   assert.equal(writes.length, 1, '护劫丹仅去渡劫选择，在行囊中不消费')
+  player.value.trial.chance = 95
+  for (const consumes of [true, false]) {
+    player.value.trial.options[0].consumes = consumes
+    await nextTick()
+    await click(pill('1-guard-1'))
+    assert.match(selected().textContent, /95%，保留这枚丹药/)
+    assert.doesNotMatch(selected().textContent, /必成|实际增加 0/)
+  }
   await chooseRealm('0')
   assert.equal(selected(), null, '切换境阶时收起上一组丹药的服用确认')
   assert.equal(pill('1-qi-3'), null)
