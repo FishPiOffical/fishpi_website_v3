@@ -4,7 +4,11 @@
 
 切换发型或眼形时沿用自选颜色。点「恢复原发色」或「恢复原瞳色」可单独恢复该款原画配色，再点「保存装扮」写入角色存档。旧存档直接使用原画配色。[桌面衣橱](screens/illustrated-wardrobe.webp) · [手机衣橱](screens/illustrated-wardrobe-mobile.webp) · [地图实景](screens/illustrated-map.webp)
 
+捏脸镜显示正面胸像，衣领、披肩和染色取自正在试穿的装扮。试穿烟波钓客时，捏脸镜会暂时隐藏斗笠，方便看清眉眼。回到全身镜，角色仍戴着斗笠。选脸型时，小图从前额画到下巴；选眼神时，横向特写同时显示双眉、两眼和自己选的瞳色。[面部精修前后实拍](screens/face-comparison.webp)
+
 [头部画稿](../../src/components/cultivation/illustratedHead.ts)包含前、侧和后视图的发束、发饰与五官；[衣物画稿](../../src/components/cultivation/illustratedBody.ts)负责衣纹、配饰、前后遮挡和四肢步态。两者用同一套肤色绘制脸、颈与手。绘制以 256 × 256 为坐标，按显示密度输出。每个朝向有站姿和十二帧步态。在地图上服务器确认移动后才开始迈步，开启减少动态时直接到达。试衣镜的水榭背景使用独立 WebP。
+
+十二帧步态分两行绘制，大试衣镜在高分屏上能保留衣缘和发梢的细节。地图与聊天室沿用同一套人物画稿，经典聊天室的独立绘图脚本由 Rhythm 的 `tools/build-classic-cultivation-art.mjs` 生成。
 
 用桌面 Chrome 和 390 像素宽触屏视口联调了两个本地 Rhythm 测试账号。新面容保存、刷新、另一账号的旧面容，以及八个朝向的实际移动均已核对。画稿在 Chrome 正面实绘得到 700 幅不同的面容。
 

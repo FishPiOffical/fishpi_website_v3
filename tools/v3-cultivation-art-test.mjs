@@ -40,8 +40,8 @@ const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleF
   './paperDoll': description,
   './illustratedHead': moduleUrl('export const drawIllustratedHead = (ctx, ...args) => ctx.heads.push(args)'),
   './illustratedBody': moduleUrl(`
-    export function drawIllustratedBody(ctx, look, dye, dir, phase, head) {
-      ctx.bodies.push({look, dye, dir, phase}); head()
+    export function drawIllustratedBody(ctx, look, dye, dir, phase, head, showHat = true) {
+      ctx.bodies.push({look, dye, dir, phase, showHat}); head()
     }
     export function drawMeditatingBody(ctx, look, dye, head) {
       ctx.bodies.push({look, dye, pose: 'meditate'}); head()
@@ -49,7 +49,7 @@ const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleF
   `),
 }))
 function surface() {
-  const ctx = { heads: [], bodies: [], save() {}, restore() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, scale() {} }
+  const ctx = { heads: [], bodies: [], offsets: [], save() {}, restore() {}, translate(x,y) { this.offsets.push([x,y]) }, beginPath() {}, rect() {}, clip() {}, scale() {} }
   return { width: 0, height: 0, getContext: () => ctx, ctx }
 }
 const { defaultHairColor, defaultIrisColor, hairPaint, irisPaint } = await import(await moduleFrom(source('faceColors.ts')))
@@ -72,7 +72,10 @@ for (const dir of avatarDirections) {
   const map = surface()
   paintAvatar(map, look, '#aa5156', dir, 'map', true, 3)
   const { heads, bodies } = map.ctx
-  assert.equal(map.width, map.height * (walkFrames + 1))
+  const cell = map.height / 2
+  assert.equal(map.width, cell * (walkFrames / 2 + 1))
+  assert.deepEqual(map.ctx.offsets, [[0,0], ...[0,1].flatMap(row =>
+    Array.from({length: walkFrames / 2}, (_, step) => [(step + 1) * cell, row * cell]))])
   assert.equal(bodies.length, walkFrames + 1)
   assert.equal(bodies[0].phase, null, '每个朝向都保留静止帧')
   assert.equal(new Set(bodies.slice(1).map(p => p.phase)).size, walkFrames)
@@ -83,11 +86,20 @@ for (const size of ['portrait', 'swatch']) {
   const closeup = surface()
   paintAvatar(closeup, look, undefined, 'nw', size, true, 2)
   assert.deepEqual(closeup.ctx.heads, [[face, 's', false]], '细看和选项均显示同一人物的正面素颜')
-  assert.deepEqual(closeup.ctx.bodies, [])
+  assert.deepEqual(closeup.ctx.bodies, size === 'swatch' ? [] : [{ look, dye:undefined, dir:'s', phase:null, showHat:false }],
+    '主镜保留衣领，近景和选项均不让帽檐遮脸')
   assert.equal(closeup.width, closeup.height)
+}
+for (const [focus, expectedHeight, origin] of [['shape', 112, [-68, -26]], ['eyes', 56, [-89, -70]]]) {
+  const sample = surface()
+  paintAvatar(sample, look, undefined, 's', 'swatch', false, 2, 'standing', focus)
+  assert.deepEqual([sample.width, sample.height], [112, expectedHeight])
+  assert.deepEqual(sample.ctx.offsets.at(-1), origin)
+  assert.deepEqual(sample.ctx.heads, [[face, 's', false]], '部位特写保留同一张脸和自选色')
 }
 const legacy = surface()
 paintAvatar(legacy, { robe: true, hat: false, sword: false, basket: false }, undefined, 's', 'large', true, 3)
 assert.deepEqual(legacy.ctx.heads[0], [defaultCultivationFace, 's', false])
-assert.ok(legacy.width < 4096, '高分屏横向步态图仍在纹理预算内')
+assert.ok(legacy.width < 4096 && legacy.height < 4096, '高分屏步态仍在纹理预算内')
+assert.ok(legacy.height / 2 >= 560, '大试衣镜的试走保留接近两倍屏幕密度')
 console.log('插画造型、面容特写、八个方向及高分屏步态通过')

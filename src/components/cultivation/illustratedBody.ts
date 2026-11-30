@@ -73,6 +73,17 @@ function boot(c: Canvas, rear: boolean, profile: number, direction: number, colo
   c.restore()
 }
 
+function trainingTrouser(c: Canvas, hipX: number, hipY: number, ankleX: number, ankleY: number, near: boolean) {
+  // Keep the waistband attached while each gathered hem travels with its own boot.
+  const dx = ankleX - hipX, dy = ankleY - hipY
+  c.save(); c.translate(hipX, hipY); c.rotate(-Math.atan2(dx, dy)); c.scale(near ? 1 : .91, Math.hypot(dx, dy) / 48)
+  shape(c,'M-9 -3 C-15 8 -16 19 -12 29 Q-9 36 -7 43 Q-8 48 -4 49 Q2 51 6 47 L6 40 C8 32 13 24 12 11 Q12 2 8 -3 Z',
+    wash(c,-14,6,11,38,near ? '#a8b2a8' : '#8a978d','#73827d','#495e61'),ink,1.2)
+  shape(c,'M-10 8 C-14 21 -11 27 -7 33 Q-6 25 -7 21 Z','#bcc3b2')
+  stroke(c,'M7 15 Q8 25 3 34 M-6 41 Q0 44 6 40 M-5 45 Q0 47 4 44','#536a68',1.05)
+  c.restore()
+}
+
 // Loose trousers tuck into crossed rush bindings; each leg follows its own step.
 function fisherLeg(c: Canvas, cloth: Silk, profile: number, direction: number) {
   c.save(); c.scale(direction < 0 ? -1 : 1, 1)
@@ -127,21 +138,21 @@ function bambooCoat(c: Canvas, color: Silk, rear: boolean, turn: number, swing: 
 function bambooMantle(c: Canvas, cloth: Silk, rear: boolean, turn: number, swing: number) {
   c.save(); c.translate(-turn*4,0); c.scale(1-Math.abs(turn)*.18,1); c.rotate(swing*.025)
   if (rear) {
-    shape(c,'M-10 -9 Q-25 -7 -32 7 L-43 32 L-26 27 Q-14 37 -6 40 L0 49 L7 41 Q19 39 26 29 L42 33 Q36 20 33 8 Q28 -6 10 -10 Z',
+    shape(c,'M-10 -9 C-27 -9 -30 4 -33 13 Q-36 26 -44 39 Q-32 36 -28 31 C-24 42 -13 51 -8 52 Q-6 49 -6 44 Q-2 51 6 58 C18 50 23 37 28 29 Q34 34 41 33 C33 22 34 7 27 0 Q20 -8 10 -10 Z',
       wash(c,-26,-2,18,41,cloth.soft,cloth.base,cloth.dark),ink,1.45)
-    stroke(c,'M-38 28 L-25 23 Q-12 34 -6 35 L0 43 L7 36 Q19 34 24 25 L37 29',gold,1.55)
-    bambooSprig(c,-3,26,.99,-.33); bambooSprig(c,6,23,.68,.55)
+    shape(c,'M-18 -1 C-17 18 -23 25 -28 31 Q-25 41 -9 50 Q-14 35 -12 24 Q-10 9 -14 1 Z',cloth.shade)
+    stroke(c,'M-39 35 Q-31 32 -27 27 Q-22 40 -10 47 M-4 42 Q0 49 6 53 Q20 43 27 25 L36 30',gold,1.35)
+    bambooSprig(c,6,36,1.24,.39)
   } else {
-    for (const side of [-1,1]) {
-      c.save(); c.scale(side,1)
-      shape(c,'M5 -8 Q19 -11 30 -1 Q32 6 36 15 L43 30 L30 25 L29 34 L21 29 L14 41 Q15 25 9 15 L2 3 Z',
-        wash(c,5,-4,31,31,cloth.soft,cloth.base,cloth.dark),ink,1.45)
-      stroke(c,'M7 -5 Q11 6 15 15 Q18 24 16 34 L21 26 L27 30 L28 22 L38 26',gold,1.3)
-      bambooSprig(c,25,15,.54,.38)
-      c.restore()
-    }
-    stroke(c,'M-8 -5 Q0 8 8 -5',gold,1.7)
-    shape(c,'M0 0 L3 4 L0 9 L-3 4 Z','#c4ecd7','#6d8c6c',1)
+    // A travelling cloak fastens at one clavicle; its overlapping front leaves the sword arm free.
+    shape(c,'M-7 -9 Q-23 -10 -31 4 C-34 13 -33 23 -42 32 Q-32 32 -25 26 Q-24 32 -26 37 C-13 33 -8 20 2 11 L7 0 Z',
+      wash(c,-30,-7,-12,34,cloth.light,cloth.base,cloth.shade),ink,1.35)
+    shape(c,'M3 -10 Q18 -11 28 -3 C33 3 32 16 35 27 Q38 37 44 41 Q34 42 27 33 Q26 45 13 53 C17 35 8 32 7 19 Q4 11 -2 7 L-8 5 Z',
+      wash(c,0,-3,32,42,cloth.soft,cloth.base,cloth.dark),ink,1.45)
+    stroke(c,'M-37 29 Q-28 27 -22 19 M-22 31 Q-14 28 -9 17 M10 12 C9 25 20 34 16 46 Q26 35 25 25 Q32 34 38 38',gold,1.3)
+    bambooSprig(c,22,25,.85,-.24)
+    stroke(c,'M-11 1 Q-5 9 5 5',gold,1.75)
+    oval(c,-7,6,3.3,2.7,paleGold); oval(c,-7,6,1.8,1.45,'#608977')
   }
   c.restore()
 }
@@ -182,11 +193,17 @@ function rushCape(c: Canvas, rear: boolean, turn: number, swing: number) {
     : 'M-8 -7 Q-28 -8 -36 8 Q-38 20 -44 35 L-39 32 L-42 45 L-36 41 L-37 54 L-31 49 L-33 60 L-26 53 L-25 60 Q-16 46 -17 33 Q-16 17 -4 5 L2 4 Q15 15 17 31 Q18 46 23 53 L25 48 L31 57 L30 49 L37 53 L34 43 L42 47 L38 35 L44 38 Q39 25 36 10 Q31 -3 13 -7 Z'
   shape(c,hem,wash(c,-33,2,34,50,'#d8bd82','#b59660','#937340','#b3925e'),'#765c3c',1.45)
   c.save(); c.clip(path(hem))
-  // Reed bundles fan out from the neck. Alternating wide shadows and fine highlights keep the weave legible on the map.
-  for (let i=-8;i<=8;i++) {
-    const root=i*1.6, mid=i*4.1, end=i*5.9+swing*2
-    c.beginPath(); c.moveTo(root,-7); c.quadraticCurveTo(mid,20,end,79)
-    c.lineWidth=i%3===0?2.3:1.25; c.strokeStyle=i%3===0?'#947442':'#e1c78e'; c.stroke()
+  // Each bundle bends under its own weight. Vary their widths and endings like actual bundled rush.
+  const stalks = [-44,-35,-28,-18,-11,-2,8,16,29,35,43]
+  for (const [i, tip] of stalks.entries()) {
+    const root = tip*.24, mid = tip*.78, end = tip + swing*1.8
+    const length = 76 - Math.abs(tip)*.41 - (i%3)*3
+    c.beginPath(); c.moveTo(root-2,-6)
+    c.quadraticCurveTo(mid-4,16,end-3,length-9); c.lineTo(end,length)
+    c.quadraticCurveTo(mid+2,20,root+1,-6); c.closePath()
+    c.fillStyle = i%2 ? '#9b7a4a' : '#c6a36a'; c.fill()
+    c.beginPath(); c.moveTo(mid*.45,7); c.quadraticCurveTo(mid,23,end-1,length-5)
+    c.lineWidth = i%3 === 0 ? 1.5 : .85; c.strokeStyle = '#ecd09b'; c.stroke()
   }
   c.restore()
   const shoulder = rear
@@ -207,33 +224,25 @@ function rushCape(c: Canvas, rear: boolean, turn: number, swing: number) {
 function skirt(c: Canvas, color: Silk, rear: boolean, robe: boolean, swing: number) {
   c.save(); c.translate(0, 37); c.rotate(swing * .024)
   if (!robe) {
-    shape(c,'M-20 -1 Q-7 1 0 5 Q10 1 20 -1 L22 17 Q20 27 14 41 Q8 45 2 39 Q1 24 0 17 Q-2 27 -6 40 Q-12 44 -18 39 Q-25 15 -20 -1 Z',
-      wash(c,-19,0,19,34,'#aab7ab','#73827e','#465c60'), ink)
-    stroke(c, 'M-14 12 Q-10 21 -10 32 M13 12 Q8 24 9 32', '#ced3bb', 1.4)
-    shape(c,'M-20 -6 Q-3 -1 19 -6 L25 15 Q17 22 7 20 L3 11 L0 23 Q-10 25 -25 17 Z',
+    shape(c,'M-20 -6 Q-3 -1 19 -6 C19 1 19 8 25 14 Q21 19 14 20 L9 17 Q4 21 -2 24 Q-14 23 -25 17 Q-21 8 -20 -6 Z',
       wash(c,-22,0,14,20,'#fff3d4','#d9d7c2','#afbdac'), '#697a71')
-    stroke(c, 'M-23 14 Q-10 20 0 18 M7 15 Q15 19 22 14', '#ac9366', 1.15)
+    stroke(c, rear ? 'M-22 15 Q-9 21 -2 20 Q7 18 11 14 M15 16 L21 14' : 'M13 -2 Q10 13 -3 20 Q-14 20 -22 15 M14 17 L21 14',
+      '#a69067',1.2)
   } else {
-    shape(c,'M-18 -6 C-20 5 -29 28 -33 41 Q-26 44 -19 43 Q-10 52 -1 46 Q10 53 16 47 Q25 48 32 41 Q24 13 18 -5 Z',
+    shape(c,'M-18 -6 C-20 7 -27 32 -37 47 Q-28 53 -18 51 Q-8 58 -1 53 Q9 60 20 52 Q29 53 34 46 Q24 14 18 -5 Z',
       wash(c,-30,8,26,47,color.shade,color.dark,color.shade), ink, 1.4)
-    shape(c,'M-12 -1 Q-9 3 2 1 Q3 21 9 44 Q5 47 1 47 L-5 44 Q-9 47 -15 45 Q-10 18 -12 -1 Z',
+    shape(c,'M-13 -1 Q-8 3 6 1 Q4 23 13 50 Q6 55 -1 53 Q-9 56 -18 52 Q-9 26 -13 -1 Z',
       wash(c,-10,5,7,43,'#dad5b1','#faf3d9','#bdcbb8'), '#7d9488', .85)
-    stroke(c,'M-4 5 Q-3 27 -6 39 M1 7 Q2 24 5 39', '#b1b8a2', .9)
-    shape(c,'M-20 -5 Q-9 0 1 -2 Q-6 8 -5 26 L-7 38 Q-16 45 -33 40 C-27 28 -25 8 -20 -5 Z',
-      wash(c,-34,10,-4,33,color.light,color.base,color.shade), ink)
-    shape(c,'M9 -6 Q15 -6 21 -3 Q23 9 26 21 Q30 32 36 40 Q27 46 16 42 Q11 45 8 42 C10 25 4 13 -3 0 Z',
-      wash(c,0,7,33,37,color.shade,color.base,color.soft), ink)
-    shape(c,'M-20 0 Q-23 21 -29 37 Q-23 38 -22 36 Q-19 11 -12 0 Z', color.soft)
-    shape(c,'M15 3 Q20 27 29 40 Q24 42 21 39 Q15 15 11 9 Z', color.shade)
-    stroke(c,'M-31 37 Q-20 42 -9 36 M9 39 Q13 42 17 39 Q26 43 33 38', gold, 1.55)
-    stroke(c,'M-30 35 Q-23 38 -21 37 M19 37 Q27 40 32 37', paleGold, .7)
-    cloud(c,-19,32,.54,'#f4dfac'); cloud(c,21,32,.47,'#d9c790')
-    // The longer overlapping front panel and the twin back vents read differently in profile.
-    if (!rear) {
-      shape(c,'M-4 -4 Q3 -4 8 -6 Q5 15 10 31 Q15 43 14 48 L7 45 L3 52 Q2 30 -4 18 Q-9 4 -4 -4 Z',
-        wash(c,-7,2,13,43,color.soft,color.base,color.shade), color.dark, .95)
-      stroke(c,'M5 3 Q1 14 8 32 Q11 40 11 44', '#e7ce94', 1.1)
-    } else stroke(c,'M-1 7 Q-1 24 1 36', gold, .85)
+    stroke(c,'M-5 9 Q-2 28 -9 47 M1 18 Q0 34 5 47', '#b1b8a2', .9)
+    // Overlapping gores and their turned lining read as draped cloth, also in a small map marker.
+    shape(c,'M-19 -5 Q-7 -1 1 -3 C4 13 -3 29 -13 48 Q-24 54 -39 45 C-29 35 -26 18 -25 11 Z',
+      wash(c,-32,8,-5,41,color.light,color.base,color.shade), ink,1.2)
+    shape(c,'M2 -6 Q15 -5 20 -3 C21 11 25 34 39 43 Q30 52 16 50 L7 54 C9 33 2 22 -5 13 Q-8 2 2 -6 Z',
+      wash(c,2,7,31,45,color.shade,color.base,color.soft), ink,1.25)
+    shape(c,'M-17 3 Q-19 24 -31 42 C-21 37 -16 24 -15 17 Z', color.soft)
+    shape(c,'M10 5 C10 21 16 38 25 46 Q18 47 16 40 Q12 22 7 17 Z', color.shade)
+    stroke(c,'M-36 44 Q-26 50 -14 45 M9 49 Q10 34 -1 14 M17 46 Q28 48 35 42', gold,1.55)
+    if (!rear) cloud(c,26,39,.52,paleGold)
   }
   c.restore()
 }
@@ -285,6 +294,17 @@ function belt(c: Canvas, color: Silk, rear: boolean, profile: number, swing: num
   }
 }
 
+function trainingSash(c: Canvas, cloth: Silk, rear: boolean, turn: number, swing: number) {
+  shape(c,'M-18 27 C-6 30 8 31 19 27 L18 35 Q1 41 -18 35 Z',
+    wash(c,-11,27,9,38,'#51696c',cloth.shade,'#344d53'),ink,1.1)
+  stroke(c,'M-16 32 Q-7 34 4 32 Q12 31 17 30','#94a69a',1)
+  c.save(); c.translate(rear ? -14 : -9 + turn*11,34); c.rotate(swing*.065)
+  shape(c,'M1 -3 C-2 4 -5 9 -12 11 L-16 16 Q-7 17 0 9 L-2 24 L3 22 Q7 12 5 0 Z',
+    wash(c,-4,0,2,18,'#80938b','#526c70',cloth.dark),ink,1)
+  shape(c,'M-4 -1 Q0 -5 5 -1 L4 3 L0 5 L-4 2 Z','#778e85',ink,.85)
+  c.restore()
+}
+
 function sashEnds(c: Canvas, color: Silk, swing: number) {
   c.save(); c.rotate(swing * .12)
   shape(c, 'M-3 -2 Q5 4 9 15 C16 28 27 22 33 21 Q29 31 18 31 C6 30 5 13 -3 4 Z',
@@ -318,10 +338,19 @@ function basket(c: Canvas, rear: boolean, profile: number) {
 
 function sleeve(c: Canvas, color: Silk, robe: boolean, side: number, skin: Skin, fisher: boolean) {
   c.save(); c.scale(side, 1)
-  const bell = robe ? 'M-3 -4 Q7 -5 11 5 C15 17 19 26 24 31 Q19 39 7 41 Q3 36 2 30 Q-3 19 -7 11 Q-8 0 -3 -4 Z'
+  const bell = robe ? 'M-5 -5 Q2 -8 9 -2 C15 2 15 14 18 19 Q22 27 28 29 C26 36 21 42 11 46 Q0 49 -6 45 Q-1 38 -1 31 C-2 23 -8 16 -9 10 Q-11 0 -5 -5 Z'
     : 'M-3 -4 Q6 -6 11 4 L16 20 Q12 25 6 26 Q4 18 -6 11 Q-8 0 -3 -4 Z'
-  const cuffY = robe ? 38 : 24
-  const cuffX = robe ? 15 : 11
+  const cuffY = robe ? 38 : 34
+  const cuffX = robe ? 20 : 14
+  if (!robe) {
+    shape(c,'M6 20 Q11 19 15 16 Q18 21 17 27 L19 35 Q16 39 11 37 Q9 35 9 31 L5 25 Z',
+      wash(c,5,22,18,34,skin.light,skin.base,skin.shadow),skin.line,1.05)
+    if (!fisher) {
+      shape(c,'M7 23 Q12 24 17 19 L18 30 Q14 35 10 33 Z',
+        wash(c,7,22,18,31,'#91a59f','#536d70'),ink,.95)
+      stroke(c,'M9 26 L16 27 L11 30 M12 32 L17 29','#c1c7ab',1.05)
+    }
+  }
   c.save(); c.translate(cuffX,cuffY)
   shape(c,'M-3 -3 Q-1 -5 2 -3 Q5 -4 6 -1 Q7 2 5 5 Q5 8 2 8 Q-2 8 -4 5 Q-6 3 -5 1 Z',
     wash(c,-4,-2,5,7,skin.light,skin.base,skin.shadow), skin.line,1)
@@ -336,10 +365,13 @@ function sleeve(c: Canvas, color: Silk, robe: boolean, side: number, skin: Skin,
   }
   shape(c,bell,wash(c,-5,0,20,33,robe ? color.light : '#fff0d4',robe ? color.soft : '#efe6cd',robe ? color.base : '#c6cebb'), ink,1.35)
   if (robe) {
-    shape(c,'M0 1 Q10 6 13 18 Q10 15 5 11 Q4 7 0 1 Z',color.light)
-    shape(c,'M4 29 Q13 29 21 24 L25 32 Q21 39 7 42 Z', wash(c,6,31,23,38,'#f2e7c7','#cedbc4','#99b6a7'),color.shade,1.05)
-    stroke(c,'M6 31 Q14 33 22 27 M8 38 Q16 38 23 32',gold,1.45)
-    cloud(c,12,26,.36,color.light)
+    shape(c,'M-3 3 Q7 4 11 17 C7 13 3 13 -1 11 Q-4 8 -3 3 Z',color.light)
+    shape(c,'M2 18 Q1 29 3 33 Q9 36 15 30 Q6 32 5 28 Z',color.shade)
+    shape(c,'M-4 40 C7 40 17 31 24 25 L28 30 Q23 41 11 45 Q3 49 -6 45 Z',
+      wash(c,-5,40,21,32,'#abc1b2','#e3e4c9','#fff0d1'),color.shade,1)
+    stroke(c,'M-3 42 Q9 44 25 29',gold,1.45)
+    shape(c,'M-3 45 Q10 46 25 34 Q20 42 10 46 Q3 48 -3 45 Z',color.dark)
+    cloud(c,9,24,.43,color.light)
   } else {
     shape(c,'M4 21 Q10 20 16 16 L18 23 Q13 27 6 29 Z', color.shade,ink,1)
     stroke(c,'M6 24 Q13 23 17 19', gold,1.3)
@@ -356,19 +388,20 @@ function hat(c: Canvas, yaw: number, rear: boolean) {
     wash(c,-48,38,18,65,'#e5c58e','#8a633e','#715034'),'#674d38',1.7)
   stroke(c,'M-64 53 C-39 62 -5 65 25 60 Q54 57 65 49', '#cfa76f', 1.7)
   c.translate(-tilt*3, rear ? 1 : 0)
-  shape(c,'M-67 50 Q-48 41 -31 26 Q-14 12 -5 7 Q1 4 8 10 Q22 23 36 31 Q53 39 67 42 C57 47 44 50 33 51 C1 57 -34 59 -67 53 Q-70 52 -67 50 Z',
-    wash(c,-33,9,31,55,'#ffebbd','#ead09a','#d8af73','#b98a56'),'#765739',1.45)
-  const fibers = [
-    'M-4 10 Q-24 33 -52 48','M-2 11 Q-15 32 -37 50','M-1 12 Q-8 32 -19 51',
-    'M1 12 Q0 31 -3 51','M3 12 Q7 33 13 50','M5 12 Q15 31 29 47','M7 12 Q25 31 46 44',
-  ]
-  fibers.forEach(d=>stroke(c,d,'#bc975e',.9))
-  stroke(c,'M-23 22 Q-7 26 10 23 M-35 31 Q-1 38 27 31 M-47 41 Q-13 48 30 41',
-    '#f3dba5',1.15)
-  stroke(c,'M-63 50 C-27 58 27 51 63 42', '#fae7aa', 2.2)
-  shape(c,'M-16 16 Q-9 8 -6 7 Q0 2 7 8 L15 16 Q3 20 -16 16 Z',
-    wash(c,-8,7,10,18,'#718d81','#3b6662'), '#695a40', 1.2)
-  stroke(c,'M-12 15 Q1 18 12 15', paleGold,1.2)
+  const crown = 'M-68 50 C-55 45 -44 39 -32 27 Q-16 13 -8 10 Q-2 6 5 9 C15 13 24 25 39 31 Q55 38 68 41 Q67 45 58 48 C34 56 -6 61 -35 58 Q-56 58 -68 53 Z'
+  shape(c,crown,wash(c,-35,12,37,54,'#fff0c6','#e3cb98','#c7a26e','#997547'),'#755c40',1.35)
+  c.save(); c.clip(path(crown))
+  // The weft changes direction around the crown; partial arcs catch the light along the bent brim.
+  stroke(c,'M-7 13 Q-28 38 -59 49 M-3 13 Q-16 33 -40 52 M5 13 Q13 34 25 50 M8 13 Q22 31 45 45','#b28e5f',1.05)
+  stroke(c,'M-17 18 Q-1 23 14 19 M-31 29 Q-3 35 28 28 M-45 38 Q-18 45 6 42 M11 41 Q33 38 45 34','#f5dfab',1.3)
+  stroke(c,'M-30 31 Q-15 34 -5 34 M16 43 Q38 40 50 36','#ba9966',.8)
+  shape(c,'M-69 51 Q-34 56 1 51 C26 48 48 44 70 39 L71 44 Q18 65 -49 60 L-69 56Z',
+    wash(c,0,42,2,58,'#826745','#a58756','#dac188'))
+  stroke(c,'M-65 52 C-26 60 32 50 64 43', '#f4e0a9', 1.6)
+  c.restore()
+  shape(c,'M-16 15 Q-10 10 -8 9 Q-2 4 5 8 L12 13 Q7 17 -9 18 Z',
+    wash(c,-8,7,8,18,'#9baf8d','#556e61','#4a6157'),'#73674f',1)
+  stroke(c,'M-14 16 Q1 20 12 14','#e1c386',1.35)
   c.restore()
 }
 
@@ -425,10 +458,18 @@ export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: s
   else if (fisher) fisherTunic(c,cloth,false,0,0)
   else {
     jacket(c,cloth,false,0,robe)
-    belt(c,cloth,false,0,0)
+    if (robe) belt(c,cloth,false,0,0)
+    else trainingSash(c,cloth,false,0,0)
   }
   foldedLeg(c,cloth,1,robe,fisher)
   c.save(); c.translate(0,3); foldedLeg(c,cloth,-1,robe,fisher); c.restore()
+  if (robe) {
+    // The same long outer panel spreads across the knees when the wearer sits.
+    shape(c,'M-13 35 Q-9 40 0 39 C7 45 21 49 33 49 Q44 50 48 57 Q38 64 19 61 C4 59 -9 52 -26 55 Q-34 56 -39 54 Q-28 41 -13 35 Z',
+      wash(c,-25,37,31,62,cloth.soft,cloth.base,cloth.shade),cloth.dark,1.15)
+    stroke(c,'M-34 52 C-15 46 -4 53 13 57 Q33 63 44 56',gold,1.35)
+    stroke(c,'M-12 38 Q-8 46 8 49 Q2 45 -1 41',cloth.light,.95)
+  }
   if (fisher) {
     c.save(); c.scale(1,.70); rushCape(c,false,0,0); c.restore()
   }
@@ -449,7 +490,7 @@ export function drawMeditatingBody(c: Canvas, look: CultivationPaperDoll, dye: s
 
 /** Draw in a 256×256 design space. Shoulder-local accessories follow their hand through a full turn. */
 export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: string | undefined,
-  direction: AvatarDirection, phase: number | null, drawHead: () => void) {
+  direction: AvatarDirection, phase: number | null, drawHead: () => void, showHat = true) {
   const yaw = facing[direction] * Math.PI / 4
   const lateral = Math.sin(yaw), depth = Math.cos(yaw)
   const profile = Math.abs(lateral), rear = depth < -.1
@@ -486,9 +527,14 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
   c.save(); c.translate(0,241*(1-.24)); c.scale(1,.24); oval(c,128,241,24,23,shadow); c.restore()
   for (const side of [far,near]) {
     const step = side*swing
+    const hipX = 128 + side*12*depth
+    const footX = hipX + lateral*(side===near ? -3 : 3) + step*14*lateral
+    const footY = 240 + (side===near ? 1 : -1) + step*3*depth - Math.max(0,step)*7
+    if (!look.robe && !bamboo && !fisher) {
+      trainingTrouser(c,hipX,171+bob,footX,footY-21,side===near)
+    }
     c.save()
-    c.translate(128 + side*12*depth + lateral*(side===near ? -3 : 3) + step*14*lateral,
-      240 + (side===near ? 1 : -1) + step*3*depth - Math.max(0,step)*7)
+    c.translate(footX,footY)
     c.rotate(-lateral*step*.2)
     if (bamboo) bambooBoot(c,cloth,rear,profile,Math.sign(lateral))
     else if (fisher) fisherLeg(c,cloth,profile,Math.sign(lateral))
@@ -510,10 +556,13 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
   else if (fisher) fisherTunic(c,cloth,rear,lateral,swing)
   else {
     jacket(c,cloth,rear,lateral,look.robe)
-    belt(c,cloth,rear,lateral,swing)
+    if (look.robe) belt(c,cloth,rear,lateral,swing)
+    else trainingSash(c,cloth,rear,lateral,swing)
   }
   c.restore()
   if (fisher) {
+    // The short sleeve stays behind the woven shoulder, even as the arm swings forwards.
+    drawArm(near)
     c.save(); c.translate(128,134+bob); rushCape(c,rear,lateral,swing); c.restore()
   }
   if (look.basket) {
@@ -524,11 +573,11 @@ export function drawIllustratedBody(c: Canvas, look: CultivationPaperDoll, dye: 
     c.restore(); c.restore()
   }
   if (look.basket && (fisher || rear)) drawCreel()
-  drawArm(near)
+  if (!fisher) drawArm(near)
   if (bamboo) {
     c.save(); c.translate(128,134+bob); bambooMantle(c,cloth,rear,lateral,swing); c.restore()
   }
   c.save(); c.translate(lateral*swing*.55,bob); drawHead()
-  if (look.hat) hat(c,yaw,rear)
+  if (look.hat && showHat) hat(c,yaw,rear)
   c.restore(); c.restore()
 }

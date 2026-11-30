@@ -8,31 +8,47 @@ export type AvatarDirection = (typeof avatarDirections)[number]
 export type AvatarSize = 'small' | 'large' | 'portrait' | 'swatch' | 'map'
 export type AvatarPose = 'standing' | 'meditate'
 export const walkFrames = 12
+const swatchViews = {
+  head: { x: 51.5, y: 5, width: 153, height: 153 },
+  shape: { x: 68, y: 26, width: 120, height: 120 },
+  eyes: { x: 89, y: 70, width: 78, height: 39 },
+}
+export type SwatchFocus = keyof typeof swatchViews
 
-// Paint an idle frame followed by one full stride. CSS advances this strip without a per-character timer.
+// Column zero holds the idle pose. Each row then contains half a stride, read left to right.
 export function paintAvatar(canvas: HTMLCanvasElement, look: CultivationPaperDoll, dye: string | undefined,
-  direction: AvatarDirection, size: AvatarSize, walking: boolean, pixelRatio: number, pose: AvatarPose = 'standing') {
+  direction: AvatarDirection, size: AvatarSize, walking: boolean, pixelRatio: number, pose: AvatarPose = 'standing', focus: SwatchFocus = 'head') {
   const face = look.face ?? defaultCultivationFace
   const portrait = size === 'portrait' || size === 'swatch'
   const frames = walking && !portrait && pose === 'standing' ? walkFrames + 1 : 1
-  const logicalSize = { large: 304, portrait: 112, swatch: 56, small: 64, map: 108 }[size]
-  // Stay below 4096 px for a moving strip even on high-density mobile displays.
-  const pixels = Math.min(frames > 1 ? 304 : 512, Math.round(logicalSize * Math.max(1, Math.min(2, pixelRatio))))
-  canvas.width = pixels * frames
-  canvas.height = pixels
+  const halfStride = walkFrames / 2
+  const columns = frames > 1 ? halfStride + 1 : 1
+  const rows = frames > 1 ? 2 : 1
+  const logicalSize = { large: 304, portrait: 192, swatch: 56, small: 64, map: 108 }[size]
+  const pixels = Math.min(Math.floor(4095 / columns), Math.round(logicalSize * Math.max(1, Math.min(2, pixelRatio))))
+  const swatch = swatchViews[focus]
+  canvas.width = pixels * columns
+  canvas.height = size === 'swatch' ? Math.round(pixels * swatch.height / swatch.width) : pixels * rows
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('无法绘制角色')
   for (let i = 0; i < frames; i++) {
     ctx.save()
     try {
-      ctx.translate(i * pixels, 0)
+      const column = i === 0 ? 0 : (i - 1) % halfStride + 1
+      ctx.translate(column * pixels, i > halfStride ? pixels : 0)
       ctx.beginPath()
       ctx.rect(0, 0, pixels, pixels)
       ctx.clip()
-      if (portrait) {
-        ctx.scale(pixels / 153, pixels / 153)
-        ctx.translate(-51.5, -5)
+      if (size === 'swatch') {
+        // The eye picker frames both brows and eyes; the shape picker includes the whole jaw.
+        ctx.scale(pixels / swatch.width, pixels / swatch.width)
+        ctx.translate(-swatch.x, -swatch.y)
         drawIllustratedHead(ctx, face, 's', false)
+      } else if (size === 'portrait') {
+        // Crop the very same outfit at the chest. Leave the brim out of the fitting mirror.
+        ctx.scale(pixels / 157, pixels / 157)
+        ctx.translate(-49.5, -2)
+        drawIllustratedBody(ctx, look, dye, 's', null, () => drawIllustratedHead(ctx, face, 's', false), false)
       } else {
         ctx.scale(pixels / 256, pixels / 256)
         if (pose === 'meditate') {

@@ -117,9 +117,9 @@ function reset() {
 
 <template>
   <section class="fitting" aria-label="Q 版试衣间">
-    <figure v-show="view === 'outfit'" class="mirror">
+    <figure v-if="view === 'outfit'" class="mirror">
       <span class="mirror-label">{{ saved && !changed && !dyeChanged ? '当前装扮' : 'Q 版试穿' }}</span>
-      <div class="mirror-stage"><CultivationAvatar :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking && view === 'outfit'" size="large" /></div>
+      <div class="mirror-stage"><CultivationAvatar :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" size="large" /></div>
       <div class="mirror-controls" role="group" aria-label="查看动作和朝向">
         <button type="button" aria-label="向左转" title="向左转" @click="turn(1)">↶</button>
         <span aria-live="polite">朝{{ compass[facing] }}</span>
@@ -129,11 +129,11 @@ function reset() {
       <figcaption>{{ paperDollDescription(look) }}<template v-if="dye"> · {{ itemName(dye) }}</template></figcaption>
     </figure>
     <figure v-if="view === 'face'" class="face-mirror">
-      <CultivationAvatar :look="{ ...look, hat: false }" :dye="shade" direction="s" size="portrait" />
+      <CultivationAvatar :look="look" :dye="shade" direction="s" size="portrait" />
       <figcaption>正面细看</figcaption>
     </figure>
     <div class="fitting-controls">
-      <fieldset v-show="view === 'outfit'" class="outfit-picker">
+      <fieldset v-if="view === 'outfit'" class="outfit-picker">
         <legend>整套时装</legend>
         <div class="outfit-options">
           <label v-for="key in outfits" :key="key">
@@ -174,7 +174,8 @@ function reset() {
                 <input type="radio" :name="id + '-' + f.key" :value="value" :aria-label="label" :checked="face[f.key] === value"
                   @change="setFeature(f.key, value)">
                 <span class="feature-choice">
-                  <CultivationAvatar v-if="view === 'face' && activeFeature === f.key" :look="sample(f.key, value)" direction="s" size="swatch" aria-hidden="true" />
+                  <CultivationAvatar v-if="view === 'face' && activeFeature === f.key" :look="sample(f.key, value)" direction="s" size="swatch"
+                    :swatch-focus="f.key === 'eyes' || f.key === 'shape' ? f.key : 'head'" aria-hidden="true" />
                   <span>{{ label }}</span>
                 </span>
               </label>
@@ -256,7 +257,16 @@ function reset() {
 .fitting p.fitting-hint { margin-block: .75rem .55rem; color: var(--fp-muted); font-size: .85rem; }
 .fitting button { min-block-size: 44px; }
 .fitting-actions button { padding-inline: .75rem; }
-.face-mirror { align-self: start; margin: 0; display: grid; justify-items: center; align-content: center; min-height: 11rem; padding: .75rem; border-radius: .35rem; background: #e7eadc; color: #294c46; }
+.face-mirror {
+  align-self: start; margin: 0; display: grid; justify-items: center; align-content: center; gap: .6rem;
+  padding: 1rem .75rem .65rem; border: 1px solid #b6c4b9; border-radius: .5rem; color: #294c46;
+  background: linear-gradient(#f6f3e594,#f7f3e7d9), #eceee1 url('/images/cultivation/wardrobe-pavilion.webp') center / cover;
+}
+.face-mirror .cult-avatar {
+  width: clamp(8rem, 15vw, 12rem); height: auto; aspect-ratio: 1; overflow: hidden; border-radius: 50%;
+  background: radial-gradient(ellipse at 42% 34%,#fff9e9,#e6e7d5 70%,#cbd5bf);
+  outline: 1px solid #948f73; box-shadow: 0 0 0 4px #f7f3e6c9;
+}
 .face-mirror figcaption { font-size: .75rem; }
 .features { min-width: 0; }
 .feature-nav { display: flex; flex-wrap: wrap; gap: .1rem; border-block-end: 1px solid var(--fp-border); margin-bottom: .45rem; }
@@ -266,7 +276,7 @@ function reset() {
 .feature-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: .3rem; }
 .feature-options label { position: relative; display: grid; margin: 0; cursor: pointer; }
 .feature-legend, .feature-options input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-.feature-choice { position: relative; display: grid; justify-items: center; padding: .12rem 0 .24rem; font-size: .75rem; line-height: 1.3; border: 1px solid var(--fp-border); border-radius: .3rem; }
+.feature-choice { position: relative; display: grid; grid-template-rows: 52px auto; justify-items: center; padding: .12rem 0 .24rem; font-size: .75rem; line-height: 1.3; border: 1px solid var(--fp-border); border-radius: .3rem; }
 .feature-options input:checked + .feature-choice { color: var(--cult-jade); box-shadow: inset 0 0 0 1px var(--cult-jade); border-color: var(--cult-jade); font-weight: 650; }
 .feature-options input:checked + .feature-choice::after { content: '✓'; position: absolute; top: 1px; right: 2px; line-height: 1; }
 .feature-options input:focus-visible + .feature-choice { outline: 2px solid var(--cult-jade); outline-offset: 2px; }
@@ -290,8 +300,8 @@ function reset() {
   .mirror-stage .cult-avatar { width: auto; height: 100%; margin: 0; }
   .mirror-controls { margin-top: .25rem; }
   .mirror figcaption { margin-top: .2rem; }
-  .face-mirror { min-height: 0; padding: .25rem; }
-  .face-mirror .cult-avatar { width: 5.5rem; height: 5.5rem; }
+  .face-mirror { gap: .3rem; padding: .5rem; }
+  .face-mirror .cult-avatar { width: clamp(5.5rem, 15dvh, 8rem); }
 }
 @media (max-width: 420px) and (max-height: 740px) {
   .fitting-actions { position: sticky; bottom: 0; z-index: 1; padding-block: .25rem; border-top: 1px solid var(--fp-border); background: var(--fp-card); }
