@@ -109,7 +109,8 @@ watch([available, () => !!cultivation.value, () => props.userId, () => route.ful
 <template>
   <slot v-if="!cultivation" />
   <button v-if="available" ref="trigger" type="button" class="park-trigger" :class="{ 'realm-seal': cultivation }" aria-haspopup="dialog"
-    :aria-label="'查看' + title" :aria-expanded="!!position" :aria-controls="position ? panelId : undefined"
+    :data-variant="cultivation?.ascended ? 'ascended' : cultivation?.realm"
+    :aria-label="'查看' + title + (cultivation ? '，' + cultivation.realmName : '')" :aria-expanded="!!position" :aria-controls="position ? panelId : undefined"
     @click="toggle" @keydown.esc.stop="close(true)">
     <template v-if="cultivation"><img src="/images/cultivation/gear-bamboo-sword.webp" alt="" width="16" height="16">修仙 · {{ cultivation.realmName }}</template>
     <template v-else><PetIcon name="play" />游园</template><PetIcon class="caret" name="chevron" />
@@ -147,7 +148,22 @@ watch([available, () => !!cultivation.value, () => props.userId, () => route.ful
 .park-trigger[aria-expanded=true],.park-trigger:hover { background:var(--fp-primary-soft); color:var(--fp-primary-ink); }
 .park-trigger svg { width:13px; height:13px; }
 .park-trigger .caret { width:9px; transform:rotate(90deg); }
-.park-trigger.realm-seal { border-color:color-mix(in srgb,#6b967c 50%,var(--fp-border)); background:color-mix(in srgb,#74994e 14%,var(--fp-card)); color:var(--fp-primary-ink); font-weight:650; }
+.park-trigger.realm-seal {
+  --realm-ink:#455449; --realm-wash:#edf1ec;
+  color:var(--realm-ink); background:var(--realm-wash); font-weight:650;
+  border-color:color-mix(in srgb,var(--realm-ink) 65%,var(--realm-wash));
+}
+.realm-seal[data-variant="1"] { --realm-ink:#196043; --realm-wash:#e3f4e9; }
+.realm-seal[data-variant="2"] { --realm-ink:#7e4c12; --realm-wash:#fbeccd; }
+.realm-seal[data-variant="3"] { --realm-ink:#195e71; --realm-wash:#dcf3f5; }
+.realm-seal[data-variant="4"] { --realm-ink:#384e89; --realm-wash:#e5ecfb; }
+.realm-seal[data-variant="5"] { --realm-ink:#62428c; --realm-wash:#f0e8fc; }
+.realm-seal[data-variant="6"] { --realm-ink:#823958; --realm-wash:#f9e6ef; }
+.realm-seal[data-variant="7"] { --realm-ink:#913d30; --realm-wash:#fde7dc; }
+.realm-seal[data-variant="8"] { --realm-ink:#efdeff; --realm-wash:#483259; }
+.realm-seal[data-variant="ascended"] { --realm-ink:#ffe8a8; --realm-wash:#604922; }
+.realm-seal:is(:hover,[aria-expanded=true]) { border-color:currentColor; }
+.realm-seal:focus-visible { outline:2px solid var(--fp-text); outline-offset:2px; }
 .realm-seal img { object-fit:contain; }
 .realm-seal[aria-expanded=true] .caret { transform:rotate(-90deg); }
 .park-popover {
