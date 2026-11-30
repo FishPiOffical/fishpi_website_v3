@@ -568,6 +568,12 @@ assert.equal(settled.expedition.recent[1].homeGrowth.skillExperience, 1, '奇遇
 assert.equal(settled.expedition.recent[2].homeGrowth, undefined)
 assert.equal(settled.expedition.recent[3].homeGrowth, undefined, '此前已获奖励的旧记录也不补造经验')
 assert.deepEqual(settled.world.bossReports[0].homeGrowth, bossGrowth)
+assert.equal(settled.world.bossReports[0].remainingHp, undefined)
+const completedBoss = { region: 0, generation: 2, at: 1004, outcome: 'exhausted', rewarded: false,
+  remainingHp: 0, maxHp: 1000, monsterRemainingHp: 192, monsterMaxHp: 480 }
+fixture.world.bossReports.push(completedBoss)
+const [, battle] = (await readCultivation()).world.bossReports
+assert.deepEqual([battle.remainingHp, battle.maxHp, battle.monsterRemainingHp, battle.monsterMaxHp], [0, 1000, 192, 480])
 assert.equal(settled.world.recent[0].homeGrowth, undefined)
 assert.deepEqual(settled.world.recent[1].homeGrowth, settled.expedition.recent[0].homeGrowth)
 assert.notEqual(settled.world.bossReports[0].homeGrowth.petId, settled.world.companion.id)

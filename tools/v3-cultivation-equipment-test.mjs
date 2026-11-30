@@ -370,7 +370,7 @@ async function otherSparReports() {
   for (const [tab, submit, selector, report] of [
     ['装备试打', '免费试打', '.spar-results', { ...opponent, current: {}, candidate: {} }],
     ['灵宠试打', '灵宠免费对练', '.pet-report', { ...opponent, reports: [{ species: 'solo' }] }],
-    ['路线试修', '免费试修', '.path-trial [role=status]', { ...opponent, discipline: 'qi', oath: 'immortal', current: {}, candidate: {} }],
+    ['路线试修', '免费试修', '.path-trial table', { ...opponent, discipline: 'qi', oath: 'immortal', current: {}, candidate: {} }],
   ]) {
     await click(button(tab))
     player.expedition = { startedAt: 0, path: 'footprints', companion: null }
@@ -397,6 +397,48 @@ async function otherSparReports() {
     player.world.companion = { id: 'cat-2', name: '竹影', species: 'yubingmiao' }
     await game.load({ background: true }); await nextTick()
     assert.ok(document.querySelector(selector), tab + '独行期间更换家园灵宠，保留独行战报')
+    const pane = button(submit).closest('[role=tabpanel]')
+    const status = () => pane.textContent.includes('上次战报已过期')
+    player.buffs = { wardPercent: 40 }
+    await game.load({ background: true }); await nextTick()
+    assert.equal(document.querySelector(selector), null)
+    assert.ok(status(), tab + '有新的金甲药效后提示重新试打')
+    const before = sparReads.length
+    sparReply = Promise.withResolvers()
+    await click(button(submit))
+    const firstRead = sparReads.at(-1)
+    player.buffs.wardPercent = 0
+    await game.load({ background: true }); await nextTick()
+    assert.ok(firstRead.at(tab === '装备试打' ? 3 : -1).aborted)
+    sparReply.resolve(report); await settle()
+    assert.equal(document.querySelector(selector), null, '旧药效的迟到结果不能重新显示')
+    player.buffs.wardPercent = 40
+    await game.load({ background: true }); await nextTick()
+    const stats = { damageTaken: 324, remainingHp: 676, wardBlocked: 36 }
+    const updated = 'reports' in report ? { ...report, reports: [{ ...stats, species: 'solo' }] }
+      : { ...report, current: stats, candidate: stats }
+    sparReply = Promise.withResolvers()
+    await click(button(submit))
+    sparReply.resolve(updated); await settle()
+    assert.equal(sparReads.length, before + 2, '仅显式试打才读取战报')
+    assert.equal(status(), false)
+    assert.match(document.querySelector(selector).textContent, /金甲丹抵挡/)
+    assert.match(document.querySelector(selector).textContent, /36/)
+    assert.match(document.querySelector(selector).textContent, /676/)
+    player.buffs.wardPercent = 0
+    await game.load({ background: true }); await nextTick()
+    const foe = pane.querySelector('select[name=target]') ?? pane.querySelector('form select:last-of-type option[value=wounded]').closest('select')
+    const oldFoe = foe.value
+    foe.value = tab === '装备试打' ? (oldFoe === 'normal' ? 'elite' : 'normal') : 'wounded'
+    foe.dispatchEvent(new window.Event('change'))
+    await nextTick()
+    assert.equal(status(), false, '主动更换对手后不再提示上一场药效过期')
+    foe.value = oldFoe
+    foe.dispatchEvent(new window.Event('change'))
+    await nextTick()
+    sparReply = Promise.withResolvers()
+    await click(button(submit))
+    sparReply.resolve(report); await settle()
     player.maxHp = (player.maxHp ?? 1000) + 1
     await game.load({ background: true }); await nextTick()
     assert.equal(document.querySelector(selector), null, '气血上限变化使战报失效')

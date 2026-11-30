@@ -398,6 +398,16 @@ const backgroundInterval = computed(() => {
 })
 let timer: ReturnType<typeof setTimeout> | undefined
 let readOnReconnect = false
+let sparWasAway = false
+
+function leaveWindow() {
+  sparWasAway = workspace.value === '试剑台' || workspace.value === '修行功法'
+}
+function resumeSpar() {
+  if (!sparWasAway || document.hidden) return
+  sparWasAway = false
+  if (workspace.value === '试剑台' || workspace.value === '修行功法') reconnect()
+}
 function refresh() {
   if (mounted.value && auth.isLoggedIn && !game.busy && !game.loading && !document.hidden) {
     // 已经打开的面板保留当前选择，重新读到状态后才恢复操作。
@@ -448,7 +458,19 @@ function schedule() {
   if (Number.isFinite(next)) timer = setTimeout(autoRefresh, Math.max(500, Math.min(2147483647, next - estimatedNow + 100)))
 }
 function reconnect() { readOnReconnect = true; schedule() }
-function visibility() { if (document.hidden) clearTimeout(timer); else if (readOnReconnect) schedule(); else autoRefresh() }
+function visibility() {
+  if (document.hidden) {
+    clearTimeout(timer)
+    leaveWindow()
+  } else if (readOnReconnect) {
+    sparWasAway = false
+    schedule()
+  } else if (workspace.value === '试剑台' || workspace.value === '修行功法') {
+    resumeSpar()
+  } else {
+    autoRefresh()
+  }
+}
 function realmPercent(xp: number, threshold: number) {
   if (threshold <= 0) return '未知'
   const hundredths = Math.floor(xp * 10000 / threshold)
@@ -456,6 +478,7 @@ function realmPercent(xp: number, threshold: number) {
 }
 watch(() => game.owner, () => {
   readOnReconnect = false
+  sparWasAway = false
   gathering.value = undefined
   stockTarget.value = undefined
   mapPreview.value = undefined
@@ -488,12 +511,16 @@ onMounted(() => {
   routeTarget()
   autoRefresh()
   document.addEventListener('visibilitychange', visibility)
+  window.addEventListener('blur', leaveWindow)
+  window.addEventListener('focus', resumeSpar)
   window.addEventListener('online', reconnect)
 })
 onBeforeUnmount(() => {
   mounted.value = false
   clearTimeout(timer)
   document.removeEventListener('visibilitychange', visibility)
+  window.removeEventListener('blur', leaveWindow)
+  window.removeEventListener('focus', resumeSpar)
   window.removeEventListener('online', reconnect)
 })
 </script>

@@ -107,6 +107,16 @@ const regionPicker = ref<HTMLSelectElement | null>(null)
 const mapTools = [['terrain', '地形'], ['explore', '历练'], ['boss', '首领'], ['resources', '物产'], ['reports', '战报']] as const
 type MapSection = typeof mapTools[number][0]
 const section = ref<MapSection>('terrain')
+function battleEffects(damage?: number, blocked?: number, source?: string) {
+  const effects = []
+  if (damage) effects.push((source ?? '破锋') + '多打 ' + damage + ' 点')
+  if (blocked) effects.push((source ?? '守元') + '少挨 ' + blocked + ' 点')
+  return effects.join('，')
+}
+function battleHealth(remaining: number, maximum?: number) {
+  const hp = remaining.toLocaleString('zh-CN')
+  return maximum === undefined ? hp : hp + ' / ' + maximum.toLocaleString('zh-CN')
+}
 const expeditionReports = computed(() => (props.player.expedition?.recent ?? []).map(entry => {
   const area = props.catalog.world.regions.find(r => r.id === entry.region)
   const page = area && firstEncounterForReport(world.value, entry)
@@ -432,8 +442,8 @@ function enterRegion() {
                   <template v-else><small>{{ byline }}</small>{{ entry.message }}</template>
                   <small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
                   <PathBattleHelp v-if="entry.pathReport" :report="entry.pathReport" />
-                  <small v-if="entry.markDamage || entry.markBlocked">器纹多打 {{ entry.markDamage }} 点、少挨 {{ entry.markBlocked }} 点。</small>
-                  <small v-if="entry.affixDamage || entry.affixBlocked">词缀多打 {{ entry.affixDamage }} 点、少挨 {{ entry.affixBlocked }} 点。</small>
+                  <small v-if="entry.markDamage || entry.markBlocked">{{ battleEffects(entry.markDamage, entry.markBlocked) }}。</small>
+                  <small v-if="entry.affixDamage || entry.affixBlocked">{{ battleEffects(entry.affixDamage, entry.affixBlocked, '词缀') }}。</small>
                   <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
                   <PetHomeGrowth v-if="entry.rewarded && entry.homeGrowth" :receipt="entry.homeGrowth" />
                   <small v-if="entry.reward"><RegionLoot :catalog="catalog" :region-id="entry.region" :source="entry.message" :reward="entry.reward" /></small></div>
@@ -443,10 +453,15 @@ function enterRegion() {
             <ol class="cult-list"><li v-for="battle in [...world.bossReports].reverse()" :key="battle.region + '/' + battle.generation">
                 <div><strong>{{ catalog.world.regions.find(r => r.id === battle.region)?.eliteName }} · {{ battle.outcome === 'victory' ? '首领已击败' : '力竭退场' }}</strong>
                   <small>{{ formatDateTime(battle.at) }} · {{ battle.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
+                  <small v-if="battle.remainingHp !== undefined || battle.monsterRemainingHp !== undefined" class="boss-report-health">
+                    <span v-if="battle.remainingHp !== undefined">人物气血 {{ battleHealth(battle.remainingHp, battle.maxHp) }}</span>
+                    <span v-if="battle.monsterRemainingHp !== undefined">首领气血 {{ battleHealth(battle.monsterRemainingHp, battle.monsterMaxHp) }}</span>
+                  </small>
+                  <small v-else>当场气血未记录</small>
                   <small v-if="battle.wardBlocked">金甲丹抵挡 {{ battle.wardBlocked }} 点反击伤害</small>
                   <PathBattleHelp v-if="battle.pathReport" :report="battle.pathReport" />
-                  <small v-if="battle.markDamage || battle.markBlocked">器纹多打 {{ battle.markDamage }} 点、少挨 {{ battle.markBlocked }} 点。</small>
-                  <small v-if="battle.affixDamage || battle.affixBlocked">词缀多打 {{ battle.affixDamage }} 点、少挨 {{ battle.affixBlocked }} 点。</small>
+                  <small v-if="battle.markDamage || battle.markBlocked">{{ battleEffects(battle.markDamage, battle.markBlocked) }}。</small>
+                  <small v-if="battle.affixDamage || battle.affixBlocked">{{ battleEffects(battle.affixDamage, battle.affixBlocked, '词缀') }}。</small>
                   <PetBattleHelp v-if="battle.petReport" :report="battle.petReport" :realm="tier(battle.region)" />
                   <PetHomeGrowth v-if="battle.rewarded && battle.homeGrowth" :receipt="battle.homeGrowth" />
                 </div>
@@ -468,6 +483,7 @@ function enterRegion() {
     @command="emit('command', $event)" @show-region="(region, theme) => emit('show-region', region, theme)" />
 </template>
 <style scoped>
+.world-workspace .boss-report-health { display: flex; flex-wrap: wrap; column-gap: 1em; font-variant-numeric: tabular-nums; }
 .world-workspace { container-type: inline-size; }
 .map-supply { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding-block: .28rem; border-block-end: 1px solid var(--cult-line); }
 .map-supply span { margin-inline-end: auto; color: var(--cult-ink); font-family: var(--cult-display); }

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState, type CultivationSpar } from '@/api/v3-cultivation'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
 import { battleSlots, combatItem, gearHint, pieceIdentity, sparLoadout, type GearGatheringPiece } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
 import { pathAllows, pieceLabel } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
+import { showsWard, useSparReport } from './useSparReport'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string; initialIdentity?: GearGatheringPiece['identity']; initialMark?: CultivationMark }>()
 const worn = computed(() => new Set(battleSlots.map(slot => props.player.gear.equippedInstances?.[slot] || props.player.gear.equipped[slot])))
@@ -36,7 +37,7 @@ const item = computed({
     selection.value = row && choiceOf(row)
   },
 })
-const target = ref(props.initialMark ? 'elite' : 'normal'), seal = ref('attack'), result = shallowRef<CultivationSpar | null>(null)
+const target = ref(props.initialMark ? 'elite' : 'normal'), seal = ref('attack')
 const candidate = computed(() => option.value?.blueprint)
 const comparedMark = ref(props.initialMark)
 const recipe = computed(() => {
@@ -54,25 +55,17 @@ const trialTier = computed(() => {
   const tier = held?.realm ?? (i.source === 'craft' ? props.player.realm : i.minRealm)
   return props.catalog.realms.find(r => r.id === tier)?.name
 })
-const pending = ref(false), error = ref('')
-let active: AbortController | undefined
-function clear() { active?.abort(); active = undefined; pending.value = false; error.value = ''; result.value = null }
+const { result, pending, error, expired, clear, run } = useSparReport(
+  () => props.player.buffs?.wardPercent ?? 0,
+  signal => readCultivationSpar(item.value, target.value, seal.value, signal, mark.value),
+  '试打失败，请重试',
+)
 watch(item, () => { comparedMark.value = undefined }, { flush: 'sync' })
 watch(option, choice => { if (!choice) selection.value = undefined }, { flush: 'sync' })
 watch([item, mark, target, seal, () => sparLoadout(props.player, true),
   () => JSON.stringify(option.value?.piece)], clear, { flush: 'sync' })
-onBeforeUnmount(clear)
-async function compare() {
-  if (!option.value || missingMark.value || pending.value) return
-  clear()
-  const request = new AbortController()
-  active = request; pending.value = true
-  try {
-    const report = await readCultivationSpar(item.value, target.value, seal.value, request.signal, mark.value)
-    if (active === request) result.value = report
-  } catch (e) {
-    if (active === request) error.value = e instanceof Error ? e.message : '试打失败，请重试'
-  } finally { if (active === request) pending.value = false }
+function compare() {
+  if (option.value && !missingMark.value) return run()
 }
 </script>
 <template>
@@ -99,6 +92,7 @@ async function compare() {
       <p v-else-if="candidate">试用{{ trialTier }}阶{{ candidate.name }}{{ candidate.technique ? '，本场激活其专属战技' : '' }}。</p>
       <button class="cult-primary" :disabled="pending || !option || missingMark">{{ pending ? '正在试打…' : '免费试打' }}</button>
     </form>
+    <p v-if="expired" role="status">{{ expired }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="result" role="status" class="spar-results"><div tabindex="0" role="region" aria-label="试剑战报" class="cult-scroll report">
       <div class="spar-banner">
@@ -134,10 +128,11 @@ async function compare() {
           <tr><th scope="row">累计承伤</th><td>{{ result.current.damageTaken }}</td><td>{{ result.candidate.damageTaken }}</td></tr>
           <tr v-if="result.candidate.accessoryDamage !== undefined && (result.candidate.accessoryDamage || result.current.accessoryDamage || ['crown','bracer','boots'].includes(candidate?.slot ?? ''))"><th scope="row">冠腕靴追加伤害</th><td>{{ result.current.accessoryDamage }}</td><td>{{ result.candidate.accessoryDamage }}</td></tr>
           <tr v-if="result.candidate.accessoryBlocked !== undefined && (result.candidate.accessoryBlocked || result.current.accessoryBlocked || ['crown','bracer','boots'].includes(candidate?.slot ?? ''))"><th scope="row">冠腕靴抵挡伤害</th><td>{{ result.current.accessoryBlocked }}</td><td>{{ result.candidate.accessoryBlocked }}</td></tr>
-          <tr v-if="result.current.markDamage !== undefined"><th scope="row">器纹追加伤害</th><td>{{ result.current.markDamage }}</td><td>{{ result.candidate.markDamage }}</td></tr>
-          <tr v-if="result.current.markBlocked !== undefined"><th scope="row">器纹抵挡伤害</th><td>{{ result.current.markBlocked }}</td><td>{{ result.candidate.markBlocked }}</td></tr>
+          <tr v-if="mark === 'edge' || result.current.markDamage || result.candidate.markDamage"><th scope="row">破锋纹追加伤害</th><td>{{ result.current.markDamage ?? '—' }}</td><td>{{ result.candidate.markDamage ?? '—' }}</td></tr>
+          <tr v-if="mark === 'guard' || result.current.markBlocked || result.candidate.markBlocked"><th scope="row">守元纹抵挡伤害</th><td>{{ result.current.markBlocked ?? '—' }}</td><td>{{ result.candidate.markBlocked ?? '—' }}</td></tr>
           <tr v-if="result.current.techniqueDamage || result.candidate.techniqueDamage"><th scope="row">战技追加伤害</th><td>{{ result.current.techniqueDamage }}</td><td>{{ result.candidate.techniqueDamage }}</td></tr>
           <tr v-if="result.current.techniqueBlocked || result.candidate.techniqueBlocked"><th scope="row">战技抵挡伤害</th><td>{{ result.current.techniqueBlocked }}</td><td>{{ result.candidate.techniqueBlocked }}</td></tr>
+          <tr v-if="showsWard(player.buffs?.wardPercent, [result.current, result.candidate])"><th scope="row">金甲丹抵挡</th><td>{{ result.current.wardBlocked ?? '—' }}</td><td>{{ result.candidate.wardBlocked ?? '—' }}</td></tr>
           <tr><th scope="row">剩余气血</th><td>{{ result.current.remainingHp }}</td><td>{{ result.candidate.remainingHp }}</td></tr>
           <tr><th scope="row">魔兽余血</th><td>{{ result.current.monsterRemainingHp }}</td><td>{{ result.candidate.monsterRemainingHp }}</td></tr>
           <tr v-if="result.current.pathReport || result.candidate.pathReport"><th scope="row">修行功法</th><td v-for="side in [result.current, result.candidate]"><PathBattleHelp v-if="side.pathReport" :report="side.pathReport" /><span v-else>未定主修</span></td></tr>

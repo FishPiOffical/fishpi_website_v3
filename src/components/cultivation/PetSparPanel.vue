@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { readCultivationMyPetSpar, readCultivationPetSpar, type CultivationCatalog, type CultivationState,
   type CultivationMyPetSpar, type CultivationPetSpar, type CultivationSparScenario } from '@/api/v3-cultivation'
 import PathBattleHelp from './PathBattleHelp.vue'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetGrowthDetails from './PetGrowthDetails.vue'
 import { sparLoadout } from './gearDetails'
+import { showsWard, useSparReport } from './useSparReport'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState }>()
 const region = ref(0)
@@ -16,7 +17,14 @@ const supportsMine = computed(() => props.catalog.petSpecialties?.some(s => s.co
 const regions = computed(() => props.catalog.world.regions.filter(r => r.id <= props.player.realm))
 const area = computed(() => regions.value.find(r => r.id === region.value))
 const tier = computed(() => props.catalog.realms.find(r => r.id === region.value))
-const result = shallowRef<CultivationPetSpar | CultivationMyPetSpar | null>(null)
+const { result, pending, error, expired, clear, run } = useSparReport<CultivationPetSpar | CultivationMyPetSpar>(
+  () => props.player.buffs?.wardPercent ?? 0,
+  signal => {
+    const read = comparison.value === 'mine' ? readCultivationMyPetSpar : readCultivationPetSpar
+    return read(region.value, scenario.value, signal)
+  },
+  '灵宠对练失败，请重试',
+)
 const mine = computed(() => result.value && 'comparison' in result.value ? result.value : null)
 const pet = computed(() => mine.value ? mine.value.companion : props.player.world.companion)
 const rows = computed(() => {
@@ -26,36 +34,14 @@ const rows = computed(() => {
   if (!value.base || !value.trained) return []
   return [{ label: '物种基础', stats: value.base, solo: false }, { label: '家园养成后', stats: value.trained, solo: false }]
 })
-const pending = ref(false), error = ref('')
+const showWard = computed(() => showsWard(props.player.buffs?.wardPercent, rows.value.map(row => row.stats)))
 const canCompare = computed(() => !!area.value && !pending.value && (comparison.value !== 'mine' || pet.value !== null))
-let active: AbortController | undefined
-function clear() {
-  active?.abort()
-  active = undefined
-  pending.value = false
-  error.value = ''
-  result.value = null
-}
 const loadout = computed(() => sparLoadout(props.player))
 const homeState = computed(() => comparison.value === 'mine' ? JSON.stringify(props.player.world.companion) : '')
 watch([region, scenario, comparison, homeState, loadout], clear, { flush: 'sync' })
 watch(supportsMine, enabled => { if (!enabled) comparison.value = 'species' }, { flush: 'sync' })
-onBeforeUnmount(clear)
-async function compare() {
-  if (!canCompare.value) return
-  clear()
-  const request = new AbortController()
-  active = request
-  pending.value = true
-  try {
-    const read = comparison.value === 'mine' ? readCultivationMyPetSpar : readCultivationPetSpar
-    const report = await read(region.value, scenario.value, request.signal)
-    if (active === request) result.value = report
-  } catch (e) {
-    if (active === request) error.value = e instanceof Error ? e.message : '灵宠对练失败，请重试'
-  } finally {
-    if (active === request) pending.value = false
-  }
+function compare() {
+  if (canCompare.value) return run()
 }
 function speciesName(species: string) {
   return species === 'solo' ? '独行' : props.catalog.petSpecialties?.find(s => s.species === species)?.speciesName ?? species
@@ -85,17 +71,18 @@ function speciesName(species: string) {
       </select></label>
       <button class="cult-primary" :disabled="!canCompare">{{ pending ? '正在对练…' : '灵宠免费对练' }}</button>
     </form>
+    <p v-if="expired" role="status">{{ expired }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <small v-if="rows.length" class="scroll-hint">左右滑动战报可查看伤害和余血。</small>
     <div v-if="result && rows.length" class="cult-scroll pet-report" role="region" aria-label="灵宠对练战报" tabindex="0">
       <table><caption>{{ result.monsterName }} · 开战气血 {{ result.monsterHp }} / {{ result.monsterMaxHp }}</caption>
         <thead><tr><th scope="col">{{ comparison === 'mine' ? '养成对照' : '同行' }}</th><th scope="col">特长实效</th><th scope="col">结果</th><th scope="col">出招</th>
-          <th scope="col">反击</th><th scope="col">有效伤害</th><th scope="col">承伤</th><th scope="col">人物余血</th><th scope="col">魔兽余血</th></tr></thead>
+          <th scope="col">反击</th><th scope="col">有效伤害</th><th scope="col">承伤</th><th v-if="showWard" scope="col">金甲丹抵挡</th><th scope="col">人物余血</th><th scope="col">魔兽余血</th></tr></thead>
         <tbody><tr v-for="{ label, stats, solo } in rows" :key="label">
           <th scope="row">{{ label }}</th>
           <td><PetBattleHelp v-if="stats.petReport" :report="stats.petReport" :realm="tier" omit-name /><span v-else>{{ solo ? '独行基准' : '未记录' }}</span><PathBattleHelp v-if="stats.pathReport" :report="stats.pathReport" /></td>
           <td>{{ stats.won ? '击败' : '力竭' }}</td><td>{{ stats.hits }}</td><td>{{ stats.counters }}</td><td>{{ stats.totalDamage }}</td>
-          <td>{{ stats.damageTaken }}</td><td>{{ stats.remainingHp }}</td><td>{{ stats.monsterRemainingHp }}</td>
+          <td>{{ stats.damageTaken }}</td><td v-if="showWard">{{ stats.wardBlocked !== undefined ? stats.wardBlocked + ' 点' : '—' }}</td><td>{{ stats.remainingHp }}</td><td>{{ stats.monsterRemainingHp }}</td>
         </tr></tbody>
       </table>
     </div>

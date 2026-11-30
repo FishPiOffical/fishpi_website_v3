@@ -200,6 +200,24 @@ try {
   await nextTick()
   inWorkspace('去试剑台试打').focus()
   await click(inWorkspace('去试剑台试打'))
+  const originalLoad = game.load
+  let focusReads = 0
+  game.load = () => { focusReads++ }
+  window.dispatchEvent(new window.Event('blur'))
+  window.dispatchEvent(new window.Event('focus'))
+  assert.equal(focusReads, 1, '两窗都可见时，回到试剑台仍会核对人物状态')
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  window.dispatchEvent(new window.Event('focus'))
+  assert.equal(focusReads, 1, '同一次回到窗口合并 visibility 与 focus')
+  game.loading = true
+  await nextTick()
+  window.dispatchEvent(new window.Event('blur'))
+  window.dispatchEvent(new window.Event('focus'))
+  assert.equal(focusReads, 1)
+  game.loading = false
+  await nextTick()
+  assert.equal(focusReads, 2, '回到窗口前开始的旧读取完成后，补查一次最新状态')
+  game.load = originalLoad
   await click(inWorkspace('返回炼器坊'))
   assert.ok(inWorkspace('打造炼气阶青竹飞剑'), '试打返回后保留该张图纸的打造境阶和费用')
   assert.equal(inWorkspace('全部').getAttribute('aria-pressed'), 'true', '返回后保持原图纸筛选')
@@ -1474,7 +1492,8 @@ try {
   await requestReport()
   await deliverReport()
   assert.match(report().querySelector('caption').textContent, /碧鬃狼王/)
-  const damageRow = [...report().querySelectorAll('tbody tr')].find(tr => tr.cells[0].textContent === '器纹追加伤害')
+  const damageRow = [...report().querySelectorAll('tbody tr')].find(tr => tr.cells[0].textContent === '破锋纹追加伤害')
+  assert.doesNotMatch(report().textContent, /守元纹抵挡伤害/, '只有破锋触发时不列另一道纹')
   assert.deepEqual([...damageRow.cells].slice(1).map(cell => Number(cell.textContent)), [unmarked.markDamage, enhanced.markDamage])
   const impact = report().querySelector('.spar-delta').textContent
   assert.match(impact, /破锋纹追加伤害/)

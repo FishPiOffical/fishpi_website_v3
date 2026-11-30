@@ -184,7 +184,7 @@ export type CultivationPathReport = ReturnType<typeof pathReport>
 const contribution = { pathReport: optional(pathReport), affixDamage: optional(natural), affixBlocked: optional(natural),
   markDamage: optional(natural), markBlocked: optional(natural) }
 const combatStats = { ...contribution, hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
-  won: boolean, totalDamage: natural, damageTaken: natural, petReport: optional(petReport) }
+  won: boolean, totalDamage: natural, damageTaken: natural, wardBlocked: optional(natural), petReport: optional(petReport) }
 const battleReport = fields({ ...combatStats,
   markTriggers: optional(natural), edgeTriggers: optional(natural), guardTriggers: optional(natural),
   techniqueDamage: optional(natural), techniqueBlocked: optional(natural), accessoryDamage: optional(natural), accessoryBlocked: optional(natural) })
@@ -303,6 +303,7 @@ const readWorld = fields({
   region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, relic: optional(string), paperDoll })),
   bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
     ...contribution, outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth),
+    remainingHp: optional(natural), maxHp: optional(positive), monsterRemainingHp: optional(natural), monsterMaxHp: optional(positive),
     wardBlocked: optional(natural) }))),
   monsters: array(fields({ ...contribution, target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,

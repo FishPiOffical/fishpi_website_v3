@@ -465,12 +465,18 @@ try {
     { kind: 'encounter', region: 1, at: 2, rewarded: false, message: '旧日见闻' },
     { kind: 'encounter', region: 0, at: 3, rewarded: true, message: '采到灵植',
       homeGrowth: { ...homeGrowth, skillId: 'knowledge', neededHomeExperience: 4 } },
+    { kind: 'battle', region: 0, at: 7, rewarded: true, message: '独行出剑', markDamage: 2, affixDamage: 12 },
+    { kind: 'battle', region: 0, at: 8, rewarded: true, message: '独行护体', markBlocked: 3 },
   ]
   world.value.bossReports = [{ region: 0, generation: 14, at: 4, outcome: 'victory', rewarded: true, wardBlocked: 6,
     homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', skillExperience: 1 } },
   { region: 0, generation: 15, at: 5, outcome: 'victory', rewarded: true,
     homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', neededHomeExperience: 8 } },
-  { region: 0, generation: 16, at: 6, outcome: 'exhausted', rewarded: false, markDamage: 8, markBlocked: 36 }]
+  { region: 0, generation: 16, at: 6, outcome: 'exhausted', rewarded: false, markDamage: 8, markBlocked: 36 },
+  { region: 0, generation: 17, at: 7, outcome: 'exhausted', rewarded: false,
+    remainingHp: 0, maxHp: 1000, monsterRemainingHp: 192, monsterMaxHp: 480 },
+  { region: 0, generation: 18, at: 8, outcome: 'victory', rewarded: true, markBlocked: 6, affixBlocked: 4,
+    remainingHp: 74, maxHp: 1000, monsterRemainingHp: 0, monsterMaxHp: 480 }]
   world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 4, forageHerb: 2, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
     homeGrowth: { ...homeGrowth, skillId: 'knowledge', skillExperience: 1 } }]
   await nextTick()
@@ -485,10 +491,23 @@ try {
   assert.ok(!log.textContent.includes('云纹灵骨'), '查看另一地区时仍然按事件产地显示掉落')
   assert.ok(log.textContent.includes('旧日见闻'))
   const row = text => [...log.querySelectorAll('li')].find(li => li.textContent.includes(text)).textContent
-  assert.match(row('击退竹影狼'), /器纹多打 2 点、少挨 3 点/)
+  assert.match(row('击退竹影狼'), /破锋多打 2 点，守元少挨 3 点/)
+  assert.match(row('独行出剑'), /破锋多打 2 点/)
+  assert.match(row('独行出剑'), /词缀多打 12 点/)
+  assert.doesNotMatch(row('独行出剑'), /守元|少挨/)
+  assert.match(row('独行护体'), /守元少挨 3 点/)
+  assert.doesNotMatch(row('独行护体'), /破锋|多打/)
   const bossHistory = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent === '近期首领战报')
-  const exhausted = [...bossHistory.querySelectorAll('li')].find(li => li.textContent.includes('力竭退场'))
-  assert.match(exhausted.textContent, /器纹多打 8 点、少挨 36 点/)
+  const [victory, soloDefeat, engraved] = bossHistory.querySelectorAll('li')
+  assert.match(victory.textContent, /首领已击败.*人物气血 74 \/ 1,000.*首领气血 0 \/ 480/s)
+  assert.match(victory.textContent, /守元少挨 6 点/)
+  assert.match(victory.textContent, /词缀少挨 4 点/)
+  assert.doesNotMatch(victory.textContent, /破锋|多打/)
+  assert.match(soloDefeat.textContent, /力竭退场.*人物气血 0 \/ 1,000.*首领气血 192 \/ 480/s)
+  assert.doesNotMatch(soloDefeat.textContent, /破锋|守元/)
+  assert.match(engraved.textContent, /破锋多打 8 点，守元少挨 36 点/)
+  assert.match(engraved.textContent, /当场气血未记录/)
+  assert.equal(engraved.querySelector('.boss-report-health'), null, '旧战报不借用当前角色或新一代首领的气血')
   assert.match(row('击退竹影狼'), /阿团 · 家园经验 \+1。/)
   assert.match(row('采到灵植'), /知识经验 \+0。\s*在家园再学 4 点知识经验/)
   assert.doesNotMatch(row('旧日见闻'), /家园经验/)

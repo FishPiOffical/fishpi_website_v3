@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { readCultivationPathSpar, type CultivationCatalog, type CultivationDiscipline, type CultivationInput,
-  type CultivationOath, type CultivationPathSpar, type CultivationSparScenario, type CultivationState } from '@/api/v3-cultivation'
+  type CultivationOath, type CultivationSparScenario, type CultivationState } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
 import { gearHint, sparLoadout } from './gearDetails'
+import { showsWard, useSparReport } from './useSparReport'
 import PetBattleHelp from './PetBattleHelp.vue'
 import { disciplines, oaths, pathName, techniqueText } from './pathDetails'
 
@@ -14,7 +15,6 @@ const rules = computed(() => props.catalog.path)
 const method = ref<CultivationDiscipline>(path.value?.discipline || 'body')
 const direction = ref<CultivationOath | ''>(path.value?.oath || '')
 const region = ref(0), scenario = ref<CultivationSparScenario>('normal')
-const result = shallowRef<CultivationPathSpar | null>(null), error = ref(''), pending = ref(false)
 const confirming = ref(false), cancel = ref<HTMLButtonElement | null>(null), choose = ref<HTMLButtonElement | null>(null)
 const canPreviewOath = computed(() => !!rules.value && props.player.realm >= rules.value.oathRealm)
 const level = computed(() => rules.value?.levels.find(row => row.level === (path.value?.level || 1)))
@@ -37,8 +37,11 @@ const choiceName = computed(() => decision.value?.action === 'path-discipline' ?
 const alternative = computed(() => decision.value?.action === 'path-discipline' ? disciplines[method.value === 'body' ? 'qi' : 'body'] : oaths[direction.value === 'immortal' ? 'demon' : 'immortal'])
 const regions = computed(() => props.catalog.world.regions.filter(row => row.id <= props.player.realm))
 const map = computed(() => regions.value.find(row => row.id === region.value))
-let request: AbortController | undefined
-function clearReport() { request?.abort(); request = undefined; pending.value = false; result.value = null; error.value = '' }
+const { result, pending, error, expired, clear: clearReport, run } = useSparReport(
+  () => props.player.buffs?.wardPercent ?? 0,
+  signal => readCultivationPathSpar(region.value, scenario.value, method.value, direction.value, signal),
+  '试修失败，请重试。',
+)
 watch([method, direction, region, scenario], () => { clearReport(); confirming.value = false }, { flush: 'sync' })
 watch(() => [path.value?.discipline, path.value?.oath, path.value?.level].join('/'), () => {
   if (path.value?.discipline) method.value = path.value.discipline
@@ -46,17 +49,8 @@ watch(() => [path.value?.discipline, path.value?.oath, path.value?.level].join('
   clearReport(); confirming.value = false
 })
 watch(() => sparLoadout(props.player, true), clearReport, { flush: 'sync' })
-onBeforeUnmount(clearReport)
-async function preview() {
-  if (!map.value || pending.value) return
-  clearReport()
-  const active = new AbortController()
-  request = active; pending.value = true
-  try {
-    const report = await readCultivationPathSpar(region.value, scenario.value, method.value, direction.value, active.signal)
-    if (request === active) result.value = report
-  } catch (e) { if (request === active) error.value = e instanceof Error ? e.message : '试修失败，请重试。' }
-  finally { if (request === active) pending.value = false }
+function preview() {
+  if (map.value) return run()
 }
 async function startConfirmation() { if (decision.value && !props.locked) { confirming.value = true; await nextTick(); cancel.value?.focus() } }
 async function cancelConfirmation() { confirming.value = false; await nextTick(); choose.value?.focus() }
@@ -101,6 +95,7 @@ function confirm() {
         <label>对手<select v-model="scenario"><option value="normal">{{ map?.ordinaryName }}</option><option value="full">满血{{ map?.eliteName }}</option><option value="wounded">残血{{ map?.eliteName }} · 25%</option></select></label>
         <button class="cult-primary" :disabled="pending">{{ pending ? '交手中…' : '免费试修' }}</button>
       </form>
+      <p v-if="expired" role="status">{{ expired }}</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <div v-if="result" class="cult-scroll" role="status">
         <small v-if="result.loanItem">双方借用{{ catalog.gear.items.find(i => i.id === result?.loanItem)?.name }}。</small>
@@ -112,11 +107,13 @@ function confirm() {
           <tr v-if="result.current.pathReport?.lastDamageHit || result.candidate.pathReport?.lastDamageHit"><th scope="row">最近加伤</th><td v-for="side in [result.current,result.candidate]">{{ side.pathReport?.lastDamageHit ? '第 ' + side.pathReport.lastDamageHit + ' 击' : '—' }}</td></tr>
           <tr v-if="result.current.pathReport?.lastBlockCounter || result.candidate.pathReport?.lastBlockCounter"><th scope="row">最近格挡</th><td v-for="side in [result.current,result.candidate]">{{ side.pathReport?.lastBlockCounter ? '第 ' + side.pathReport.lastBlockCounter + ' 次反击' : '—' }}</td></tr>
           <tr v-if="result.current.petReport || result.candidate.petReport"><th scope="row">灵宠</th><td v-for="side in [result.current, result.candidate]"><PetBattleHelp v-if="side.petReport" :report="side.petReport" /></td></tr>
-          <tr v-if="result.candidate.markDamage !== undefined"><th scope="row">器纹加伤／减伤</th><td v-for="side in [result.current, result.candidate]">{{ side.markDamage }} / {{ side.markBlocked }}</td></tr>
+          <tr v-if="showsWard(player.buffs?.wardPercent, [result.current, result.candidate])"><th scope="row">金甲丹抵挡</th><td v-for="side in [result.current, result.candidate]">{{ side.wardBlocked ?? '—' }}</td></tr>
+          <tr v-if="result.current.markDamage || result.candidate.markDamage"><th scope="row">破锋纹追加伤害</th><td v-for="side in [result.current, result.candidate]">{{ side.markDamage ?? '—' }}</td></tr>
+          <tr v-if="result.current.markBlocked || result.candidate.markBlocked"><th scope="row">守元纹抵挡伤害</th><td v-for="side in [result.current, result.candidate]">{{ side.markBlocked ?? '—' }}</td></tr>
           <tr v-if="result.candidate.affixDamage !== undefined"><th scope="row">词缀加伤／减伤</th><td v-for="side in [result.current, result.candidate]">{{ side.affixDamage }} / {{ side.affixBlocked }}</td></tr>
           </tbody></table>
       </div>
-      <p v-else-if="!error" class="trial-hint">用同一只魔兽比较出招、承伤与余血。试修不消耗补给。</p>
+      <p v-else-if="!error && !expired" class="trial-hint">用同一只魔兽比较出招、承伤与余血。试修不消耗补给。</p>
     </div>
   </section>
 </template>

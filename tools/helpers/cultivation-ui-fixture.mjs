@@ -7,7 +7,7 @@ const components = moduleUrl('export default { inheritAttrs: false, render: () =
 const itemHint = new URL('../../src/components/cultivation/itemHint.ts', import.meta.url).href
 export async function moduleFrom(file, aliases = {}) {
   const paths = new URL('../../src/components/cultivation/pathDetails.ts', import.meta.url).href
-  const imports = { './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
+  const imports = { './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
     '@/components/cultivation/materialDescription': new URL('../../src/components/cultivation/materialDescription.ts', import.meta.url).href,
     './inventoryPill': new URL('../../src/components/cultivation/inventoryPill.ts', import.meta.url).href,
     './quantity': new URL('../../src/components/cultivation/quantity.ts', import.meta.url).href,
