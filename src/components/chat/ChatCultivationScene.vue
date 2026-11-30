@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImageCss } from '@/utils/cultivationImages'
 import { computed } from 'vue'
 import type { ChatCultivationStatus } from '@/api/v3-chat-game-status'
 import CultivationAvatar from '@/components/cultivation/CultivationAvatar.vue'
@@ -16,7 +17,7 @@ const portrait = computed(() => species.value && '/images/pets/' + species.value
 </script>
 
 <template>
-  <div class="scene" :style="{ backgroundImage: 'url(/images/cultivation/' + backdrop + '.webp)' }">
+  <div class="scene" :style="{ backgroundImage: cultivationImageCss(backdrop + '.webp') }">
     <div class="identity">
       <small>灵宠修仙</small>
       <strong>{{ card.stageName }}</strong>

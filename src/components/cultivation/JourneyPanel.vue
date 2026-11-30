@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, ref, watch } from 'vue'
 import AbodeGardenPlot from './AbodeGardenPlot.vue'
 import JourneyPage from './JourneyPage.vue'
@@ -103,13 +104,13 @@ function planRoute(id: string) {
 <template>
   <details v-if="garden" id="cultivation-garden" class="cult-panel garden-panel" open><summary>洞府灵圃与染坊</summary>
     <div class="garden-hero">
-      <img class="garden-hero-art" src="/images/cultivation/garden-bed.webp" alt="" width="1056" height="480">
+      <img class="garden-hero-art" src="https://file.fishpi.cn/yui/files/2026/11/30/275069.webp" alt="" width="1056" height="480">
       <div class="garden-hero-copy">
         <p>已掌握 <strong>{{ dyesCollected }} / {{ guide.seeds.length }}</strong> 种染方 · 每株培育 {{ guide.growHours }} 小时</p>
         <div class="garden-dye-strip" role="group" aria-label="九境染方图谱">
           <button v-for="s in guide.seeds" :key="s.region" type="button" class="garden-seed-chip"
             :aria-pressed="gardenSeed?.region === s.region" @click="gardenRegion = s.region">
-            <img v-if="s.region >= 0 && s.region < 9" :src="'/images/cultivation/' + (owned.has(s.dye) ? 'flower-' : 'seed-') + s.region + '.webp'" width="28" height="28" loading="lazy" alt="">
+            <img v-if="s.region >= 0 && s.region < 9" :src="cultivationImage((owned.has(s.dye) ? 'flower-' : 'seed-') + s.region + '.webp')" width="28" height="28" loading="lazy" alt="">
             <i v-if="s.swatch" class="swatch-dot" :style="{ backgroundColor: s.swatch }" aria-hidden="true"></i>
             <span>{{ mapName(s.region) }}</span>
           </button>
@@ -122,7 +123,7 @@ function planRoute(id: string) {
       <label class="station-field">地图染方<select :value="gardenSeed.region" @change="gardenRegion = Number(($event.target as HTMLSelectElement).value)">
         <option v-for="s in guide.seeds" :key="s.region" :value="s.region">{{ mapName(s.region) }} · {{ dyeName(s.dye) }}{{ owned.has(s.dye) ? '（已掌握）' : '' }}</option>
       </select></label>
-      <div class="garden-entry"><img v-if="gardenSeed.region !== journal.plot?.region && gardenSeed.region >= 0 && gardenSeed.region < 9" :src="'/images/cultivation/' + (owned.has(gardenSeed.dye) ? 'flower-' : 'seed-') + gardenSeed.region + '.webp'"
+      <div class="garden-entry"><img v-if="gardenSeed.region !== journal.plot?.region && gardenSeed.region >= 0 && gardenSeed.region < 9" :src="cultivationImage((owned.has(gardenSeed.dye) ? 'flower-' : 'seed-') + gardenSeed.region + '.webp')"
         width="72" height="72" loading="lazy" alt="">
         <div><strong>{{ gardenSeed.name }}</strong>
           <small><span class="cult-look"><i v-if="gardenSeed.swatch" aria-hidden="true" :style="{ backgroundColor: gardenSeed.swatch }"></i>{{ dyeName(gardenSeed.dye) }}</span> · 基础道袍与时装可用</small>

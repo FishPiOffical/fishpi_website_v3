@@ -1,3 +1,4 @@
+import { cultivationImage } from '@/utils/cultivationImages'
 import type { CultivationJourneyPage } from '@/api/v3-cultivation'
 import { petSpeciesChoices } from '@/components/pets/species'
 import { formatDateTime } from '@/utils/time'
@@ -7,7 +8,7 @@ export const journeyPageRoutes = ['foot', 'pet', 'cart'] as const
 
 export function journeyPageArt(region: number, route: string) {
   if (Number.isInteger(region) && region >= 0 && region < 9 && journeyPageRoutes.some(id => id === route)) {
-    return '/images/cultivation/page-' + region + '-' + route + '.webp'
+    return cultivationImage('page-' + region + '-' + route + '.webp')
   }
 }
 

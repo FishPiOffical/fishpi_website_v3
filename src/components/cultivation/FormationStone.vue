@@ -12,7 +12,7 @@ const gold = 'url(#' + id + '-gold)'
 
 <template>
   <span class="formation-stone" :class="{ 'stone-seated': seated }" :data-level="tier" aria-hidden="true">
-    <img src="/images/cultivation/spirit-array.webp" width="400" height="320" alt="">
+    <img src="https://file.fishpi.cn/yui/files/2026/11/30/275241.webp" width="400" height="320" alt="">
     <svg v-if="tier" class="stone-inlay" viewBox="0 0 400 320" :preserveAspectRatio="seated ? 'none' : 'xMidYMid meet'" focusable="false">
       <defs>
         <radialGradient :id="id + '-jade'" cx="34%" cy="23%" r="80%">

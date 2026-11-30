@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, ref, watch } from 'vue'
 import { readCultivationPathSpar, type CultivationCatalog, type CultivationDiscipline, type CultivationInput,
   type CultivationOath, type CultivationSparScenario, type CultivationState } from '@/api/v3-cultivation'
@@ -91,7 +92,7 @@ function gather() {
         </details>
       </template>
     </div>
-    <div class="path-trial"><header class="opponent"><img v-if="map" :src="'/images/cultivation/monster-' + map.id + '-' + (scenario === 'normal' ? 'normal' : 'elite') + '.webp'" alt="" width="64" height="52"><h3>试剑台 · 路线对练</h3></header>
+    <div class="path-trial"><header class="opponent"><img v-if="map" :src="cultivationImage('monster-' + map.id + '-' + (scenario === 'normal' ? 'normal' : 'elite') + '.webp')" alt="" width="64" height="52"><h3>试剑台 · 路线对练</h3></header>
       <form @submit.prevent="preview">
         <label>地图<select v-model="region"><option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
         <label>对手<select v-model="scenario"><option value="normal">{{ map?.ordinaryName }}</option><option value="full">满血{{ map?.eliteName }}</option><option value="wounded">残血{{ map?.eliteName }} · 25%</option></select></label>

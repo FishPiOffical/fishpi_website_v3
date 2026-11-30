@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationMirrorEvent, CultivationState } from '@/api/v3-cultivation'
 
@@ -62,7 +63,7 @@ function designate() {
       <fieldset class="mirror-map" :disabled="!!pending || locked">
         <legend class="mirror-sr">选择{{ area.name }}的奇遇</legend>
         <div class="mirror-canvas">
-          <img v-if="area.id >= 0 && area.id < 9" class="mirror-landscape" :src="'/images/cultivation/map-' + area.id + '.webp'" alt="" width="640" height="640">
+          <img v-if="area.id >= 0 && area.id < 9" class="mirror-landscape" :src="cultivationImage('map-' + area.id + '.webp')" alt="" width="640" height="640">
           <label v-for="(name, key) in omens" :key="key" class="mirror-pin" :data-omen="key">
             <input type="radio" name="artifact-omen" :value="key" :checked="key === omen" @change="picked = key">
             <span>{{ name }}</span>

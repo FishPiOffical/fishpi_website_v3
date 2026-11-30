@@ -57,8 +57,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       </svg>
     </div>
     <span v-if="rising" class="kiln-mouth"></span>
-    <img class="vessel" src="/images/cultivation/furnace.webp" alt="" width="560" height="560" decoding="async">
-    <img v-if="rising" class="lid" src="/images/cultivation/furnace.webp" alt="" width="560" height="560">
+    <img class="vessel" src="https://file.fishpi.cn/yui/files/2026/11/30/275068.webp" alt="" width="560" height="560" decoding="async">
+    <img v-if="rising" class="lid" src="https://file.fishpi.cn/yui/files/2026/11/30/275068.webp" alt="" width="560" height="560">
     <span class="vent-light"></span>
     <span v-if="rising" class="rising-pill"><PillIcon :pill="rising.pill" :grade="rising.grade" /></span>
   </div>

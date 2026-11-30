@@ -15,9 +15,9 @@ const packetTypes: { value: PacketType; label: string }[] = [
   { value: 'rockPaperScissors', label: '猜拳' },
 ]
 const hands = [
-  { value: 0, label: '石头', image: '/images/redpacket/gesture/rock.png' },
-  { value: 1, label: '剪刀', image: '/images/redpacket/gesture/scissors.png' },
-  { value: 2, label: '布', image: '/images/redpacket/gesture/paper.png' },
+  { value: 0, label: '石头', image: 'https://file.fishpi.cn/yui/files/2026/11/30/275245.png' },
+  { value: 1, label: '剪刀', image: 'https://file.fishpi.cn/yui/files/2026/11/30/275246.png' },
+  { value: 2, label: '布', image: 'https://file.fishpi.cn/yui/files/2026/11/30/275244.png' },
 ]
 const hasShareCount = computed(() => type.value !== 'specify' && type.value !== 'rockPaperScissors')
 const totalPoints = computed(() => {

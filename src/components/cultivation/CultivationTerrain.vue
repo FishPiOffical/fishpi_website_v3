@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
 import type { AvatarDirection } from './qAvatar'
@@ -115,7 +116,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
 
 <template>
   <div class="terrain">
-    <img class="terrain-ground" :src="'/images/cultivation/map-' + region.id + '.webp'" width="640" height="640" alt="">
+    <img class="terrain-ground" :src="cultivationImage('map-' + region.id + '.webp')" width="640" height="640" alt="">
     <div class="cult-map" :class="{ 'inspect-mode': inspect }" :style="{ gridTemplateColumns: 'repeat(' + region.width + ', minmax(0, 1fr))', gridTemplateRows: 'repeat(' + region.height + ', minmax(0, 1fr))' }" role="group" :aria-label="region.name + '地图'">
       <button v-for="tile in tiles" :key="tile.x + '-' + tile.y" type="button"
         :class="{ current: tile.here, occupied: tile.monster, visited: tile.visitors.length }"
@@ -125,7 +126,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
         :aria-disabled="tile.monster && (inspect ? !tile.others.length : locked || tile.here) ? true : undefined"
         :disabled="!tile.monster && (inspect ? !tile.others.length : locked || tile.here)" @click="choose(tile)">
         <img v-if="tile.monster" class="terrain-marker"
-          :src="'/images/cultivation/monster-' + region.id + '-' + tile.monster.target + '.webp'" width="52" height="52" alt="">
+          :src="cultivationImage('monster-' + region.id + '-' + tile.monster.target + '.webp')" width="52" height="52" alt="">
         <span v-if="tile.visitors.length" class="visitors" :class="{ pair: tile.visitors.length > 1 }" aria-hidden="true">
           <CultivationLook v-for="(p, i) in tile.visitors" :key="i" marker
             :catalog="catalog" :paper-doll="p.paperDoll" :relic="p.relic" :outfit="p.outfit" :dye="p.dye" />

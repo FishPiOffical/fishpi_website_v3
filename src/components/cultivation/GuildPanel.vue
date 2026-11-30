@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
@@ -26,7 +27,7 @@ const recipeHeading = ref<HTMLElement>()
 const collectionHeading = ref<HTMLElement>()
 const selectedRealm = ref<number>()
 const realm = computed(() => realms.value.find(r => r.id === selectedRealm.value) ?? realms.value.at(-1))
-const themeArt = (id: number) => Number.isInteger(id) && id >= 0 && id < 3 ? '/images/cultivation/guild-' + id + '.webp' : undefined
+const themeArt = (id: number) => Number.isInteger(id) && id >= 0 && id < 3 ? cultivationImage('guild-' + id + '.webp') : undefined
 const realmName = (id: number) => props.catalog.realms.find(r => r.id === id)?.name ?? '境阶 ' + id
 const createRealm = computed(() => props.catalog.world.guildCreateRealm ?? 2)
 const canCreate = computed(() => props.player.realm >= createRealm.value)
@@ -166,7 +167,7 @@ function leave() {
 <template>
   <div class="guild-workspace">
     <header class="guild-banner">
-      <img :src="themeArt(homeTheme?.id ?? -1) ?? '/images/cultivation/furnace.webp'" alt="" width="96" height="96">
+      <img :src="themeArt(homeTheme?.id ?? -1) ?? 'https://file.fishpi.cn/yui/files/2026/11/30/275068.webp'" alt="" width="96" height="96">
       <div class="guild-identity">
         <small>我的宗门</small>
         <h2>{{ guild?.name ?? '尚未加入宗门' }}</h2>

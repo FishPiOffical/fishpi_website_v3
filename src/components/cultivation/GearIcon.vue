@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImageCss } from '@/utils/cultivationImages'
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationGearItem } from '@/api/v3-cultivation'
 import { dyeColor, gearArt } from './itemArt'
@@ -9,7 +10,7 @@ const quality = computed(() => [0, 1, 2, 3, 4].includes(props.grade ?? -1) ? pro
 const frameUrl = computed(() => {
   if (quality.value === undefined) return undefined
   const frameGrade = quality.value === 4 ? 3 : quality.value
-  return `url('/images/cultivation/grade-${frameGrade}.webp')`
+  return cultivationImageCss(`grade-${frameGrade}.webp`)
 })
 </script>
 <template>

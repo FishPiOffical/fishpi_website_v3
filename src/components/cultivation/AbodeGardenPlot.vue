@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 import PetIcon from '@/components/pets/PetIcon.vue'
@@ -11,7 +12,7 @@ const seed = computed(() => props.catalog.journey.seeds.find(s => s.region === p
 const ripe = computed(() => !!plot.value && props.player.serverNow >= plot.value.readyAt)
 const name = computed(() => plot.value ? seed.value?.name ?? '未识别的染植' : '尚未种植')
 const art = computed(() => seed.value && seed.value.region >= 0 && seed.value.region < 9
-  ? '/images/cultivation/' + (ripe.value ? 'flower-' : 'seed-') + seed.value.region + '.webp' : undefined)
+  ? cultivationImage((ripe.value ? 'flower-' : 'seed-') + seed.value.region + '.webp') : undefined)
 const detail = computed(() => {
   if (!plot.value) return '采到的染种可以种进这块灵圃。每次培育一株。'
   const dye = seed.value && (props.catalog.gear.items.find(i => i.id === seed.value?.dye)?.name ?? seed.value.dye)

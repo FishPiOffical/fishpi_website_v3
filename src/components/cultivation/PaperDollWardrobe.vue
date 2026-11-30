@@ -228,7 +228,7 @@ function reset() {
 .fitting { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: stretch; gap: clamp(1rem, 4vw, 3rem); padding-block: .4rem 1.45rem; border-block-end: 1px solid var(--fp-border); }
 .mirror { position: relative; align-self: start; margin: 0; display: grid; justify-items: center; align-items: center; padding: 0 0 .85rem; overflow: hidden; color: #294c46; background: #f5f4e9; border: 1px solid #b6c4b9; border-radius: .5rem; }
 .mirror-label { position: absolute; top: .7rem; left: .7rem; z-index: 1; padding: .25rem .55rem; border: 1px solid #b5b9a0; border-radius: .15rem; background: #f9f5e6ed; font-size: .78rem; letter-spacing: .1em; }
-.mirror-stage { display: grid; place-items: end center; width: 100%; aspect-ratio: 1; background: #e4ecdf url('/images/cultivation/wardrobe-pavilion.webp') center / cover; }
+.mirror-stage { display: grid; place-items: end center; width: 100%; aspect-ratio: 1; background: #e4ecdf url('https://file.fishpi.cn/yui/files/2026/11/30/275243.webp') center / cover; }
 .mirror-stage .cult-avatar { margin-bottom: 4%; width: min(88%, 302px); height: auto; aspect-ratio: 1; }
 .mirror-controls { margin-top: .7rem; }
 .mirror-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .25rem; }
@@ -260,7 +260,7 @@ function reset() {
 .face-mirror {
   align-self: start; margin: 0; display: grid; justify-items: center; align-content: center; gap: .6rem;
   padding: 1rem .75rem .65rem; border: 1px solid #b6c4b9; border-radius: .5rem; color: #294c46;
-  background: linear-gradient(#f6f3e594,#f7f3e7d9), #eceee1 url('/images/cultivation/wardrobe-pavilion.webp') center / cover;
+  background: linear-gradient(#f6f3e594,#f7f3e7d9), #eceee1 url('https://file.fishpi.cn/yui/files/2026/11/30/275243.webp') center / cover;
 }
 .face-mirror .cult-avatar {
   width: clamp(8rem, 15vw, 12rem); height: auto; aspect-ratio: 1; overflow: hidden; border-radius: 50%;

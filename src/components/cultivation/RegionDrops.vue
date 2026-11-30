@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, ref } from 'vue'
 import type { CultivationCatalog } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
@@ -26,7 +27,7 @@ const patrolReagents = ['dew', 'grit'] as const
 
     <div v-if="source !== 'encounter' && monsterLoot" :key="regionId + source" class="monster-drops">
       <header class="drop-enemy" tabindex="0" :data-item-name="source === 'normal' ? area.ordinaryName : area.eliteName" :aria-description="monsterDropDescription(catalog, regionId, source)">
-        <img v-if="regionId >= 0 && regionId < 9" :src="'/images/cultivation/monster-' + regionId + '-' + source + '.webp'"
+        <img v-if="regionId >= 0 && regionId < 9" :src="cultivationImage('monster-' + regionId + '-' + source + '.webp')"
           width="54" height="54" loading="lazy" alt="">
         <div><h3>{{ source === 'normal' ? area.ordinaryName : area.eliteName }}</h3>
           <small>{{ source === 'normal' ? '击败后可领取的基础掉落' : '全队奖池 · 按有效伤害分配' }}</small></div>

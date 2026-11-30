@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CultivationArtifact, CultivationDrawGear, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill } from '@/api/v3-cultivation'
 import { gearArt } from './itemArt'
@@ -51,12 +52,12 @@ function draw() {
 const region = ref(props.initialRegion ?? props.player.expedition?.region ?? props.player.world.region)
 const bottle = computed(() => target.value === 'bottle')
 const mirrorRegion = computed(() => state.value?.mirrorPending?.region ?? region.value)
-const landscape = computed(() => gearTarget.value ? '/images/cultivation/wardrobe-pavilion.webp' :
-  bottle.value ? '/images/cultivation/abode-small.webp' : '/images/cultivation/map-' + mirrorRegion.value + '.webp')
+const landscape = computed(() => gearTarget.value ? 'https://file.fishpi.cn/yui/files/2026/11/30/275243.webp' :
+  bottle.value ? 'https://file.fishpi.cn/yui/files/2026/11/30/275018.webp' : cultivationImage('map-' + mirrorRegion.value + '.webp'))
 const sceneLabel = computed(() => gearTarget.value ? (gearTarget.value.kind === 'relic' ? '本命法宝' : '整套时装') : bottle.value ? props.player.realmName + ' · 洞府' :
   (props.catalog.world.regions.find(r => r.id === mirrorRegion.value)?.name ?? '') + ' · 镜境')
 const portrait = computed(() => piece.value ? gearArt(piece.value) :
-  !gearTarget.value && selected.value ? '/images/cultivation/artifact-' + selected.value.id + '.webp' : undefined)
+  !gearTarget.value && selected.value ? cultivationImage('artifact-' + selected.value.id + '.webp') : undefined)
 const risen = ref<CultivationRefinedPill | null>(null)
 // 重新打开丹瓶时，旧回执不会再次触发成丹。
 watch(() => props.converted, pill => { risen.value = bottle.value ? pill ?? null : null })

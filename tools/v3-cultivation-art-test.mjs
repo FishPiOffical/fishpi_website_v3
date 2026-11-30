@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { readFile } from 'node:fs/promises'
 
 // The browser suites deliberately tolerate missing images. Check the shipped art separately.
@@ -18,6 +19,7 @@ for (let region = 0; region < 9; region++) {
 }
 for (const name of names) {
   const file = name + '.webp'
+  assert.match(cultivationImage(file), /^https:\/\/file\.fishpi\.cn\//, file)
   const bytes = await readFile(new URL(file, root))
   assert.equal(bytes.toString('ascii', 0, 4), 'RIFF', file)
   assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', file)
@@ -31,7 +33,7 @@ const source = name => new URL('../src/components/cultivation/' + name, import.m
 const { relicArt } = await import(await moduleFrom(source('itemArt.ts')))
 for (const id of gear) {
   const isRelic = ['wood-seal', 'tide-seal', 'mist-bell'].includes(id)
-  assert.equal(relicArt(id)?.src, isRelic ? '/images/cultivation/gear-' + id + '.webp' : undefined)
+  assert.equal(relicArt(id)?.src, isRelic ? cultivationImage('gear-' + id + '.webp') : undefined)
 }
 assert.equal(relicArt('unknown-relic'), undefined)
 const description = await moduleFrom(source('paperDoll.ts'))

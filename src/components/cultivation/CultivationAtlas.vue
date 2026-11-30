@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 import { petSpeciesChoices } from '@/components/pets/species'
@@ -134,7 +135,7 @@ const dyes = computed<CollectionItem[]>(() => {
     : hasSeed ? '已取得染种，到洞府灵圃种植，成熟后收获染方。'
     : unlock.value + '到当地采集染种，回洞府培育并收获。'
   return [{ key: 'dye', name: props.catalog.gear.items.find(i => i.id === seed.dye)?.name ?? seed.dye,
-    art: hasMapArt.value ? '/images/cultivation/' + (owned || ripe ? 'flower-' : 'seed-') + id + '.webp' : undefined,
+    art: hasMapArt.value ? cultivationImage((owned || ripe ? 'flower-' : 'seed-') + id + '.webp') : undefined,
     collected: owned, status, detail: seed.name + ' · ' + status + '\n' + detail,
     action: garden ? '查看灵圃' : '查看采种地',
     visit: () => garden ? emit('show-garden', id) : emit('show-region', id) }]
@@ -157,7 +158,7 @@ const summary = computed(() => {
 <template>
   <section v-if="!directPage || openPage" ref="atlas" class="cult-panel region-atlas" :aria-label="directPage ? '奇遇画页' : current ? '当前地图收藏' : '九境见闻'" @keydown.esc="escapePage">
     <header class="atlas-header">
-      <img v-if="hasMapArt" class="atlas-medallion" :src="'/images/cultivation/map-' + mapId + '.webp'" alt="" width="48" height="48">
+      <img v-if="hasMapArt" class="atlas-medallion" :src="cultivationImage('map-' + mapId + '.webp')" alt="" width="48" height="48">
       <div class="atlas-heading">
         <small>{{ directPage ? '历练奇遇' : current ? '当前地图收藏' : '九境见闻' }}<template v-if="!current && !directPage && region"> · {{ realm }}{{ realm ? ' · ' : '' }}{{ mapId > player.realm ? '未解锁' : '已解锁' }}</template></small>
         <h2>{{ region?.name ?? '地图资料未知' }}</h2>

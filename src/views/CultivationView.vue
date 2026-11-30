@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { siteDialogCountKey } from '@/composables/useDialog'
@@ -562,7 +563,7 @@ onBeforeUnmount(() => {
       <div class="abode-home">
         <section class="abode-board" aria-label="人物修行状态">
           <div class="abode-scene">
-            <img class="abode-painting" src="/images/cultivation/abode.webp" srcset="/images/cultivation/abode-small.webp 760w, /images/cultivation/abode.webp 1600w"
+            <img class="abode-painting" src="https://file.fishpi.cn/yui/files/2026/11/30/275022.webp" srcset="https://file.fishpi.cn/yui/files/2026/11/30/275018.webp 760w, https://file.fishpi.cn/yui/files/2026/11/30/275022.webp 1600w"
               sizes="(max-width: 1152px) 100vw, 1152px" width="1600" height="640" fetchpriority="high" alt="">
             <div class="abode-scene-copy">
               <div class="abode-realm">
@@ -586,7 +587,7 @@ onBeforeUnmount(() => {
             </div>
             <FormationPanel compact :catalog="game.catalog" :player="game.state" :locked="locked" @open="openHomeTool('聚灵阵')" />
             <div class="abode-object abode-kiln">
-              <img src="/images/cultivation/furnace.webp" alt="" width="560" height="560">
+              <img src="https://file.fishpi.cn/yui/files/2026/11/30/275068.webp" alt="" width="560" height="560">
               <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="丹炉炼丹" @click="tab = '丹房'">
                 <span>炼丹</span>
               </button>
@@ -626,7 +627,7 @@ onBeforeUnmount(() => {
         <nav class="cult-nav" aria-label="修仙玩法">
           <button v-for="place in destinations" :key="place.name" type="button" aria-haspopup="dialog" :aria-current="workspace === place.name ? 'page' : undefined"
             :title="place.hint" :class="{ 'scenic-door': 'scene' in place }" @click="place.name === '炼器坊' ? enterWorkshop({ area: 'forge' }) : tab = place.name">
-            <span class="abode-door-art"><img :src="'/images/cultivation/' + place.art + '.webp'" alt="" width="96" height="80"></span>
+            <span class="abode-door-art"><img :src="cultivationImage(place.art + '.webp')" alt="" width="96" height="80"></span>
             <span>{{ place.name }}</span>
             <i v-if="(place.name === '大地图' && boss?.hp && boss.hp > 0) || (place.name === '山海驿站' && game.state.journey?.incoming?.length)" class="cult-alert-dot" aria-hidden="true"></i>
           </button>

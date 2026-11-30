@@ -1,3 +1,4 @@
+import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { JSDOM } from 'jsdom'
@@ -205,12 +206,12 @@ try {
   const art = () => document.querySelector('.folio-art')
   const openFolio = async path => {
     const id = atlasPlayer.value.world.region
-    const url = '/images/cultivation/encounter-' + id + '-' + path
-    assert.equal(tile(path).querySelector('img')?.getAttribute('src'), url + '-thumb.webp')
+    const artName = 'encounter-' + id + '-' + path
+    assert.equal(tile(path).querySelector('img')?.getAttribute('src'), cultivationImage(artName + '-thumb.webp'))
     assert.equal(art(), null, '浏览收藏时按需加载大图')
     tile(path).click()
     await nextTick()
-    assert.equal(art()?.getAttribute('src'), url + '.webp', '收录的奇遇打开本图本路线的大图')
+    assert.equal(art()?.getAttribute('src'), cultivationImage(artName + '.webp'), '收录的奇遇打开本图本路线的大图')
     return folio().textContent
   }
   const closeFolio = async () => {
@@ -319,12 +320,12 @@ try {
   assert.match(cartDetail, /已收录|重游/)
   assert.match(cartDetail, /画页/)
   assert.equal(document.querySelector('[role=tooltip] img'), null, '悬停只补充路线条件，画面留在所选路线')
-  assert.match(preview().getAttribute('src'), /page-8-foot\.webp$/)
+  assert.equal(preview().getAttribute('src'), cultivationImage('page-8-foot.webp'))
   assert.doesNotMatch(plan.textContent, /路线说明-cart/, '详细路线说明只在提示中显示')
   route('cart').click()
   await nextTick()
   assert.equal(route('cart').checked, true)
-  assert.match(preview().getAttribute('src'), /page-8-cart\.webp$/)
+  assert.equal(preview().getAttribute('src'), cultivationImage('page-8-cart.webp'))
   assert.match(preview().alt, /地图8.*cart路线/)
   atlasPlayer.value.world.fusion.pet = false
   await nextTick()
@@ -332,7 +333,7 @@ try {
   route('pet').click()
   await nextTick()
   assert.equal(route('pet').checked, true)
-  assert.match(preview().getAttribute('src'), /page-8-pet\.webp$/)
+  assert.equal(preview().getAttribute('src'), cultivationImage('page-8-pet.webp'))
   assert.equal(plan.querySelector('button[type=submit]').disabled, true, '可预览未解锁路线但不能据此出发')
   const destination = plan.querySelector('select[name=region]')
   const selectRegion = async value => {
@@ -341,7 +342,7 @@ try {
     await nextTick()
   }
   await selectRegion(0)
-  assert.match(preview().getAttribute('src'), /page-0-pet\.webp$/, '换目的地时保留选择，换为当地画页')
+  assert.equal(preview().getAttribute('src'), cultivationImage('page-0-pet.webp'), '换目的地时保留选择，换为当地画页')
   atlasCatalog.journey.routes.push({ id: 'future', name: '新路线', description: '' })
   await nextTick()
   route('future').click()

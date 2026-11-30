@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import { encounterPageArt, firstEncounterForReport, type EncounterPath } from '@/components/cultivation/encounterPages'
@@ -256,7 +257,7 @@ function enterRegion() {
         :class="{ active: destination === r.id, current: world.region === r.id, locked: r.id > player.realm }"
         :aria-pressed="destination === r.id" @click="destination = r.id">
         <span class="realm-node-thumb">
-          <img v-if="r.id >= 0 && r.id < 9" :src="'/images/cultivation/map-' + r.id + '.webp'" width="44" height="44" loading="lazy" alt="">
+          <img v-if="r.id >= 0 && r.id < 9" :src="cultivationImage('map-' + r.id + '.webp')" width="44" height="44" loading="lazy" alt="">
         </span>
         <span class="realm-node-copy">
           <strong>{{ r.name }}</strong>
@@ -282,7 +283,7 @@ function enterRegion() {
           <p v-if="inspecting" class="map-hint">{{ world.nearby.length ? '点有道友的地块查看装扮。' : '附近暂时没有其他道友。' }}</p>
         </template>
         <div v-else-if="previewRegion" class="map-preview">
-          <img :src="'/images/cultivation/map-' + destination + '.webp'" width="512" height="512" alt="">
+          <img :src="cultivationImage('map-' + destination + '.webp')" width="512" height="512" alt="">
           <strong>{{ previewRegion.name }} · 区域预览</strong>
         </div>
       </div>
@@ -290,7 +291,7 @@ function enterRegion() {
         <div v-if="(section === 'terrain' && !inspectingTile) || (section === 'boss' && mapBoss)" class="map-bestiary">
           <div class="boss-profile">
             <span v-if="bossName" class="boss-art" role="img" tabindex="0" :aria-label="bossName" :data-item-name="bossName" :aria-description="bossDetail">
-              <img :src="'/images/cultivation/monster-' + destination + '-elite.webp'" width="90" height="90" alt="">
+              <img :src="cultivationImage('monster-' + destination + '-elite.webp')" width="90" height="90" alt="">
             </span>
             <div>
               <small>{{ onMap ? '区域首领' : '首领图鉴' }}</small>
@@ -309,7 +310,7 @@ function enterRegion() {
         <template v-if="section === 'terrain'">
           <div v-if="previewRegion && !inspectingTile" class="map-encounters">
             <div class="quarry-profile" tabindex="0" :data-item-name="previewRegion.ordinaryName" :aria-description="ordinaryDetail">
-              <img :src="'/images/cultivation/monster-' + destination + '-normal.webp'" width="58" height="58" alt="">
+              <img :src="cultivationImage('monster-' + destination + '-normal.webp')" width="58" height="58" alt="">
               <div><small>历练途中随机遇到</small><strong>{{ previewRegion.ordinaryName }}</strong></div>
             </div>
             <button type="button" @click="openRoute">{{ huntingHere ? '当前路线' : '选择路线' }}</button>
@@ -359,7 +360,7 @@ function enterRegion() {
           <RegionDrops :catalog="catalog" :region-id="destination" />
           <div v-if="previewSeed" class="seed-gather">
             <div class="seed-info" tabindex="0" :data-item-name="previewSeed.name" :aria-description="(previewRegion ? '在' + previewRegion.name : '到产地') + '采种，回洞府灵圃培育 ' + catalog.journey.growHours + ' 小时可收取染方。'">
-              <img v-if="destination >= 0 && destination < 9" :src="'/images/cultivation/seed-' + destination + '.webp'" width="36" height="36" loading="lazy" alt="">
+              <img v-if="destination >= 0 && destination < 9" :src="cultivationImage('seed-' + destination + '.webp')" width="36" height="36" loading="lazy" alt="">
               <div><strong>{{ previewSeed.name }}</strong><small>染方 · {{ itemName(previewSeed.dye) || previewSeed.dye }}</small></div>
             </div>
             <template v-if="destination === world.region">

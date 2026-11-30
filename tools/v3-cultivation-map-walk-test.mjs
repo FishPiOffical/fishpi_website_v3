@@ -1,3 +1,4 @@
+import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
@@ -145,11 +146,11 @@ try {
   world.value = { ...world.value, nearby, monsters: [{ x: 2, y: 2, name: '碧鬃狼王', target: 'elite', hp: 48, maxHp: 480 },
     { x: 4, y: 4, name: '竹影狼', target: 'normal', hp: 10, maxHp: 10 }] }
   await nextTick()
-  const painted = (x,y) => tile(x,y).querySelectorAll('[data-avatar], img[src*="outfit-"]')
+  const painted = (x,y) => tile(x,y).querySelectorAll('[data-avatar], .outfit-image')
   assert.equal(painted(1,1).length, 2, '普通格最多画两位，人数仍包含其余道友')
   assert.equal(painted(2,2).length, 1, '自己与魔兽同格时仍给一位道友留出位置')
-  assert.ok(tile(2,2).querySelector('img[src*="monster-"]'))
-  assert.equal(tile(4,4).querySelector('img[src*="monster-"]'), null, '旧响应中的普通怪也不会作为固定目标')
+  assert.ok(tile(2,2).querySelector('img.terrain-marker'))
+  assert.equal(tile(4,4).querySelector('img.terrain-marker'), null, '旧响应中的普通怪也不会作为固定目标')
   assert.match(tile(1,1).textContent, /4\s*人/)
   assert.match(tile(2,2).textContent, /3\s*人/)
   assert.match(tile(0,1).textContent, /2\s*人/)
@@ -159,7 +160,7 @@ try {
   assert.equal(drawn.dataset.dye, '#5577aa', '同格道友只采用各自公开的面容与染方')
   assert.equal(tile(1,1).querySelector('[data-avatar]').dataset.relic, 'mist-bell')
   assert.ok(tile(1,1).querySelector('img[data-relic=tide-seal]'), '固定立绘同时绘制本命法宝')
-  assert.ok(tile(1,1).querySelector('img[src$="outfit-fisher.webp"]'), '旧整套时装也有地图立绘')
+  assert.ok(tile(1,1).querySelector('img[src="' + cultivationImage('outfit-fisher.webp') + '"]'), '旧整套时装也有地图立绘')
   assert.equal(painted(0,1).length, 0, '未知服装不借用其他人的画稿')
   assert.match(tile(0,1).getAttribute('aria-label'), /青禾/)
 
@@ -482,8 +483,9 @@ try {
   await nextTick()
   modeButton('战报').click(); await nextTick()
   const log = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('历练见闻'))
-  const materials = within => [...within.querySelectorAll('.material-icon')].map(img => img.getAttribute('src').split('/').pop())
-  assert.deepEqual(materials(log), ['beast-0.webp', 'marrow.webp', 'catalyst-0.webp', 'stones.webp'], '按战报产地取正数物品的图')
+  const materials = within => [...within.querySelectorAll('.material-icon')].map(img => img.getAttribute('src'))
+  const materialImages = names => names.map(name => cultivationImage('materials/' + name))
+  assert.deepEqual(materials(log), materialImages(['beast-0.webp', 'marrow.webp', 'catalyst-0.webp', 'stones.webp']), '按战报产地取正数物品的图')
   assert.match(log.textContent, /竹影狼髓\s*×\s*1/)
   assert.match(document.body.textContent, /金甲丹抵挡 6 点反击伤害/)
   assert.match(log.textContent, /青狼牙\s*×\s*4/)
@@ -516,7 +518,7 @@ try {
   const lootHistory = [...document.querySelectorAll('details')].find(el => el.querySelector('summary')?.textContent.includes('近期历练收获'))
   assert.match(lootHistory.textContent, /阿团 · 家园经验 \+1，知识经验 \+1。/)
 
-  assert.deepEqual(materials(lootHistory), ['herb-0.webp'])
+  assert.deepEqual(materials(lootHistory), materialImages(['herb-0.webp']))
   assert.match(lootHistory.textContent, /青节竹髓\s*×\s*4/, '采芝丹的额外收益已含在服务端总数中')
   assert.match(lootHistory.querySelector('[data-item-name="青节竹髓"]').getAttribute('aria-description'), /其中 2 份由采芝丹/)
   const beforeReading = writes.length
@@ -574,7 +576,7 @@ try {
   assert.equal(modeButton('普通魔兽').getAttribute('aria-pressed'), 'true')
   const lootList = (root = document) => root.querySelector('[role="list"][aria-label="物品"]')
   assert.equal(lootList().closest('details:not([open])'), null, '进入物产就能看到普通魔兽的掉落')
-  assert.deepEqual(materials(lootList()), ['beast-0.webp', 'marrow.webp', 'catalyst-0.webp', 'stones.webp'])
+  assert.deepEqual(materials(lootList()), materialImages(['beast-0.webp', 'marrow.webp', 'catalyst-0.webp', 'stones.webp']))
   assert.match(lootList().textContent, /竹影狼髓\s*×\s*1/)
   assert.match(document.querySelector('[data-item-name="溪石砂"]').getAttribute('aria-description'), /青竹谷.*4 个有效巡猎小时/)
   assert.match(lootList().textContent, /青狼牙\s*×\s*4/)
@@ -584,7 +586,7 @@ try {
 
   modeButton('区域首领').click(); await nextTick()
   assert.match(document.body.textContent, /全队|公共/)
-  assert.deepEqual(materials(lootList()), ['herb-0.webp', 'beast-0.webp', 'catalyst-0.webp', 'stones.webp', 'food.webp'])
+  assert.deepEqual(materials(lootList()), materialImages(['herb-0.webp', 'beast-0.webp', 'catalyst-0.webp', 'stones.webp', 'food.webp']))
   assert.match(lootList().textContent, /普通药引\s*×\s*3/, '基础奖池和额外药引分别展示')
   assert.match(lootList().querySelector('[data-item-name="普通药引"]').getAttribute('aria-description'), /全队奖池[\s\S]*下品/)
   const odds = [...document.querySelectorAll('details')].find(el => el.textContent.includes('无额外药引'))
@@ -603,13 +605,13 @@ try {
   }
   const ore = eventDetails('发现灵石矿脉')
   ore.open = true
-  assert.deepEqual(materials(lootList(ore)), ['herb-0.webp', 'stones.webp'])
+  assert.deepEqual(materials(lootList(ore)), materialImages(['herb-0.webp', 'stones.webp']))
   assert.match(lootList(ore).textContent, /灵石\s*×\s*200/)
   await choose(1)
   assert.equal(modeButton('奇遇').getAttribute('aria-pressed'), 'true', '换图继续看同一来源')
   assert.ok([...document.querySelectorAll('h2, h3')].some(heading => heading.textContent.includes('云栖山物产')))
   const cloudOre = lootList(eventDetails('发现灵石矿脉'))
-  assert.deepEqual(materials(cloudOre), ['herb-1.webp', 'stones.webp'])
+  assert.deepEqual(materials(cloudOre), materialImages(['herb-1.webp', 'stones.webp']))
   assert.match(cloudOre.textContent, /卧云芝\s*×\s*2/)
   assert.match(cloudOre.querySelector('[data-item-name="卧云芝"]').getAttribute('aria-description'), /云栖山.*发现灵石矿脉.*35%/)
   assert.match(cloudOre.textContent, /灵石\s*×\s*400/, '同一次矿脉按所查看地图的灵石基数计算')

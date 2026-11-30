@@ -25,7 +25,7 @@ const identity=()=>JSON.stringify([getAuthContextVersion(),!!auth.accessToken,au
 async function claim(){const d=store.detail;if(!d||d.legacy||!canClaim.value||store.busy||store.pending||confirming.value)return;localError.value='';if(d.type==='rockPaperScissors'&&!(typeof gesture.value==='number'&&Number.isInteger(gesture.value)&&gesture.value>=0&&gesture.value<=2)){localError.value='请先明确选择出拳';return}cancel();const controller=new AbortController();abort=controller;const reader=identity(),choice=gesture.value;confirming.value=true
  if(!controller.signal.aborted&&reader===identity()&&store.detail===d){const input:ClaimInput={};if(packetRisk(d.type))input.riskAccepted=true;if(d.type==='rockPaperScissors')input.gesture=choice as number;await store.claim(d.id,d.type,input)}if(abort===controller){abort=null;confirming.value=false}}
 watch(()=>store.detail,()=>{cancel();gesture.value='';localError.value=''});watch(identity,cancel,{flush:'sync'});onBeforeUnmount(cancel)
-const hands=[{value:0,label:'石头',image:'/images/redpacket/gesture/rock.png'},{value:1,label:'剪刀',image:'/images/redpacket/gesture/scissors.png'},{value:2,label:'布',image:'/images/redpacket/gesture/paper.png'}] as const
+const hands=[{value:0,label:'石头',image:'https://file.fishpi.cn/yui/files/2026/11/30/275245.png'},{value:1,label:'剪刀',image:'https://file.fishpi.cn/yui/files/2026/11/30/275246.png'},{value:2,label:'布',image:'https://file.fishpi.cn/yui/files/2026/11/30/275244.png'}] as const
 const hand=(g:number)=>hands[g]?.label||'未知'
 const detail=computed(()=>store.detail)
 const preferences = useChatPreferencesStore()

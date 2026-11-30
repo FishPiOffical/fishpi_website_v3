@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
 import { formatDate, formatDateTime, timeISO } from '@/utils/time'
@@ -30,7 +31,7 @@ const entries = computed(() => {
   <div class="cult-journal" :class="{ 'journal-records': records }">
     <div class="journal-spread">
       <section v-if="!records" class="journal-realm" aria-label="当前境界">
-        <img v-if="realm && realm.id >= 0 && realm.id < 9" :src="'/images/cultivation/map-' + realm.id + '.webp'" width="480" height="240" alt="">
+        <img v-if="realm && realm.id >= 0 && realm.id < 9" :src="cultivationImage('map-' + realm.id + '.webp')" width="480" height="240" alt="">
         <div class="realm-caption"><span>当前境界</span>
           <button id="journal-link-九境历程" type="button" @click="$emit('open', '九境历程')">九境历程</button>
         </div>

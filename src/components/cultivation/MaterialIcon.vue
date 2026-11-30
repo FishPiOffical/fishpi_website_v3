@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed } from 'vue'
 
 const props = defineProps<{
@@ -19,7 +20,7 @@ const image = computed(() => {
 })
 </script>
 <template>
-  <img v-if="image" class="material-icon" :src="'/images/cultivation/materials/' + image + '.webp'"
+  <img v-if="image" class="material-icon" :src="cultivationImage('materials/' + image + '.webp')"
     width="40" height="40" loading="lazy" decoding="async" alt="">
 </template>
 <style scoped>

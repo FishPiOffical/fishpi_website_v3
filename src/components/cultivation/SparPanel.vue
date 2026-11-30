@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { readCultivationSpar, type CultivationCatalog, type CultivationMark, type CultivationState } from '@/api/v3-cultivation'
 import GearIcon from './GearIcon.vue'
@@ -78,7 +79,7 @@ function compare() {
           <label>试用器物<select v-model="item" name="item" v-bind="candidateHint"><option v-if="!option" value="" disabled>请选择试用器物</option><option v-for="i in items" :key="i.id" :value="i.id">{{ i.name }}</option></select></label>
           <small v-if="option?.piece">{{ trialTier }}阶 · {{ worn.has(item) ? '在穿' : '未穿' }}</small></div>
         <div class="contender-vs" aria-hidden="true"><span>对阵</span></div>
-        <div class="contender-card"><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="'/images/cultivation/monster-' + region.id + '-' + target + '.webp'" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
+        <div class="contender-card"><div class="contender-art"><img v-if="region && region.id >= 0 && region.id < 9" :src="cultivationImage('monster-' + region.id + '-' + target + '.webp')" alt="" width="112" height="92" loading="lazy" decoding="async"></div>
           <label>模拟魔兽<select v-model="target" name="target"><option value="normal">{{ mark ? '青竹谷普通魔兽' : '本境普通魔兽' }}</option><option value="elite">{{ mark ? '青竹谷狼王' : '本境区域精英' }}</option></select></label>
           <small v-if="region">{{ target === 'elite' ? region.eliteName : region.ordinaryName }}</small></div>
       </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MaterialIcon from './MaterialIcon.vue'
@@ -129,8 +130,8 @@ watch([() => props.player.autoheal.grade, () => props.player.autoheal.threshold]
 <template>
   <div class="trial-layout">
     <header class="trial-scene">
-      <img class="trial-sky-art" src="/images/cultivation/trial-sky.webp" alt="">
-      <img v-if="realm && realm.id >= 0 && realm.id < 9" class="trial-realm-art" :src="'/images/cultivation/map-' + realm.id + '.webp'" alt="">
+      <img class="trial-sky-art" src="https://file.fishpi.cn/yui/files/2026/11/30/275242.webp" alt="">
+      <img v-if="realm && realm.id >= 0 && realm.id < 9" class="trial-realm-art" :src="cultivationImage('map-' + realm.id + '.webp')" alt="">
       <div class="trial-state">
         <span>{{ player.realmName }}<template v-if="!player.ascended"> → {{ target }}</template></span>
         <h2 id="cultivation-trial" tabindex="-1">{{ status }}</h2>

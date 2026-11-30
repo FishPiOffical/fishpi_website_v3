@@ -364,7 +364,7 @@ function equip(i: CultivationGearItem) {
         <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" />
         <div v-else-if="area !== 'gear'" class="blueprint-art" :class="{ 'forge-hearth': area === 'forge' }" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
           v-bind="gearHint(catalog, player, selected, owned)">
-          <img v-if="area === 'forge'" class="forge-hearth-bg" src="/images/cultivation/forge-hearth.webp" alt="" width="900" height="600">
+          <img v-if="area === 'forge'" class="forge-hearth-bg" src="https://file.fishpi.cn/yui/files/2026/11/30/275067.webp" alt="" width="900" height="600">
           <GearIcon :catalog="catalog" :item="selected" :grade="owned?.grade" />
         </div>
         <div class="chosen-heading">

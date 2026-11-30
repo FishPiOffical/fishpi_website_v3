@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationImage, cultivationImageCss } from '@/utils/cultivationImages'
 import { computed } from 'vue'
 import type { CultivationCatalog, CultivationPaperDoll } from '@/api/v3-cultivation'
 import { dyeColor, outfitArtBase } from './itemArt'
@@ -17,8 +18,8 @@ const shade = computed(() => dyeColor(props.catalog, visibleDye.value))
   <span class="cult-look dress" :class="{ 'dress--large': large, 'dress--marker': marker }">
     <CultivationAvatar v-if="dressed" :look="dressed" :relic="relic" :dye="shade" :size="marker ? 'map' : large ? 'large' : 'small'" />
     <span v-else-if="base" class="dress-art">
-      <img class="outfit-image" :src="base + '.webp'" alt="" width="168" height="224" loading="lazy" decoding="async">
-      <span v-if="shade" class="dress-dye" :style="{ '--dye': shade, '--cloth': 'url(' + base + '-mask.webp)' }"></span>
+      <img class="outfit-image" :src="cultivationImage(base + '.webp')" alt="" width="168" height="224" loading="lazy" decoding="async">
+      <span v-if="shade" class="dress-dye" :style="{ '--dye': shade, '--cloth': cultivationImageCss(base + '-mask.webp') }"></span>
       <CultivationRelic :relic="relic" />
     </span>
     <span v-if="!marker" class="dress-name"><span>{{ dressed ? paperDollDescription(dressed) : name(outfit) || outfit || '素色道袍' }}</span><template v-if="!dressed || dressed.robe"> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(visibleDye) || visibleDye || '原色' }}</span></template></span>

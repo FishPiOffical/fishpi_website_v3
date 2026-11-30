@@ -112,7 +112,7 @@ watch([available, () => !!cultivation.value, () => props.userId, () => route.ful
     :data-variant="cultivation?.ascended ? 'ascended' : cultivation?.realm"
     :aria-label="'查看' + title + (cultivation ? '，' + cultivation.realmName : '')" :aria-expanded="!!position" :aria-controls="position ? panelId : undefined"
     @click="toggle" @keydown.esc.stop="close(true)">
-    <template v-if="cultivation"><img src="/images/cultivation/gear-bamboo-sword.webp" alt="" width="16" height="16">修仙 · {{ cultivation.realmName }}</template>
+    <template v-if="cultivation"><img src="https://file.fishpi.cn/yui/files/2026/11/30/275073.webp" alt="" width="16" height="16">修仙 · {{ cultivation.realmName }}</template>
     <template v-else><PetIcon name="play" />游园</template><PetIcon class="caret" name="chevron" />
   </button>
   <Teleport v-if="position && available" to="body">

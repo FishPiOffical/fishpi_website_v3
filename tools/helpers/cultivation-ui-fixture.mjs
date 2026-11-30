@@ -1,13 +1,19 @@
 import { readFile } from 'node:fs/promises'
+import { registerHooks } from 'node:module'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 
 export const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 const components = moduleUrl('export default { inheritAttrs: false, render: () => null }')
 const itemHint = new URL('../../src/components/cultivation/itemHint.ts', import.meta.url).href
+const cultivationImages = new URL('../../src/utils/cultivationImages.ts', import.meta.url).href
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === '@/utils/cultivationImages') return { url: cultivationImages, shortCircuit: true }
+  return next(specifier, context)
+} })
 export async function moduleFrom(file, aliases = {}) {
   const paths = new URL('../../src/components/cultivation/pathDetails.ts', import.meta.url).href
-  const imports = { './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
+  const imports = { '../../utils/cultivationImages.ts': cultivationImages, './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
     '@/components/cultivation/materialDescription': new URL('../../src/components/cultivation/materialDescription.ts', import.meta.url).href,
     './inventoryPill': new URL('../../src/components/cultivation/inventoryPill.ts', import.meta.url).href,
     './quantity': new URL('../../src/components/cultivation/quantity.ts', import.meta.url).href,

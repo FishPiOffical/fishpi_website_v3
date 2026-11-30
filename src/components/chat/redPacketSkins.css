@@ -1,28 +1,28 @@
 [data-packet-skin="pet-momota"], .fp-dialog:has(.packet-dialog-title[data-packet-skin="pet-momota"]) {
-  --packet-cover-art: url('/images/redpacket/skins/pet-momota-card.webp');
-  --packet-detail-art: url('/images/redpacket/skins/pet-momota-detail.webp');
+  --packet-cover-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275249.webp');
+  --packet-detail-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275250.webp');
   --packet-ink: #49372b; --packet-gold: #714b25; --packet-progress: #9a8055; --packet-close: #f3dbaf;
 }
 [data-packet-skin="pet-hexiaotun"], .fp-dialog:has(.packet-dialog-title[data-packet-skin="pet-hexiaotun"]) {
-  --packet-cover-art: url('/images/redpacket/skins/pet-hexiaotun-card.webp');
-  --packet-detail-art: url('/images/redpacket/skins/pet-hexiaotun-detail.webp');
+  --packet-cover-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275247.webp');
+  --packet-detail-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275248.webp');
   --packet-ink: #284735; --packet-gold: #30583d; --packet-progress: #73977a; --packet-close: #d5e8c0;
 }
 [data-packet-skin="pet-yubingmiao"], .fp-dialog:has(.packet-dialog-title[data-packet-skin="pet-yubingmiao"]) {
-  --packet-cover-art: url('/images/redpacket/skins/pet-yubingmiao-card.webp');
-  --packet-detail-art: url('/images/redpacket/skins/pet-yubingmiao-detail.webp');
+  --packet-cover-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275251.webp');
+  --packet-detail-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275252.webp');
   --packet-ink: #503b59; --packet-gold: #6d4771; --packet-progress: #a882a3; --packet-close: #eddef0;
   --packet-foot-start: 13%; --packet-foot-end: 22%;
 }
 [data-packet-skin="sakura-moon"], .fp-dialog:has(.packet-dialog-title[data-packet-skin="sakura-moon"]) {
-  --packet-cover-art: url('/images/redpacket/skins/sakura-moon-card.webp');
-  --packet-detail-art: url('/images/redpacket/skins/sakura-moon-detail.webp');
+  --packet-cover-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275255.webp');
+  --packet-detail-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275256.webp');
   --packet-ink: #fff0e2; --packet-gold: #f4d4a5; --packet-progress: #97768e; --packet-close: #413a4d;
   --packet-foot-start: 16%; --packet-foot-end: 18%;
 }
 [data-packet-skin="sakura-letter"], .fp-dialog:has(.packet-dialog-title[data-packet-skin="sakura-letter"]) {
-  --packet-cover-art: url('/images/redpacket/skins/sakura-letter-card.svg');
-  --packet-detail-art: url('/images/redpacket/skins/sakura-letter-detail.svg');
+  --packet-cover-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275253.svg');
+  --packet-detail-art: url('https://file.fishpi.cn/yui/files/2026/11/30/275254.svg');
   --packet-ink: #66394b; --packet-gold: #914a60; --packet-progress: #bd7e95; --packet-close: #f4dae1;
 }
 

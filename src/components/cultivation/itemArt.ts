@@ -1,3 +1,4 @@
+import { cultivationImage } from '../../utils/cultivationImages.ts'
 import type { CultivationCatalog, CultivationGearItem } from '@/api/v3-cultivation'
 
 const pills = new Set(['qi', 'spirit', 'barrier', 'entry', 'guard', 'violet', 'recovery', 'heal', 'treasure', 'mend', 'ward', 'forage'])
@@ -11,23 +12,23 @@ const relicNames = new Map([['wood-seal', '青木印'], ['tide-seal', '归潮印
 
 export function relicArt(id?: string) {
   const name = id && relicNames.get(id)
-  return name ? { name, src: '/images/cultivation/gear-' + id + '.webp' } : undefined
+  return name ? { name, src: cultivationImage('gear-' + id + '.webp') } : undefined
 }
 
 export function outfitArtBase(outfit: string) {
-  if (outfit === '') return '/images/cultivation/outfit-robe'
-  if (outfit === 'fisher') return '/images/cultivation/outfit-fisher'
-  if (outfit === 'bamboo-traveler') return '/images/cultivation/outfit-bamboo-traveler'
+  if (outfit === '') return 'outfit-robe'
+  if (outfit === 'fisher') return 'outfit-fisher'
+  if (outfit === 'bamboo-traveler') return 'outfit-bamboo-traveler'
 }
 
 export function pillArt(id: string) {
-  return pills.has(id) ? '/images/cultivation/pill-' + id + '.webp' : undefined
+  return pills.has(id) ? cultivationImage('pill-' + id + '.webp') : undefined
 }
 
 export function gearArt(item: CultivationGearItem) {
   const outfit = item.id && outfitArtBase(item.id)
-  if (outfit) return outfit + '.webp'
-  return gear.has(item.id) ? '/images/cultivation/gear-' + item.id + '.webp' : undefined
+  if (outfit) return cultivationImage(outfit + '.webp')
+  return gear.has(item.id) ? cultivationImage('gear-' + item.id + '.webp') : undefined
 }
 
 export function dyeColor(catalog: CultivationCatalog, id: string) {

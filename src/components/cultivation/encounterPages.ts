@@ -1,3 +1,4 @@
+import { cultivationImage } from '@/utils/cultivationImages'
 import type { CultivationState } from '@/api/v3-cultivation'
 
 type World = CultivationState['world']
@@ -10,7 +11,7 @@ export function encounterPagesForRegion(world: World, region: number) {
 
 export function encounterPageArt(region: number, path: EncounterPath, thumbnail = false) {
   if (!Number.isInteger(region) || region < 0 || region > 8) return undefined
-  return '/images/cultivation/encounter-' + region + '-' + path + (thumbnail ? '-thumb' : '') + '.webp'
+  return cultivationImage('encounter-' + region + '-' + path + (thumbnail ? '-thumb' : '') + '.webp')
 }
 
 type ExpeditionEntry = NonNullable<CultivationState['expedition']>['recent'][number]

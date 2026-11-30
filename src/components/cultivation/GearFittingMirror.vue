@@ -47,7 +47,7 @@ const fitting = computed(() => {
 .gear-mirror {
   isolation: isolate; position: relative; display: grid; place-items: end center; overflow: hidden;
   margin: 0; height: clamp(13rem, 38dvh, 22rem); border: 1px solid var(--cult-line); border-radius: .45rem;
-  background: #dfe6d4 url('/images/cultivation/wardrobe-pavilion.webp') center / cover;
+  background: #dfe6d4 url('https://file.fishpi.cn/yui/files/2026/11/30/275243.webp') center / cover;
 }
 .gear-mirror figcaption {
   position: absolute; z-index: 1; top: .55rem; left: .6rem; max-width: calc(100% - 1.2rem);

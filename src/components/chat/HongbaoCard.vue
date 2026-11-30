@@ -285,15 +285,15 @@ const amountLabel = computed(() => props.packet.money == null ? '' :
 }
 .hongbao__finger_guessing_icon.rock {
   top: 3px;
-  background-image: url('/images/redpacket/gesture/rock.png');
+  background-image: url('https://file.fishpi.cn/yui/files/2026/11/30/275245.png');
 }
 .hongbao__finger_guessing_icon.scissors {
   top: 41px;
-  background-image: url('/images/redpacket/gesture/scissors.png');
+  background-image: url('https://file.fishpi.cn/yui/files/2026/11/30/275246.png');
 }
 .hongbao__finger_guessing_icon.paper {
   top: 79px;
-  background-image: url('/images/redpacket/gesture/paper.png');
+  background-image: url('https://file.fishpi.cn/yui/files/2026/11/30/275244.png');
 }
 .opened .hongbao__finger_guessing {
   display: none;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { mock } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { equipmentPanelModule, installWorkspaceDialog, inventoryPanelModule, moduleFrom, moduleUrl, trialPanelModule } from './helpers/cultivation-ui-fixture.mjs'
@@ -305,7 +306,7 @@ try {
     await click(document.querySelector(`button[data-stock-key="0-entry-${grade}"]`))
     const icon = document.getElementById('cultivation-stock-0-entry-' + grade).querySelector('.pill-icon')
     assert.equal(icon.dataset.grade, String(grade), '库存详情使用所选丹药的品质')
-    assert.equal(icon.querySelector('img').getAttribute('src'), '/images/cultivation/pill-entry.webp')
+    assert.equal(icon.querySelector('img').getAttribute('src'), cultivationImage('pill-entry.webp'))
   }
   await click(document.querySelector('button[data-stock-key="0-foreign-pill-3"]'))
   const unknown = document.getElementById('cultivation-stock-0-foreign-pill-3')
@@ -428,7 +429,7 @@ try {
   await nextTick()
   await click(tile('scent'))
   assert.equal(document.querySelector('.encounter-folio h3').textContent, '云中余香')
-  assert.equal(document.querySelector('.folio-art').getAttribute('src'), '/images/cultivation/encounter-7-scent.webp',
+  assert.equal(document.querySelector('.folio-art').getAttribute('src'), cultivationImage('encounter-7-scent.webp'),
     '九境见闻按选看的区域翻阅，即使角色仍在青竹谷')
   await click(journalButton('返回收藏'))
   assert.equal(document.activeElement, tile('scent'))
@@ -469,7 +470,7 @@ try {
   await click(guard('violet-3'))
   assert.equal(writes.length, 0, '选丹只预览')
   assert.match(odds(), /41%.*71%/s)
-  assert.equal(guard('violet-3').querySelector('.pill-icon img').getAttribute('src'), '/images/cultivation/pill-violet.webp')
+  assert.equal(guard('violet-3').querySelector('.pill-icon img').getAttribute('src'), cultivationImage('pill-violet.webp'))
   const healAt = panel.querySelector('.trial-supplies input[type=number]')
   const supplies = panel.querySelector('.trial-supplies')
   Object.assign(game.state.buffs, { spiritMs: 4 * 3600000, spiritRealmPercent: 1.8, spiritPct: 0 })
@@ -707,7 +708,7 @@ try {
     const icons = [...document.querySelectorAll('.quality-result .pill-icon')]
     assert.deepEqual(icons.map(icon => icon.dataset.grade), ['0', '1', '2', '3'])
     assert.deepEqual(icons.map(icon => icon.querySelector('img').getAttribute('src')),
-      Array(4).fill('/images/cultivation/pill-' + id + '.webp'), id + ' 的四品应使用同一张丹丸原画')
+      Array(4).fill(cultivationImage('pill-' + id + '.webp')), id + ' 的四品应使用同一张丹丸原画')
     if (id === 'spirit') {
       const hint = selectedRecipeHint()
       assert.ok(hint.includes(spiritDescription))
@@ -742,7 +743,7 @@ try {
       assert.equal(emergingPill(), null)
       await advanceKiln(1000)
       assert.equal(emergingPill().dataset.grade, String(grade))
-      assert.equal(emergingPill().querySelector('img').getAttribute('src'), '/images/cultivation/pill-qi.webp',
+      assert.equal(emergingPill().querySelector('img').getAttribute('src'), cultivationImage('pill-qi.webp'),
         '出丹使用回执的丹种，同丹四品共用一张原画')
     }
     // 玩家切到药材再回来，保留最近一炉的文字，不重播历史成丹。
@@ -787,7 +788,7 @@ try {
   assert.match(result.textContent, /最近一炉.*极品筑基丹.*×1/)
   assert.match(result.querySelector('[tabindex="0"]').getAttribute('aria-description'), /首次筑基/)
   assert.equal(result.querySelector('.pill-icon').dataset.grade, '3')
-  assert.equal(result.querySelector('img').getAttribute('src'), '/images/cultivation/pill-entry.webp')
+  assert.equal(result.querySelector('img').getAttribute('src'), cultivationImage('pill-entry.webp'))
   await click(result.querySelector('button'))
   assert.equal(selectedStock(), '0-entry-3', '行囊定位到实际炼成的境阶、丹方和品质')
   assert.equal(document.activeElement.id, 'cultivation-stock-0-entry-3')
@@ -953,7 +954,7 @@ try {
   const beforeAffairs = writes.length
   await enterAffairs()
   assert.equal(dialog().querySelector('#cult-workspace-title').textContent, '洞府事务')
-  assert.match(wall().querySelector('img').getAttribute('src'), /page-0-foot\.webp$/)
+  assert.equal(wall().querySelector('img').getAttribute('src'), cultivationImage('page-0-foot.webp'))
   assert.match(dialog().textContent, /圆栗/)
   assert.match(dialog().textContent, /青竹芽/)
   await click(action('换画'))
@@ -968,10 +969,10 @@ try {
   await click(dialog().querySelector('[data-page-key="1/cart"]'))
   assert.deepEqual(writes.slice(beforeAffairs), [{ action: 'trip-frame', page: '1/cart' }])
   assert.equal(game.state.journey.framed, '0/foot')
-  assert.match(wall().querySelector('img').getAttribute('src'), /page-0-foot\.webp$/, '收回当前状态前仍展示原挂画')
+  assert.equal(wall().querySelector('img').getAttribute('src'), cultivationImage('page-0-foot.webp'), '收回当前状态前仍展示原挂画')
   game.state.journey.framed = '1/cart'
   await nextTick()
-  assert.match(wall().querySelector('img').getAttribute('src'), /page-1-cart\.webp$/)
+  assert.equal(wall().querySelector('img').getAttribute('src'), cultivationImage('page-1-cart.webp'))
   assert.match(wall().getAttribute('aria-description'), /青芷/, '悬停详情保留实际同行记录')
   const plot = () => dialog().querySelector('[aria-label="洞府灵圃"]')
   const harvest = () => [...plot().querySelectorAll('button')].find(b => b.textContent.trim() === '收获染方')
@@ -1008,7 +1009,7 @@ try {
   assert.equal(document.activeElement, folio().querySelector('h3'))
   assert.match(folio().textContent, /竹桥下初遇白露.*白露.*摸摸獭/s)
   assert.doesNotMatch(folio().textContent, /圆栗/)
-  assert.equal(folio().querySelector('.folio-art').getAttribute('src'), '/images/cultivation/encounter-0-scent.webp')
+  assert.equal(folio().querySelector('.folio-art').getAttribute('src'), cultivationImage('encounter-0-scent.webp'))
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await nextTick()
   await nextTick()
@@ -1156,7 +1157,7 @@ try {
     assert.equal(motes().length, 3, '打坐时三处共用当前阵法的粒子')
     for (const el of stones) {
       assert.equal(el.dataset.level, String(level))
-      assert.equal(el.querySelector('img').getAttribute('src'), '/images/cultivation/spirit-array.webp')
+      assert.equal(el.querySelector('img').getAttribute('src'), cultivationImage('spirit-array.webp'))
       assert.deepEqual([...el.querySelectorAll('[data-unlock]')].map(g => Number(g.dataset.unlock)),
         Array.from({length: level}, (_, i) => i + 1), '升级保留先前所有阵纹')
       assert.deepEqual([...el.querySelectorAll('[data-rim-tier]')].map(g => Number(g.dataset.rimTier)),
