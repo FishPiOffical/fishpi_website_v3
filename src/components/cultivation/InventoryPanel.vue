@@ -5,10 +5,10 @@ import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
 import WorkshopTabs from './WorkshopTabs.vue'
-import { inventoryPill } from './inventoryPill'
+import { inventoryPill, remainingPillQuota } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
 import { materialHintSections, reagentKinds, reagentName, type MaterialKind } from './materialDescription'
-import { formatCultivationQuantity } from './quantity'
+import { formatCultivationQuantity, realmPercent } from './quantity'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean
@@ -21,6 +21,7 @@ type Material = { kind: MaterialKind; name: string; realm: number; quantity: num
 const keyOf = (stack: Stack) => [stack.realm, stack.pill, stack.grade].join('-')
 const realmName = (realm: number) => props.catalog.realms.find(r => r.id === realm)?.name ?? '境阶 ' + realm
 const filter = ref<number | 'all'>('all')
+const remainingQuota = computed(() => remainingPillQuota(props.player))
 const realmGroup = useId()
 const shelves = ['丹药', '材料'] as const
 const shelf = ref<typeof shelves[number]>('丹药')
@@ -180,6 +181,15 @@ function confirmUse() {
     </fieldset>
     <div class="pack-shelves">
       <section v-if="shelf === '丹药'" role="tabpanel" aria-label="丹药库存" id="cultivation-inventory" tabindex="-1" class="inventory-shelf">
+        <p class="pack-quota">
+          <strong>{{ realmName(player.realm) }} · 修为丹额度</strong>
+          <span>剩余 <b>{{ realmPercent(remainingQuota, player.threshold) }}</b> / 本境上限 {{ realmPercent(player.bonusLimit, player.threshold) }}</span>
+          <small v-if="player.ascended">已经飞升，服丹可增加的修为为 0</small>
+          <small v-else-if="player.xp >= player.threshold">本境修为已满</small>
+          <small v-else-if="remainingQuota === 0">本境额度已用尽</small>
+          <small v-else-if="player.threshold - player.xp < remainingQuota">距本境圆满仅差 {{ realmPercent(player.threshold - player.xp, player.threshold) }}</small>
+          <small v-else>聚气、聚灵及破障额外修为共用</small>
+        </p>
         <div v-if="pills.length" class="pack-pills" data-hint-group>
           <button v-for="{ item, key, info, hint } in visiblePills" :key="key" type="button" :id="'pack-pick-' + key"
             :data-stock-key="key" :data-item-name="info.name" :data-grade="item.grade"
@@ -192,6 +202,7 @@ function confirmUse() {
             <span class="stock-label"><strong>{{ info.name }}</strong> <small>{{ info.realmLabel }}</small></span>
             <span class="stock-meta">
               <small class="grade-pill" :data-grade="item.grade">{{ info.gradeLabel }}</small>
+              <small v-if="item.pill === 'qi' && info.doses !== undefined">可服 {{ info.doses }} 枚</small>
               <small v-if="picked?.fromKiln && picked.key === key" class="kiln-seal">刚出炉</small>
             </span>
           </button>
@@ -221,6 +232,7 @@ function confirmUse() {
       <PillIcon :pill="active.pill" :grade="active.grade" />
       <div class="pack-preview-copy"><h3 id="pack-preview-name">{{ current.fullName }}</h3>
         <p v-if="picked.fromKiln">行囊现存 {{ active.quantity.toLocaleString('zh-CN') }} 枚</p>
+        <p v-if="current.doses !== undefined" class="pack-dose-count">{{ active.pill === 'qi' ? '按当前库存和药力，还可服' : '当前可服' }} <b>{{ current.doses }}</b> 枚<small v-if="active.pill === 'spirit'"> · 巡猎时生效，同一时间限一枚</small><small v-if="active.pill === 'barrier'"> · 每境限一枚，升层不占额度</small></p>
         <p id="pack-preview-effect"><strong>{{ guard ? '本关护劫' : '本次服用' }}</strong> {{ current.benefit }} {{ current.reason }}</p>
       </div>
       <div class="pack-actions">
@@ -254,6 +266,10 @@ function confirmUse() {
   .realm-choice input:checked + label { outline: 1px solid Highlight; outline-offset: -1px; text-decoration: underline; }
 }
 .pack-shelves { margin-top: .55rem; }
+.pack-quota { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .7rem; margin: 0 0 .55rem; padding: .35rem .6rem; border-inline-start: 2px solid var(--cult-gilt); background: var(--cult-paper-deep); color: var(--cult-reading); font-size: .85rem; }
+.pack-quota strong { font-family: var(--cult-display); color: var(--cult-ink); }
+.pack-quota b, .pack-dose-count b { color: var(--cult-jade); font-variant-numeric: tabular-nums; }
+.pack-quota small, .pack-dose-count small { font-size: .78rem; }
 .pack-shelves section { min-width: 0; }
 .pack-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
 .pack-pills button {

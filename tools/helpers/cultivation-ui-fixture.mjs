@@ -16,6 +16,7 @@ export async function moduleFrom(file, aliases = {}) {
   const imports = { '../../utils/cultivationImages.ts': cultivationImages, './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
     '@/components/cultivation/materialDescription': new URL('../../src/components/cultivation/materialDescription.ts', import.meta.url).href,
     './inventoryPill': new URL('../../src/components/cultivation/inventoryPill.ts', import.meta.url).href,
+    '@/components/cultivation/quantity': new URL('../../src/components/cultivation/quantity.ts', import.meta.url).href,
     './quantity': new URL('../../src/components/cultivation/quantity.ts', import.meta.url).href,
     '@/components/pets/animations': new URL('../../src/components/pets/animations.ts', import.meta.url).href,
     '@/components/cultivation/encounterPages': new URL('../../src/components/cultivation/encounterPages.ts', import.meta.url).href, ...aliases }

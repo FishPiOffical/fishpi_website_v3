@@ -310,6 +310,41 @@ try {
   await nextTick()
   assert.equal(button('返回渡劫调息'), undefined)
   assert.equal(button('返回渡劫'), undefined)
+  directTarget.value = {}
+  catalog.pills.push(recipe('barrier', '破障丹', '直升一小层'))
+  const activeSpirit = { pill: 'spirit', grade: 3, usable: false, reason: '聚灵丹药效尚在', detail: '', actual: 0 }
+  const barrier = { pill: 'barrier', grade: 0, usable: true, reason: '', detail: '升至下一重，额外修为占本境门槛 0%', actual: 5000 }
+  Object.assign(player.value, {
+    ascended: false, xp: 800000, bonusLimit: 48000, bonusUsed: 28000,
+    inventory: [stack(1,'qi',3,11), stack(0,'qi',3,6), stack(1,'spirit',3,4), stack(1,'barrier',0,3)],
+    previews: [{ ...preview, actual: 16000, detail: '立即增加修为（占本境门槛 1%）' }, activeSpirit, barrier],
+  })
+  await nextTick()
+  await chooseRealm('all')
+  const quota = () => main.querySelector('.pack-quota')?.textContent || ''
+  const doses = () => selected()?.querySelector('.pack-dose-count')?.textContent || ''
+  assert.match(quota(), /1\.25%/)
+  assert.match(quota(), /3%/)
+  await click(pill('1-qi-3'))
+  assert.match(doses(), /2\s*枚/, '剩余额度可容一整颗及一颗部分收益')
+  player.value.inventory[0].quantity = 1
+  await nextTick()
+  await click(pill('1-qi-3'))
+  assert.match(doses(), /1\s*枚/, '实际可服颗数受库存约束')
+  await click(pill('0-qi-3'))
+  assert.equal(doses(), '', '旧境丹药不能套用当前境界额度')
+  await click(pill('1-spirit-3'))
+  assert.match(doses(), /0\s*枚/, '持续药效生效时不可叠服')
+  player.value.bonusUsed = player.value.bonusLimit
+  player.value.previews[0] = { ...preview, actual: 0, usable: false, reason: '本境修为已满或丹药额度已用完' }
+  await nextTick()
+  await click(pill('1-qi-3'))
+  assert.match(doses(), /0\s*枚/)
+  assert.ok(!confirm() || confirm().disabled)
+  await click(pill('1-barrier-0'))
+  assert.match(doses(), /1\s*枚/, '零额度可按服务端预览使用破障升层')
+  assert.ok(confirm() && !confirm().disabled)
+  assert.equal(writes.length, 3)
 } finally {
   hints.unmount()
   app.unmount()

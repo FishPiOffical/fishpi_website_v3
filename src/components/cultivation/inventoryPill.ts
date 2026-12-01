@@ -11,6 +11,7 @@ interface InventoryPillView {
   benefit: string
   reason: string
   usable: boolean
+  doses?: number
   actual?: number
 }
 
@@ -77,6 +78,10 @@ export function cultivationPillSections(catalog: CultivationCatalog, pill: strin
   return [...sections, ...origin]
 }
 
+export function remainingPillQuota(player: CultivationState) {
+  return Math.max(0, player.bonusLimit - player.bonusUsed)
+}
+
 export function inventoryPill(catalog: CultivationCatalog, player: CultivationState, stack: Stack): InventoryPillView {
   const recipe = catalog.pills.find(row => row.id === stack.pill)
   const name = cultivationPillName(catalog, stack.pill, stack.realm)
@@ -109,9 +114,28 @@ export function inventoryPill(catalog: CultivationCatalog, player: CultivationSt
     return { ...result, benefit, reason: consumes ? '在洞府「渡劫调息」选择护劫丹。' : '可在洞府「渡劫调息」查看本关。' }
   }
   const preview = player.previews.find(row => row.pill === stack.pill && row.grade === stack.grade)
-  if (!preview?.usable || !preview.detail) return { ...result, reason: preview?.reason || '当前未提供可用的服药预览。' }
+  if (!preview || (!preview.reason && !preview.detail)) return { ...result, reason: '当前未提供可用的服药预览。' }
+  const growthPill = stack.pill === 'qi' || stack.pill === 'spirit'
+  const room = remainingPillQuota(player)
+  const missingXp = Math.max(0, player.threshold - player.xp)
+  if (!preview.usable || !preview.detail) {
+    let reason = preview.reason || '当前未提供可用的服药预览。'
+    if (growthPill && ['本境修为已满或丹药额度已用完', '本境已无可获得的额外修为'].includes(reason)) {
+      if (player.ascended) reason = '已经飞升，服丹无法再增加修为。'
+      else if (missingXp === 0) reason = '本境修为已满。'
+      else if (room === 0) reason = '本境丹药额度已用尽。'
+    }
+    return { ...result, reason, doses: !preview.usable && (growthPill || stack.pill === 'barrier') ? 0 : undefined }
+  }
+  let doses: number | undefined
+  if (stack.pill === 'qi' && preview.actual > 0) {
+    // A partial final dose still consumes one pill.
+    doses = Math.min(stack.quantity, Math.ceil(Math.min(room, missingXp) / preview.actual))
+  } else if (stack.pill === 'spirit' || stack.pill === 'barrier') {
+    doses = 1
+  }
   const benefit = stack.pill === 'recovery'
     ? '按服用时的剩余调息结算。上次核对时的药效为「' + preview.detail + '」。'
     : preview.detail
-  return { ...result, benefit, actual: preview.actual, usable: true }
+  return { ...result, benefit, doses, actual: preview.actual, usable: true }
 }

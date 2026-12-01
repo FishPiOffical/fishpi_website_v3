@@ -10,3 +10,9 @@ export function formatCultivationQuantity(value: number): string {
   }
   return String(value)
 }
+
+export function realmPercent(xp: number, threshold: number) {
+  if (threshold <= 0) return '未知'
+  const hundredths = Math.floor(xp * 10000 / threshold)
+  return xp > 0 && hundredths === 0 ? '不足 0.01%' : (hundredths / 100) + '%'
+}

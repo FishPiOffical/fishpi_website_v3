@@ -3,6 +3,7 @@ import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { siteDialogCountKey } from '@/composables/useDialog'
+import { realmPercent } from '@/components/cultivation/quantity'
 import MaterialIcon from '@/components/cultivation/MaterialIcon.vue'
 import CultivationFeedback from '@/components/cultivation/CultivationFeedback.vue'
 import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vue'
@@ -490,11 +491,6 @@ function visibility() {
   } else {
     autoRefresh()
   }
-}
-function realmPercent(xp: number, threshold: number) {
-  if (threshold <= 0) return '未知'
-  const hundredths = Math.floor(xp * 10000 / threshold)
-  return xp > 0 && hundredths === 0 ? '不足 0.01%' : (hundredths / 100) + '%'
 }
 watch(() => game.owner, () => {
   readOnReconnect = false
