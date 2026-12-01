@@ -9,7 +9,7 @@ export const chatPetStatusLabels = { idle: '空闲', rest: '休息中', outing: 
 export interface ChatPetStatus { name: string; state: keyof typeof chatPetStatusLabels; level?: number; speciesId?: PetSpeciesId }
 const chatPetSpeciesIds = new Set<unknown>(['momota', 'hexiaotun', 'yubingmiao', 'paixiaoyu'] satisfies PetSpeciesId[])
 
-function decodeChatPetStatus(value: unknown): ChatPetStatus | undefined {
+export function decodeChatPetStatus(value: unknown): ChatPetStatus | undefined {
   if (!value || typeof value !== 'object') return
   const { name, state, level, speciesId } = value as Record<string, unknown>
   if (typeof name !== 'string' || !name.trim() || name.length > 256 ||

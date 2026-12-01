@@ -1,10 +1,17 @@
 import { ApiError, request } from './http'
+import { decodeChatPetStatus, type ChatPetStatus } from './v3-chat-messages'
 import type { CultivationPaperDoll } from './v3-cultivation'
 
 export const CHAT_GAME_BATCH_SIZE = 50
 export const chatGameUserId = /^[1-9][0-9]{0,18}$/
+export type ChatGameDisplay = 'cultivation' | 'pet' | 'parking' | 'partner'
+export function isChatGameDisplay(value: unknown): value is ChatGameDisplay {
+  return value === 'cultivation' || value === 'pet' || value === 'parking' || value === 'partner'
+}
 
 export interface ChatGameStatus {
+  gameDisplay?: ChatGameDisplay
+  petStatus?: ChatPetStatus & { petId: string }
   parkingFree?: boolean
   partner?: { full: boolean; displayValue?: string }
   cultivation?: ChatCultivationStatus
@@ -30,6 +37,30 @@ function invalid(): never {
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : invalid()
+}
+
+export function readChatDisplayPet(value: unknown) {
+  const row = record(value)
+  const pet = decodeChatPetStatus(row)
+  if (!pet?.speciesId || !pet.level || typeof row.petId !== 'string' || !chatGameUserId.test(row.petId)) return invalid()
+  return { ...pet, petId: row.petId }
+}
+
+/** undefined 表示还未确认公开状态；null 是服务端已经确认该作者没有游园资料。 */
+export function resolveChatGameDisplay(status: ChatGameStatus | null | undefined, messagePet?: ChatPetStatus) {
+  if (status === undefined) return
+  const choice = status?.gameDisplay
+  const cultivation = status?.cultivation
+  if ((!choice || choice === 'cultivation') && cultivation)
+    return { kind: 'cultivation' as const, label: '修仙 · ' + cultivation.stageName, card: cultivation }
+  const pet = choice === 'pet' ? status?.petStatus : messagePet
+  if ((!choice || choice === 'pet') && pet)
+    return { kind: 'pet' as const, label: pet.name + (pet.level ? ' · Lv.' + pet.level : ''), pet,
+      petId: choice === 'pet' ? status?.petStatus?.petId : undefined }
+  if ((!choice || choice === 'parking') && status?.parkingFree !== undefined)
+    return { kind: 'parking' as const, label: status.parkingFree ? '车位 · 空闲' : '车位 · 已占用', free: status.parkingFree }
+  if ((!choice || choice === 'partner') && status?.partner)
+    return { kind: 'partner' as const, label: status.partner.full ? '搭子 · 已满价' : '搭子 · 名片已开放', partner: status.partner }
 }
 
 function realmIndex(value: unknown): number {
@@ -71,12 +102,24 @@ export async function readChatGameStatuses(userIds: string[]) {
   })
   const list = response?.code === 0 ? record(response.data).list : invalid()
   if (!Array.isArray(list) || list.length > requested.size) invalid()
-  const statuses = new Map<string, ChatGameStatus>()
+  const statuses = new Map<string, ChatGameStatus | undefined>()
   let readLook: typeof import('./v3-cultivation').readCultivationLook | undefined
   for (const value of list) {
     const row = record(value)
     if (typeof row.userId !== 'string' || !requested.has(row.userId) || statuses.has(row.userId)) invalid()
     const status: ChatGameStatus = {}
+    if (row.gameDisplay !== undefined) {
+      try {
+        if (!isChatGameDisplay(row.gameDisplay)) invalid()
+        status.gameDisplay = row.gameDisplay
+        if (row.gameDisplay === 'pet' && row.petStatus !== undefined) status.petStatus = readChatDisplayPet(row.petStatus)
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'invalid_response')) throw error
+        // 有保存选择但客户端无法显示，保留作者占位，避免把旧消息里的宠物当成默认展示。
+        statuses.set(row.userId, undefined)
+        continue
+      }
+    }
     if (row.cultivation !== undefined) {
       readLook ??= (await import('./v3-cultivation')).readCultivationLook
       // A newer appearance or activity must not hide the other authors in this batch.

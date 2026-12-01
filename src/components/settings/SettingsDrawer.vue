@@ -4,7 +4,7 @@ import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
 import type { ChatSidebarModuleId } from '@/chat/sidebar/meta'
 import SidebarModuleSettingsList from './SidebarModuleSettingsList.vue'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { useSettingsDrawerStore, type SettingsSection } from '@/stores/settingsDrawer'
@@ -27,6 +27,8 @@ import IncomeCard from '@/components/count/IncomeCard.vue'
 import HiddenChatConversations from '@/components/chat/HiddenChatConversations.vue'
 import WhisperConversations from '@/components/chat/WhisperConversations.vue'
 import ChatTailSettingsDialog from '@/components/chat/ChatTailSettingsDialog.vue'
+
+const ChatGameDisplaySettings = defineAsyncComponent(() => import('./ChatGameDisplaySettings.vue'))
 
 const drawer = useSettingsDrawerStore()
 const appearanceShop = useAppearanceShopStore()
@@ -69,6 +71,7 @@ const SECTIONS: { id: SettingsSection; label: string; description: string; icon:
   { id: 'pageSidebar', label: '内页侧栏', description: '常用模块独立展示，其余收进标签页。', icon: 'ad', group: 'layout' },
   { id: 'chatSidebar', label: '聊天室侧栏', description: '为聊天保留常看的信息，按你的习惯排列。', icon: 'online', group: 'layout' },
   { id: 'chatInput', label: '聊天室输入', description: '调整发送方式、小尾巴和聊天显示效果。', icon: 'topic', group: 'chat' },
+  { id: 'chatGameDisplay', label: '昵称旁的游戏展示', description: '选一种玩法，让鱼友在新旧聊天室都能看见。', icon: 'appearance', group: 'chat' },
   { id: 'emoji', label: '表情包', description: '选择喜欢的表情包和收藏顺序。', icon: 'appearance', group: 'chat' },
   { id: 'chatBlock', label: '聊天室屏蔽', description: '按昵称、UID 或关键词管理你想看到的消息。', icon: 'mutes', group: 'chat' },
   { id: 'branding', label: '站点外观', description: '自定义本机的站点名称、Logo 和标签页图标。', icon: 'appearance', group: 'personal' },
@@ -302,6 +305,10 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
             <p class="placement-note">我的资料固定置顶。拖动九点手柄或使用箭头排序；标签页会合并显示在首个标签模块的位置。设置自动保存在此浏览器。</p>
           </div>
 
+          <div v-else-if="section === 'chatGameDisplay'" class="content">
+            <ChatGameDisplaySettings v-if="isLoggedIn" :key="auth.account?.oId" />
+            <p v-else>登录后可设置昵称旁的游戏展示。</p>
+          </div>
           <div v-else-if="section === 'chatInput'" class="content">
             <button type="button" class="chat-tail-entry" :disabled="!isLoggedIn" @click="openChatTail">
               <span class="chat-tail-entry-icon"><SidebarIcon name="pencil" /></span>

@@ -15,6 +15,7 @@ export const useChatGameStatusStore = defineStore('chatGameStatus', () => {
   const subscriptions = new Map<string, number>()
   let generation = 0
   let running = false
+  let activeAuthors = new Set<string>()
   let unavailableUntil = 0
   let scheduledAt = Infinity
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -52,11 +53,12 @@ export const useChatGameStatusStore = defineStore('chatGameStatus', () => {
     const reader = getAuthContextVersion()
     const valid = () => current === generation && reader === getAuthContextVersion()
     running = true
+    const batch = activeAuthors = new Set(ids)
     try {
       const result = await readChatGameStatuses(ids)
       if (!valid()) return
       const until = Date.now() + CACHE_MS
-      for (const id of ids) entries.set(id, { status: result.get(id) ?? null, until })
+      for (const id of batch) entries.set(id, { status: result.has(id) ? result.get(id) : null, until })
     } catch (failure) {
       if (!valid()) return
       // 旧服务缺少整个接口时一起退避，避免每批作者重复请求。
@@ -67,7 +69,7 @@ export const useChatGameStatusStore = defineStore('chatGameStatus', () => {
         entries.clear()
         for (const id of subscriptions.keys()) entries.set(id, { error: message, until })
       } else {
-        for (const id of ids) entries.set(id, { error: message, until })
+        for (const id of batch) entries.set(id, { error: message, until })
       }
     } finally {
       if (current === generation) { running = false; schedule() }
@@ -106,6 +108,12 @@ export const useChatGameStatusStore = defineStore('chatGameStatus', () => {
   return {
     subscribe,
     entry: (id: string) => entries.get(id),
+    invalidate(id: string) {
+      if (!chatGameUserId.test(id)) return
+      activeAuthors.delete(id)
+      entries.delete(id)
+      schedule()
+    },
     retry(id: string) {
       if (subscriptions.has(id) && entries.get(id)?.error) {
         entries.delete(id)

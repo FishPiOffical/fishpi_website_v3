@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ManagedBubbleShape from '@/components/packs/ManagedBubbleShape.vue'
-import { chatPetStatusLabels, type ChatPetStatus, type ChatTail } from '@/api/v3-chat-messages'
+import type { ChatPetStatus, ChatTail } from '@/api/v3-chat-messages'
 import { useAuthStore } from '@/stores/auth'
 import { useChatPreferencesStore } from '@/stores/chatPreferences'
 import { useFunctionPreferencesStore } from '@/stores/functionPreferences'
@@ -289,16 +289,7 @@ function openBodyImage(img: HTMLImageElement) {
             </span>
           </component>
           <ChatGameStatus v-if="messageId && !simpleMode" :author-line="authorLine"
-            :user-id="mounted && auth.isLoggedIn ? userId : ''" :name="nickname || userName" :own="isOwnUser" :pet="petStatus" :pet-to="petDestination">
-            <RouterLink v-if="petStatus" :to="petDestination" class="fp-chat-pet-status" :data-species="petStatus.speciesId"
-              :title="`宠物：${petStatus.name} · ${chatPetStatusLabels[petStatus.state]}${petStatus.level ? ' · Lv.' + petStatus.level : ''} · ${isOwnUser ? '前往宠物家园' : '查看宠物资料'}`">
-              <span class="fp-chat-pet-info">
-                <span class="fp-chat-pet-name">{{ petStatus.name }}</span>
-                <span class="fp-chat-pet-state">{{ chatPetStatusLabels[petStatus.state] }}</span>
-              </span>
-              <span v-if="petStatus.level" class="fp-chat-pet-level" :data-tier="Math.floor(petStatus.level / 10)">Lv.{{ petStatus.level }}</span>
-            </RouterLink>
-          </ChatGameStatus>
+            :user-id="mounted && auth.isLoggedIn ? userId : ''" :name="nickname || userName" :own="isOwnUser" :pet="petStatus" :pet-to="petDestination" />
         </div>
         <MedalList class="chat-medals" :items="medals" variant="mini" />
       </div>
@@ -392,58 +383,6 @@ function openBodyImage(img: HTMLImageElement) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fp-chat-pet-status {
-  --pet-color: #758295;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 15em;
-  font-size: 10px;
-  line-height: 1.5;
-  white-space: nowrap;
-  color: color-mix(in srgb, var(--pet-color) 65%, var(--fp-text));
-}
-a.fp-chat-pet-status:hover,
-a.fp-chat-pet-status:focus-visible {
-  text-decoration: none;
-}
-.fp-chat-pet-status[data-species="momota"] { --pet-color: #a76a45; }
-.fp-chat-pet-status[data-species="hexiaotun"] { --pet-color: #5c913c; }
-.fp-chat-pet-status[data-species="yubingmiao"] { --pet-color: #cc6b26; }
-.fp-chat-pet-status[data-species="paixiaoyu"] { --pet-color: #448bb8; }
-.fp-chat-pet-info {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--pet-color) 13%, transparent);
-}
-.fp-chat-pet-info:not(:last-child) {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-a.fp-chat-pet-status:hover .fp-chat-pet-info,
-a.fp-chat-pet-status:focus-visible .fp-chat-pet-info {
-  background: color-mix(in srgb, var(--pet-color) 23%, transparent);
-}
-.fp-chat-pet-name { overflow: hidden; text-overflow: ellipsis; }
-.fp-chat-pet-level {
-  --level-color: #758295;
-  flex: none;
-  padding: 1px 5px;
-  border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  border-start-end-radius: 5px;
-  border-end-end-radius: 5px;
-  background: color-mix(in srgb, var(--level-color) 19%, transparent);
-  color: color-mix(in srgb, var(--level-color) 65%, var(--fp-text));
-  font-weight: 700;
-}
-.fp-chat-pet-level[data-tier="1"] { --level-color: #4383ce; }
-.fp-chat-pet-level[data-tier="2"] { --level-color: #9564c5; }
-.fp-chat-pet-level[data-tier="3"] { --level-color: #bd841f; }
-.fp-chat-pet-state { flex: none; color: var(--fp-muted); }
 .fp-chat-tail {
   display: flex;
   align-items: baseline;
