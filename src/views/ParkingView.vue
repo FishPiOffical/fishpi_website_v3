@@ -8,7 +8,8 @@ import { mountAssets } from '@/utils/mounts'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import FpDialog from '@/components/FpDialog.vue'
 import ParkingPaintStudio from '@/components/ParkingPaintStudio.vue'
-import { parkingCarArt, parkingPaintSwatch } from '@/utils/parkingPaint'
+import ParkingCarImage from '@/components/ParkingCarImage.vue'
+import { parkingPaintSwatch } from '@/utils/parkingPaint'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGeetest4 } from '@/composables/useGeetest4'
 import { useAuthStore } from '@/stores/auth'
@@ -125,8 +126,8 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
           </header>
           <div class="bay-body">
             <div class="bay-art" :class="{ vacant: side === 'occupant' && !game.state.occupant }">
-              <img v-if="game.state[side]" :src="parkingCarArt(game.state[side].car, game.state[side].paint)" alt="" width="136" height="112" />
-              <img v-else-if="side === 'driving'" :src="parkingCarArt(activeCar, equippedPaint(activeCar))" alt="" width="136" height="112" />
+              <ParkingCarImage v-if="game.state[side]" :car="game.state[side].car" :paint="game.state[side].paint" alt="" width="136" height="112" small />
+              <ParkingCarImage v-else-if="side === 'driving'" :car="activeCar" :paint="equippedPaint(activeCar)" alt="" width="136" height="112" small />
               <span v-else aria-hidden="true">P</span>
             </div>
             <div class="bay-info">
@@ -189,7 +190,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
       <section class="showroom"><h2><PetIcon name="shop" />{{ game.state.owned.length ? '游园车行' : '免费选一辆初始车' }}</h2>
         <p class="muted">按实际停放时间计费，每次最多 8 小时。收车或被贴条时，收益进入车主钱包。</p>
         <div class="cars"><article v-for="car in showroom" :key="car.id">
-          <img :src="parkingCarArt(car.id, equippedPaint(car.id))" :alt="car.name" loading="lazy" width="320" height="188" />
+          <ParkingCarImage :car="car.id" :paint="equippedPaint(car.id)" :alt="car.name" loading="lazy" width="320" height="188" />
           <div class="details"><h3>{{ car.name }}</h3><dl class="rates"><div><dt>每小时</dt><dd>{{ car.rate }} 币</dd></div><div><dt>单次最多</dt><dd>{{ car.rate * 8 }} 币</dd></div></dl>
             <div class="car-actions">
               <button v-if="!game.state.owned.length" :disabled="locked" @click="game.submit({ action: 'starter', car: car.id })">免费领取</button>
@@ -206,7 +207,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
     </template>
     <FpDialog :open="!!purchase" title="确认购车" @close="purchase = null">
       <div v-if="purchase" class="purchase-summary">
-        <img :src="parkingCarArt(purchase.id)" alt="" width="80" height="80" />
+        <ParkingCarImage :car="purchase.id" alt="" width="80" height="80" small />
         <div><strong>{{ purchase.name }}</strong><p>需支付 {{ purchase.price.toLocaleString() }} 游园币</p></div>
       </div>
       <template #footer>

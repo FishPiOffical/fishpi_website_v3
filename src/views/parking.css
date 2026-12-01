@@ -65,7 +65,7 @@
 .bay-art {
   aspect-ratio: 1.25; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; border-radius: 10px; background: #fcebd7;
 }
-.bay-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bay-art .parking-car-image { width: 100%; height: 100%; }
 .bay-art.vacant { background: var(--fp-elevated); }
 .bay-art.vacant span {
   display: grid; place-items: center; width: 66%; height: 58%; border: 2px dashed var(--fp-border);
@@ -105,7 +105,7 @@
 .showroom > p { margin: 4px 0 16px; }
 .cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); gap: 12px; }
 .cars article { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--fp-border); border-radius: 10px; overflow: hidden; }
-.cars article > img { display: block; width: 100%; height: 135px; object-fit: contain; background: #fcebd7; }
+.cars article > .parking-car-image { width: 100%; height: 135px; background: #fcebd7; }
 .details { flex: 1; display: flex; flex-direction: column; align-items: stretch; padding: 12px; }
 .details h3 { font-size: 15px; }
 .rates { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 14px; }
@@ -115,7 +115,7 @@
 .owned { align-self: start; min-height: 36px; background: none; font-size: 13px; gap: 4px; }
 .owned svg { width: 16px; }
 .purchase-summary { display: flex; align-items: center; gap: 14px; }
-.purchase-summary img { border-radius: 8px; }
+.purchase-summary .parking-car-image { width: 80px; height: 80px; overflow: hidden; border-radius: 8px; }
 .purchase-summary p { margin: 5px 0 0; color: var(--fp-muted); }
 .controls { flex-wrap: wrap; }
 .parking .notice { color: var(--fp-text); }
@@ -132,7 +132,7 @@
   .lot, .dispatch { grid-template-columns: 1fr; gap: 10px; }
   .bay-body { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; margin-top: 10px; }
   .cars { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .cars article > img { height: 105px; }
+  .cars article > .parking-car-image { height: 105px; }
   .details { padding: 9px; }
   .rates { gap: 5px 12px; }
   .parking button, .parking select, .mast-actions a { min-height: 42px; }

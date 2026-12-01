@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import type { ParkingCar, ParkingInput, ParkingState } from '@/api/v3-parking'
 import { parkingCarArt, parkingPaintSwatch } from '@/utils/parkingPaint'
+import ParkingCarImage from './ParkingCarImage.vue'
 
 const props = defineProps<{
   car: ParkingCar; state: ParkingState; locked: boolean; busy: boolean; pendingPurchase: boolean; message: string
@@ -18,7 +19,6 @@ const selected = ref(paints.value.some(p => p.paint === equipped.value) ? equipp
 const quote = ref<Quote | null>(null)
 const submitted = ref(false)
 const current = computed(() => paints.value.find(p => p.paint === selected.value))
-const art = computed(() => parkingCarArt(props.car.id, selected.value))
 function owns(paint: string) {
   return !paint || !!shop.value?.owned.some(p => p.paint === paint && p.car === props.car.id)
 }
@@ -56,8 +56,8 @@ function pay() {
     </header>
     <div class="workbench">
       <div class="preview">
-        <img class="car-portrait" :src="art" :alt="car.name + ' · ' + (current?.name || '原厂车漆')" width="420" height="292">
-        <div class="bay-preview"><span class="bay-sample"><img :src="art" width="96" height="68" alt=""></span><span>车位效果</span></div>
+        <ParkingCarImage class="car-portrait" :car="car.id" :paint="selected" :alt="car.name + ' · ' + (current?.name || '原厂车漆')" width="420" height="292" />
+        <div class="bay-preview"><span class="bay-sample"><ParkingCarImage :car="car.id" :paint="selected" width="96" height="68" alt="" small /></span><span>车位效果</span></div>
       </div>
       <fieldset class="paints">
         <legend>试选车漆</legend>
@@ -105,11 +105,11 @@ function pay() {
 .studio-head h2 { margin: 2px 0 0; font-size: clamp(18px, 3vw, 23px); color: var(--fp-title); }
 .workbench { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); padding: 16px 20px; gap: 20px; align-items: start; }
 .preview { min-width: 0; overflow: hidden; border: 1px solid var(--fp-border); border-radius: 10px; }
-.car-portrait { display: block; width: 100%; height: auto; aspect-ratio: 1.42; object-fit: contain; background: #fcebd7; }
+.car-portrait { width: 100%; aspect-ratio: 1.42; background: #fcebd7; }
 .bay-preview { justify-content: start; padding: 6px 10px; border-top: 1px solid var(--fp-border); background: var(--fp-elevated); }
 .bay-sample { width: 88px; height: 64px; box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center; overflow: hidden; background: #fcebd7; border-radius: 6px; }
-.bay-sample img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bay-sample .parking-car-image { width: 100%; height: 100%; }
 .paints { min-width: 0; padding: 0; margin: 0; border: 0; display: grid; gap: 5px; }
 .paints legend { padding: 0 0 6px; }
 .paints label { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; position: relative; align-items: center; gap: 8px; padding: 6px 9px;

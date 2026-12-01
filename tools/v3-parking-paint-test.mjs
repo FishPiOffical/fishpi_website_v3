@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
-import { parkingCarArt, parkingPaintSwatch } from '../src/utils/parkingPaint.ts'
+import { parkingCarArt, parkingCarMotion, parkingPaintSwatch } from '../src/utils/parkingPaint.ts'
 
 const assets = new URL('../public/images/parking/', import.meta.url)
 const paints = (await readdir(new URL('paint/', assets))).filter(file => file.endsWith('.webp'))
@@ -19,6 +19,16 @@ for (const original of (await readdir(assets)).filter(file => file.endsWith('.we
   assert.equal(parkingCarArt(car, 'unknown-finish'), '/images/parking/' + original)
 }
 assert.notEqual(parkingCarArt('waffle', 'berry'), parkingCarArt('pine', 'berry'))
+assert.equal(parkingCarMotion('scarlet', 'glacier'), undefined)
+assert.equal(parkingCarMotion('nightray', 'unknown-finish'), undefined)
+for (const paint of ['', 'glacier', 'ember', 'ion', 'eclipse']) {
+  for (const small of [false, true]) {
+    const path = parkingCarMotion('nightray', paint, small)
+    const bytes = await readFile(new URL('../public' + path, import.meta.url))
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', path)
+    assert.ok(bytes[20] & 2, '应包含动图帧：' + path)
+  }
+}
 
 setActivePinia(createPinia())
 const auth = reactive({ account: { oId: '1' }, accessToken: 'first' })

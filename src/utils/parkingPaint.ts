@@ -40,6 +40,10 @@ const palettes: Record<string, Record<string, PaintColors>> = {
     panda: ['#ede9dd', '#373942'], sakura: ['#483746', '#e99db0'],
     rally: ['#d26740', '#f6e5c4'], glacier: ['#a7d5e4', '#325788'],
   },
+  nightray: {
+    glacier: ['#e5e7ed', '#294977', '#48d5f7'], ember: ['#be2925', '#373139', '#ffab26'],
+    ion: ['#752caa', '#c0b9e1', '#fd58de'], eclipse: ['#dbad6a', '#302d32', '#fff0b4'],
+  },
 }
 
 export function parkingPaintSwatch(car: string, paint: string) {
@@ -55,4 +59,9 @@ export function parkingCarArt(car: string, paint?: string) {
   return paint && parkingPaintSwatch(car, paint)
     ? '/images/parking/paint/' + car + '-' + paint + '.webp'
     : '/images/parking/' + car + '.webp'
+}
+
+export function parkingCarMotion(car: string, paint?: string, small = false) {
+  if (car !== 'nightray' || (paint && !parkingPaintSwatch(car, paint))) return
+  return '/images/parking/motion/' + (small ? 'small/' : '') + car + (paint ? '-' + paint : '') + '.webp'
 }
