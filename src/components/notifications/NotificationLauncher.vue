@@ -6,6 +6,7 @@ import { useNoticeStore } from '@/stores/notices'
 import { getAuthContextVersion } from '@/api/http'
 import { markV3NotificationsRead, notificationReadKey } from '@/api/v3-notifications'
 import NavIcon from '@/components/navigation/NavIcon.vue'
+import NavUnreadBadge from '@/components/navigation/NavUnreadBadge.vue'
 import NoticeIcon from './NoticeIcon.vue'
 
 // 只有打开窗口才加载列表，不在导航栏额外读取通知。
@@ -79,7 +80,8 @@ onBeforeUnmount(() => { disposed = true; document.removeEventListener('pointerdo
 <template>
   <div ref="host" class="notification-launcher" @mouseenter="showMenu" @mouseleave="leaveMenu" @focusin="showMenu" @focusout="focusOut" @keydown.esc.stop="menu = false">
     <button ref="trigger" type="button" class="notice-trigger" :class="{ unread: notices.total > 0 }" :aria-label="label" :title="label" :aria-expanded="menu" aria-haspopup="true" @click="showMenu" @keydown.down.prevent="showMenu">
-      <NavIcon name="notice" /><span v-if="notices.total > 0" class="badge">{{ notices.total > 99 ? '99+' : notices.total }}</span>
+      <NavIcon name="notice" />
+      <NavUnreadBadge :count="notices.total" />
     </button>
     <div v-if="menu" class="notice-menu" aria-label="通知操作">
       <button type="button" :disabled="busy || (!pendingKey && !notices.total)" @click="clearUnread"><NoticeIcon name="check" />{{ busy ? '正在清除…' : '一键清除未读' }}</button>
@@ -102,10 +104,9 @@ onBeforeUnmount(() => { disposed = true; document.removeEventListener('pointerdo
 
 <style scoped>
 .notification-launcher { position: relative; display: inline-flex; }
-.notice-trigger { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 9px; color: var(--fp-text); background: transparent; cursor: pointer; }
+.notice-trigger { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; color: var(--fp-nav-text); background: transparent; cursor: pointer; font: inherit; line-height: 1; }
 .notice-trigger:hover { background: var(--fp-hover); }
 .notice-trigger.unread { color: var(--fp-accent); }
-.badge { position: absolute; right: -4px; top: -3px; min-width: 16px; padding: 1px 4px; border-radius: 8px; background: var(--fp-accent); color: white; font-size: 10px; }
 .notice-menu { position: absolute; top: calc(100% + 6px); right: -12px; width: 190px; padding: 6px; border: 1px solid var(--fp-border); border-radius: 12px; background: var(--fp-card); box-shadow: 0 8px 28px #0002; z-index: 20; }
 .notice-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
 .notice-menu button, .notice-menu a { width: 100%; display: flex; align-items: center; gap: 9px; padding: 11px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--fp-text); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }

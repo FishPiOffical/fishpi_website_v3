@@ -15,6 +15,7 @@ import AdSlot from '@/components/ads/AdSlot.vue'
 import { useLocalBrandingStore } from '@/stores/localBranding'
 import LogoMark from '@/components/LogoMark.vue'
 import NavIcon from '@/components/navigation/NavIcon.vue'
+import NavUnreadBadge from '@/components/navigation/NavUnreadBadge.vue'
 import AdminConsoleLink from '@/components/navigation/AdminConsoleLink.vue'
 import FpConfirmHost from '@/components/FpConfirmHost.vue'
 import RiskCaptchaGate from '@/components/RiskCaptchaGate.vue'
@@ -392,7 +393,7 @@ onUnmounted(() => {
             :aria-label="whisperUnreadError||((whisperUnread||0)>0?`私信（${whisperUnread} 条未读）`:'私信')"
           >
             <NavIcon name="message" />
-            <span v-if="(whisperUnread||0) > 0" class="unread-badge" aria-hidden="true">{{ (whisperUnread||0) > 99 ? '99+' : whisperUnread }}</span>
+            <NavUnreadBadge :count="whisperUnread ?? 0" />
           </RouterLink>
           <RouterLink to="/pre-post" class="nav-pre-post" title="发帖" aria-label="发帖">
             <NavIcon name="write" />
@@ -758,25 +759,6 @@ onUnmounted(() => {
   height: 18px;
   margin: 0 5px;
   background: color-mix(in srgb, var(--fp-nav-text) 14%, transparent);
-}
-.unread-badge {
-  position: absolute;
-  top: -2px;
-  right: -3px;
-  display: grid;
-  place-items: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border: 2px solid var(--fp-nav);
-  border-radius: 999px;
-  background: var(--fp-accent);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  pointer-events: none;
 }
 .user > .count-link.has-msg {
   color: var(--fp-accent);
