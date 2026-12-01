@@ -3,6 +3,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { CultivationCatalog, CultivationDrawGear, CultivationGearItem, CultivationInput, CultivationMark, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
 import GearFittingMirror from './GearFittingMirror.vue'
 import GearIcon from './GearIcon.vue'
+import PointsPaymentDialog from './PointsPaymentDialog.vue'
 import PaperDollWardrobe from './PaperDollWardrobe.vue'
 import CultivationPathPanel from './CultivationPathPanel.vue'
 import { disciplines, oaths, pathAllows, pathName, pieceLabel, qualityNames, type PathRefinement } from './pathDetails'
@@ -50,8 +51,6 @@ const selectedId = ref('')
 const rackSlot = ref<BattleSlot | ''>('weapon')
 const forgeRealm = ref(props.player.realm)
 const quote = shallowRef<Pick<CultivationGearItem, 'id' | 'revision' | 'price'> | null>(null)
-const cancelPayment = ref<HTMLButtonElement | null>(null)
-const exchange = ref<HTMLButtonElement | null>(null)
 const shelf = ref<HTMLElement | null>(null)
 const wardrobe = ref<InstanceType<typeof PaperDollWardrobe> | null>(null)
 let previewTrigger: HTMLButtonElement | null = null
@@ -199,7 +198,7 @@ watch([() => props.area, () => props.initialItem, () => props.initialSlot, () =>
   selectedId.value = items.value.find(i => i.id === initial?.id)?.id
     ?? (rackSlot.value ? preferredItem(rackSlot.value)?.id : items.value[0]?.id) ?? ''
 }, { flush: 'sync', immediate: true })
-watch([() => selected.value?.id, () => selected.value?.price, () => selected.value?.revision,
+watch([() => selected.value?.id, () => selected.value?.name, () => selected.value?.price, () => selected.value?.revision,
   () => gear.value.points, () => selected.value && buyReason(selected.value)], () => { quote.value = null }, { flush: 'sync' })
 function select(i: CultivationGearItem, event: MouseEvent) {
   pieceId.value = ''
@@ -270,16 +269,9 @@ function buyReason(i: CultivationGearItem) {
   if (i.requires && !held(i.requires)) return '需先拥有' + (entry(i.requires)?.name ?? i.requires)
   return gear.value.points < i.price ? '积分不足' : ''
 }
-async function confirmPrice(i: CultivationGearItem) {
-  if (props.area !== 'shop' || props.locked || buyReason(i)) return
+function confirmPrice(i: CultivationGearItem) {
+  if (props.area !== 'shop' || i.source !== 'points' || props.locked || quote.value || buyReason(i)) return
   quote.value = { id: i.id, revision: i.revision, price: i.price }
-  await nextTick()
-  cancelPayment.value?.focus({ preventScroll: true })
-}
-async function cancelPrice() {
-  quote.value = null
-  await nextTick()
-  exchange.value?.focus({ preventScroll: true })
 }
 function buy() {
   const q = quote.value
@@ -395,70 +387,67 @@ function equip(i: CultivationGearItem) {
             </li></ul>
           </template>
         </details>
-        <form v-if="quote?.id === selected.id" class="purchase" aria-label="确认积分兑换" @submit.prevent="buy">
-          <p>永久兑换{{ selected.name }}，支付 {{ quote.price }} 积分，余额将为 {{ gear.points - quote.price }}。</p>
-          <button type="submit" class="cult-primary" :disabled="locked || !!buyReason(selected)">确认支付 {{ quote.price }} 积分</button>
-          <button ref="cancelPayment" type="button" @click="cancelPrice">取消</button>
-        </form>
-        <template v-else>
-          <p v-if="combatItem(selected) && !(area === 'forge' && forgeTask === 'engrave')" class="selection-effect">{{ gearEffect(catalog, selected, owned) }}</p>
-          <p v-if="area === 'forge' && forgeTask === 'reforge' && viewingForged && owned" class="forged-affix">
-            <small>本炉成品</small>
-            <template v-if="owned.affix"><strong>{{ forgedAffix?.name || owned.affix }}</strong> {{ forgedAffix?.description || '词条效果未收录。' }}</template>
-            <span v-else-if="selected.rolls?.length">{{ owned.affix === '' ? '无附加词条' : '词条未记录' }}</span>
-          </p>
-          <section v-if="cost" class="forge-cost" aria-label="炼器用料">
-            <MaterialCost compact :catalog="catalog" :player="player" :realm="targetRealm"
-              :herb="catalog.gear.herb" :beast="catalog.gear.beast" :fee-units="catalog.gear.feeUnits" />
-          </section>
-          <div class="bench-controls">
-            <template v-if="reforgeChanged && owned && reforgeFromRealm !== undefined">
-              <span role="status">备料时为{{ tierName(reforgeFromRealm) }}阶，这件成品现为{{ tierName(owned.realm) }}阶。</span>
-              <button v-if="targetTier && targetRealm <= player.realm" type="button" @click="reforgeFromRealm = owned.realm">查看下一阶重铸</button>
-              <small v-else>{{ targetTier ? '人物达到' + targetTier + '后可继续重铸。' : '已达最高境阶。' }}</small>
-            </template>
-            <template v-if="forgeable">
-              <label v-if="!owned && selected.forgeRealm === undefined && selected.minRealm <= player.realm">打造境阶
-                <select v-model="forgeRealm">
-                  <option v-for="r in catalog.realms.filter(r => r.id >= selected!.minRealm && r.id <= player.realm)" :key="r.id" :value="r.id">{{ r.name }}</option>
-                </select>
-              </label>
-              <button v-if="atForge" type="button" class="cult-primary" :disabled="locked || !cost?.affordable" @click="forge">{{ owned ? '重铸' : '打造' }}{{ targetTier }}阶{{ selected.name }}</button>
-              <button v-if="blueprint && atForge && cost && !cost.affordable && forgeRegion" type="button"
-                @click="emit('gather', selected.id, targetRealm)">去{{ forgeRegion.name }}备料</button>
-              <button v-if="pieceGathering?.task === 'reforge' && forgeRegion" type="button"
-                @click="pieceGathering && emit('gather-piece', pieceGathering)">去{{ forgeRegion.name }}备料</button>
-            </template>
-            <button v-if="area === 'shop' && selected.source === 'points' && !owned" ref="exchange" type="button" class="cult-primary"
-              :disabled="locked || !!buyReason(selected)" @click="confirmPrice(selected)">{{ buyReason(selected) || '兑换 · ' + selected.price.toLocaleString('zh-CN') + ' 积分' }}</button>
-            <button v-if="area === 'gear' && owned" type="button" class="cult-primary" :disabled="locked" @click="equip(selected)">{{ isWorn ? '卸下' : gear.equipped[selected.slot] ? '换上' : '装备' }}{{ selected.name }}</button>
-            <button v-if="area === 'gear' && selected.technique && isWorn && owned" type="button" :disabled="locked"
-              @click="owned && !locked && emit('command', { action: 'gear-attune', item: attuned ? '' : commandItem })">{{ attuned ? '关闭战技' : '激活战技' }}</button>
-            <button v-if="singleCrafted && (!forgedPiece || forgedPiece.id !== selected.id)" type="button" @click="openForgeTask('reforge')">查看已有成品</button>
-            <button v-if="allowed && combatItem(selected) && selected.minRealm <= player.realm && !(area === 'forge' && forgeTask === 'engrave')" id="equipment-try" type="button" @click="tryBattle(selected)">去试剑台试打</button>
-            <button v-if="area !== 'gear' && owned" id="equipment-wear" type="button"
-              @click="owned && emit('navigate', combatItem(selected) ? 'gear' : 'wardrobe', commandItem)">{{ combatItem(selected) ? '去人物装配' : '去衣橱换装' }}</button>
+        <p v-if="combatItem(selected) && !(area === 'forge' && forgeTask === 'engrave')" class="selection-effect">{{ gearEffect(catalog, selected, owned) }}</p>
+        <p v-if="area === 'forge' && forgeTask === 'reforge' && viewingForged && owned" class="forged-affix">
+          <small>本炉成品</small>
+          <template v-if="owned.affix"><strong>{{ forgedAffix?.name || owned.affix }}</strong> {{ forgedAffix?.description || '词条效果未收录。' }}</template>
+          <span v-else-if="selected.rolls?.length">{{ owned.affix === '' ? '无附加词条' : '词条未记录' }}</span>
+        </p>
+        <section v-if="cost" class="forge-cost" aria-label="炼器用料">
+          <MaterialCost compact :catalog="catalog" :player="player" :realm="targetRealm"
+            :herb="catalog.gear.herb" :beast="catalog.gear.beast" :fee-units="catalog.gear.feeUnits" />
+        </section>
+        <div class="bench-controls">
+          <template v-if="reforgeChanged && owned && reforgeFromRealm !== undefined">
+            <span role="status">备料时为{{ tierName(reforgeFromRealm) }}阶，这件成品现为{{ tierName(owned.realm) }}阶。</span>
+            <button v-if="targetTier && targetRealm <= player.realm" type="button" @click="reforgeFromRealm = owned.realm">查看下一阶重铸</button>
+            <small v-else>{{ targetTier ? '人物达到' + targetTier + '后可继续重铸。' : '已达最高境阶。' }}</small>
+          </template>
+          <template v-if="forgeable">
+            <label v-if="!owned && selected.forgeRealm === undefined && selected.minRealm <= player.realm">打造境阶
+              <select v-model="forgeRealm">
+                <option v-for="r in catalog.realms.filter(r => r.id >= selected!.minRealm && r.id <= player.realm)" :key="r.id" :value="r.id">{{ r.name }}</option>
+              </select>
+            </label>
+            <button v-if="atForge" type="button" class="cult-primary" :disabled="locked || !cost?.affordable" @click="forge">{{ owned ? '重铸' : '打造' }}{{ targetTier }}阶{{ selected.name }}</button>
+            <button v-if="blueprint && atForge && cost && !cost.affordable && forgeRegion" type="button"
+              @click="emit('gather', selected.id, targetRealm)">去{{ forgeRegion.name }}备料</button>
+            <button v-if="pieceGathering?.task === 'reforge' && forgeRegion" type="button"
+              @click="pieceGathering && emit('gather-piece', pieceGathering)">去{{ forgeRegion.name }}备料</button>
+          </template>
+          <button v-if="area === 'shop' && selected.source === 'points' && !owned" type="button" class="cult-primary" aria-haspopup="dialog"
+            :disabled="locked || !!buyReason(selected)" @click="confirmPrice(selected)">{{ buyReason(selected) || '兑换 · ' + selected.price.toLocaleString('zh-CN') + ' 社区积分' }}</button>
+          <button v-if="area === 'gear' && owned" type="button" class="cult-primary" :disabled="locked" @click="equip(selected)">{{ isWorn ? '卸下' : gear.equipped[selected.slot] ? '换上' : '装备' }}{{ selected.name }}</button>
+          <button v-if="area === 'gear' && selected.technique && isWorn && owned" type="button" :disabled="locked"
+            @click="owned && !locked && emit('command', { action: 'gear-attune', item: attuned ? '' : commandItem })">{{ attuned ? '关闭战技' : '激活战技' }}</button>
+          <button v-if="singleCrafted && (!forgedPiece || forgedPiece.id !== selected.id)" type="button" @click="openForgeTask('reforge')">查看已有成品</button>
+          <button v-if="allowed && combatItem(selected) && selected.minRealm <= player.realm && !(area === 'forge' && forgeTask === 'engrave')" id="equipment-try" type="button" @click="tryBattle(selected)">去试剑台试打</button>
+          <button v-if="area !== 'gear' && owned" id="equipment-wear" type="button"
+            @click="owned && emit('navigate', combatItem(selected) ? 'gear' : 'wardrobe', commandItem)">{{ combatItem(selected) ? '去人物装配' : '去衣橱换装' }}</button>
+        </div>
+        <small v-if="forgeable && !atForge">{{ !allowed ? '仅限对应修行路线。' : owned && !targetTier ? '已达最高境阶。' : '达到' + (tierName(Math.max(targetRealm, selected.minRealm)) ?? '相应境阶') + '后可继续。' }}</small>
+        <small v-else-if="atForge && !cost">当前境阶的用料信息缺失，请刷新洞府。</small>
+        <section v-if="area === 'forge' && forgeTask === 'engrave' && markRecipe && markCost" class="engraving" aria-label="青竹谷刻纹">
+          <header><h4 :data-item-name="markRecipe.name" :data-item-detail="markRecipe.description" tabindex="0">{{ markRecipe.name }}纹</h4>
+            <small>{{ owned?.mark === markRecipe.id ? '已刻入 · 重铸保留' : '青竹谷器纹' }}</small>
+            <button id="equipment-try-mark" type="button" @click="tryBattle(selected, markRecipe.id)">试打刻纹前后</button>
+          </header>
+          <p>{{ markRecipe.description }}</p>
+          <div v-if="!owned?.mark" class="engraving-cost">
+            <span v-for="r in markCost.reagents" :key="r.kind" :class="{ short: r.held < r.amount }">
+              <MaterialIcon :kind="r.kind" /> {{ r.name }} <b>{{ r.held }}/{{ r.amount }}</b>
+            </span>
+            <button v-if="owned" type="button" class="cult-primary" :disabled="locked || !markCost.affordable" @click="engrave">{{ !markCost.affordable ? '材料不足' : '消耗材料刻纹' }}</button>
+            <button v-else type="button" @click="openForgeTask('craft')">先打造{{ selected.name }}</button>
+            <button v-if="pieceGathering?.task === 'engrave' && markRegion" type="button"
+              @click="pieceGathering && emit('gather-piece', pieceGathering)">去{{ markRegion.name }}备料</button>
           </div>
-          <small v-if="forgeable && !atForge">{{ !allowed ? '仅限对应修行路线。' : owned && !targetTier ? '已达最高境阶。' : '达到' + (tierName(Math.max(targetRealm, selected.minRealm)) ?? '相应境阶') + '后可继续。' }}</small>
-          <small v-else-if="atForge && !cost">当前境阶的用料信息缺失，请刷新洞府。</small>
-          <section v-if="area === 'forge' && forgeTask === 'engrave' && markRecipe && markCost" class="engraving" aria-label="青竹谷刻纹">
-            <header><h4 :data-item-name="markRecipe.name" :data-item-detail="markRecipe.description" tabindex="0">{{ markRecipe.name }}纹</h4>
-              <small>{{ owned?.mark === markRecipe.id ? '已刻入 · 重铸保留' : '青竹谷器纹' }}</small>
-              <button id="equipment-try-mark" type="button" @click="tryBattle(selected, markRecipe.id)">试打刻纹前后</button>
-            </header>
-            <p>{{ markRecipe.description }}</p>
-            <div v-if="!owned?.mark" class="engraving-cost">
-              <span v-for="r in markCost.reagents" :key="r.kind" :class="{ short: r.held < r.amount }">
-                <MaterialIcon :kind="r.kind" /> {{ r.name }} <b>{{ r.held }}/{{ r.amount }}</b>
-              </span>
-              <button v-if="owned" type="button" class="cult-primary" :disabled="locked || !markCost.affordable" @click="engrave">{{ !markCost.affordable ? '材料不足' : '消耗材料刻纹' }}</button>
-              <button v-else type="button" @click="openForgeTask('craft')">先打造{{ selected.name }}</button>
-              <button v-if="pieceGathering?.task === 'engrave' && markRegion" type="button"
-                @click="pieceGathering && emit('gather-piece', pieceGathering)">去{{ markRegion.name }}备料</button>
-            </div>
-          </section>
-          <p v-else-if="area === 'forge' && forgeTask === 'engrave' && requestedMark && !markRecipe" role="status">原器纹的配方已不可用，请重新选择器物。</p>
-        </template>
+        </section>
+        <p v-else-if="area === 'forge' && forgeTask === 'engrave' && requestedMark && !markRecipe" role="status">原器纹的配方已不可用，请重新选择器物。</p>
+        <PointsPaymentDialog v-if="area === 'shop' && quote?.id === selected.id" :item="selected.name" :price="quote.price"
+          :balance="gear.points" :locked="locked || !!buyReason(selected)" @cancel="quote = null" @confirm="buy">
+          <template #icon><GearIcon :catalog="catalog" :item="selected" /></template>
+        </PointsPaymentDialog>
       </section>
       <GearFittingMirror v-else-if="area === 'shop'" :catalog="catalog" :gear="gear" />
       <div v-else-if="area === 'forge' && forgeTask === 'reforge'" class="empty-detail"><button type="button" @click="openForgeTask('craft')">去选打造图纸</button></div>
@@ -593,8 +582,7 @@ function equip(i: CultivationGearItem) {
 .chosen-heading .untry { border: 0; padding: .25rem 0; background: transparent; color: var(--cult-jade); }
 .bench-controls label { display: flex; align-items: center; gap: .3rem; margin: 0; font-size: .86rem; }
 .bench-controls select { padding: .35rem; }
-.bench-controls button, .purchase button { padding: .4rem .65rem; }
-.purchase p { margin: .2rem 0 .5rem; }
+.bench-controls button { padding: .4rem .65rem; }
 .engraving { margin-top: .6rem; padding: .6rem .75rem; border-inline-start: 2px solid #9a7a48; background: var(--fp-surface-subtle); }
 .engraving header, .engraving-cost { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
 .engraving h4 { margin: 0; font: 600 1.15rem var(--cult-display); }

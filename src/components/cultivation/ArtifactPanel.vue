@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { cultivationImage } from '@/utils/cultivationImages'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { CultivationArtifact, CultivationDrawGear, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill } from '@/api/v3-cultivation'
 import { gearArt } from './itemArt'
 import { formatDateTime } from '@/utils/time'
 import BottleConversion from './BottleConversion.vue'
 import ArtifactMirror from './ArtifactMirror.vue'
 import PillIcon from './PillIcon.vue'
+import PointsPaymentDialog from './PointsPaymentDialog.vue'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean; initialArtifact: CultivationArtifact; initialRegion?: number
@@ -29,25 +30,18 @@ const affordable = computed(() => directory.value ? Math.max(0, Math.floor(props
 const drawCount = computed(() => owned.value || realmLocked.value ? 0 : Math.min(affordable.value, remaining.value))
 const chance = computed(() => directory.value ? 100 / directory.value.oddsDenominator : 0)
 const cumulative = computed(() => directory.value && drawCount.value ? -Math.expm1(drawCount.value * Math.log1p(-1 / directory.value.oddsDenominator)) * 100 : 0)
-const confirming = ref(false)
-const startButton = ref<HTMLButtonElement>()
-const cancelButton = ref<HTMLButtonElement>()
-watch([target, remaining, () => props.player.gear.points, owned, realmLocked, () => directory.value?.drawPrice, () => directory.value?.oddsDenominator], () => { confirming.value = false }, { flush: 'sync' })
-async function confirmPrice() {
-  if (props.locked || owned.value || !drawCount.value) return
-  confirming.value = true
-  await nextTick()
-  cancelButton.value?.focus()
-}
-async function cancelPrice() {
-  confirming.value = false
-  await nextTick()
-  startButton.value?.focus()
+const quote = shallowRef<Extract<CultivationInput, { action: 'artifact-draw' }>>()
+watch([target, () => selected.value?.name, remaining, () => state.value?.weekResetsAt, () => props.player.gear.points,
+  owned, realmLocked, () => directory.value?.drawPrice, chance], () => { quote.value = undefined }, { flush: 'sync' })
+function confirmPrice() {
+  if (props.locked || quote.value || !directory.value || !selected.value || !drawCount.value) return
+  quote.value = { action: 'artifact-draw', artifact: target.value, price: directory.value.drawPrice }
 }
 function draw() {
-  if (!confirming.value || props.locked || !directory.value || !state.value || !selected.value || owned.value || !drawCount.value) return
-  confirming.value = false
-  emit('command', { action: 'artifact-draw', artifact: target.value, price: directory.value.drawPrice })
+  const order = quote.value
+  if (props.locked || !order || !state.value || !drawCount.value || selected.value?.id !== order.artifact || directory.value?.drawPrice !== order.price) return
+  quote.value = undefined
+  emit('command', order)
 }
 const region = ref(props.initialRegion ?? props.player.expedition?.region ?? props.player.world.region)
 const bottle = computed(() => target.value === 'bottle')
@@ -90,26 +84,25 @@ watch(target, () => { risen.value = null })
             <span v-if="!owned" class="artifact-unowned">未持有</span>
           </div>
         </div>
-        <form v-if="!owned" aria-label="定向抽取" class="draw-form" @submit.prevent="draw">
+        <section v-if="!owned" aria-label="定向抽取" class="draw-form">
           <dl class="draw-stats">
             <div><dt>单抽命中率</dt><dd>{{ chance }}%</dd></div>
             <div><dt>本周剩余</dt><dd>{{ remaining }} / {{ directory.weeklyLimit }}</dd></div>
-            <div><dt>我的积分</dt><dd>{{ player.gear.points.toLocaleString('zh-CN') }}</dd></div>
+            <div><dt>我的社区积分</dt><dd>{{ player.gear.points.toLocaleString('zh-CN') }}</dd></div>
           </dl>
           <small>所有定向宝物共用每周 {{ directory.weeklyLimit }} 抽，北京时间周一重置。每抽独立，无保底。</small>
           <small v-if="drawCount">按当前积分和周额度可抽 {{ drawCount }} 次，至少一次命中约 {{ cumulative.toFixed(2) }}%。</small>
-          <p v-if="confirming" role="status">本次定向{{ selected.name }}，抽取后余额 {{ (player.gear.points - directory.drawPrice).toLocaleString('zh-CN') }} 积分。</p>
           <div class="cult-actions">
-            <template v-if="confirming">
-              <button ref="cancelButton" type="button" @click="cancelPrice">取消</button>
-              <button class="cult-primary" type="submit" :disabled="locked || !drawCount">确认花 {{ directory.drawPrice }} 积分抽取</button>
-            </template>
-            <button v-else ref="startButton" type="button" :disabled="locked || !drawCount" @click="confirmPrice">抽一次 · {{ directory.drawPrice }} 积分</button>
+            <button type="button" aria-haspopup="dialog" :disabled="locked || !drawCount" @click="confirmPrice">抽一次 · {{ directory.drawPrice.toLocaleString('zh-CN') }} 社区积分</button>
             <small v-if="realmLocked">{{ unlockRealm }}解锁</small>
             <small v-else-if="!remaining">下次开放 {{ formatDateTime(state.weekResetsAt) }}</small>
             <small v-else-if="!affordable">积分不足</small>
           </div>
-        </form>
+          <PointsPaymentDialog v-if="quote" :item="selected.name" :price="quote.price" :balance="player.gear.points"
+            :draw-chance="chance" :locked="locked || !drawCount" @cancel="quote = undefined" @confirm="draw">
+            <template #icon><img v-if="portrait" :src="portrait" alt="" width="72" height="64"></template>
+          </PointsPaymentDialog>
+        </section>
       </div>
       <div class="artifact-detail">
         <div v-if="gearTarget" class="draw-piece">
@@ -158,7 +151,6 @@ watch(target, () => { risen.value = null })
 .artifact-rise-enter-from { transform: translate(-.6rem, 2.3rem) scale(.52); opacity: 0; }
 .draw-form { display: grid; gap: .25rem; padding: .7rem 1rem .85rem; border-block-start: 2px solid var(--cult-line); }
 .draw-form small { margin: 0; color: var(--cult-reading); }
-.draw-form p { margin: .15rem 0; }
 .draw-stats { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin: 0 0 .25rem; }
 .draw-stats dt { font-size: .79rem; color: var(--cult-reading); }
 .draw-stats dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }

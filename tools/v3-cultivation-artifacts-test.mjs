@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main></main>', { pretendToBeVisual: true })
+installWorkspaceDialog(window)
 for (const name of ['window', 'document', 'HTMLElement', 'Element', 'SVGElement', 'Node']) globalThis[name] = window[name]
 const { createApp, h, reactive, ref, nextTick } = await import('vue')
+const { siteDialogCountKey } = await import('../src/composables/useDialog.ts')
 const dir = 'src/components/cultivation/'
 const time = await moduleFrom('src/utils/time.ts')
 const pillIcon = await moduleFrom(dir + 'PillIcon.vue', { './itemArt': await moduleFrom(dir + 'itemArt.ts') })
@@ -14,6 +16,7 @@ const bottle = await moduleFrom(dir + 'BottleConversion.vue', {
 })
 const mirror = await moduleFrom(dir + 'ArtifactMirror.vue')
 const panel = (await import(await moduleFrom(dir + 'ArtifactPanel.vue', {
+  './PointsPaymentDialog.vue': await moduleFrom(dir + 'PointsPaymentDialog.vue'),
   '@/utils/time': time, './BottleConversion.vue': bottle, './ArtifactMirror.vue': mirror, './PillIcon.vue': pillIcon, './itemArt': await moduleFrom(dir + 'itemArt.ts'),
 }))).default
 const catalog = {
@@ -42,10 +45,14 @@ const previousConversion = { realm: 1, pill: 'qi', grade: 4, quantity: 1 }
 const app = createApp(() => h(panel, { player, catalog, locked: locked.value, initialArtifact: 'bottle', initialRegion: 1,
   converted: previousConversion,
   onCommand: input => writes.push(input), onMap: region => trips.push(region) }))
+const siteDialogs = ref(0)
+app.provide(siteDialogCountKey, siteDialogs)
 app.mount('main')
 const one = s => document.querySelector(s)
 const option = id => one('[data-source-key="' + id + '"]')
 const button = name => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+const drawButton = () => button('抽一次 · 256 社区积分')
+const payButton = () => button('确认支付 256 社区积分')
 async function click(el) { assert.ok(el, '找不到控件'); el.click(); await nextTick() }
 const selectTool = target => click(one('input[name=cult-artifact][value=' + target + ']'))
 const omen = event => one('input[name=artifact-omen][value=' + event + ']')
@@ -63,24 +70,52 @@ try {
   await click(option('0/qi/3'))
   assert.match(document.body.textContent, /成丹仅适用于炼气境/)
   await click(button('上一页'))
-  await click(button('抽一次 · 256 积分'))
+  await click(drawButton())
+  const dialog = one('dialog[open]')
+  assert.ok(dialog?.contains(payButton()))
+  assert.match(dialog.textContent, /确认使用社区积分/)
+  assert.match(dialog.textContent, /凝霞丹瓶/)
+  assert.match(dialog.textContent, /未抽中/)
+  assert.match(dialog.textContent, /768/, '抽取后余额为 1,024 减 256')
   assert.equal(document.activeElement, button('取消'))
+  const cancel = new window.Event('cancel', { cancelable: true })
+  dialog.dispatchEvent(cancel)
+  await nextTick()
+  assert.equal(one('dialog[open]'), null)
+  await click(drawButton())
+  siteDialogs.value++
+  await nextTick()
+  assert.equal(one('dialog[open]'), null, '全站弹窗出现时应撤销待确认的抽取')
+  siteDialogs.value--
+  await nextTick()
+  await click(drawButton())
+  const oldPay = payButton()
+  player.artifacts.weekResetsAt += 7 * 86400_000
+  await nextTick()
+  assert.equal(payButton(), undefined, '即使共享抽数相同，跨周也必须重新确认')
+  oldPay.click()
+  assert.deepEqual(writes, [])
+  await click(drawButton())
   await selectTool('mirror')
-  assert.equal(button('确认花 256 积分抽取'), undefined)
+  assert.equal(payButton(), undefined, '切换目标不继承上次确认')
   await click(omen('ore'))
   assert.equal(button('照见此缘'), undefined, '预演保留镜面选项，不发指定命令')
   assert.deepEqual(writes, [])
-  await click(button('抽一次 · 256 积分'))
-  await click(button('确认花 256 积分抽取'))
+  await click(drawButton())
+  const confirmMirror = payButton()
+  confirmMirror.click()
+  confirmMirror.click()
+  await nextTick()
+  assert.equal(writes.length, 1, '同一个确认按钮连点只抽一次')
   assert.deepEqual(writes.pop(), { action: 'artifact-draw', artifact: 'mirror', price: 256 })
   player.artifacts.weeklyUsed = 5
   await nextTick()
-  assert.ok(button('抽一次 · 256 积分').disabled)
+  assert.ok(drawButton().disabled)
   player.artifacts.owned.push('mirror', 'bottle')
   player.artifacts.mirrorAvailable = true
   player.artifacts.bottleCharges = 3
   await nextTick()
-  assert.equal(button('抽一次 · 256 积分'), undefined)
+  assert.equal(drawButton(), undefined)
   await click(button('换地图'))
   assert.equal(one('button[data-region="2"]'), null, '未解锁的地图不能选择')
   await click(one('button[data-region="0"]'))
@@ -131,17 +166,18 @@ try {
   await nextTick()
   assert.match(document.body.textContent, /还没有上品或极品丹药/)
   await selectTool('mist-bell')
-  assert.ok(button('抽一次 · 256 积分').disabled, '未达结丹不可抽听澜铃')
+  assert.ok(drawButton().disabled, '未达结丹不可抽听澜铃')
   await selectTool('bamboo-traveler')
-  assert.ok(button('抽一次 · 256 积分').disabled, '抽完神器也会用完时装周次数')
+  assert.ok(drawButton().disabled, '抽完神器也会用完时装周次数')
   player.artifacts.weeklyUsed = 4
   await nextTick()
-  await click(button('抽一次 · 256 积分'))
-  await click(button('确认花 256 积分抽取'))
+  await click(drawButton())
+  assert.match(one('dialog[open]').textContent, /青篁行者/)
+  await click(payButton())
   assert.deepEqual(writes.pop(), { action: 'artifact-draw', artifact: 'bamboo-traveler', price: 256 })
   player.gear.owned.push({ id: 'bamboo-traveler', realm: 0 })
   await nextTick()
-  assert.equal(button('抽一次 · 256 积分'), undefined)
+  assert.equal(drawButton(), undefined)
   assert.deepEqual(writes, [])
 } finally {
   app.unmount()

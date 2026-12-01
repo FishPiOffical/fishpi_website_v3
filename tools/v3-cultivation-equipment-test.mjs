@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { equipmentPanelModule, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { equipmentPanelModule, installWorkspaceDialog, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { itemHintAttributes, readItemHintSections } from '../src/components/cultivation/itemHint.ts'
 
 const { window } = new JSDOM('<main id="app"></main>')
+installWorkspaceDialog(window)
 for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']) globalThis[key] = window[key]
 const { createApp, h, nextTick, shallowRef } = await import('vue')
 const { createPinia } = await import('pinia')
@@ -662,25 +663,38 @@ try {
   assert.equal(button('灵宠试打').getAttribute('aria-selected'), 'true')
   assert.ok(document.querySelector('[aria-label="灵宠对练配置"]'))
   visit('shop'); await nextTick()
-  await click(tile(tide.name)); await click(button('兑换 · 512 积分'))
-  const oldForm = document.querySelector('form[aria-label="确认积分兑换"]')
-  assert.ok(oldForm)
+  const offer = () => button('兑换 · 512 社区积分')
+  const payment = () => document.querySelector('dialog[open]')
+  await click(tile(tide.name)); await click(offer())
+  assert.match(payment().textContent, /确认使用社区积分/)
+  assert.match(payment().textContent, /潮生剑/)
+  assert.match(payment().textContent, /388/, '余额 900，兑换需 512，弹窗应列出剩余 388')
+  assert.equal(document.activeElement, button('取消'), '焦点先落在不会支付的按钮上')
+  await click(button('取消'))
+  assert.equal(payment(), null)
+  await click(offer())
+  const oldDialog = payment(), oldPayButton = button('确认支付 512 社区积分')
+  assert.ok(oldDialog?.contains(oldPayButton))
   game.catalog = structuredClone(catalog); await nextTick()
-  assert.equal(document.querySelector('form[aria-label="确认积分兑换"]'), oldForm, '价格和版本不变时可以继续确认')
+  assert.equal(payment(), oldDialog, '价格和版本不变时可以继续确认')
   tide.revision++
   game.catalog = structuredClone(catalog); await nextTick()
-  assert.equal(document.querySelector('form[aria-label="确认积分兑换"]'), null, '同价新版也要重新确认')
-  await click(button('兑换 · 512 积分'))
+  assert.equal(payment(), null, '同价新版也要重新确认')
+  await click(offer())
+  player.gear.points = 880; await game.load(); await nextTick()
+  assert.equal(payment(), null, '另一窗口消费后应重新确认最新余额')
+  player.gear.points = 900; await game.load(); await nextTick()
+  await click(offer())
   tide.price = 600; tide.revision = 2
   game.catalog = structuredClone(catalog); await nextTick()
-  assert.equal(document.querySelector('form[aria-label="确认积分兑换"]'), null)
-  oldForm.dispatchEvent(new window.Event('submit', { cancelable: true }))
+  assert.equal(payment(), null)
+  oldPayButton.click()
   assert.equal(writes.length, 0, '看装备、试穿、切换与失效的旧报价均不写')
-  await click(button('兑换 · 600 积分'))
-  await pressTwice('确认支付 600 积分', { action: 'gear-buy', item: tide.id, revision: 2, price: 600 })
+  await click(button('兑换 · 600 社区积分'))
+  await pressTwice('确认支付 600 社区积分', { action: 'gear-buy', item: tide.id, revision: 2, price: 600 })
   player.gear.owned.push({ id: tide.id, realm: 0 }); player.gear.points = 300
   await save()
-  assert.equal(button('兑换 · 600 积分'), undefined, '已拥有的永久物品不能再买')
+  assert.equal(button('兑换 · 600 社区积分'), undefined, '已拥有的永久物品不能再买')
   visit('forge'); await nextTick(); await click(tile(sword.name))
   assert.equal(button('打造筑基阶青竹飞剑').disabled, true, '缺该境库存不可打造')
   const realm = document.querySelector('.bench-controls select')

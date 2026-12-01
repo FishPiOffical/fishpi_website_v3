@@ -14,6 +14,7 @@ registerHooks({ resolve(specifier, context, next) {
 export async function moduleFrom(file, aliases = {}) {
   const paths = new URL('../../src/components/cultivation/pathDetails.ts', import.meta.url).href
   const imports = { '@/utils/time': new URL('../../src/utils/time.ts', import.meta.url).href, '../../utils/cultivationImages.ts': cultivationImages, './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
+    '@/composables/useDialog': new URL('../../src/composables/useDialog.ts', import.meta.url).href,
     '@/components/cultivation/materialDescription': new URL('../../src/components/cultivation/materialDescription.ts', import.meta.url).href,
     '@/components/cultivation/inventoryPill': new URL('../../src/components/cultivation/inventoryPill.ts', import.meta.url).href,
     './inventoryPill': new URL('../../src/components/cultivation/inventoryPill.ts', import.meta.url).href,
@@ -54,6 +55,7 @@ export async function equipmentPanelModule(api) {
   const details = await moduleFrom(dir + 'gearDetails.ts', { './materialDescription': materials })
   const materialCost = await moduleFrom(dir + 'MaterialCost.vue', { './materialDescription': materials })
   return moduleFrom(dir + 'EquipmentPanel.vue', {
+    './PointsPaymentDialog.vue': await moduleFrom(dir + 'PointsPaymentDialog.vue'),
     './CultivationPathPanel.vue': await moduleFrom(dir + 'CultivationPathPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details, './MaterialCost.vue': materialCost }),
     './WorkshopTabs.vue': await moduleFrom(dir + 'WorkshopTabs.vue'),
     './MaterialCost.vue': materialCost,
@@ -78,6 +80,9 @@ export async function trialPanelModule() {
 // jsdom does not implement opening and closing a native modal.
 export function installWorkspaceDialog(window) {
   const prototype = window.HTMLDialogElement.prototype
-  prototype.showModal ??= function () { this.open = true }
+  prototype.showModal ??= function () {
+    this.open = true
+    this.querySelector('[autofocus]')?.focus()
+  }
   prototype.close ??= function () { this.open = false }
 }
