@@ -2,7 +2,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationFace, CultivationInput, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
 import CultivationAvatar from './CultivationAvatar.vue'
-import { avatarDirections } from './qAvatar'
+import { avatarDirections, type AvatarPixelGrid } from './qAvatar'
 import { dyeColor } from './itemArt'
 import { defaultHairColor, defaultIrisColor } from './faceColors'
 import { defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
@@ -22,6 +22,8 @@ const saved = computed(() => props.gear.paperDoll)
 const current = computed(() => playerLookFromGear(props.gear))
 const facing = ref(avatarDirections.indexOf('sw'))
 const walking = ref(false)
+const previewAvailable = import.meta.env?.DEV
+const pixelGrid = ref<AvatarPixelGrid>()
 const compass = ['南', '东南', '东', '东北', '北', '西北', '西', '西南']
 function turn(step: number) {
   facing.value = (facing.value + step + avatarDirections.length) % avatarDirections.length
@@ -119,7 +121,7 @@ function reset() {
   <section class="fitting" aria-label="Q 版试衣间">
     <figure v-if="view === 'outfit'" class="mirror">
       <span class="mirror-label">{{ saved && !changed && !dyeChanged ? '当前装扮' : 'Q 版试穿' }}</span>
-      <div class="mirror-stage"><CultivationAvatar :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" size="large" /></div>
+      <div class="mirror-stage"><CultivationAvatar :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" :pixel-grid="pixelGrid" size="large" /></div>
       <div class="mirror-controls" role="group" aria-label="查看动作和朝向">
         <button type="button" aria-label="向左转" title="向左转" @click="turn(1)">↶</button>
         <span aria-live="polite">朝{{ compass[facing] }}</span>
@@ -129,10 +131,15 @@ function reset() {
       <figcaption>{{ paperDollDescription(look) }}<template v-if="dye"> · {{ itemName(dye) }}</template></figcaption>
     </figure>
     <figure v-if="view === 'face'" class="face-mirror">
-      <CultivationAvatar :look="look" :dye="shade" direction="s" size="portrait" />
+      <CultivationAvatar :look="look" :dye="shade" :pixel-grid="pixelGrid" direction="s" size="portrait" />
       <figcaption>正面细看</figcaption>
     </figure>
     <div class="fitting-controls">
+      <label v-if="previewAvailable" class="mirror-style">试衣镜画风
+        <select v-model="pixelGrid" aria-label="试衣镜画风">
+          <option :value="undefined">手绘原画</option><option :value="48">像素 · 48 格</option><option :value="64">像素 · 64 格</option>
+        </select>
+      </label>
       <fieldset v-if="view === 'outfit'" class="outfit-picker">
         <legend>整套时装</legend>
         <div class="outfit-options">
@@ -140,7 +147,7 @@ function reset() {
             <input type="radio" :name="id + '-outfit'" :value="key" :aria-label="wardrobeOutfits[key].name" :aria-describedby="id + '-' + key"
               :checked="outfit === key" @change="draft = wearOutfit(look, key)">
             <span class="outfit-card">
-              <CultivationAvatar :look="wearOutfit(look, key)" :dye="dyeColor(catalog, outfitDye(catalog, key, gear.equipped.dye))" size="small" aria-hidden="true" />
+              <CultivationAvatar :look="wearOutfit(look, key)" :dye="dyeColor(catalog, outfitDye(catalog, key, gear.equipped.dye))" :pixel-grid="pixelGrid" size="small" aria-hidden="true" />
               <strong>{{ wardrobeOutfits[key].name }}</strong>
               <small :id="id + '-' + key">{{ wardrobeOutfits[key].detail }}</small>
               <small>{{ !wardrobeOutfits[key].unlock ? '初始衣装' : owns(wardrobeOutfits[key].unlock) ? '已拥有' : '可试穿' }}</small>
@@ -175,7 +182,7 @@ function reset() {
                   @change="setFeature(f.key, value)">
                 <span class="feature-choice">
                   <CultivationAvatar v-if="view === 'face' && activeFeature === f.key" :look="sample(f.key, value)" direction="s" size="swatch"
-                    :swatch-focus="f.key === 'eyes' || f.key === 'shape' ? f.key : 'head'" aria-hidden="true" />
+                    :pixel-grid="pixelGrid" :swatch-focus="f.key === 'eyes' || f.key === 'shape' ? f.key : 'head'" aria-hidden="true" />
                   <span>{{ label }}</span>
                 </span>
               </label>
@@ -225,6 +232,7 @@ function reset() {
 </template>
 
 <style scoped>
+.mirror-style { display: flex; align-items: center; gap: .65rem; width: fit-content; color: var(--cult-reading); }
 .fitting { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: stretch; gap: clamp(1rem, 4vw, 3rem); padding-block: .4rem 1.45rem; border-block-end: 1px solid var(--fp-border); }
 .mirror { position: relative; align-self: start; margin: 0; display: grid; justify-items: center; align-items: center; padding: 0 0 .85rem; overflow: hidden; color: #294c46; background: #f5f4e9; border: 1px solid #b6c4b9; border-radius: .5rem; }
 .mirror-label { position: absolute; top: .7rem; left: .7rem; z-index: 1; padding: .25rem .55rem; border: 1px solid #b5b9a0; border-radius: .15rem; background: #f9f5e6ed; font-size: .78rem; letter-spacing: .1em; }

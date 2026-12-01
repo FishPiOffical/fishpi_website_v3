@@ -1,5 +1,13 @@
 # 衣橱纸娃娃
 
+## 手绘与像素对照样板
+
+开发服的[试衣双镜](http://127.0.0.1:5173/cultivation/preview/chibi)可以免登录试穿四套衣装。左镜显示手绘，右镜在 48 格和 64 格间切换。两面镜子使用同一套面容、配色、朝向和步态；切到「青竹谷地图小像」可对比缩小后的辨识度。登录本地玩家站后，也能在人物衣橱的「试衣镜画风」用已有角色比对。画风选择仅在试穿期间有效。[实拍对照](screens/chibi-forge-wardrobe.webp)
+
+参考版本是 [Icy 的 chibi-forge `e509e17`](https://github.com/icywang11/chibi-forge/tree/e509e17baacb06c3cfd23525879771f175280459)。其生成流程使用人物特征描述生成整张立绘，以小网格处理和最近邻缩放输出白底 PNG。这里借用大头身比例与像素网格思路，在原有透明角色图层上重画低分辨率眉眼和嘴部，按肤色、发色、瞳色和染料选取色阶。预览由浏览器本地绘制，无需上传照片或配置生成密钥。[上游许可证](chibi-forge-LICENSE.txt)
+
+## 当前手绘角色
+
 坊市试穿、衣橱、大地图和 Q 版道友名片共用[人物组件](../../src/components/cultivation/CultivationAvatar.vue)。四种脸型、五种肤色、七种发型和五种眼形可搭配出 700 种基础面容。每种发型都能自选发色，每种眼形都能单独设置瞳色。头发保留发丝高光，眼睛保留眼白和瞳仁。笑眼合起时收起虹膜，换回睁眼款就能看到所选瞳色。[衣橱选色实景](screens/face-colors.webp) · [正脸、斜脸与侧脸调整前后](screens/face-proportions.webp) · [衣橱造型一览](screens/illustrated-looks.webp)
 
 切换发型或眼形时沿用自选颜色。点「恢复原发色」或「恢复原瞳色」可单独恢复该款原画配色，再点「保存装扮」写入角色存档。旧存档直接使用原画配色。[桌面衣橱](screens/illustrated-wardrobe.webp) · [手机衣橱](screens/illustrated-wardrobe-mobile.webp) · [地图实景](screens/illustrated-map.webp)

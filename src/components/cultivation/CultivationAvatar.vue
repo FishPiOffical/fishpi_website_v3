@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watchPostEffect } from 'vue'
 import type { CultivationPaperDoll } from '@/api/v3-cultivation'
 import { defaultCultivationFace, faceDescription, paperDollDescription } from './paperDoll'
 import CultivationRelic from './CultivationRelic.vue'
-import { paintAvatar, walkFrames, type AvatarDirection, type AvatarPose, type AvatarSize, type SwatchFocus } from './qAvatar'
+import { paintAvatar, walkFrames, type AvatarDirection, type AvatarPixelGrid, type AvatarPose, type AvatarSize, type SwatchFocus } from './qAvatar'
 
 const props = withDefaults(defineProps<{
   look: CultivationPaperDoll
@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   dye?: string
   size?: AvatarSize
   swatchFocus?: SwatchFocus
+  pixelGrid?: AvatarPixelGrid
 }>(), { direction: 'se', size: 'small', pose: 'standing' })
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -33,7 +34,7 @@ watchPostEffect(() => {
   if (!mounted.value || !canvas.value) return
   void revision.value
   try {
-    paintAvatar(canvas.value, props.look, props.dye, facing.value, props.size, walk.value, window.devicePixelRatio || 1, props.pose, props.swatchFocus)
+    paintAvatar(canvas.value, props.look, props.dye, facing.value, props.size, walk.value, window.devicePixelRatio || 1, props.pose, props.swatchFocus, props.pixelGrid)
     state.value = 'ready'
   } catch {
     state.value = 'error'
@@ -42,9 +43,9 @@ watchPostEffect(() => {
 </script>
 <template>
   <span class="cult-avatar" :class="'avatar-' + size" :data-state="state" :data-direction="facing" :data-pose="pose" :data-swatch-focus="swatchFocus"
-    :data-walking="String(walk)" :style="{ '--steps': walkFrames / 2, '--columns': walkFrames / 2 + 1 }">
+    :data-walking="String(walk)" :data-pixel-grid="pixelGrid" :style="{ '--steps': walkFrames / 2, '--columns': walkFrames / 2 + 1 }">
     <span class="avatar-crop" role="img" :aria-label="label">
-      <canvas ref="canvas" aria-hidden="true"></canvas>
+      <canvas :key="pixelGrid ? 'sprite' : 'illustration'" ref="canvas" aria-hidden="true"></canvas>
     </span>
     <CultivationRelic v-if="state === 'ready' && !portrait" :relic="relic" />
     <span v-if="state !== 'ready' && size !== 'map' && size !== 'swatch'" class="avatar-status">
@@ -64,6 +65,7 @@ watchPostEffect(() => {
 .avatar-swatch[data-swatch-focus=eyes] { aspect-ratio: 2; height: auto; margin-block: auto; border-radius: .35rem; overflow: hidden; }
 .avatar-crop { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; }
 .cult-avatar canvas { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; max-width: none; }
+.cult-avatar[data-pixel-grid] canvas { image-rendering: pixelated; }
 .cult-avatar[data-walking=true] canvas { width: calc(100% * var(--columns)); height: 200%; }
 .cult-avatar:not([data-state=ready]) canvas { visibility: hidden; }
 .avatar-status { position: absolute; inset: 0; display: grid; place-content: center; color: inherit; font-size: .8rem; }

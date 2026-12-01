@@ -41,6 +41,7 @@ const description = await moduleFrom(source('paperDoll.ts'))
 const { defaultCultivationFace } = await import(description)
 const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleFrom(source('qAvatar.ts'), {
   './paperDoll': description,
+  './pixelAvatarPalette': moduleUrl('export function applySpritePalette(ctx) { ctx.pixelPalette = true }'),
   './illustratedHead': moduleUrl('export const drawIllustratedHead = (ctx, ...args) => ctx.heads.push(args)'),
   './illustratedBody': moduleUrl(`
     export function drawIllustratedBody(ctx, look, dye, dir, phase, head, showHat = true) {
@@ -105,4 +106,26 @@ paintAvatar(legacy, { robe: true, hat: false, sword: false, basket: false }, und
 assert.deepEqual(legacy.ctx.heads[0], [defaultCultivationFace, 's', false])
 assert.ok(legacy.width < 4096 && legacy.height < 4096, '高分屏步态仍在纹理预算内')
 assert.ok(legacy.height / 2 >= 560, '大试衣镜的试走保留接近两倍屏幕密度')
+assert.equal(legacy.ctx.pixelPalette, undefined)
+const { applySpritePalette } = await import(await moduleFrom(source('pixelAvatarPalette.ts')))
+function spriteSample(iris) {
+  const data = new Uint8ClampedArray([98, 112, 115, 255, ...iris, 255, 60, 64, 77, 45])
+  const image = { data }
+  applySpritePalette({ canvas: { width: 3, height: 1 }, getImageData: () => image, putImageData: () => {} })
+  return data
+}
+const greenEyes = spriteSample([67, 135, 118])
+const blueEyes = spriteSample([70, 123, 176])
+assert.deepEqual(greenEyes.slice(0, 4), blueEyes.slice(0, 4), '改瞳色不应带偏同画布上的衣服')
+assert.notDeepEqual(greenEyes.slice(4, 7), blueEyes.slice(4, 7))
+assert.equal(greenEyes[11], 0, '去除轮廓外半透明杂色')
+for (const grid of [48, 64]) {
+  const sprite = surface()
+  paintAvatar(sprite, look, '#aa5156', 'nw', 'large', true, 3, 'standing', 'head', grid)
+  assert.deepEqual([sprite.width, sprite.height], [(walkFrames / 2 + 1) * grid, 2 * grid])
+  assert.equal(sprite.ctx.pixelPalette, true)
+  assert.equal(sprite.ctx.bodies.length, walkFrames + 1)
+  assert.ok(sprite.ctx.heads.every(([features, dir, hat, closed, pixelArt]) =>
+    features === face && dir === 'nw' && hat && !closed && pixelArt))
+}
 console.log('插画造型、面容特写、八个方向及高分屏步态通过')

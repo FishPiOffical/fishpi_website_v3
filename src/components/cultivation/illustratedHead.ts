@@ -200,7 +200,46 @@ function mouth(c: Brush, face: CultivationFace, x: number, y: number, sx: number
   if (expression === 'smile') shape(c, 'M-2.3 3.4Q1.5 1.6 3.5 2.2Q.7 5.7 -2.3 3.4Z', '#e4a196')
   c.restore()
 }
-function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean, lightSide: number, eyesClosed: boolean, hair: HairPaint) {
+// At 48 cells a painted catchlight covers less than a quarter of a pixel. Give each open eye
+// a whole light cell, an ink lash and a coloured iris, at exactly the normal portrait anchors.
+const spriteEye: typeof eye = (c, face, x, y, sx, sy, gaze, _lightSide, closed) => {
+  const transform = c.getTransform()
+  const center = transform.transformPoint({ x: x + sx * gaze, y })
+  const unit = Math.max(1, Math.round(Math.abs(transform.d * sy) * 4))
+  const width = Math.max(3 * unit, Math.round(Math.abs(transform.a * sx) * 22))
+  const left = -Math.floor(width / 2)
+  const ink = '#392e38'
+  c.save()
+  c.setTransform(Math.sign(transform.a * sx), 0, 0, 1, Math.round(center.x), Math.round(center.y))
+  c.fillStyle = ink
+  if (closed || face.eyes === 'smile') {
+    c.fillRect(left, 0, width, unit)
+    c.fillRect(left, closed ? -unit : unit, unit, unit)
+  } else {
+    const iris = irisPaint(face.eyes, face.irisColor)
+    const tall = face.eyes === 'keen' || face.eyes === 'peach' ? unit : 2 * unit
+    const irisWidth = Math.min(3 * unit, width - unit)
+    c.fillStyle = '#ddcbb5'; c.fillRect(left + unit, -unit, width - unit, tall + unit)
+    c.fillStyle = ink; c.fillRect(left, -2 * unit, width - unit, unit)
+    if (face.eyes === 'keen' || face.eyes === 'peach') c.fillRect(left, -3 * unit, unit, unit)
+    c.fillStyle = iris[0]; c.fillRect(-unit, -unit, irisWidth, tall + unit)
+    c.fillStyle = iris[1]; c.fillRect(-unit, tall - unit, irisWidth - unit, unit)
+    c.fillStyle = '#282636'; c.fillRect(0, -unit, unit, 2 * unit)
+    c.fillStyle = '#fff8e6'; c.fillRect(-unit, -unit, unit, unit)
+  }
+  c.restore()
+}
+const spriteMouth: typeof mouth = (c, face, x, y, sx, closed, skin) => {
+  c.save(); c.translate(x, y); c.scale(sx, 1)
+  c.fillStyle = '#9c5c59'; c.fillRect(-5, -1.5, 10, 3.2)
+  if (!closed && face.eyes === 'smile') {
+    c.fillStyle = skin.blush; c.fillRect(-2.5, 1, 5, 3)
+  }
+  c.restore()
+}
+function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean, lightSide: number, eyesClosed: boolean, hair: HairPaint, pixelArt: boolean) {
+  const paintEye = pixelArt ? spriteEye : eye
+  const paintMouth = pixelArt ? spriteMouth : mouth
   const skin = illustratedSkinTones[face.skin]
   c.save(); c.translate(turn * 4, 0)
   const jaw = profile ? profileJaws[face.shape] : jaws[face.shape]
@@ -217,23 +256,23 @@ function faceArt(c: Brush, face: CultivationFace, turn: number, profile: boolean
   c.restore()
   if (profile) {
     blush(c, 21, 26, 15, skin.blush, -.15)
-    eye(c, face, 28, 13.2, .7, .98, 1.7, lightSide, eyesClosed)
+    paintEye(c, face, 28, 13.2, .7, .98, 1.7, lightSide, eyesClosed)
     brow(c, face, 28, 1.5, .73, hair)
     shape(c, 'M42.5 23.7Q40.9 24.5 39.9 23.8', undefined, skin.line + '9f', .9)
-    mouth(c, face, 37.9, 31.6, .53, eyesClosed, skin)
+    paintMouth(c, face, 37.9, 31.6, .53, eyesClosed, skin)
   } else {
     const near = -17.8 + turn * 14, far = 17.8 + turn * 17
     const farWidth = 1 - turn * .56
     const gaze = turn * 2.8
     blush(c, near - 7.5, 24.8, 16, skin.blush, .16); blush(c, far + 6, 24.6 - turn * 2, 15 - turn * 6, skin.blush, -.16)
-    eye(c, face, near, 13.2, 1.04, 1.14, gaze, lightSide, eyesClosed)
-    eye(c, face, far, 13.2 - turn * 2.8, -1.04 * farWidth, 1.14 - turn * .24, -gaze, -lightSide, eyesClosed)
+    paintEye(c, face, near, 13.2, 1.04, 1.14, gaze, lightSide, eyesClosed)
+    paintEye(c, face, far, 13.2 - turn * 2.8, -1.04 * farWidth, 1.14 - turn * .24, -gaze, -lightSide, eyesClosed)
     brow(c, face, near, 1.3, 1, hair); brow(c, face, far, 1.3 - turn * 1.8, -farWidth, hair)
     c.save(); c.translate(turn * 26, 0)
     shape(c, 'M1.2 19Q1.7 21.3 3.5 22.8Q3.9 24.3 1.5 25.1Q-.3 25.5 -2.1 24.5Q1.1 24.2 1.6 22.9Z', skin.shadow + '8b')
     shape(c, 'M-1.8 22.6Q-.9 22.2 .1 22.3', undefined, skin.light, .98)
     c.restore()
-    mouth(c, face, turn * 16.3, 33.1, 1 - turn * .16, eyesClosed, skin)
+    paintMouth(c, face, turn * 16.3, 33.1, 1 - turn * .16, eyesClosed, skin)
   }
   c.restore()
 }
@@ -371,7 +410,7 @@ function flower(c: Brush, x: number, y: number) {
   oval(c, 0, 0, 1.35, 1.35, '#b88b53'); oval(c, -.25, -.4, .63, .54, '#fff1c6'); c.restore()
 }
 
-export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: AvatarDirection, hat: boolean, eyesClosed = false) {
+export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: AvatarDirection, hat: boolean, eyesClosed = false, pixelArt = false) {
   c.save(); c.translate(128, 82); c.lineCap = 'round'; c.lineJoin = 'round'
   const mirrored = direction === 'sw' || direction === 'w' || direction === 'nw'
   if (mirrored) c.scale(-1, 1)
@@ -391,7 +430,7 @@ export function drawIllustratedHead(c: Brush, face: CultivationFace, direction: 
     crown(c, face.hair, p, turn, true)
   } else {
     if (!profile) ear(c, 42 + turn * 2, 16, -.8, illustratedSkinTones[face.skin])
-    faceArt(c, face, turn, profile, mirrored ? 1 : -1, eyesClosed, p)
+    faceArt(c, face, turn, profile, mirrored ? 1 : -1, eyesClosed, p, pixelArt)
     if (!profile) ear(c, -40 + turn * 7, 16, .85, illustratedSkinTones[face.skin])
     crown(c, face.hair, p, turn, false)
     if (profile) ear(c, -8, 15, .74, illustratedSkinTones[face.skin])
