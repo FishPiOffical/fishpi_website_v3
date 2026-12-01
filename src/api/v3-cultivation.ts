@@ -192,7 +192,8 @@ export type CultivationHomeGrowth = ReturnType<typeof homeGrowth>
 const pathReport = fields({ discipline: oneOf('body', 'qi'), oath, level: natural, triggers: natural, damage: natural, blocked: natural,
   lastDamageHit: optional(natural), lastBlockCounter: optional(natural) })
 export type CultivationPathReport = ReturnType<typeof pathReport>
-const contribution = { pathReport: optional(pathReport), affixDamage: optional(natural), affixBlocked: optional(natural),
+const contribution = { pathReport: optional(pathReport), powerDamage: optional(integer), powerBlocked: optional(integer),
+  affixDamage: optional(natural), affixBlocked: optional(natural),
   markDamage: optional(natural), markBlocked: optional(natural) }
 const combatStats = { ...contribution, hits: natural, counters: natural, remainingHp: natural, monsterRemainingHp: natural,
   won: boolean, totalDamage: natural, damageTaken: natural, wardBlocked: optional(natural), petReport: optional(petReport) }
@@ -374,6 +375,8 @@ function state(value: unknown) {
   const snapshot = readState(value)
   const lastRealm = snapshot.ascended ? 9 : snapshot.realm
   if (snapshot.realmHistory && snapshot.realmHistory.length !== lastRealm + 1) return invalid()
+  // 旧版服务端在飞升后仍会下发渡劫境的标准日产。
+  if (snapshot.ascended) snapshot.daily = 0
   return snapshot
 }
 export type CultivationCatalog = ReturnType<typeof catalog>

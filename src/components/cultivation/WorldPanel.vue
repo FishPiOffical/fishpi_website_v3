@@ -15,6 +15,7 @@ import { craftMaterialCost, kilnFormula, materialDescription, type KilnRecipe } 
 import { cultivationPillName } from './inventoryPill'
 import { battleCompanion, gearForgeCost, gearMarkCost, type BattleSlot, type GearGatheringPiece } from './gearDetails'
 import PathBattleHelp from './PathBattleHelp.vue'
+import { gearBattleEffects } from './gearBattleReport'
 import { nextPathLevel, pathName, type PathRefinement } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 import PetHomeGrowth from './PetHomeGrowth.vue'
@@ -116,10 +117,10 @@ const regionPicker = ref<HTMLSelectElement | null>(null)
 const mapTools = [['terrain', '地形'], ['explore', '历练'], ['boss', '首领'], ['resources', '物产'], ['reports', '战报']] as const
 type MapSection = typeof mapTools[number][0]
 const section = ref<MapSection>('terrain')
-function battleEffects(damage?: number, blocked?: number, source?: string) {
+function markEffects(damage?: number, blocked?: number) {
   const effects = []
-  if (damage) effects.push((source ?? '破锋') + '多打 ' + damage + ' 点')
-  if (blocked) effects.push((source ?? '守元') + '少挨 ' + blocked + ' 点')
+  if (damage) effects.push('破锋多打 ' + damage + ' 点')
+  if (blocked) effects.push('守元少挨 ' + blocked + ' 点')
   return effects.join('，')
 }
 function battleHealth(remaining: number, maximum?: number) {
@@ -451,8 +452,8 @@ function enterRegion() {
                   <template v-else><small>{{ byline }}</small>{{ entry.message }}</template>
                   <small>{{ entry.rewarded ? '已结算奖励' : '未领取奖励' }}</small>
                   <PathBattleHelp v-if="entry.pathReport" :report="entry.pathReport" />
-                  <small v-if="entry.markDamage || entry.markBlocked">{{ battleEffects(entry.markDamage, entry.markBlocked) }}。</small>
-                  <small v-if="entry.affixDamage || entry.affixBlocked">{{ battleEffects(entry.affixDamage, entry.affixBlocked, '词缀') }}。</small>
+                  <small v-if="entry.markDamage || entry.markBlocked">{{ markEffects(entry.markDamage, entry.markBlocked) }}。</small>
+                  <template v-for="row in gearBattleEffects(entry)" :key="row.label"><small v-if="row.effect">{{ row.label }}{{ row.effect }}。</small></template>
                   <PetBattleHelp v-if="entry.petReport" :report="entry.petReport" :realm="tier(entry.region)" />
                   <PetHomeGrowth v-if="entry.rewarded && entry.homeGrowth" :receipt="entry.homeGrowth" />
                   <small v-if="entry.reward"><RegionLoot :catalog="catalog" :region-id="entry.region" :source="entry.message" :reward="entry.reward" /></small></div>
@@ -469,8 +470,8 @@ function enterRegion() {
                   <small v-else>当场气血未记录</small>
                   <small v-if="battle.wardBlocked">金甲丹抵挡 {{ battle.wardBlocked }} 点反击伤害</small>
                   <PathBattleHelp v-if="battle.pathReport" :report="battle.pathReport" />
-                  <small v-if="battle.markDamage || battle.markBlocked">{{ battleEffects(battle.markDamage, battle.markBlocked) }}。</small>
-                  <small v-if="battle.affixDamage || battle.affixBlocked">{{ battleEffects(battle.affixDamage, battle.affixBlocked, '词缀') }}。</small>
+                  <small v-if="battle.markDamage || battle.markBlocked">{{ markEffects(battle.markDamage, battle.markBlocked) }}。</small>
+                  <template v-for="row in gearBattleEffects(battle)" :key="row.label"><small v-if="row.effect">{{ row.label }}{{ row.effect }}。</small></template>
                   <PetBattleHelp v-if="battle.petReport" :report="battle.petReport" :realm="tier(battle.region)" />
                   <PetHomeGrowth v-if="battle.rewarded && battle.homeGrowth" :receipt="battle.homeGrowth" />
                 </div>

@@ -7,6 +7,7 @@ import GearIcon from './GearIcon.vue'
 import MaterialCost from './MaterialCost.vue'
 import { gearHint, sparLoadout } from './gearDetails'
 import { showsWard, useSparReport } from './useSparReport'
+import { compareGearEffects } from './gearBattleReport'
 import PetBattleHelp from './PetBattleHelp.vue'
 import { disciplines, nextPathLevel, oaths, pathName, techniqueText, type PathRefinement } from './pathDetails'
 
@@ -113,7 +114,8 @@ function gather() {
           <tr v-if="showsWard(player.buffs?.wardPercent, [result.current, result.candidate])"><th scope="row">金甲丹抵挡</th><td v-for="side in [result.current, result.candidate]">{{ side.wardBlocked ?? '—' }}</td></tr>
           <tr v-if="result.current.markDamage || result.candidate.markDamage"><th scope="row">破锋纹追加伤害</th><td v-for="side in [result.current, result.candidate]">{{ side.markDamage ?? '—' }}</td></tr>
           <tr v-if="result.current.markBlocked || result.candidate.markBlocked"><th scope="row">守元纹抵挡伤害</th><td v-for="side in [result.current, result.candidate]">{{ side.markBlocked ?? '—' }}</td></tr>
-          <tr v-if="result.candidate.affixDamage !== undefined"><th scope="row">词缀加伤／减伤</th><td v-for="side in [result.current, result.candidate]">{{ side.affixDamage }} / {{ side.affixBlocked }}</td></tr>
+          <tr v-for="row in compareGearEffects(result.current, result.candidate)" :key="row.label"><th scope="row">{{ row.label }}</th>
+            <td v-for="(effect, side) in row.cells" :key="side">{{ effect }}</td></tr>
           </tbody></table>
       </div>
       <p v-else-if="!error && !expired" class="trial-hint">用同一只魔兽比较出招、承伤与余血。试修不消耗补给。</p>

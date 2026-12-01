@@ -28,6 +28,7 @@ async function source(file, aliases) {
 }
 const api = await source('src/api/v3-cultivation.ts', { './http': transport })
 const store = await source('src/stores/cultivation.ts', {
+  '@/components/cultivation/materialDescription': new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href,
   pinia: import.meta.resolve('pinia'), vue: import.meta.resolve('vue'),
   '@/api/http': transport, '@/api/v3-cultivation': api,
   '@/api/v3-profile': moduleURL('export const profileOperationKey = globalThis.cultivationTest.key'),
@@ -67,6 +68,7 @@ globalThis.cultivationTest.request = async (path, init) => {
 }
 await game.load()
 assert.equal(game.state.xp, 0)
+assert.equal(game.state.daily, 50000)
 assert.equal(game.state.gear.points, -3)
 assert.equal(game.state.world.daily.explore, 2)
 assert.equal(game.state.materials[0].herb, 12)
@@ -431,6 +433,12 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+const liveStateRequest = globalThis.cultivationTest.request
+for (const [ascended, reported, expected] of [[false, 500000000, 500000000], [true, 500000000, 0], [true, 0, 0]]) {
+  globalThis.cultivationTest.request = async () => ({ code: 0, data: { ...fixture, realm: 8, ascended, daily: reported } })
+  assert.equal((await readCultivation()).daily, expected)
+}
+globalThis.cultivationTest.request = liveStateRequest
 assert.equal((await readCultivation()).formation, undefined)
 const arrayOffer = { level: 1, realm: 0, percent: 3, cost: 1200, dailyGain: 125, unlocked: true }
 catalog.formation = { dailyMs: 7200000, levels: [{ level: 1, realm: 0, percent: 3, cost: 1200 }] }
@@ -878,4 +886,78 @@ assert.equal(game.message, '')
 assert.equal(game.state, null, '旧账号的迟到写回执不能恢复私有状态')
 globalThis.cultivationTest.request = async () => ({ code: 0, data: { ...fixture, xp: 'unknown' } })
 await assert.rejects((await import(api)).readCultivation, e => e.code === 'invalid_response')
+
+// 备料只保存本账号的选方，不是离线命令。覆盖关页、换号、配方下架以及别窗换方。
+{
+  const records = new Map()
+  const browser = new EventTarget()
+  let blocked = false
+  browser.localStorage = {
+    getItem(key) { if (blocked) throw Error('禁用存储'); return records.get(key) ?? null },
+    setItem(key, value) { if (blocked) throw Error('禁用存储'); records.set(key, value) },
+    removeItem(key) { if (blocked) throw Error('禁用存储'); records.delete(key) },
+  }
+  globalThis.window = browser
+  const key = 'fishpi.cultivation.kiln.v1.first'
+  const plan = { realm: 0, pill: 'spirit', grade: 1, recipe: 'regional' }
+  const base = { realm: 0, pill: 'spirit', grade: 1 }
+  const directory = { ...catalog, realms: [{ id: 0 }], catalysts: ['普通', '精制'],
+    pills: [{ id: 'spirit', variants: [{ id: 'regional' }] }] }
+  let readsFail = false, writes = 0
+  let furnace
+  globalThis.cultivationTest.request = async (_path, init) => {
+    if (init.method === 'POST') { writes++; if (furnace) await furnace.promise; return { code: 0, data: refineReceipt } }
+    if (readsFail) throw new ApiError('暂时读不到存档', 503)
+    return { code: 0, data: fixture }
+  }
+  function newWindow(actor) {
+    setActivePinia(createPinia())
+    useAuthStore().account = { oId: actor }
+    const instance = useGame()
+    instance.catalog = directory
+    return instance
+  }
+  const { useCultivationStore: useGame } = await import(store)
+  const first = newWindow('first')
+  await first.load()
+  first.setKilnPlan(plan)
+  assert.deepEqual(JSON.parse(records.get(key)), plan)
+  first.$dispose()
+  const other = newWindow('second')
+  await other.load()
+  assert.equal(other.kilnPlan, undefined)
+  other.$dispose()
+  const resumed = newWindow('first')
+  readsFail = true
+  await resumed.load()
+  assert.ok(records.has(key), '读取失败不能删除仍待确认的配方')
+  readsFail = false
+  await resumed.load()
+  assert.deepEqual(resumed.kilnPlan, plan)
+  assert.equal(writes, 0, '恢复备料不能自动开炉')
+  furnace = Promise.withResolvers()
+  const refiningOriginal = resumed.submit({ action: 'refine', ...plan })
+  records.set(key, JSON.stringify(base)) // 正等回执时，另一个窗口改为原方。
+  furnace.resolve()
+  await refiningOriginal
+  assert.deepEqual(resumed.kilnPlan, base, '较旧的开炉回执不能清掉新备料单')
+  readsFail = true
+  await resumed.submit({ action: 'refine', ...base })
+  assert.equal(records.has(key), false, '本炉已成交，即使库存暂时读不到也须收起')
+  readsFail = false
+  for (const stale of ['{', { ...plan, realm: 1 }, { ...plan, grade: 8 }, { ...plan, recipe: 'removed' }]) {
+    records.set(key, typeof stale === 'string' ? stale : JSON.stringify(stale))
+    await resumed.load()
+    assert.equal(resumed.kilnPlan, undefined)
+    assert.equal(records.has(key), false)
+  }
+  blocked = true
+  resumed.setKilnPlan(plan)
+  await resumed.load()
+  assert.deepEqual(resumed.kilnPlan, plan, '存储被禁时，本页仍可返回所选配方')
+  resumed.setKilnPlan()
+  assert.equal(resumed.kilnPlan, undefined)
+  resumed.$dispose()
+  delete globalThis.window
+}
 console.log('PASS 修仙写回执丢失、幂等恢复、后置读取失败、换号隔离和响应解码')

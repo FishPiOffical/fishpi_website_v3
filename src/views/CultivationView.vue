@@ -18,6 +18,7 @@ import AlchemyPanel from '@/components/cultivation/AlchemyPanel.vue'
 import ArtifactPanel from '@/components/cultivation/ArtifactPanel.vue'
 import type { CultivationArtifact, CultivationDrawGear, CultivationInput, CultivationMark } from '@/api/v3-cultivation'
 import { kilnFormula, type KilnRecipe } from '@/components/cultivation/materialDescription'
+import { cultivationPillName } from '@/components/cultivation/inventoryPill'
 import EquipmentPanel from '@/components/cultivation/EquipmentPanel.vue'
 import type { BattleSlot, EquipmentArea, ForgeTask, GearGatheringPiece } from '@/components/cultivation/gearDetails'
 import GroveCompanion from '@/components/cultivation/GroveCompanion.vue'
@@ -256,6 +257,16 @@ const currentGathering = computed(() => {
   const visit = gathering.value
   if (visit && visit.owner === game.owner && canResume(visit.target)) return visit.target
 })
+const savedKilnTarget = computed(() => {
+  if (!game.kilnPlan) return
+  const target = { ...game.kilnPlan, from: '丹房' as const }
+  return canResume(target) ? target : undefined
+})
+watch(savedKilnTarget, target => {
+  const active = gathering.value?.target
+  if (active?.from === '丹房' && (!target || active.realm !== target.realm || active.pill !== target.pill
+      || active.grade !== target.grade || active.recipe !== target.recipe)) gathering.value = undefined
+})
 watch(currentGathering, target => {
   if (!target && game.state && game.catalog) gathering.value = undefined
 })
@@ -277,6 +288,8 @@ function gatherForGuild(region: number, theme: number) {
   if (guild) gather({ from: '宗门丹坊', guildId: guild.id, theme, realm: region })
 }
 function gatherForKiln(choice: KilnRecipe) {
+  if (!canResume({ ...choice, from: '丹房' })) return
+  game.setKilnPlan(choice)
   gather({ ...choice, from: '丹房' })
 }
 function gatherForForge(item: string, realm: number) {
@@ -285,15 +298,23 @@ function gatherForForge(item: string, realm: number) {
 function gatherForPiece(target: GearGatheringPiece) {
   gather({ from: '炼器坊', ...target })
 }
+function showKilnRecipe(recipe: KilnRecipe) {
+  alchemyPill.value = recipe.pill
+  alchemyGrade.value = recipe.grade
+  alchemyFormula.value = recipe.recipe ?? ''
+  tab.value = '丹房'
+  void focusPanel('cultivation-kiln-recipe')
+}
+function enterDestination(name: typeof destinations[number]['name']) {
+  if (name === '丹房' && savedKilnTarget.value) showKilnRecipe(savedKilnTarget.value)
+  else if (name === '炼器坊') enterWorkshop({ area: 'forge' })
+  else tab.value = name
+}
 function returnFromGathering() {
   const target = currentGathering.value
   if (!target) return
   if (target.from === '丹房') {
-    alchemyPill.value = target.pill
-    alchemyGrade.value = target.grade
-    alchemyFormula.value = target.recipe ?? ''
-    tab.value = '丹房'
-    void focusPanel('cultivation-kiln-recipe')
+    showKilnRecipe(target)
   } else if (target.from === '修行功法') {
     showWorkshop({ area: 'path' })
     void focusPanel('cultivation-path-refine-' + target.level)
@@ -588,6 +609,10 @@ onBeforeUnmount(() => {
               <p v-else-if="game.state.world.companion === null">独自修行</p>
               <div class="abode-dispatch" aria-label="人物与历练">
                 <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'gear' })">人物装备</button>
+                <span v-if="savedKilnTarget" class="kiln-reminder">
+                  <button type="button" aria-haspopup="dialog" @click="showKilnRecipe(savedKilnTarget)">继续备料 · {{ cultivationPillName(game.catalog, savedKilnTarget.pill, savedKilnTarget.realm) }}</button>
+                  <button type="button" aria-label="取消本炉备料" title="取消本炉备料" @click="game.setKilnPlan()">×</button>
+                </span>
                 <button v-if="trip && (game.state.hunting || trip.elapsedMs)" type="button" aria-haspopup="dialog" @click="openMap(trip.region, undefined, 'explore')">
                   {{ tripRegion?.name }} · {{ game.state.hunting ? '历练中' : '已暂停' }}
                 </button>
@@ -599,7 +624,7 @@ onBeforeUnmount(() => {
             <FormationPanel compact :catalog="game.catalog" :player="game.state" :locked="locked" @open="openHomeTool('聚灵阵')" />
             <div class="abode-object abode-kiln">
               <img src="https://file.fishpi.cn/yui/files/2026/11/30/275068.webp" alt="" width="560" height="560">
-              <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="丹炉炼丹" @click="tab = '丹房'">
+              <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="丹炉炼丹" @click="enterDestination('丹房')">
                 <span>炼丹</span>
               </button>
             </div>
@@ -637,7 +662,7 @@ onBeforeUnmount(() => {
         </section>
         <nav class="cult-nav" aria-label="修仙玩法">
           <button v-for="place in destinations" :key="place.name" type="button" aria-haspopup="dialog" :aria-current="workspace === place.name ? 'page' : undefined"
-            :title="place.hint" :class="{ 'scenic-door': 'scene' in place }" @click="place.name === '炼器坊' ? enterWorkshop({ area: 'forge' }) : tab = place.name">
+            :title="place.hint" :class="{ 'scenic-door': 'scene' in place }" @click="enterDestination(place.name)">
             <span class="abode-door-art"><img :src="cultivationImage(place.art + '.webp')" alt="" width="96" height="80"></span>
             <span>{{ place.name }}</span>
             <i v-if="(place.name === '大地图' && boss?.hp && boss.hp > 0) || (place.name === '山海驿站' && game.state.journey?.incoming?.length)" class="cult-alert-dot" aria-hidden="true"></i>
@@ -692,7 +717,8 @@ onBeforeUnmount(() => {
                 <header class="realm-overview-head">
                   <div>
                     <h3>九境修行表</h3>
-                    <p>每日自然修为 <strong>{{ game.state.daily.toLocaleString() }}</strong> · 丹药加成已用 <strong>{{ realmPercent(game.state.bonusUsed, game.state.threshold) }}</strong>（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</p>
+                    <p v-if="game.state.ascended">九境修为已圆满，每日新增自然修为 <strong>{{ game.state.daily }}</strong>。</p>
+                    <p v-else>每日自然修为 <strong>{{ game.state.daily.toLocaleString() }}</strong> · 丹药加成已用 <strong>{{ realmPercent(game.state.bonusUsed, game.state.threshold) }}</strong>（上限 {{ realmPercent(game.state.bonusLimit, game.state.threshold) }}）</p>
                   </div>
                 </header>
                 <div class="realm-ladder" role="list" aria-label="九境阶梯">
@@ -715,7 +741,7 @@ onBeforeUnmount(() => {
             </template>
             <InventoryPanel v-else-if="tab === '行囊'" :catalog="game.catalog" :player="game.state" :locked="locked"
               :stock-realm="stockTarget?.realm" :pill="stockTarget?.pill" :grade="stockTarget?.grade" :from-kiln="stockTarget?.fromKiln" @command="game.submit"
-              @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="tab = '丹房'" @show-region="r => openMap(r, undefined, 'resources')" />
+              @trial="openHomeTool('渡劫调息', 'cultivation-trial')" @alchemy="enterDestination('丹房')" @show-region="r => openMap(r, undefined, 'resources')" />
             <AlchemyPanel v-else-if="tab === '丹房'" v-model:pill="alchemyPill" v-model:grade="alchemyGrade" v-model:formula="alchemyFormula"
               @artifact="openArtifact('bottle')"
               :refined="game.refined === resultBeforeTrialRecipe ? null : game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r, true)"

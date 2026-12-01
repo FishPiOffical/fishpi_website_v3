@@ -454,6 +454,10 @@ html[data-theme='classic-dark'] .cultivation .cult-panel {
   border-width: 1.5px 1.5px 0 0;
   transform: rotate(45deg);
 }
+.kiln-reminder { display: inline-flex; }
+.cultivation .kiln-reminder button:first-child { border-radius: .35rem 0 0 .35rem; }
+.cultivation .kiln-reminder button:last-child { border-left: 0; border-radius: 0 .35rem .35rem 0; }
+.kiln-reminder button:last-child::after { content: none; }
 
 /* 洞府场景可交互器物与陪伴灵宠 */
 .abode-object { position: absolute; aspect-ratio: 1; }

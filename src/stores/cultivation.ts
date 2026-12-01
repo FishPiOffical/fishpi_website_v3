@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { readCultivation, readCultivationCatalog, readCultivationPaymentReceipt, writeCultivationReceipt, type CultivationCatalog, type CultivationInput, type CultivationPayment, type CultivationRefinedPill, type CultivationState } from '@/api/v3-cultivation'
 import { useAuthStore } from './auth'
+import { kilnFormula, type KilnRecipe } from '@/components/cultivation/materialDescription'
 
 function isCultivationPayment(input: CultivationInput): input is CultivationPayment {
   return input.action === 'gear-buy' || input.action === 'artifact-draw' || input.action === 'trip-print' || input.action === 'trip-frame-buy'
@@ -18,11 +19,54 @@ function paymentSelection(order: CultivationPayment) {
     : [order.action, order.artifact, order.price])
 }
 
+function parseKilnPlan(raw: string): KilnRecipe | undefined {
+  try {
+    const plan = JSON.parse(raw)
+    if (plan && Number.isInteger(plan.realm) && typeof plan.pill === 'string' && Number.isInteger(plan.grade)
+      && (plan.recipe === undefined || typeof plan.recipe === 'string')) {
+      return { realm: plan.realm, pill: plan.pill, grade: plan.grade, ...(plan.recipe ? { recipe: plan.recipe } : {}) }
+    }
+  } catch { /* 本地备料单损坏，玩家仍能重新选方。 */ }
+}
+
 export const useCultivationStore = defineStore('cultivation', () => {
   const auth = useAuthStore()
   const owner = computed(() => [auth.account?.oId, !!auth.accessToken, getAuthContextVersion()].join('|'))
   const catalog = shallowRef<CultivationCatalog | null>(null)
   const state = shallowRef<CultivationState | null>(null)
+  const kilnPlan = shallowRef<KilnRecipe>()
+  const kilnKey = computed(() => auth.isLoggedIn && auth.account?.oId ? 'fishpi.cultivation.kiln.v1.' + auth.account.oId : '')
+  let kilnMemoryOnly = false
+  function setKilnPlan(choice?: KilnRecipe) {
+    if (!kilnKey.value) return
+    kilnPlan.value = choice && { realm: choice.realm, pill: choice.pill, grade: choice.grade, ...(choice.recipe ? { recipe: choice.recipe } : {}) }
+    try {
+      if (kilnPlan.value) window.localStorage.setItem(kilnKey.value, JSON.stringify(kilnPlan.value))
+      else window.localStorage.removeItem(kilnKey.value)
+      kilnMemoryOnly = false
+    } catch { kilnMemoryOnly = true }
+  }
+  function syncKilnPlan() {
+    if (!kilnKey.value || !state.value || !catalog.value) return
+    if (!kilnMemoryOnly) {
+      let raw: string | null | undefined
+      try { raw = window.localStorage.getItem(kilnKey.value) } catch { kilnMemoryOnly = true }
+      if (raw !== undefined) {
+        kilnPlan.value = raw === null ? undefined : parseKilnPlan(raw)
+        if (raw !== null && !kilnPlan.value) setKilnPlan()
+      }
+    }
+    const plan = kilnPlan.value
+    if (plan && (plan.realm !== state.value.realm || !catalog.value.realms.some(r => r.id === plan.realm)
+      || !kilnFormula(catalog.value, plan))) setKilnPlan()
+  }
+  function onKilnStorage(event: StorageEvent) {
+    if (event.key === kilnKey.value || event.key === null) syncKilnPlan()
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onKilnStorage)
+    onScopeDispose(() => window.removeEventListener('storage', onKilnStorage))
+  }
   const pending = shallowRef<{ input: CultivationInput; key: string; trialFailures?: number } | null>(null)
   const receivedAt = ref(0)
   const loading = ref(false), busy = ref(false), readError = ref(''), message = ref('')
@@ -39,6 +83,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
 
   watch(owner, () => {
     sequence++
+    kilnPlan.value = undefined
+    kilnMemoryOnly = false
     receivedAt.value = 0
     state.value = catalog.value = pending.value = null
     unrecordedPayments.clear()
@@ -67,6 +113,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
         catalog.value = directory
         catalogNeedsRefresh = false
         state.value = snapshot.player
+        syncKilnPlan()
         receivedAt.value = snapshot.receivedAt
       }
     } catch (e) {
@@ -123,7 +170,14 @@ export const useCultivationStore = defineStore('cultivation', () => {
       }
       message.value = result.message
       noticeAction.value = command.input.action
-      if (command.input.action === 'refine') refined.value = result.refined
+      if (command.input.action === 'refine') {
+        refined.value = result.refined
+        // 只在对应炉次确认成功后收起备料，不覆盖另一窗口后来换选的丹方。
+        syncKilnPlan()
+        const plan = kilnPlan.value
+        if (plan && plan.realm === command.input.realm && plan.pill === command.input.pill
+          && plan.grade === command.input.grade && plan.recipe === command.input.recipe) setKilnPlan()
+      }
       if (result.converted) converted.value = result.converted
       if (command.input.action === 'gear-forge') forgedItem.value = result.instanceId ?? ''
       await load()
@@ -236,5 +290,5 @@ export const useCultivationStore = defineStore('cultivation', () => {
     uncertain = false
     return execute(false)
   }
-  return { owner, state, catalog, receivedAt, pending, pendingPayment, loading, busy, readError, message, refined, converted, forgedItem, refining, noticeAction, load, submit, retry }
+  return { owner, state, catalog, kilnPlan, setKilnPlan, receivedAt, pending, pendingPayment, loading, busy, readError, message, refined, converted, forgedItem, refining, noticeAction, load, submit, retry }
 })

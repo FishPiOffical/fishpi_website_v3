@@ -468,6 +468,8 @@ try {
       homeGrowth: { ...homeGrowth, skillId: 'knowledge', neededHomeExperience: 4 } },
     { kind: 'battle', region: 0, at: 7, rewarded: true, message: '独行出剑', markDamage: 2, affixDamage: 12 },
     { kind: 'battle', region: 0, at: 8, rewarded: true, message: '独行护体', markBlocked: 3 },
+    { kind: 'battle', region: 0, at: 9, rewarded: true, message: '无词缀飞剑', powerDamage: 12, powerBlocked: 0 },
+    { kind: 'battle', region: 0, at: 10, rewarded: true, message: '低于图纸的法衣', powerDamage: 0, powerBlocked: -3, affixBlocked: 2 },
   ]
   world.value.bossReports = [{ region: 0, generation: 14, at: 4, outcome: 'victory', rewarded: true, wardBlocked: 6,
     homeGrowth: { ...homeGrowth, archived: true, experience: 3, skillId: 'vitality', skillExperience: 1 } },
@@ -476,7 +478,7 @@ try {
   { region: 0, generation: 16, at: 6, outcome: 'exhausted', rewarded: false, markDamage: 8, markBlocked: 36 },
   { region: 0, generation: 17, at: 7, outcome: 'exhausted', rewarded: false,
     remainingHp: 0, maxHp: 1000, monsterRemainingHp: 192, monsterMaxHp: 480 },
-  { region: 0, generation: 18, at: 8, outcome: 'victory', rewarded: true, markBlocked: 6, affixBlocked: 4,
+  { region: 0, generation: 18, at: 8, outcome: 'victory', rewarded: true, markBlocked: 6, powerDamage: 0, powerBlocked: 2, affixBlocked: 4,
     remainingHp: 74, maxHp: 1000, monsterRemainingHp: 0, monsterMaxHp: 480 }]
   world.value.recent = [{ event: '较早的奇遇', realm: 0, at: 0, herb: 4, forageHerb: 2, beast: 0, legacyMain: 0, food: 0, catalysts: [0, 0, 0, 0], stones: 0,
     homeGrowth: { ...homeGrowth, skillId: 'knowledge', skillExperience: 1 } }]
@@ -495,7 +497,10 @@ try {
   const row = text => [...log.querySelectorAll('li')].find(li => li.textContent.includes(text)).textContent
   assert.match(row('击退竹影狼'), /破锋多打 2 点，守元少挨 3 点/)
   assert.match(row('独行出剑'), /破锋多打 2 点/)
-  assert.match(row('独行出剑'), /词缀多打 12 点/)
+  assert.match(row('独行出剑'), /主属性与词缀合计（旧战报）多打 12 点/)
+  assert.match(row('无词缀飞剑'), /主属性浮动（相对图纸）多打 12 点/)
+  assert.doesNotMatch(row('无词缀飞剑'), /词缀多打/)
+  assert.match(row('低于图纸的法衣'), /主属性浮动（相对图纸）多挨 3 点.*词缀少挨 2 点/s)
   assert.doesNotMatch(row('独行出剑'), /守元|少挨/)
   assert.match(row('独行护体'), /守元少挨 3 点/)
   assert.doesNotMatch(row('独行护体'), /破锋|多打/)
@@ -504,6 +509,7 @@ try {
   assert.match(victory.textContent, /首领已击败.*人物气血 74 \/ 1,000.*首领气血 0 \/ 480/s)
   assert.match(victory.textContent, /守元少挨 6 点/)
   assert.match(victory.textContent, /词缀少挨 4 点/)
+  assert.match(victory.textContent, /主属性浮动（相对图纸）少挨 2 点/)
   assert.doesNotMatch(victory.textContent, /破锋|多打/)
   assert.match(soloDefeat.textContent, /力竭退场.*人物气血 0 \/ 1,000.*首领气血 192 \/ 480/s)
   assert.doesNotMatch(soloDefeat.textContent, /破锋|守元/)

@@ -8,6 +8,7 @@ import PathBattleHelp from './PathBattleHelp.vue'
 import { pathAllows, pieceLabel } from './pathDetails'
 import PetBattleHelp from './PetBattleHelp.vue'
 import { showsWard, useSparReport } from './useSparReport'
+import { compareGearEffects } from './gearBattleReport'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; initial: string; initialIdentity?: GearGatheringPiece['identity']; initialMark?: CultivationMark }>()
 const worn = computed(() => new Set(battleSlots.map(slot => props.player.gear.equippedInstances?.[slot] || props.player.gear.equipped[slot])))
@@ -137,7 +138,8 @@ function compare() {
           <tr><th scope="row">剩余气血</th><td>{{ result.current.remainingHp }}</td><td>{{ result.candidate.remainingHp }}</td></tr>
           <tr><th scope="row">魔兽余血</th><td>{{ result.current.monsterRemainingHp }}</td><td>{{ result.candidate.monsterRemainingHp }}</td></tr>
           <tr v-if="result.current.pathReport || result.candidate.pathReport"><th scope="row">修行功法</th><td v-for="side in [result.current, result.candidate]"><PathBattleHelp v-if="side.pathReport" :report="side.pathReport" /><span v-else>未定主修</span></td></tr>
-          <tr v-if="result.candidate.affixDamage !== undefined"><th scope="row">词缀加伤／减伤</th><td v-for="side in [result.current, result.candidate]">{{ side.affixDamage }} / {{ side.affixBlocked }}</td></tr>
+          <tr v-for="row in compareGearEffects(result.current, result.candidate)" :key="row.label"><th scope="row">{{ row.label }}</th>
+            <td v-for="(effect, side) in row.cells" :key="side">{{ effect }}</td></tr>
           <tr v-if="result.current.petReport || result.candidate.petReport"><th scope="row">灵宠特长</th>
             <td><PetBattleHelp v-if="result.current.petReport" :report="result.current.petReport" /></td>
             <td><PetBattleHelp v-if="result.candidate.petReport" :report="result.candidate.petReport" /></td></tr>

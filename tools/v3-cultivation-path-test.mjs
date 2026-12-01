@@ -93,8 +93,11 @@ function player() {
 const writes = []
 const sparRequests = []
 let sparReply
+const kilnPlans = reactive(new Map())
 const game = globalThis.pathTest = reactive({
   owner: 'testA', state: player(), catalog, receivedAt: start, load() {}, submit(input) { writes.push(input) },
+  get kilnPlan() { return kilnPlans.get(this.owner) },
+  setKilnPlan(choice) { if (choice) kilnPlans.set(this.owner, choice); else kilnPlans.delete(this.owner) },
   sparRequest(path, init) {
     sparRequests.push({ url: new URL(path, 'http://localhost'), method: init.method || 'GET', signal: init.signal })
     assert.ok(sparReply, '玩家点免费试打后才能请求战报')
@@ -380,6 +383,9 @@ try {
   for (const name of ['九境见闻', '图录拓印', '境界总览']) {
     await click(journalButton(name))
     assert.equal(document.querySelector('#cult-workspace-title').textContent, name)
+    if (name === '境界总览') {
+      assert.match(document.querySelector('.realm-overview-head').textContent, /每日自然修为 2,000/)
+    }
     await click(journalButton('返回修行手记'))
     assert.equal(document.activeElement, journalButton(name))
   }
@@ -405,9 +411,13 @@ try {
   delete game.state.world.encounterJournal
   game.state.realm = 8
   game.state.ascended = true
+  game.state.daily = 0
   game.state.realmHistory = names.map((_, realm) => ({ realm, reachedAt: realm === 9 ? start : null }))
   await nextTick()
   await enterJournal()
+  await click(journalButton('境界总览'))
+  assert.match(document.querySelector('.realm-overview-head').textContent, /九境修为已圆满，每日新增自然修为 0/)
+  await click(journalButton('返回修行手记'))
   await click(journalButton('九境历程'))
   assert.equal(document.activeElement, document.querySelector('#cultivation-history summary'))
   assert.equal(document.querySelector('#cultivation-history').open, true)
@@ -1350,6 +1360,12 @@ try {
   await nextTick()
   const beforeTravel = writes.length
   await startRegionalTrip()
+  await openHome()
+  await click(homeButton('丹房'))
+  assert.equal(document.querySelector('.recipe-shelf :checked').value, 'spirit')
+  assert.equal(currentFormula().value, 'regional', '常规丹房入口应接回同一份地方方')
+  assert.equal(document.querySelector('.catalyst-pick select').selectedIndex, 1)
+  await visitAlchemyMap('去区域1备料')
   game.state.realm = 2
   await nextTick()
   assert.equal(alchemyBack(), undefined, '在地图期间升境，原境的炉不能悄悄改成新境丹方')
@@ -1579,7 +1595,7 @@ try {
   }
   // 本地 Rhythm 的两份对照。狼王战能看到多打的伤害，普通战两侧都打满血量仍有破锋贡献。
   const unmarked = { hits: 12, counters: 12, won: false, remainingHp: 0, monsterRemainingHp: 108,
-    totalDamage: 372, damageTaken: 1000, markDamage: 0, markBlocked: 0, edgeTriggers: 0 }
+    totalDamage: 372, damageTaken: 1000, markDamage: 0, markBlocked: 0, edgeTriggers: 0, powerDamage: -2, powerBlocked: 0 }
   const enhanced = { ...unmarked, monsterRemainingHp: 100, totalDamage: 380, markDamage: 8, edgeTriggers: 4 }
   const wolfKing = { code: 0, data: { itemId: markedSword.instanceId, target: 'elite', mark: 'edge', region: 0,
     monsterName: '碧鬃狼王', monsterHp: 480, current: unmarked, candidate: enhanced } }
@@ -1595,6 +1611,9 @@ try {
   await deliverReport()
   assert.match(report().querySelector('caption').textContent, /碧鬃狼王/)
   const damageRow = [...report().querySelectorAll('tbody tr')].find(tr => tr.cells[0].textContent === '破锋纹追加伤害')
+  const gearRow = label => [...report().querySelectorAll('tbody tr')].find(tr => tr.cells[0].textContent === label)
+  assert.deepEqual([...gearRow('主属性浮动（相对图纸）').cells].slice(1).map(cell => cell.textContent), ['少打 2 点', '少打 2 点'])
+  assert.deepEqual([...gearRow('词缀').cells].slice(1).map(cell => cell.textContent), ['0 点', '0 点'])
   assert.doesNotMatch(report().textContent, /守元纹抵挡伤害/, '只有破锋触发时不列另一道纹')
   assert.deepEqual([...damageRow.cells].slice(1).map(cell => Number(cell.textContent)), [unmarked.markDamage, enhanced.markDamage])
   const impact = report().querySelector('.spar-delta').textContent
