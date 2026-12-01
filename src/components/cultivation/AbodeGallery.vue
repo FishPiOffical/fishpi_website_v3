@@ -1,20 +1,37 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import { formatDateTime } from '@/utils/time'
 import type { CultivationCatalog, CultivationInput, CultivationJourneyPage, CultivationState } from '@/api/v3-cultivation'
+import FramedJourneyArt from './FramedJourneyArt.vue'
 import JourneyPage from './JourneyPage.vue'
+import { sourceForJourney } from './journeyPageDisplay'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; station: [region: number, route: string] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; station: [region: number, route: string]; atelier: [source?: string, work?: string] }>()
 const journal = computed(() => props.player.journey)
 const pageKey = (page: CultivationJourneyPage) => page.region + '/' + page.route
-const frames = computed(() => journal.value.pages.flatMap(page => {
-  const key = pageKey(page)
-  const reflection = journal.value.reflections?.find(item => pageKey(item) === key)
-  return reflection
-    ? [{ key, page, label: '首游' }, { key: 'mirror:' + key, page: reflection, label: '重游留影' }]
-    : [{ key, page, label: '' }]
-}))
-const framed = computed(() => frames.value.find(frame => frame.key === journal.value.framed))
+const atelier = computed(() => journal.value.atelier)
+const mountedPrint = computed(() => atelier.value?.works.find(work => work.id === atelier.value?.mounted))
+const currentKey = computed(() => atelier.value?.mounted ? 'print:' + atelier.value.mounted : journal.value.framed)
+const frames = computed(() => {
+  const originals = journal.value.pages.flatMap(page => {
+    const key = pageKey(page)
+    const reflection = journal.value.reflections?.find(item => pageKey(item) === key)
+    return reflection
+      ? [{ key, page, label: '首游' }, { key: 'mirror:' + key, page: reflection, label: '重游留影' }]
+      : [{ key, page, label: '' }]
+  })
+  const prints = atelier.value?.works.map(work => ({
+    key: 'print:' + work.id, page: work.page,
+    label: [work.frame === 'bamboo' ? '青竹框' : '素框', work.page.travelers?.guestName || work.page.petName,
+      formatDateTime(work.page.completedAt, '成行时间未记录')].filter(Boolean).join(' · '),
+  })) ?? []
+  return [...prints, ...originals]
+})
+const framed = computed(() => frames.value.find(frame => frame.key === currentKey.value))
+function openShop() {
+  emit('atelier', sourceForJourney(framed.value?.page, atelier.value?.sources)?.id, mountedPrint.value?.id)
+}
 const choosing = ref(false), group = ref(0)
 const perGroup = 3
 const groups = computed(() => Math.ceil(frames.value.length / perGroup))
@@ -23,16 +40,20 @@ const choices = computed(() => frames.value.slice(visibleGroup.value * perGroup,
 const toggle = ref<HTMLButtonElement | null>(null)
 function toggleChoices() {
   if (!choosing.value) {
-    const index = frames.value.findIndex(frame => frame.key === journal.value.framed)
+    const index = frames.value.findIndex(frame => frame.key === currentKey.value)
     group.value = Math.floor(Math.max(0, index) / perGroup)
   }
   choosing.value = !choosing.value
 }
 function hang(page: string) {
-  if (props.locked || page === journal.value.framed) return
+  if (props.locked || page === currentKey.value) return
   if (page && !frames.value.some(frame => frame.key === page)) return
   choosing.value = false
-  emit('command', { action: 'trip-frame', page })
+  if (page.startsWith('print:') || (!page && atelier.value?.mounted)) {
+    emit('command', { action: 'trip-print-hang', work: page ? page.slice('print:'.length) : '' })
+  } else {
+    emit('command', { action: 'trip-frame', page })
+  }
   nextTick(() => toggle.value?.focus({ preventScroll: true }))
 }
 </script>
@@ -41,21 +62,21 @@ function hang(page: string) {
   <section class="abode-gallery" aria-label="洞府挂画">
     <header class="gallery-head">
       <h3>洞府挂画</h3>
-      <button v-if="journal.pages.length" ref="toggle" type="button" :aria-expanded="choosing" @click="toggleChoices">
-        {{ choosing ? '返回画架' : journal.framed ? '换画' : '挂画' }}
+      <button v-if="frames.length" ref="toggle" type="button" :aria-expanded="choosing" @click="toggleChoices">
+        {{ choosing ? '返回画架' : currentKey ? '换画' : '挂画' }}
       </button>
       <button v-else type="button" @click="emit('station', player.world.region, 'foot')">前往山海驿站</button>
     </header>
 
-    <div v-if="choosing && journal.pages.length" class="gallery-picker" role="group" aria-label="选择挂画" data-hint-group>
+    <div v-if="choosing && frames.length" class="gallery-picker" role="group" aria-label="选择挂画" data-hint-group>
       <div class="gallery-choices">
         <JourneyPage v-for="frame in choices" :key="frame.key" :catalog="catalog" :page="frame.page" v-slot="{ title, art, detail }">
           <button type="button" class="gallery-choice" :data-page-key="frame.key" :data-item-name="title" :aria-description="detail"
-            :aria-label="[title, frame.label].filter(Boolean).join(' · ')" :aria-current="journal.framed === frame.key ? 'true' : undefined"
-            :aria-disabled="locked || journal.framed === frame.key" data-dismiss-hint @click="hang(frame.key)">
+            :aria-label="[title, frame.label].filter(Boolean).join(' · ')" :aria-current="currentKey === frame.key ? 'true' : undefined"
+            :aria-disabled="locked || currentKey === frame.key" data-dismiss-hint @click="hang(frame.key)">
             <img v-if="art" :src="art" width="116" height="76" alt="">
             <strong>{{ title }}</strong><span v-if="frame.label" class="frame-edition">{{ frame.label }}</span>
-            <small v-if="journal.framed === frame.key">已挂</small>
+            <small v-if="currentKey === frame.key">已挂</small>
           </button>
         </JourneyPage>
       </div>
@@ -65,6 +86,8 @@ function hang(page: string) {
         <button type="button" aria-label="下一组画页" :disabled="visibleGroup === groups - 1" @click="group = visibleGroup + 1">›</button>
       </div>
     </div>
+    <FramedJourneyArt v-else-if="mountedPrint" :catalog="catalog" :page="mountedPrint.page" :frame="mountedPrint.frame"
+      :inscription="mountedPrint.inscription" :signature="mountedPrint.signature" />
     <JourneyPage v-else-if="framed" :catalog="catalog" :page="framed.page" v-slot="{ title, art, detail }">
       <figure class="gallery-wall" tabindex="0" :data-item-name="title" :aria-label="[title, framed.label].filter(Boolean).join(' · ')" :aria-description="detail">
         <img v-if="art" :src="art" width="640" height="320" alt="">
@@ -72,14 +95,15 @@ function hang(page: string) {
       </figure>
     </JourneyPage>
     <div v-else class="gallery-empty">
-      <strong>{{ journal.framed ? '挂画记录待核对' : '尚未悬挂画页' }}</strong>
-      <small v-if="journal.framed">收藏中未找到对应的画页</small>
+      <strong>{{ currentKey ? '挂画记录待核对' : '尚未悬挂画页' }}</strong>
+      <small v-if="currentKey">收藏中未找到对应的画页</small>
       <small v-else-if="!journal.pages.length">走完一条驿站路线可获得首张画页</small>
     </div>
     <footer class="gallery-foot">
-      <span>已收藏 {{ journal.pages.length }} 张<template v-if="journal.reflections?.length"> · 留影 {{ journal.reflections.length }} 张</template></span>
+      <span>已收藏 {{ journal.pages.length }} 张<template v-if="journal.reflections?.length"> · 留影 {{ journal.reflections.length }} 张</template><template v-if="atelier?.works.length"> · 装裱 {{ atelier.works.length }} 幅</template></span>
       <button v-if="journal.pages.length" type="button" @click="emit('station', player.world.region, 'foot')">去驿站集画</button>
-      <button v-if="journal.framed" type="button" :disabled="locked" @click="hang('')">收起画页</button>
+      <button v-if="atelier" type="button" @click="openShop">山海装裱铺</button>
+      <button v-if="currentKey" type="button" :disabled="locked" @click="hang('')">收起画页</button>
     </footer>
   </section>
 </template>
@@ -125,6 +149,6 @@ function hang(page: string) {
 .gallery-choice small { position: absolute; inset: .3rem .3rem auto auto; margin: 0; padding: .04rem .22rem; border-radius: .2rem; background: #214438; color: #fff9e8; font-size: .72rem; }
 .gallery-pager { justify-content: center; font-size: .85rem; color: var(--cult-reading); }
 .gallery-pager button { padding: .05rem .6rem; min-height: 1.8rem; }
-.gallery-foot { min-height: 1.7rem; color: var(--cult-reading); font-size: .86rem; }
+.gallery-foot { flex-wrap: wrap; min-height: 1.7rem; color: var(--cult-reading); font-size: .86rem; }
 .gallery-foot button { padding: .15rem .25rem; background: transparent; border-color: transparent; color: var(--cult-jade); }
 </style>

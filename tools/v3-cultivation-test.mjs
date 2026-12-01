@@ -126,6 +126,11 @@ for (const [input, receipt] of [
     { action: 'gear-buy', item: 'tide-sword', revision: 1, paidPoints: 512, message: '已兑换潮生剑' }],
   [{ action: 'artifact-draw', artifact: 'mirror', price: 256 },
     { action: 'artifact-draw', artifact: 'mirror', won: false, paidPoints: 256, weeklyUsed: 5, message: '未抽中山海留影镜' }],
+  [{ action: 'trip-print', source: 'visit-one', edition: 'pair', frame: 'plain', inscription: 'story', signature: true, price: 600 },
+    { action: 'trip-print', source: 'visit-one', edition: 'pair', frame: 'plain', inscription: 'story', signature: true,
+      work: 'print-one', paidCoins: 600, message: '双份同行画已装裱' }],
+  [{ action: 'trip-frame-buy', price: 2400 },
+    { action: 'trip-frame-buy', paidCoins: 2400, message: '已解锁青竹画框' }],
 ]) {
   const endpoint = '/api/v3/me/cultivation/' + input.action
   const writes = [], reads = []
@@ -149,7 +154,7 @@ for (const [input, receipt] of [
   }
   await game.submit(input)
   assert.ok(game.pending)
-  assert.match(game.message, /查询不会扣分/)
+  assert.match(game.message, input.action.startsWith('trip-') ? /查询不会扣游园币/ : /查询不会扣分/)
   for (const error of [new ApiError('读取失败', 503, 'offline'), new ApiError('路由不存在', 404, 'not_found')]) {
     readFailure = error
     await game.retry()
@@ -158,7 +163,7 @@ for (const [input, receipt] of [
   readFailure = undefined
   for (const bad of [
     { status: 'not_found', receipt }, { status: 'unknown' },
-    { status: 'completed', receipt: { ...receipt, paidPoints: 1 } },
+    { status: 'completed', receipt: { ...receipt, [input.action.startsWith('trip-') ? 'paidCoins' : 'paidPoints']: 1 } },
   ]) {
     storedReceipt = bad
     await game.retry()

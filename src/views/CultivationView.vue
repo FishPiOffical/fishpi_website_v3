@@ -157,7 +157,8 @@ async function closeEncounter() {
 watch([workspace, () => game.owner, () => !!game.state], () => { quickPage.value = undefined }, { flush: 'sync' })
 const mapSection = ref<'boss' | 'explore' | 'resources'>()
 const gardenRegion = ref<number>()
-const stationSection = ref<'journal'>()
+const stationSection = ref<'journal' | 'atelier'>()
+const atelierTarget = ref<{ source?: string; work?: string }>()
 let invoker: HTMLElement | null = null
 let interruptedField: HTMLElement | null = null
 function goHome() {
@@ -320,10 +321,16 @@ function viewBoss() {
   openMap(game.state.world.region, undefined, 'boss')
 }
 function openTrip(region: number | undefined, path: string, collected = false) {
+  atelierTarget.value = undefined
   stationSection.value = collected ? 'journal' : undefined
   stationRegion.value = region
   stationRoute.value = path
   tab.value = '山海驿站'
+}
+function openAtelier(source?: string, work?: string) {
+  openTrip(0, 'foot')
+  atelierTarget.value = { source, work }
+  stationSection.value = 'atelier'
 }
 const collectionActions = {
   'show-region': (region: number, path?: EncounterPath) => openMap(region, path, path ? 'explore' : 'resources'),
@@ -502,6 +509,7 @@ watch(() => game.owner, () => {
   stationRegion.value = undefined
   stationRoute.value = undefined
   stationSection.value = undefined
+  atelierTarget.value = undefined
   gardenRegion.value = undefined
   alchemyPill.value = 'qi'
   alchemyGrade.value = 0
@@ -516,7 +524,12 @@ watch(tab, name => {
   if (name !== '大地图' && !(name === '宗门' && gathering.value?.target.from === '宗门丹坊')) gathering.value = undefined
   if (name !== '丹房') alchemyFormula.value = ''
   if (name !== '行囊') stockTarget.value = undefined
-  if (name !== '山海驿站') { stationRegion.value = undefined; stationRoute.value = undefined; stationSection.value = undefined }
+  if (name !== '山海驿站') {
+    stationRegion.value = undefined
+    stationRoute.value = undefined
+    stationSection.value = undefined
+    atelierTarget.value = undefined
+  }
   if (name !== '大地图') { mapPreview.value = undefined; mapPath.value = undefined; mapSection.value = undefined; practiceVisit.value = undefined }
   if (name !== '洞府') homeTool.value = undefined
   if (game.state && (game.readError || Date.now() - game.receivedAt >= pollInterval)) autoRefresh()
@@ -660,7 +673,7 @@ onBeforeUnmount(() => {
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
                 @inventory="openStock" @entry-recipe="openEntryRecipe" @cooldown-elapsed="!locked && autoRefresh()" @map="r => openMap(r, undefined, 'explore')" />
               <AbodeAffairsPanel v-else-if="homeTool === '洞府事务'" :catalog="game.catalog" :player="game.state" :locked="locked"
-                @command="game.submit" @station="openTrip" @garden="openHomeTool('洞府灵圃', 'cultivation-garden')"
+                @command="game.submit" @station="openTrip" @atelier="openAtelier" @garden="openHomeTool('洞府灵圃', 'cultivation-garden')"
                 @companion="openHomeTool('洞府灵宠', 'cultivation-pet-journal')" />
               <template v-else-if="homeTool === '洞府灵宠'">
                 <GroveCompanion v-if="game.state.world.groveJournal !== undefined" :world="game.state.world" :catalog="game.catalog" :realm="game.state.realm"
@@ -712,7 +725,7 @@ onBeforeUnmount(() => {
               :initial-forge-task="equipment.forgeTask" :initial-identity="equipment.identity" :initial-piece-realm="equipment.pieceRealm" :forged-item="game.forgedItem"
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" @gather-piece="gatherForPiece"
               @gather-path="target => gather({ from: '修行功法', ...target })" />
-            <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
+            <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :initial-source="atelierTarget?.source" :initial-work="atelierTarget?.work" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
             <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               :gathering="currentGathering" @show-region="gatherForGuild"
               @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"

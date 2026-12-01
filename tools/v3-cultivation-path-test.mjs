@@ -46,6 +46,13 @@ const petArt = {
   '@/components/pets/species': await moduleFrom('src/components/pets/species.ts'),
 }
 const pageDisplay = await moduleFrom(features + 'journeyPageDisplay.ts', { ...petArt, '@/utils/time': time })
+const { sourceForJourney } = await import(pageDisplay)
+const legacyPage = { region: 0, route: 'foot', completedAt: 123 }
+const secondPage = { ...legacyPage, sourceId: 'second-trip' }
+const sources = [{ id: 'first-trip', page: legacyPage }, { id: 'second-trip', page: secondPage }]
+assert.equal(sourceForJourney(secondPage, sources)?.id, 'second-trip')
+assert.equal(sourceForJourney(legacyPage, sources)?.id, 'first-trip')
+assert.equal(sourceForJourney({ ...secondPage, sourceId: 'missing' }, sources), undefined)
 const journeyPage = await load('JourneyPage', {
   ...petArt, './journeyPageDisplay': pageDisplay, '@/utils/time': time, '@/utils/mounts': await moduleFrom('src/utils/mounts.ts'),
 })
@@ -55,7 +62,7 @@ const atlas = await load('CultivationAtlas', {
 })
 const abode = await load('AbodeAffairsPanel', {
   ...petArt, '@/utils/time': time,
-  './AbodeGallery.vue': await load('AbodeGallery', { './JourneyPage.vue': journeyPage }),
+  './AbodeGallery.vue': await load('AbodeGallery', { './JourneyPage.vue': journeyPage, './journeyPageDisplay': pageDisplay }),
   './AbodeGardenPlot.vue': await load('AbodeGardenPlot', { '@/utils/time': time }),
 })
 const names = ['炼气','筑基','结丹','元婴','化神','炼虚','合体','大乘','渡劫','飞升']

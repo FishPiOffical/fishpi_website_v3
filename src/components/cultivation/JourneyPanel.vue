@@ -3,19 +3,23 @@ import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, ref, watch } from 'vue'
 import AbodeGardenPlot from './AbodeGardenPlot.vue'
 import JourneyPage from './JourneyPage.vue'
+import JourneyAtelier from './JourneyAtelier.vue'
 import JourneyInvitations from './JourneyInvitations.vue'
 import StationRouteIcon from './StationRouteIcon.vue'
-import { journeyPageArt, journeyPageRoutes } from './journeyPageDisplay'
+import { journeyPageArt, journeyPageRoutes, sourceForJourney } from './journeyPageDisplay'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean; garden?: boolean
-  initialRegion?: number; initialRoute?: string; initialSection?: 'journal'
+  initialRegion?: number; initialRoute?: string; initialSection?: 'journal' | 'atelier'; initialSource?: string; initialWork?: string
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number] }>()
 const region = ref(props.player.world.region), route = ref('foot'), peer = ref('')
-const sections = ['出游', '同行邀请', '同行手记'] as const
-const section = ref<typeof sections[number]>('出游')
+const basicSections = ['出游', '同行邀请', '同行手记'] as const
+type StationSection = typeof basicSections[number] | '山海装裱铺'
+const sections = computed<readonly StationSection[]>(() => props.player.journey.atelier ? [...basicSections, '山海装裱铺'] : basicSections)
+const section = ref<StationSection>('出游')
+const atelierSource = ref<string>(), atelierWork = ref<string>()
 const sectionControls = ref<HTMLElement | null>(null)
 const journalRoute = ref('')
 const gardenRegion = ref<number>()
@@ -49,7 +53,7 @@ const gardenSeed = computed(() => guide.value.seeds.find(s => s.region === (gard
   ?? guide.value.seeds.find(s => journal.value.seeds.includes(s.region) && !owned.value.has(s.dye))
   ?? guide.value.seeds.find(s => s.region === props.player.world.region) ?? guide.value.seeds[0])
 const pagesCollected = computed(() => atlas.value.reduce((sum, map) => sum + map.collected, 0))
-watch([() => props.initialRegion, () => props.initialRoute, () => props.initialSection, () => props.garden], ([map, trip, target, garden]) => {
+watch([() => props.initialRegion, () => props.initialRoute, () => props.initialSection, () => props.garden, () => props.initialSource, () => props.initialWork], ([map, trip, target, garden, source, work]) => {
   if (garden) {
     gardenRegion.value = guide.value.seeds.find(seed => seed.region === map)?.region
     return
@@ -57,7 +61,9 @@ watch([() => props.initialRegion, () => props.initialRoute, () => props.initialS
   region.value = map !== undefined && atlas.value.some(area => area.id === map) ? map : props.player.world.region
   route.value = trip !== undefined && guide.value.routes.some(option => option.id === trip) ? trip : 'foot'
   journalRoute.value = target === 'journal' ? route.value : ''
-  section.value = target === 'journal' ? '同行手记' : '出游'
+  section.value = target === 'atelier' && journal.value.atelier ? '山海装裱铺' : target === 'journal' ? '同行手记' : '出游'
+  atelierSource.value = source
+  atelierWork.value = work
 }, { immediate: true })
 const knownRoute = (id: string) => journeyPageRoutes.some(key => key === id)
 function requirement(id: string) {
@@ -91,7 +97,18 @@ function depart() {
     emit('command', { action: 'trip-go', region: region.value, route: route.value })
   }
 }
-async function goToSection(next: typeof sections[number]) {
+const selectedSouvenir = computed(() => journal.value.atelier?.sources.find(s => s.page.region === region.value && s.page.route === route.value))
+const journalSouvenir = computed(() => sourceForJourney(displayedPage.value, journal.value.atelier?.sources))
+function openAtelier(source?: string) {
+  atelierSource.value = source
+  atelierWork.value = undefined
+  void goToSection('山海装裱铺')
+}
+function visitGrove() {
+  region.value = 0
+  planRoute('foot')
+}
+async function goToSection(next: StationSection) {
   section.value = next
   await nextTick()
   sectionControls.value?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus()
@@ -138,7 +155,7 @@ function planRoute(id: string) {
   </details>
   <section v-else class="station-workspace">
     <div ref="sectionControls" class="cult-tools" role="group" aria-label="驿站玩法">
-      <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}<template v-if="item === '同行邀请' && journal.incoming.length">（{{ journal.incoming.length }}）</template></button>
+      <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}<template v-if="item === '同行邀请' && journal.incoming.length">（{{ journal.incoming.length }}）</template><template v-if="item === '山海装裱铺' && journal.atelier?.gifts.length">（待领 {{ journal.atelier.gifts.length }}）</template></button>
     </div>
     <form v-if="section === '出游'" class="travel-plan" aria-label="选择驿站路线" @submit.prevent="depart">
       <div class="destination-scene">
@@ -176,6 +193,7 @@ function planRoute(id: string) {
         </div>
         <div class="dispatch">
           <button type="submit" class="cult-primary" :disabled="locked || !!blockedReason">{{ departureLabel }}</button>
+          <button v-if="selectedSouvenir" type="button" @click="openAtelier(selectedSouvenir.id)">装裱这条路线的最近画页</button>
           <small v-if="blockedReason">{{ blockedReason }}</small>
           <RouterLink v-if="route === 'pet' && !player.world.fusion.pet" :to="{ path: '/pets', query: { region, route } }">去家园</RouterLink>
           <RouterLink v-else-if="route === 'cart' && !player.world.fusion.garage" :to="{ path: '/parking', query: { region, route } }">去车库</RouterLink>
@@ -197,11 +215,14 @@ function planRoute(id: string) {
       <JourneyPage v-if="displayedPage" :page="displayedPage" :catalog="catalog" />
       <p v-else>首次走完{{ selectedMap.name }}的「{{ journalEntry.name }}」，即可收录这张画页。</p>
       <div class="cult-actions">
-        <button v-if="displayedPage" type="button" :disabled="locked" @click="emit('command',{action:'trip-frame',page:journal.framed === displayedKey ? '' : displayedKey})">{{ journal.framed === displayedKey ? '收起画页' : viewingReflection ? '装裱留影' : '装裱画页' }}</button>
+        <button v-if="displayedPage" type="button" :disabled="locked" @click="emit('command',{action:'trip-frame',page:journal.framed === displayedKey ? '' : displayedKey})">{{ journal.framed === displayedKey ? '收起画页' : journal.atelier ? '免费挂画' : viewingReflection ? '装裱留影' : '装裱画页' }}</button>
+        <button v-if="journalSouvenir" type="button" @click="openAtelier(journalSouvenir.id)">到装裱铺制画</button>
         <button type="button" @click="planRoute(journalEntry.id)">{{ journalEntry.page ? '重游这条路线' : '查看这条路线' }}</button>
       </div>
     </div>
-    <JourneyInvitations :itinerary="routeLabel" :player="player" :locked="locked" :expanded="section === '同行邀请'"
+    <JourneyAtelier v-if="section === '山海装裱铺' && journal.atelier" :atelier="journal.atelier" :catalog="catalog"
+      :locked="locked" :initial-source="atelierSource" :initial-work="atelierWork" @command="emit('command', $event)" @travel="visitGrove" />
+    <JourneyInvitations v-show="section !== '山海装裱铺'" :itinerary="routeLabel" :player="player" :locked="locked" :expanded="section === '同行邀请'"
       @command="emit('command', $event)" @show-invites="goToSection('同行邀请')" />
     <button v-if="section === '同行邀请'" type="button" class="arrange-trip" @click="goToSection('出游')">安排出游</button>
   </section>

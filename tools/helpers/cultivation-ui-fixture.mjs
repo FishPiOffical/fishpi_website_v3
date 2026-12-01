@@ -13,7 +13,7 @@ registerHooks({ resolve(specifier, context, next) {
 } })
 export async function moduleFrom(file, aliases = {}) {
   const paths = new URL('../../src/components/cultivation/pathDetails.ts', import.meta.url).href
-  const imports = { '../../utils/cultivationImages.ts': cultivationImages, './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
+  const imports = { '@/utils/time': new URL('../../src/utils/time.ts', import.meta.url).href, '../../utils/cultivationImages.ts': cultivationImages, './useSparReport': new URL('../../src/components/cultivation/useSparReport.ts', import.meta.url).href, './itemHint': itemHint, './pathDetails': paths, '@/components/cultivation/pathDetails': paths,
     '@/components/cultivation/materialDescription': new URL('../../src/components/cultivation/materialDescription.ts', import.meta.url).href,
     './inventoryPill': new URL('../../src/components/cultivation/inventoryPill.ts', import.meta.url).href,
     '@/components/cultivation/quantity': new URL('../../src/components/cultivation/quantity.ts', import.meta.url).href,

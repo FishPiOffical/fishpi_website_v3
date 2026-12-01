@@ -6,10 +6,13 @@ import { readCultivation, readCultivationCatalog, readCultivationPaymentReceipt,
 import { useAuthStore } from './auth'
 
 function isCultivationPayment(input: CultivationInput): input is CultivationPayment {
-  return input.action === 'gear-buy' || input.action === 'artifact-draw'
+  return input.action === 'gear-buy' || input.action === 'artifact-draw' || input.action === 'trip-print' || input.action === 'trip-frame-buy'
 }
 
 function paymentSelection(order: CultivationPayment) {
+  if (order.action === 'trip-frame-buy') return JSON.stringify([order.action, order.price])
+  if (order.action === 'trip-print') return JSON.stringify([order.action, order.source, order.edition, order.frame,
+    order.inscription, order.signature, order.price])
   return JSON.stringify(order.action === 'gear-buy'
     ? [order.action, order.item, order.revision, order.price]
     : [order.action, order.artifact, order.price])
@@ -82,6 +85,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
     if (!command || busy.value || !auth.isLoggedIn) return
     const actor = owner.value
     const input = command.input
+    const lookupHint = input.action === 'trip-print' || input.action === 'trip-frame-buy'
+      ? '查询不会扣游园币。' : '查询不会扣分或使用抽数。'
     const lookup = recover && isCultivationPayment(input)
     busy.value = true
     try {
@@ -112,7 +117,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       uncertain = false
       if (!result) {
         if (lookup) unrecordedPayments.set(paymentSelection(input), command.key)
-        message.value = '未查到这次操作的成交记录。如需兑换或抽取，请重新确认。'
+        message.value = '未查到这次操作的成交记录。如需购买，请重新确认。'
         await load({ refreshCatalog: true })
         return
       }
@@ -125,7 +130,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     } catch (e) {
       if (command !== pending.value) return
       if (lookup) {
-        message.value = '暂时无法核实上次结果，请稍后再查。查询不会扣分或使用抽数。'
+        message.value = '暂时无法核实上次结果，请稍后再查。' + lookupHint
         return
       }
       const purchase = command.input
@@ -193,7 +198,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
       } else {
         uncertain = true
         if (paid) {
-          message.value = '尚未收到成交结果。可以查询上次结果，查询不会扣分或使用抽数。'
+          message.value = '尚未收到成交结果。' + lookupHint
         } else if (purchase.action === 'breakthrough') {
           message.value = '尚未确认渡劫结果。核对会先查看本轮是否结束。已结束时只显示当前状态，仍是原轮且上次未结算时，会按原选择再试一次。'
         } else if (purchase.action === 'use') {

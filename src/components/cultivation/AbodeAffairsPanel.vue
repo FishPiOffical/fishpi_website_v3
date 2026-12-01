@@ -8,7 +8,7 @@ import AbodeGallery from './AbodeGallery.vue'
 import AbodeGardenPlot from './AbodeGardenPlot.vue'
 
 const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean }>()
-const emit = defineEmits<{ command: [input: CultivationInput]; station: [region: number, route: string]; companion: []; garden: [] }>()
+const emit = defineEmits<{ command: [input: CultivationInput]; station: [region: number, route: string]; atelier: [source?: string, work?: string]; companion: []; garden: [] }>()
 const pet = computed(() => props.player.world.companion)
 const species = computed(() => props.catalog.petSpecialties?.find(s => s.species === pet.value?.species))
 const portrait = computed(() => pet.value && petBattlePoster(pet.value.species))
@@ -25,7 +25,7 @@ const petDetail = computed(() => {
 <template>
   <div class="abode-affairs">
     <div class="abode-rooms">
-      <AbodeGallery :catalog="catalog" :player="player" :locked="locked" @command="emit('command', $event)" @station="(r, path) => emit('station', r, path)" />
+      <AbodeGallery :catalog="catalog" :player="player" :locked="locked" @command="emit('command', $event)" @atelier="(source, work) => emit('atelier', source, work)" @station="(r, path) => emit('station', r, path)" />
       <div class="abode-side">
         <section class="abode-detail-card" aria-label="洞府灵宠">
           <div class="abode-specimen" tabindex="0" role="img" :aria-label="petName" :data-item-name="petName" :aria-description="petDetail">

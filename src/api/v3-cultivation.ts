@@ -59,6 +59,7 @@ function natural(value: unknown) {
   const count = integer(value)
   return count >= 0 ? count : invalid()
 }
+const positive = (v: unknown) => natural(v) > 0 ? v as number : invalid()
 function oneOf<const T extends readonly string[]>(...options: T) {
   return (v: unknown): T[number] => typeof v === 'string' && options.includes(v) ? v : invalid()
 }
@@ -135,11 +136,21 @@ function optional<T>(read: Reader<T>) {
 }
 const journeyPage = fields({
   region: natural, route: string, story: string, pet: string, mount: string,
-  petName: optional(string), completedAt: optional(natural),
+  sourceId: optional(string), authorName: optional(string), petName: optional(string), completedAt: optional(natural),
   travelers: optional(fields({ hostName: string, guestName: string })),
   vehicle: optional(fields({ id: string, name: string })),
 })
-const journeyState = fields({ partners: array(fields({ id: string, name: string })), incoming: array(invitation),
+const printFrame = oneOf('plain', 'bamboo')
+const printInscription = oneOf('story', 'place')
+const printSource = fields({ id: string, page: journeyPage, pairEligible: boolean })
+const journeyPrint = fields({ id: string, source: string, page: journeyPage, frame: printFrame,
+  inscription: printInscription, signature: boolean })
+const atelier = fields({ coins: natural, prices: fields({ single: positive, pair: positive, bamboo: positive }),
+  bamboo: boolean, sources: array(printSource), works: array(journeyPrint), gifts: array(journeyPrint), mounted: string })
+export type CultivationPrint = ReturnType<typeof journeyPrint>
+export type CultivationPrintSource = ReturnType<typeof printSource>
+export type CultivationAtelier = ReturnType<typeof atelier>
+const journeyState = fields({ atelier: optional(atelier), partners: array(fields({ id: string, name: string })), incoming: array(invitation),
   outgoing: (v: unknown) => v === null ? null : invitation(v),
   outgoingResult: optional(v => v === null ? null : invitationResult(v)),
   pages: array(journeyPage), reflections: optional(array(journeyPage)),
@@ -227,7 +238,6 @@ export type CultivationDrawGear = ReturnType<typeof drawGearId>
 const mirrorEvent = oneOf('herbs', 'ore', 'healer')
 export type CultivationArtifact = ReturnType<typeof artifactId> | CultivationDrawGear
 export type CultivationMirrorEvent = ReturnType<typeof mirrorEvent>
-const positive = (v: unknown) => natural(v) > 0 ? v as number : invalid()
 const artifactDirectory = fields({
   drawPrice: positive, oddsDenominator: positive, weeklyLimit: positive,
   bottleMaxCharges: positive, bottleChargeHours: positive, bottleFeeUnits: natural,
@@ -391,6 +401,11 @@ export type CultivationInput =
   | { action: 'trip-invite'; region: number; route: string; peer: string }
   | { action: 'trip-accept' | 'trip-cancel'; ticket: string }
   | { action: 'trip-frame'; page: string }
+  | { action: 'trip-print'; source: string; edition: 'single' | 'pair'; frame: CultivationPrint['frame'];
+      inscription: CultivationPrint['inscription']; signature: boolean; price: number }
+  | { action: 'trip-frame-buy'; price: number }
+  | { action: 'trip-print-claim' | 'trip-print-hang'; work: string }
+  | { action: 'trip-print-style'; work: string; frame: CultivationPrint['frame'] }
   | { action: 'garden-gather' | 'garden-plant'; region: number }
   | { action: 'garden-harvest' }
   | { action: 'hunt'; active: boolean }
@@ -473,7 +488,7 @@ export async function readCultivationMyPetSpar(region: number, scenario: Cultiva
   }
   return result
 }
-export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' }>
+export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' | 'trip-print' | 'trip-frame-buy' }>
 
 export async function readCultivationPaymentReceipt(input: CultivationPayment, key: string) {
   const result = record(await data(base + '/' + input.action + '/receipt', {
@@ -496,6 +511,10 @@ function decodeCultivationReceipt(input: CultivationInput, value: unknown) {
   const result = record(value)
   if (result.action !== input.action) return invalid()
   const message = string(result.message)
+  if (input.action === 'trip-frame-buy' && result.paidCoins !== input.price) return invalid()
+  if (input.action === 'trip-print' && (result.source !== input.source || result.edition !== input.edition
+      || result.frame !== input.frame || result.inscription !== input.inscription || result.signature !== input.signature
+      || result.paidCoins !== input.price || !string(result.work))) return invalid()
   if (input.action === 'gear-buy' && (result.item !== input.item || result.revision !== input.revision
       || result.paidPoints !== input.price)) return invalid()
   if (input.action === 'gear-forge' && result.instanceId !== undefined) {

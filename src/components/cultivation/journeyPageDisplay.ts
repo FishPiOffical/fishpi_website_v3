@@ -1,10 +1,18 @@
 import { cultivationImage } from '@/utils/cultivationImages'
-import type { CultivationJourneyPage } from '@/api/v3-cultivation'
+import type { CultivationJourneyPage, CultivationPrintSource } from '@/api/v3-cultivation'
 import { petSpeciesChoices } from '@/components/pets/species'
 import { formatDateTime } from '@/utils/time'
 
 const mountNames = new Map([['paipai-scooter', '派派小电驴'], ['paper-plane', '摸鱼纸飞机'], ['deepsea-submarine', '深海潜艇']])
 export const journeyPageRoutes = ['foot', 'pet', 'cart'] as const
+
+export function sourceForJourney(page?: CultivationJourneyPage, sources?: CultivationPrintSource[]) {
+  if (!page || !sources) return
+  if (page.sourceId) return sources.find(source => source.id === page.sourceId)
+  const matches = sources.filter(source => !source.page.sourceId && source.page.region === page.region
+    && source.page.route === page.route && source.page.completedAt === page.completedAt)
+  if (matches.length === 1) return matches[0]
+}
 
 export function journeyPageArt(region: number, route: string) {
   if (Number.isInteger(region) && region >= 0 && region < 9 && journeyPageRoutes.some(id => id === route)) {
