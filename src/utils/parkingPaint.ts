@@ -1,3 +1,5 @@
+import { parkingImageUrls } from './parkingImageUrls.ts'
+
 type PaintColors = readonly [string, string, string?]
 const palettes: Record<string, Record<string, PaintColors>> = {
   creek: {
@@ -56,12 +58,12 @@ export function parkingPaintSwatch(car: string, paint: string) {
 }
 
 export function parkingCarArt(car: string, paint?: string) {
-  return paint && parkingPaintSwatch(car, paint)
-    ? '/images/parking/paint/' + car + '-' + paint + '.webp'
-    : '/images/parking/' + car + '.webp'
+  if (!Object.hasOwn(palettes, car)) return
+  const file = paint && parkingPaintSwatch(car, paint) ? 'paint/' + car + '-' + paint : car
+  return parkingImageUrls[file + '.webp']
 }
 
 export function parkingCarMotion(car: string, paint?: string, small = false) {
   if (car !== 'nightray' || (paint && !parkingPaintSwatch(car, paint))) return
-  return '/images/parking/motion/' + (small ? 'small/' : '') + car + (paint ? '-' + paint : '') + '.webp'
+  return parkingImageUrls['motion/' + (small ? 'small/' : '') + car + (paint ? '-' + paint : '') + '.webp']
 }

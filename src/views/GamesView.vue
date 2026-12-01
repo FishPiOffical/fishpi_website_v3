@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { petPortrait } from '@/components/pets/animations'
+import { parkingCarArt } from '@/utils/parkingPaint'
 import FishGameRecovery from '@/components/FishGameRecovery.vue'
 import {nextTick,onMounted,ref,watch} from 'vue'
 import {RouterLink} from 'vue-router'
@@ -21,7 +22,7 @@ const parkGames = [
   { to: '/cultivation', theme: 'cultivation', title: '灵宠修仙', description: '携宠巡猎，炼丹破境，渡劫飞升。', symbol: '丹', image: 'https://file.fishpi.cn/yui/files/2026/11/30/275018.webp' },
   { to: '/pets', theme: 'pet', title: '宠物家园', description: '领养、喂养，陪宠物一起长大。', image: petPortrait('hexiaotun'), symbol: '🌿' },
   { to: '/partners', theme: 'partner', title: '抢搭子', description: '请鱼友搭班，一起赚游园币。', symbol: '🤝' },
-  { to: '/parking', theme: 'parking', title: '抢车位', description: '开车串门，去鱼友家停车赚币。', image: '/images/parking/punch.webp', symbol: '🛵' },
+  { to: '/parking', theme: 'parking', title: '抢车位', description: '开车串门，去鱼友家停车赚币。', image: parkingCarArt('punch'), symbol: '🛵' },
 ]
 
 const official = [

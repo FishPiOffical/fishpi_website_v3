@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
+import { sep } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { parkingCarArt, parkingCarMotion, parkingPaintSwatch } from '../src/utils/parkingPaint.ts'
+import { parkingImageUrls } from '../src/utils/parkingImageUrls.ts'
 
 const assets = new URL('../public/images/parking/', import.meta.url)
+const files = (await readdir(assets, { recursive: true })).filter(file => file.endsWith('.webp')).map(file => file.split(sep).join('/'))
+assert.deepEqual(Object.keys(parkingImageUrls).sort(), files.sort())
+assert.equal(new Set(Object.values(parkingImageUrls)).size, files.length)
+for (const url of Object.values(parkingImageUrls)) {
+  assert.equal(new URL(url).origin, 'https://file.fishpi.cn')
+  assert.match(url, /\.webp$/)
+}
 const paints = (await readdir(new URL('paint/', assets))).filter(file => file.endsWith('.webp'))
 for (const original of (await readdir(assets)).filter(file => file.endsWith('.webp'))) {
   const car = original.slice(0, -5)
@@ -14,17 +23,20 @@ for (const original of (await readdir(assets)).filter(file => file.endsWith('.we
   for (const file of variants) {
     const paint = file.slice(car.length + 1, -5)
     assert.ok(parkingPaintSwatch(car, paint))
-    assert.equal(parkingCarArt(car, paint), '/images/parking/paint/' + file)
+    assert.equal(parkingCarArt(car, paint), parkingImageUrls['paint/' + file])
   }
-  assert.equal(parkingCarArt(car, 'unknown-finish'), '/images/parking/' + original)
+  assert.equal(parkingCarArt(car), parkingImageUrls[original])
+  assert.equal(parkingCarArt(car, 'unknown-finish'), parkingImageUrls[original])
 }
+assert.equal(parkingCarArt('unknown-car'), undefined)
 assert.notEqual(parkingCarArt('waffle', 'berry'), parkingCarArt('pine', 'berry'))
 assert.equal(parkingCarMotion('scarlet', 'glacier'), undefined)
 assert.equal(parkingCarMotion('nightray', 'unknown-finish'), undefined)
 for (const paint of ['', 'glacier', 'ember', 'ion', 'eclipse']) {
   for (const small of [false, true]) {
-    const path = parkingCarMotion('nightray', paint, small)
-    const bytes = await readFile(new URL('../public' + path, import.meta.url))
+    const path = 'motion/' + (small ? 'small/' : '') + 'nightray' + (paint ? '-' + paint : '') + '.webp'
+    assert.equal(parkingCarMotion('nightray', paint, small), parkingImageUrls[path])
+    const bytes = await readFile(new URL(path, assets))
     assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', path)
     assert.ok(bytes[20] & 2, '应包含动图帧：' + path)
   }
