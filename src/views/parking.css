@@ -58,6 +58,7 @@
   min-width: 0; padding: var(--fp-panel-padding); border: 1px solid var(--fp-border); border-radius: var(--fp-panel-radius); background: var(--fp-card);
 }
 .bay-heading, .space-head { justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bay-controls { display: flex; align-items: center; gap: 6px; }
 .bay-status { padding: 3px 9px; border-radius: 20px; background: var(--fp-elevated); color: var(--fp-muted); font-size: 12px; }
 .bay-status.active, .owned, .neighbor-name i { color: var(--lane); background: var(--fp-primary-soft); }
 .bay-body { display: grid; grid-template-columns: clamp(90px, 12vw, 140px) minmax(0, 1fr); align-items: center; gap: 18px; margin-top: 15px; }
@@ -109,7 +110,8 @@
 .details h3 { font-size: 15px; }
 .rates { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 14px; }
 .rates dd { font-size: 13px; font-weight: 650; }
-.details button, .owned { margin-top: auto; }
+.car-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px 8px; margin-top: auto; }
+.car-actions > button:only-child { width: 100%; }
 .owned { align-self: start; min-height: 36px; background: none; font-size: 13px; gap: 4px; }
 .owned svg { width: 16px; }
 .purchase-summary { display: flex; align-items: center; gap: 14px; }

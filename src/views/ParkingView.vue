@@ -7,6 +7,8 @@ import { petBattlePoster, petPortrait } from '@/components/pets/animations'
 import { mountAssets } from '@/utils/mounts'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import FpDialog from '@/components/FpDialog.vue'
+import ParkingPaintStudio from '@/components/ParkingPaintStudio.vue'
+import { parkingCarArt, parkingPaintSwatch } from '@/utils/parkingPaint'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGeetest4 } from '@/composables/useGeetest4'
 import { useAuthStore } from '@/stores/auth'
@@ -52,13 +54,20 @@ const captcha = useGeetest4(captchaEl, proof => { void game.verification(proof) 
 const current = ref(0), mounted = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 const activeCar = computed(() => game.state?.owned.includes(selected.value) ? selected.value : game.state?.owned[0] || '')
+const paintCarId = ref('')
 const locked = computed(() => game.busy || !!game.pending || game.loading)
 const carName = (id: string) => game.state?.catalog.find(c => c.id === id)?.name || id
 const showroom = computed(() => {
   const state = game.state
   return state?.catalog.filter(car => state.owned.includes(car.id) || (car.enabled && (state.owned.length || car.starter))) ?? []
 })
-const art = (id: string) => '/images/parking/' + id + '.webp'
+const paintCar = computed(() => showroom.value.find(car => car.id === paintCarId.value && hasPaints(car.id)))
+function hasPaints(car: string) {
+  return game.state?.paintShop?.catalog.some(p => p.car === car && !!parkingPaintSwatch(car, p.paint))
+}
+function equippedPaint(car: string) {
+  return game.state?.paintShop?.equipped.find(p => p.car === car)?.paint
+}
 function estimate(s: ParkingSession) {
   const now = serverTime.value
   return Math.max(s.earned, Math.floor(Math.min(8 * 3600000, Math.max(0, now - s.startedAt)) * s.rate / 3600000))
@@ -74,6 +83,7 @@ watch(() => game.challenge, async c => {
 }, { flush: 'post' })
 function refresh() { if (mounted.value && auth.accessToken && auth.account?.oId && !game.busy) void game.load() }
 watch([() => auth.account?.oId, () => !!auth.accessToken], () => {
+  paintCarId.value = ''
   passengerId.value = ''; selected.value = ''; note.value = ''; purchase.value = null; game.host = target.value; refresh()
 })
 watch(target, id => { game.host = id; game.scope = 'all'; if (mounted.value) void game.load() })
@@ -99,7 +109,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
     <p v-if="game.message" role="status" class="notice">{{ game.message }}</p>
     <div v-if="game.pending" class="controls">
       <button v-if="game.needsProof" :disabled="game.busy" @click="game.verification()">完成安全验证</button>
-      <button v-else :disabled="game.busy" @click="game.run()">继续原操作</button>
+      <button v-else :disabled="game.busy" @click="game.run()">{{ game.pending.input.action === 'paint-buy' ? '核对已购车漆' : '继续原操作' }}</button>
       <button v-if="game.needsProof" :disabled="game.busy" @click="game.cancelVerifiedFailure()">暂不停车</button>
     </div>
     <p v-if="game.readError" role="alert">{{ game.readError }} <button @click="game.load()">重新读取</button></p>
@@ -108,12 +118,15 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
       <section v-if="game.state.owned.length" class="lot">
         <article v-for="side in (['driving', 'occupant'] as const)" :key="side">
           <header class="bay-heading"><h2>{{ side === 'driving' ? '我的车辆' : '我的车位' }}</h2>
-            <span class="bay-status" :class="{ active: game.state[side] }">{{ side === 'driving' ? (game.state.driving ? '已出发' : '已回库') : (game.state.occupant ? '有车停放' : '空闲') }}</span>
+            <div class="bay-controls">
+              <button v-if="side === 'driving' && hasPaints(game.state.driving?.car || activeCar)" type="button" aria-haspopup="dialog" @click="paintCarId = game.state.driving?.car || activeCar">换车漆</button>
+              <span class="bay-status" :class="{ active: game.state[side] }">{{ side === 'driving' ? (game.state.driving ? '已出发' : '已回库') : (game.state.occupant ? '有车停放' : '空闲') }}</span>
+            </div>
           </header>
           <div class="bay-body">
             <div class="bay-art" :class="{ vacant: side === 'occupant' && !game.state.occupant }">
-              <img v-if="game.state[side]" :src="art(game.state[side].car)" alt="" width="136" height="112" />
-              <img v-else-if="side === 'driving'" :src="art(activeCar)" alt="" width="136" height="112" />
+              <img v-if="game.state[side]" :src="parkingCarArt(game.state[side].car, game.state[side].paint)" alt="" width="136" height="112" />
+              <img v-else-if="side === 'driving'" :src="parkingCarArt(activeCar, equippedPaint(activeCar))" alt="" width="136" height="112" />
               <span v-else aria-hidden="true">P</span>
             </div>
             <div class="bay-info">
@@ -176,18 +189,24 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
       <section class="showroom"><h2><PetIcon name="shop" />{{ game.state.owned.length ? '游园车行' : '免费选一辆初始车' }}</h2>
         <p class="muted">按实际停放时间计费，每次最多 8 小时。收车或被贴条时，收益进入车主钱包。</p>
         <div class="cars"><article v-for="car in showroom" :key="car.id">
-          <img :src="art(car.id)" :alt="car.name" loading="lazy" width="320" height="188" />
+          <img :src="parkingCarArt(car.id, equippedPaint(car.id))" :alt="car.name" loading="lazy" width="320" height="188" />
           <div class="details"><h3>{{ car.name }}</h3><dl class="rates"><div><dt>每小时</dt><dd>{{ car.rate }} 币</dd></div><div><dt>单次最多</dt><dd>{{ car.rate * 8 }} 币</dd></div></dl>
-            <button v-if="!game.state.owned.length" :disabled="locked" @click="game.submit({ action: 'starter', car: car.id })">免费领取</button>
-            <span v-else-if="game.state.owned.includes(car.id)" class="owned"><PetIcon name="check" />已入库</span>
-            <button v-else :disabled="locked || game.state.coins < car.price" @click="purchase = car">{{ car.price.toLocaleString() }} 游园币购买</button>
+            <div class="car-actions">
+              <button v-if="!game.state.owned.length" :disabled="locked" @click="game.submit({ action: 'starter', car: car.id })">免费领取</button>
+              <span v-else-if="game.state.owned.includes(car.id)" class="owned"><PetIcon name="check" />已入库</span>
+              <button v-else :disabled="locked || game.state.coins < car.price" @click="purchase = car">{{ car.price.toLocaleString() }} 游园币购买</button>
+              <button v-if="hasPaints(car.id)" type="button" aria-haspopup="dialog" @click="paintCarId = car.id">{{ game.state.owned.includes(car.id) ? '车库喷漆' : '免费试色' }}</button>
+            </div>
           </div>
         </article></div>
       </section>
+      <ParkingPaintStudio v-if="paintCar" :key="paintCar.id" :car="paintCar" :state="game.state" :locked="locked" :busy="game.busy"
+        :pending-purchase="game.pending?.input.action === 'paint-buy'" :message="game.message"
+        @close="paintCarId = ''" @submit="game.submit" @recover="game.run()" />
     </template>
     <FpDialog :open="!!purchase" title="确认购车" @close="purchase = null">
       <div v-if="purchase" class="purchase-summary">
-        <img :src="art(purchase.id)" alt="" width="80" height="80" />
+        <img :src="parkingCarArt(purchase.id)" alt="" width="80" height="80" />
         <div><strong>{{ purchase.name }}</strong><p>需支付 {{ purchase.price.toLocaleString() }} 游园币</p></div>
       </div>
       <template #footer>
