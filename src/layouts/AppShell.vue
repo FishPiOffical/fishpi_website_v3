@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { avatarThumbnail } from '@/utils/avatar'
+import { EXTENSION_MARKET_URL, EXTENSION_PURCHASES_URL } from '@/utils/extensionMarket'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, provide, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useRouteDomBoundary } from '@/composables/useRouteDomBoundary'
+import { useExtensionMarket } from '@/composables/useExtensionMarket'
 import { useClientStartupStore } from '@/stores/clientStartup'
 import { useAuthStore } from '@/stores/auth'
 import { getAuthContextVersion } from '@/api/http'
@@ -99,7 +101,7 @@ const ecosystemLinks = [
     icon: 'https://tiaoom.com/logo.svg',
   },
   {
-    href: 'https://ext.adventext.fun/',
+    href: EXTENSION_MARKET_URL,
     title: '插件市场',
     desc: '摸鱼派插件市场',
     color: '#47885d',
@@ -147,6 +149,7 @@ const startup = useClientStartupStore()
 const ssrAuthShell = computed(() => Boolean(route.meta.auth) && (!mounted.value || !auth.isLoggedIn))
 const router = useRouter()
 const auth = useAuthStore()
+useExtensionMarket()
 const appearance = useAppearanceStore()
 const isDarkTheme = computed(() => appearance.state.theme === 'classic-dark')
 const themeToggleLabel = computed(() => isDarkTheme.value ? '切换到浅色主题' : '切换到暗色主题')
@@ -436,6 +439,7 @@ onUnmounted(() => {
                 {{ item.label }}
               </RouterLink>
               <button type="button" class="menu-btn" role="menuitem" @click="openCountSettings">⏰ 下班倒计时</button>
+              <a :href="EXTENSION_PURCHASES_URL" target="_blank" rel="noopener noreferrer" role="menuitem" @click="menuOpen = false">我的扩展</a>
               <RouterLink
                 v-for="item in accountMenuBottom"
                 :key="item.to"
