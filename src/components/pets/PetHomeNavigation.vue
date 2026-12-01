@@ -1,27 +1,29 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import PetIcon from './PetIcon.vue'
 import type { PetHomeSection } from './petNavigation'
 
-const props = defineProps<{ selected: PetHomeSection; rewards: number }>()
+const props = defineProps<{ selected: PetHomeSection; rewards: number; courtyard?: boolean }>()
 const emit = defineEmits<{ select: [section: PetHomeSection] }>()
 const element = ref<HTMLElement | null>(null)
-const sections = [
+const allSections = [
   { id: 'care', label: '日常照顾', icon: 'home' },
   { id: 'activities', label: '外出与学习', icon: 'outing' },
   { id: 'stories', label: '成长旅程', icon: 'journey' },
   { id: 'shop', label: '家园小铺', icon: 'shop' },
   { id: 'workshop', label: '手作与收藏', icon: 'craft' },
+  { id: 'courtyard', label: '互动小院', icon: 'collection' },
   { id: 'history', label: '活动记录', icon: 'history' },
 ] as const
+const sections = computed(() => allSections.filter(item => item.id !== 'courtyard' || props.courtyard))
 
 async function move(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
-  const index = sections.findIndex(section => section.id === props.selected)
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
-    : (index + (event.key === 'ArrowRight' ? 1 : sections.length - 1)) % sections.length
-  const section = sections[next]!
+  const index = sections.value.findIndex(section => section.id === props.selected)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? sections.value.length - 1
+    : (index + (event.key === 'ArrowRight' ? 1 : sections.value.length - 1)) % sections.value.length
+  const section = sections.value[next]!
   emit('select', section.id)
   await nextTick()
   if (props.selected !== section.id) return

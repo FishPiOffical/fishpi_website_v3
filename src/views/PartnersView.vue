@@ -4,6 +4,7 @@ import { avatarUrl, avatarThumbnail, fallbackAvatar } from '@/utils/avatar'
 import { useRoute } from 'vue-router'
 import StationReturn from '@/components/cultivation/StationReturn.vue'
 import PartnerActivity from '@/components/PartnerActivity.vue'
+import PartnerStall from '@/components/PartnerStall.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import FpDialog from '@/components/FpDialog.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -47,7 +48,7 @@ function accept() {
     <p v-if="game.error" role="alert">{{ game.error }} <button @click="game.load()">重试</button></p>
     <p v-else-if="!game.state" role="status">正在读取搭子…</p>
     <p v-if="game.message" role="status">{{ game.message }}
-      <button v-if="game.pending" :disabled="game.busy" @click="game.run()">核对原操作</button></p>
+      <button v-if="game.pending" :disabled="game.busy" @click="game.run()">{{ game.pending.cmd.action === 'stall-decor-buy' ? '查询上次结果' : '核对原操作' }}</button></p>
     <div v-if="game.state" class="lobby">
       <section class="panel identity">
         <header><h2><PetIcon name="home" />我的名片</h2><button class="quiet" v-if="game.state.joined" :disabled="locked" @click="ask('退出搭子社？','现有搭班全部结束，每位邀请人收回 100 币。已购位置和今日使用时间会保留。','退出搭子社',{action:'leave',revision:game.state.revision})">退出搭子社</button></header>
@@ -77,6 +78,7 @@ function accept() {
           <button class="primary" :disabled="locked" @click="game.submit({action:'join'})">加入搭子社</button></template>
       </section>
 
+      <PartnerStall v-if="game.state.stallAvailable" :key="auth.account?.oId" :initial-open="route.query.tab === 'stall'" />
       <section class="panel market">
         <header><h2><PetIcon name="outing" />{{ peer ? '鱼友名片' : '可以请的鱼友' }}</h2><RouterLink v-if="peer" to="/partners">全部鱼友</RouterLink><button :disabled="locked" @click="game.load()">刷新</button></header>
         <p v-if="!game.state.list.length">{{ peer ? '这位鱼友当前没有开放名片。' : '这一页还没有鱼友名片。' }}</p>

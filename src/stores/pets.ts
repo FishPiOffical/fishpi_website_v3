@@ -5,7 +5,7 @@ import { profileOperationKey } from '@/api/v3-profile'
 import {
   createPetRiskChallenge, executePetCommand, normalizePetName, readPetCatalog, readPetRisk, readPetState, verifyPetRiskChallenge,
   type BrawlCommand, type BrawlWeapon, type PetAction, type PetActivityKind, type PetCatalog, type PetCommand, type PetSpeciesId, type PetState,
-  type PetRiskChallenge,
+  readYardReceipt, type YardInput, type PetRiskChallenge,
 } from '@/api/v3-pets'
 import { useAuthStore } from '@/stores/auth'
 
@@ -363,8 +363,23 @@ export const usePetsStore = defineStore('pets', () => {
     busy.value = true
     pendingError.value = error.value = ''
     let confirmed = false
+    const lookup = recovering && command.kind === 'courtyard' && command.action === 'buy'
     try {
-      const receipt = await executePetCommand(command, controller.signal)
+      const receipt: { petId: string; matchId?: string; orderId?: string } | null = lookup
+        ? await readYardReceipt(command, controller.signal) : await executePetCommand(command, controller.signal)
+      if (!receipt) {
+        if (!valid()) return false
+        pending.value = null
+        pendingUncertain.value = false
+        resetRisk()
+        refreshNeeded.value = true
+        await loadState()
+        if (valid() && !refreshNeeded.value) {
+          error.value = state.value?.courtyard?.rainOwned ? '未查到原单回执。当前账号已拥有雨夜窗台。'
+            : '未查到已成交的布景订单。如需购买，请重新确认。'
+        }
+        return false
+      }
       if (!valid()) return false
       confirmed = true
       pending.value = null
@@ -389,6 +404,11 @@ export const usePetsStore = defineStore('pets', () => {
     } catch (reason) {
       if (!valid()) return false
       const description = message(reason, '这次操作的结果尚未确认，请恢复原操作')
+      if (lookup) {
+        pendingUncertain.value = true
+        pendingError.value = description
+        return false
+      }
       if (reason instanceof ApiError && (reason.code === 'pet_verification_required' || reason.status === 429)) {
         // 首次明确拒绝与未知结果恢复分开保存，冷却或验证都沿用冻结内容与原键。
         pendingUncertain.value = recovering
@@ -399,7 +419,8 @@ export const usePetsStore = defineStore('pets', () => {
       }
       // 首次明确拒绝允许改正；未知命令恢复期间的 4xx 不能证明此前未提交。
       if (!recovering && reason instanceof ApiError && reason.status >= 400 && reason.status < 500
-          && reason.code !== 'confirmation_required') {
+          && reason.code !== 'confirmation_required'
+          && !(command.kind === 'courtyard' && command.action === 'buy' && reason.status === 408)) {
         pending.value = null
         pendingUncertain.value = false
         resetRisk()
@@ -407,6 +428,10 @@ export const usePetsStore = defineStore('pets', () => {
           // 价格版本被明确拒绝后，先让用户更新目录，不能继续按旧价格创建新命令。
           catalog.value = null
           catalogError.value = description
+        } else if (command.kind === 'courtyard' && reason.status === 409) {
+          refreshNeeded.value = true
+          await loadState()
+          if (valid() && !refreshNeeded.value) error.value = description
         } else if (command.kind === 'activities/claim' && reason.status === 409 && reason.code === 'activity_claimed') {
           // 其他设备已领取时只核对一次当前状态；读错保留读取恢复入口，不重新领取。
           refreshNeeded.value = true
@@ -432,6 +457,10 @@ export const usePetsStore = defineStore('pets', () => {
 
   function canWrite() {
     return active() && !offline.value && !!state.value && !busy.value && !pending.value && !loading.value && !refreshNeeded.value
+  }
+  function changeCourtyard(input: YardInput) {
+    if (!canWrite() || pet.value?.id !== input.petId || state.value?.courtyard?.revision !== input.revision) return Promise.resolve(false)
+    return execute({ ...input, kind: 'courtyard', key: profileOperationKey() })
   }
   async function adopt(speciesId: PetSpeciesId, name: string) {
     if (!canWrite() || pet.value || !catalog.value?.species.some(species => species.id === speciesId)) return false
@@ -565,6 +594,6 @@ export const usePetsStore = defineStore('pets', () => {
     loading, catalogLoading, error, catalogError, busy, pending, pendingError, refreshNeeded, offline,
     riskStage, riskOpen, riskBusy, riskError, riskUntil, riskChallenge, pendingUncertain,
     prepareRisk, submitRiskProof, closeRisk, cancelRejectedOperation,
-    ensureLoaded, refresh, reloadCatalog, adopt, rename, act, claimSupply, buyFood, buyItem, buyCoffee, craft, claimStory, readopt, startActivity, claimActivity, retryPending, executeBrawl,
+    ensureLoaded, refresh, reloadCatalog, changeCourtyard, adopt, rename, act, claimSupply, buyFood, buyItem, buyCoffee, craft, claimStory, readopt, startActivity, claimActivity, retryPending, executeBrawl,
   }
 })

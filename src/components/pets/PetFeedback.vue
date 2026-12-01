@@ -25,7 +25,8 @@ function friendly(value: string, fallback: string) {
     <button type="button" :disabled="pets.offline || pets.riskBusy || seconds > 0" aria-label="查看宠物操作验证" title="继续上次操作" @click="pets.prepareRisk()"><PetIcon :name="pets.riskStage === 'verification' ? 'lock' : 'refresh'" /></button>
   </div>
   <div v-else-if="pets.pending && !pets.busy" class="pet-feedback pending" role="status">
-    <span>{{ pets.offline ? '网络已断开。上次操作仍待确认，联网后请核对原操作。' : friendly(pets.pendingError, '上次操作的结果尚未确认，请先核对。') }}</span>
+    <span v-if="pets.pending.kind === 'courtyard' && pets.pending.action === 'buy' && pets.pendingUncertain">布景订单结果待核对。联网后可以查询原单，查询不会扣游园币。</span>
+    <span v-else>{{ pets.offline ? '网络已断开。上次操作仍待确认，联网后请核对原操作。' : friendly(pets.pendingError, '上次操作的结果尚未确认，请先核对。') }}</span>
     <button type="button" :disabled="pets.busy || pets.offline" aria-label="核对上次宠物操作" title="核对上次操作" @click="pets.retryPending()"><PetIcon name="refresh" /></button>
   </div>
   <div v-else-if="pets.refreshNeeded && !pets.busy && !pets.loading" class="pet-feedback pending" role="status">

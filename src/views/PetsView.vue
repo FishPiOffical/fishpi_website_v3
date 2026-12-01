@@ -15,6 +15,7 @@ import PetActions from '@/components/pets/PetActions.vue'
 import PetActivities from '@/components/pets/PetActivities.vue'
 import PetActivityHistory from '@/components/pets/PetActivityHistory.vue'
 import PetShop from '@/components/pets/PetShop.vue'
+import PetCourtyard from '@/components/pets/PetCourtyard.vue'
 import PetWorkshop from '@/components/pets/PetWorkshop.vue'
 import PetStories from '@/components/pets/PetStories.vue'
 import PetReadoption from '@/components/pets/PetReadoption.vue'
@@ -40,7 +41,7 @@ const activities = ref<InstanceType<typeof PetActivities> | null>(null)
 const shop = ref<InstanceType<typeof PetShop> | null>(null)
 const rewards = computed(() => pets.state?.stories.filter(story => story.status === 'claimable').length ?? 0)
 let navigationVersion = 0
-let activityRouteIntent: { owner: string } | null = null
+let panelRouteIntent: { owner: string } | null = null
 const mounted = ref(false), selected = ref<PetSpeciesId>('hexiaotun'), name = ref(''), nameError = ref('')
 const editingName = ref(false), renameDraft = ref('')
 const { now } = usePetClock()
@@ -86,7 +87,7 @@ async function rename() {
 function load() { if (mounted.value && auth.isLoggedIn && !document.hidden) void pets.ensureLoaded({ refreshState: true }) }
 async function navigate(target: PetHomeTarget, focusPanel = true) {
   // 用户主动切换分区后，不让较晚完成的初次读取重新抢回活动区。
-  activityRouteIntent = null
+  panelRouteIntent = null
   if (!loggedIn.value || !pets.pet) return
   const version = ++navigationVersion, context = owner.value, petId = pets.pet.id
   section.value = target.section
@@ -106,17 +107,22 @@ async function navigate(target: PetHomeTarget, focusPanel = true) {
     panel?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 }
-function applyActivityRouteIntent() {
-  if (!activityRouteIntent || activityRouteIntent.owner !== owner.value || !loggedIn.value || !pets.pet || pets.loading || pets.refreshNeeded
-    || route.path !== '/pets' || route.hash !== '#pet-activities') return
+function applyPanelRouteIntent() {
+  if (!panelRouteIntent || panelRouteIntent.owner !== owner.value || !loggedIn.value || !pets.pet || pets.loading || pets.refreshNeeded
+    || route.path !== '/pets') return
+  if (route.hash === '#pet-courtyard' && pets.state?.courtyard) {
+    void navigate({ section: 'courtyard' })
+    return
+  }
+  if (route.hash !== '#pet-activities') return
   const activity = pets.pet.activity
   void navigate({ section: 'activities', kind: activity && activity.kind !== 'rest' ? activity.kind : undefined })
 }
 function requestActivityRouteIntent() {
   // 只响应本页当前锚点；其他页面的桌宠点击由正常 RouterLink 导航处理。
-  if (route.path !== '/pets' || route.hash !== '#pet-activities') return
-  activityRouteIntent = { owner: owner.value }
-  applyActivityRouteIntent()
+  if (route.path !== '/pets' || !['#pet-activities', '#pet-courtyard'].includes(route.hash)) return
+  panelRouteIntent = { owner: owner.value }
+  applyPanelRouteIntent()
 }
 function resetNavigation() {
   navigationVersion++
@@ -132,12 +138,12 @@ watch(owner, () => {
 watch(() => pets.pet?.id, resetNavigation)
 watch([() => route.path, () => route.hash, owner], () => {
   navigationVersion++
-  activityRouteIntent = null
+  panelRouteIntent = null
   requestActivityRouteIntent()
 }, { immediate: true, flush: 'post' })
-watch([loggedIn, () => pets.pet?.id, () => pets.loading, () => pets.refreshNeeded], applyActivityRouteIntent, { flush: 'post' })
+watch([loggedIn, () => pets.pet?.id, () => pets.loading, () => pets.refreshNeeded], applyPanelRouteIntent, { flush: 'post' })
 onBeforeUnmount(() => {
-  navigationVersion++; activityRouteIntent = null; history.close()
+  navigationVersion++; panelRouteIntent = null; history.close()
   window.removeEventListener(PET_ACTIVITIES_NAVIGATION_EVENT, requestActivityRouteIntent)
 })
 onMounted(() => {
@@ -187,7 +193,7 @@ onMounted(() => {
       <template v-if="pets.pet && pets.state">
         <PetBrawlEntry :pet="pets.pet" />
         <PetHomeGuide @navigate="navigate" />
-        <PetHomeNavigation :selected="section" :rewards="rewards" @select="navigate({ section: $event }, false)" />
+        <PetHomeNavigation :selected="section" :rewards="rewards" :courtyard="!!pets.state?.courtyard" @select="navigate({ section: $event }, false)" />
         <div v-show="section === 'care'" id="pet-home-panel-care" class="pet-home-panel" data-pet-panel="care" role="tabpanel" aria-labelledby="pet-home-tab-care" tabindex="-1">
         <section class="pet-home pet-panel" aria-label="我的宠物">
           <div class="companion">
@@ -219,6 +225,7 @@ onMounted(() => {
         <div v-show="section === 'stories'" id="pet-home-panel-stories" class="pet-home-panel" data-pet-panel="stories" role="tabpanel" aria-labelledby="pet-home-tab-stories" tabindex="-1"><PetStories /></div>
         <div v-show="section === 'shop'" id="pet-home-panel-shop" class="pet-home-panel" data-pet-panel="shop" role="tabpanel" aria-labelledby="pet-home-tab-shop" tabindex="-1"><PetShop ref="shop" :active="section === 'shop'" /></div>
         <div v-show="section === 'workshop'" id="pet-home-panel-workshop" class="pet-home-panel" data-pet-panel="workshop" role="tabpanel" aria-labelledby="pet-home-tab-workshop" tabindex="-1"><PetWorkshop @navigate="navigate" /></div>
+        <div v-if="section === 'courtyard' && pets.state?.courtyard" id="pet-home-panel-courtyard" class="pet-home-panel" data-pet-panel="courtyard" role="tabpanel" aria-labelledby="pet-home-tab-courtyard" tabindex="-1"><PetCourtyard :key="pets.pet.id" @workshop="navigate({ section: 'workshop' })" /></div>
         <div v-show="section === 'history'" id="pet-home-panel-history" class="pet-home-panel" data-pet-panel="history" role="tabpanel" aria-labelledby="pet-home-tab-history" tabindex="-1"><PetActivityHistory /></div>
       </template>
     </template>

@@ -10,7 +10,7 @@ const kind = ref<PartnerFeed>('events'), before = ref(''), retry = ref(0)
 const feed = ref<Awaited<ReturnType<typeof readPartnerActivity>> | null>(null)
 const error = ref('')
 const labels: Record<string,string> = {
-  'partner-income':'营业收入', 'partner-slot':'解锁搭子位', 'partner-hire':'请搭子支出',
+  'partner-stall-lantern':'夜市鱼灯摊幌', 'partner-income':'营业收入', 'partner-slot':'解锁搭子位', 'partner-hire':'请搭子支出',
   'partner-return':'转手或解约到账', 'partner-share':'转手分成',
 }
 watch([() => props.snapshot, kind], () => { before.value = '' }, { flush:'sync' })

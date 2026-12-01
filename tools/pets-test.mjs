@@ -1264,6 +1264,51 @@ console.log('PASS 写后读取期间换号，迟到旧状态与成功动画均�
 }
 console.log('PASS 重新领养完整确认后动画绑定已核对的新宠物ID')
 
+for (const committed of [true, false]) {
+  const { pets } = newRecoveryStore()
+  try {
+    serverState = adopted()
+    serverState.wallet.coins = 360
+    serverState.courtyard = { scene: 'yard', rainOwned: false, rainPrice: 360, revision: 0, placed: [], pose: null }
+    handler = success
+    await pets.ensureLoaded()
+    const buy = { petId: 'pet-a', revision: 0, action: 'buy', value: 'rain', price: 360 }
+    const receipt = { petId: buy.petId, revision: 1, action: 'buy', value: 'rain', paidCoins: 360, committedAt: now, operation: 'courtyard' }
+    const operations = []
+    let firstLookup = true
+    handler = async (path, options) => {
+      if (path.endsWith('courtyard')) {
+        operations.push([options.method, options.headers['Idempotency-Key']])
+        if (committed) {
+          serverState.wallet.coins -= 360
+          Object.assign(serverState.courtyard, { revision: 1, rainOwned: true, scene: 'rain' })
+        }
+        throw new ApiError('连接中断', 0)
+      }
+      if (path.endsWith('courtyard/receipt')) {
+        operations.push([options.method, options.headers['Idempotency-Key']])
+        if (firstLookup) {
+          firstLookup = false
+          throw new ApiError('暂时查不到，请稍后再查', 503)
+        }
+        return response(committed ? { status: 'completed', receipt } : { status: 'not_found' })
+      }
+      return success(path, options)
+    }
+    assert.equal(await pets.changeCourtyard(buy), false)
+    const original = pets.pending.key
+    assert.equal(await pets.retryPending(), false)
+    assert.equal(pets.pending.key, original)
+    assert.equal(await pets.retryPending(), committed)
+    assert.deepEqual(operations, [['POST', original], ['GET', original], ['GET', original]])
+    assert.equal(pets.pending, null)
+    assert.equal(pets.coins, committed ? 0 : 360)
+    assert.equal(pets.state.courtyard.rainOwned, committed)
+    if (!committed) assert.match(pets.error, /重新确认/)
+  } finally { pets.$dispose() }
+}
+console.log('PASS 小院布景丢失回执后只读原单；成交同步余额和所有权，未成交须重新确认')
+
 Date.now = realNow
 globalThis.setTimeout = realSetTimeout
 globalThis.clearTimeout = realClearTimeout

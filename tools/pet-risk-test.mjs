@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import ts from 'typescript'
+import './ui-test-imports.mjs'
 import { createPinia, defineStore, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 
@@ -202,7 +203,7 @@ assert.deepEqual(api.decodePetState(care).pet.careAvailableAt, care.pet.careAvai
 assert.equal(api.decodePetState(adopted()).pet.careAvailableAt, undefined)
 care.pet.careAvailableAt.feed = -1
 assert.throws(() => api.decodePetState(care))
-for (const [kind, expected] of [['actions', 'action'], ['purchases', 'purchase'], ['activities', 'activity-start'], ['activities/claim', 'activity-claim'], ['crafts', 'craft'], ['stories/claim', 'story-claim'], ['readoption', 'readoption']]) {
+for (const [kind, expected] of [['actions', 'action'], ['purchases', 'purchase'], ['activities', 'activity-start'], ['activities/claim', 'activity-claim'], ['crafts', 'craft'], ['stories/claim', 'story-claim'], ['readoption', 'readoption'], ['courtyard', 'courtyard']]) {
   assert.equal(api.petRiskOperation({ kind }), expected)
 }
 console.log('PASS 风控命令目录与可选喂食饮水截止时间白名单')

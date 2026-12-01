@@ -150,7 +150,26 @@ export interface Pet {
   autoRestAt?: number
   growthToday: { used: number; limit: number }
 }
+export const yardObjects = ['reed-boat', 'forest-chime', 'shell-frame'] as const
+export type YardObject = typeof yardObjects[number]
+export type YardPose = 'idle' | 'play' | 'sleep'
+export type YardScene = 'yard' | 'rain'
+export interface PetCourtyard {
+  revision: number
+  scene: YardScene
+  rainOwned: boolean
+  rainPrice: number
+  placed: YardObject[]
+  pose: YardPose | null
+}
+export type YardInput = { petId: string; revision: number } & (
+  | { action: 'place' | 'remove'; value: YardObject }
+  | { action: 'pose'; value: YardPose }
+  | { action: 'scene'; value: YardScene }
+  | { action: 'buy'; value: 'rain'; price: number }
+)
 export interface PetState {
+  courtyard?: PetCourtyard
   serverNow: number
   today: string
   catalogVersion: number
@@ -213,6 +232,7 @@ export type PetCommand = (
   | { kind: 'name'; petId: string; name: string }
   | { kind: 'actions'; petId: string; action: PetAction; itemId?: string }
   | { kind: 'supplies'; expectedDate: string }
+  | ({ kind: 'courtyard' } & YardInput)
   | { kind: 'coffee'; petId: string; expectedDate: string; version: number }
   | { kind: 'purchases'; petId: string; itemId: string; quantity: number; catalogVersion: number }
   | { kind: 'activities'; petId: string; activityKind: PetActivityKind; entryId: string; activityVersion: number }
@@ -431,6 +451,21 @@ function skillProgress(value: unknown): PetSkillProgress {
   return { ...progress, experienceBreakdown: { home, practice, remaining, source } }
 }
 
+function decodeCourtyard(value: unknown): PetCourtyard {
+  const row = object(value)
+  if ((row.scene !== 'yard' && row.scene !== 'rain')
+      || (row.pose !== null && row.pose !== 'idle' && row.pose !== 'play' && row.pose !== 'sleep')) throw invalid()
+  const rainOwned = flag(row.rainOwned)
+  if (row.scene === 'rain' && !rainOwned) throw invalid()
+  const placed = list(row.placed, yardObjects.length).map(item => {
+    const id = yardObjects.find(value => value === item)
+    if (!id) throw invalid()
+    return id
+  })
+  return { revision: integer(row.revision), scene: row.scene, rainOwned, rainPrice: integer(row.rainPrice, 1),
+    placed: unique(placed, id => id), pose: row.pose }
+}
+
 export function decodePetState(value: unknown): PetState {
   const row = object(value), wallet = object(row.wallet), daily = object(row.dailySupply)
   let pet: Pet | null = null
@@ -474,6 +509,7 @@ export function decodePetState(value: unknown): PetState {
   return {
     serverNow: integer(row.serverNow), today: date(row.today), catalogVersion: integer(row.catalogVersion, 1),
     wallet: { coins: integer(wallet.coins) },
+    ...(row.courtyard === undefined ? {} : { courtyard: decodeCourtyard(row.courtyard) }),
     income: { date: date(income.date), earned, limit, remaining },
     inventory: unique(list(row.inventory, 100).map(value => {
       const item = object(value)
@@ -910,6 +946,26 @@ export async function readPetJournal(kind: PetHistoryKind, page: number, signal?
   return result
 }
 
+function yardReceipt(command: Extract<PetCommand, { kind: 'courtyard' }>, value: unknown) {
+  const receipt = object(value)
+  if (receipt.operation !== 'courtyard' || receipt.petId !== command.petId || receipt.action !== command.action
+      || receipt.value !== command.value || receipt.revision !== command.revision + 1
+      || receipt.paidCoins !== (command.action === 'buy' ? command.price : 0)) throw invalid()
+  integer(receipt.committedAt)
+  return { petId: command.petId }
+}
+
+export async function readYardReceipt(command: Extract<PetCommand, { kind: 'courtyard' }>, signal?: AbortSignal) {
+  const result = await petRequest<{ code: number; data: unknown }>('/api/v3/me/pet/courtyard/receipt', {
+    method: 'GET', headers: { 'Idempotency-Key': command.key }, cache: 'no-store', signal,
+  })
+  if (result?.code !== 0) throw invalid()
+  const row = object(result.data)
+  if (row.status === 'not_found') return null
+  if (row.status !== 'completed') throw invalid()
+  return yardReceipt(command, row.receipt)
+}
+
 export async function executePetCommand(command: PetCommand, signal?: AbortSignal): Promise<{ petId: string; matchId?: string; orderId?: string }> {
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(command.key)) throw new ApiError('操作标识不合法', 422)
   const { kind, key, ...input } = command
@@ -933,6 +989,7 @@ export async function executePetCommand(command: PetCommand, signal?: AbortSigna
   })
   if (response?.code !== 0) throw invalid()
   const receipt = object(response.data)
+  if (command.kind === 'courtyard') return yardReceipt(command, receipt)
   const expectedOperation = command.kind === 'actions' ? command.action : command.kind === 'purchases' ? 'purchase'
     : command.kind === 'activities' ? 'activity-start' : command.kind === 'activities/claim' ? 'activity-claim'
       : command.kind === 'crafts' ? 'craft' : command.kind === 'stories/claim' ? 'story-claim' : command.kind
