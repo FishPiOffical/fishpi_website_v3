@@ -1,8 +1,28 @@
 # 衣橱纸娃娃
 
+## 平面立绘试衣镜
+
+开发服的[本地试衣镜](http://127.0.0.1:5173/cultivation/preview/chibi)默认展示同一人物的两套平面立绘。[青篁行者](../../src/assets/cultivation-portraits/bamboo.webp)用竹纹披风与玉簪勾出衣装轮廓，[烟波钓客](../../src/assets/cultivation-portraits/fisher.webp)用斗笠、蓑衣和鱼篓表现另一套身份。衣橱展示全身，特写和地图头像从同一张原画取景。
+
+两张画均由内置 ImageGen 制作，第二张以第一张为人物参考，保持脸、视线、姿态和构图。各为 1024 × 1536 透明 WebP，保留原画布与透明边距。当前样板展示整套外观；如果要接入正式衣橱的发型、发色、瞳色和衣料染色，需要另制对应图层与染色遮罩。现有玩家存档与正式地图的渲染继续由原有组件处理。
+
+<details>
+<summary>两套立绘的生成提示词</summary>
+
+**青篁行者**
+
+Use case: stylized-concept. Create one finished full-length 2D character key illustration for the Chinese xianxia social game 灵宠修仙, outfit 青篁行者. It is a beautiful, lively illustrated PERSON, a fictional young adult East Asian wandering cultivator (early twenties), charming androgynous, airy and approachable, understated quiet confidence. Subtly stylized storybook proportions around five heads tall; youthful oval face with cheek structure, slim natural almond-shaped dark tea eyes with small pupils, delicately asymmetric eyebrows, defined nose bridge in two soft strokes, subtle half-smile in one corner, warm matte skin with a hint of sun at cheeks. Deliberately very far away from bobbleheads, porcelain dolls, 3D figurines, shiny ball eyes, plastic skin and tiny stiff feet. Green-and-blue mineral pigment Chinese ink-and-color illustration, exquisite fine gongbi brushwork for face and hands, variegated warm ink lines, fine dry-brush texture and gently opaque gouache flats in cloth. Design the pose as if the traveler has just paused on a walk and is turning to listen: relaxed shoulders, one leg bearing weight, the other slightly bent, torso three-quarter, face turned almost towards us; one hand gently gathering a cloak lapel at chest, other rests naturally at side. Confident, appealing silhouette. Soft black long hair half tied with a single jade bamboo pin and faded vermilion ribbon, a few loose sidelocks show movement but never hide the face. Recognizable outfit: off-white cross-collar inner robe, celadon and deep forest outer traveling layers, asymmetric short bamboo-leaf-patterned shoulder cloak in deep jade, restrained ochre piping, a tiny cinnabar belt knot, woven trouser guards and ink-blue fabric boots. Fabrics drape with a long sweeping diagonal and believable gravity. Heirloom-quality fantasy game art, readable face at chest-crop as well as beautiful full ensemble. Limited, sophisticated earthly colors, restrained ornament; no golden magic aura, weapons, animals, typography, signature, frame, white paper, background scenery, cast shadow, decorative marks or floor. Actual transparent alpha BACKGROUND. One figure only, crisp self-contained silhouette, sufficient headroom and space around both boots and trailing fabric, portrait vertical canvas, compose the whole body large in frame.
+
+**烟波钓客**
+
+Use case: identity-preserve. Image 1 is both the identity and style reference and the edit target for an actual 2D video game wardrobe. Repaint ONLY the costume for the same illustration, the same young adult traveler now wearing 烟波钓客, a traditional lower-Yangtze angler's complete traveling outfit. Deliver a single full-length transparent cutout. Preserve the exact character identity, the face as faithfully as if the face layer was untouched: same delicate almond eyes, lids, nose, jaw, warm matte complexion, expression and direction of gaze. Preserve the same dark swept hairstyle, signature small faded red ribbon, same head position and height on this 2:3 canvas, near-frontal three-quarter face and pose (one hand at the chest holding the cape), body proportions, right and left feet and fine Chinese gouache-and-ink character-design finish. Outfit change must be striking even as a thumbnail: a wide sloping handwoven straw conical hat worn tilted back, forehead and eyes in light clearly visible beneath it; naturally layered short tawny straw rain cape with strong sawtooth silhouette, short indigo and blue-green crossed lapel tunic, travel trousers with wrapped shins, woven straw sandals, simple braided belt and small naturally worn bamboo fish creel hanging at the character's free hip. Color blocks of reed straw, lake indigo and a little terracotta, subtle weathering, assured readable varied brush lines and fine drawing in the face. Keep the face attractive, relaxed, human, and the eyes SMALL; no porcelain, plastic, mask, toy, pixel art, oversized eyes or bobblehead look. No green long bamboo cloak, no weapons, fishing rod, extra figures, words, labels or accessories in the background. Silhouette wholly on canvas from hat to sandals, single figure. All pixels outside the actual person and garments must be transparent, no surrounding glow/color washes/ink clouds, no backdrop/floor/shadow/gradient.
+
+</details>
+
+
 ## 手绘与像素对照样板
 
-开发服的[试衣双镜](http://127.0.0.1:5173/cultivation/preview/chibi)可以免登录试穿四套衣装。左镜显示手绘，右镜在 48 格和 64 格间切换。两面镜子使用同一套面容、配色、朝向和步态；切到「青竹谷地图小像」可对比缩小后的辨识度。登录本地玩家站后，也能在人物衣橱的「试衣镜画风」用已有角色比对。画风选择仅在试穿期间有效。[实拍对照](screens/chibi-forge-wardrobe.webp)
+从本地试衣镜切到旧版对照，可以免登录试穿四套衣装。左镜显示手绘，右镜在 48 格和 64 格间切换。两面镜子使用同一套面容、配色、朝向和步态；切到「青竹谷地图小像」可对比缩小后的辨识度。登录本地玩家站后，也能在人物衣橱的「试衣镜画风」用已有角色比对。画风选择仅在试穿期间有效。[实拍对照](screens/chibi-forge-wardrobe.webp)
 
 参考版本是 [Icy 的 chibi-forge `e509e17`](https://github.com/icywang11/chibi-forge/tree/e509e17baacb06c3cfd23525879771f175280459)。其生成流程使用人物特征描述生成整张立绘，以小网格处理和最近邻缩放输出白底 PNG。这里借用大头身比例与像素网格思路，在原有透明角色图层上重画低分辨率眉眼和嘴部，按肤色、发色、瞳色和染料选取色阶。预览由浏览器本地绘制，无需上传照片或配置生成密钥。[上游许可证](chibi-forge-LICENSE.txt)
 

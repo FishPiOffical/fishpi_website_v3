@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import CultivationPortraitStudy from './CultivationPortraitStudy.vue'
 import type { CultivationFace, CultivationPaperDoll } from '@/api/v3-cultivation'
 import CultivationAvatar from '@/components/cultivation/CultivationAvatar.vue'
 import { defaultHairColor, defaultIrisColor } from '@/components/cultivation/faceColors'
@@ -25,15 +26,26 @@ const dyes = [
 ]
 const backdrop = cultivationImageCss('wardrobe-pavilion.webp')
 const valley = cultivationImageCss('map-0.webp')
+const showLegacy = ref(false)
+const portraitStudy = ref<InstanceType<typeof CultivationPortraitStudy>>()
+const legacyTitle = ref<HTMLHeadingElement>()
+async function switchStudy(legacy: boolean) {
+  showLegacy.value = legacy
+  await nextTick()
+  if (legacy) legacyTitle.value?.focus()
+  else portraitStudy.value?.focusCompare()
+}
 function turn(step: number) {
   facing.value = (facing.value + step + avatarDirections.length) % avatarDirections.length
 }
 </script>
 
 <template>
-  <article class="cultivation fp-page chibi-study">
+  <CultivationPortraitStudy v-show="!showLegacy" ref="portraitStudy" @compare="switchStudy(true)" />
+  <article v-if="showLegacy" class="cultivation fp-page chibi-study">
     <header class="study-heading">
-      <div><p class="place">灵宠修仙 · 衣橱</p><h1>试衣双镜</h1></div>
+      <div><p class="place">灵宠修仙 · 衣橱</p><h1 ref="legacyTitle" tabindex="-1">试衣双镜</h1></div>
+      <button type="button" @click="switchStudy(false)">返回平面立绘</button>
       <p>两面镜子共用一套装扮，可转身、试走。<br>此处试穿只在本页生效。</p>
     </header>
     <div class="study-layout">
