@@ -90,7 +90,7 @@ const ecosystemLinks = [
     icon: 'https://market.time-pack.com/favicon.ico',
   },
   {
-    href: 'https://tiaoom.com/',
+    href: 'https://room.adventext.fun/',
     title: '竞技大厅',
     desc: '摸鱼派竞技大厅',
     color: '#4d6da8',
