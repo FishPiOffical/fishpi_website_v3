@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict'
+import { readdir } from 'node:fs/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { parkingCarArt, parkingPaintSwatch } from '../src/utils/parkingPaint.ts'
+
+const assets = new URL('../public/images/parking/', import.meta.url)
+const paints = (await readdir(new URL('paint/', assets))).filter(file => file.endsWith('.webp'))
+for (const original of (await readdir(assets)).filter(file => file.endsWith('.webp'))) {
+  const car = original.slice(0, -5)
+  const variants = paints.filter(file => file.startsWith(car + '-'))
+  assert.equal(variants.length, 4, car + ' 应有四张专属车漆')
+  for (const file of variants) {
+    const paint = file.slice(car.length + 1, -5)
+    assert.ok(parkingPaintSwatch(car, paint))
+    assert.equal(parkingCarArt(car, paint), '/images/parking/paint/' + file)
+  }
+  assert.equal(parkingCarArt(car, 'unknown-finish'), '/images/parking/' + original)
+}
+assert.notEqual(parkingCarArt('waffle', 'berry'), parkingCarArt('pine', 'berry'))
 
 setActivePinia(createPinia())
 const auth = reactive({ account: { oId: '1' }, accessToken: 'first' })

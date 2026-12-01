@@ -63,7 +63,7 @@ function pay() {
         <legend>试选车漆</legend>
         <label :class="{ chosen: selected === '' }">
           <input v-model="selected" name="parking-paint" type="radio" value="" :autofocus="selected === ''">
-          <i class="swatch factory" aria-hidden="true"></i><b>原厂车漆</b><small>{{ equipped === '' && ownsCar ? '使用中' : '免费' }}</small>
+          <img class="swatch factory" :src="parkingCarArt(car.id)" alt="" width="32" height="21"><b>原厂车漆</b><small>{{ equipped === '' && ownsCar ? '使用中' : '免费' }}</small>
         </label>
         <label v-for="p in paints" :key="p.paint" :class="{ chosen: selected === p.paint }">
           <input v-model="selected" name="parking-paint" type="radio" :value="p.paint" :autofocus="selected === p.paint">
@@ -118,7 +118,8 @@ function pay() {
 .paints label b { font-size: 14px; font-weight: 600; }.paints small { white-space: nowrap; }
 .paints label.chosen { background: var(--fp-primary-soft); border-color: var(--fp-primary); }
 .paints label:has(:focus-visible) { outline: 2px solid var(--fp-primary); outline-offset: 1px; }
-.swatch { display: block; height: 21px; border-radius: 5px; box-shadow: inset 0 0 0 1px #0002; }.swatch.factory { background: #6e9387; }
+.swatch { display: block; height: 21px; border-radius: 5px; box-shadow: inset 0 0 0 1px #0002; }
+.swatch.factory { width: 32px; object-fit: contain; background: #fcebd7; }
 .paint-result { color: var(--fp-text); padding: 0 20px 10px; font-size: 14px; }
 .checkout { border-top: 1px solid var(--fp-border); padding: 12px 20px; flex-wrap: wrap; }
 .checkout strong { color: var(--fp-text); }.actions { flex-wrap: wrap; justify-content: flex-end; }
