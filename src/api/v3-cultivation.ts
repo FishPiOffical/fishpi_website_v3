@@ -419,6 +419,22 @@ async function data(path: string, init: RequestInit = {}) {
 }
 export async function readCultivationCatalog() { return catalog(await data('/api/v3/cultivation/catalog')) }
 export async function readCultivation() { return state(await data(base + '?facePalette=2')) }
+const rankingRow = fields({
+  rank: positive, tied: boolean, userId: string, userName: string, userNickname: string,
+  realm: natural, realmName: string, stageName: string, xp: natural, ascended: boolean,
+})
+const ranking = fields({
+  list: array(rankingRow), me: (v: unknown) => v === null ? null : rankingRow(v),
+  pagination: fields({ page: positive, pageSize: positive, total: natural, pageCount: natural }),
+})
+export type CultivationRanking = ReturnType<typeof ranking>
+export async function readCultivationRanking(page: number, signal: AbortSignal) {
+  const pageSize = 20
+  const result = ranking(await data('/api/v3/cultivation/ranking?p=' + page + '&size=' + pageSize, { signal }))
+  const pagination = result.pagination
+  if (pagination.page !== page || pagination.pageSize !== pageSize || result.list.length > pageSize) return invalid()
+  return result
+}
 export async function readCultivationSpar(itemId: string, target: string, seal: string, signal: AbortSignal, mark?: CultivationMark) {
   const query = new URLSearchParams({ itemId, target, seal })
   if (mark) query.set('mark', mark)

@@ -8,6 +8,7 @@ import CultivationFeedback from '@/components/cultivation/CultivationFeedback.vu
 import CultivationItemHint from '@/components/cultivation/CultivationItemHint.vue'
 import CultivationNavIcon from '@/components/cultivation/CultivationNavIcon.vue'
 import RealmHistory from '@/components/cultivation/RealmHistory.vue'
+import CultivationRanking from '@/components/cultivation/CultivationRanking.vue'
 import CultivationJournal from '@/components/cultivation/CultivationJournal.vue'
 import CultivationAtlas from '@/components/cultivation/CultivationAtlas.vue'
 import { encounterPageArt, encounterPagesForRegion, type EncounterPath } from '@/components/cultivation/encounterPages'
@@ -47,7 +48,7 @@ const destinations = [
 ] as const
 const journals = ['修行记录', '九境历程', '九境见闻', '图录拓印', '境界总览'] as const
 type JournalSection = typeof journals[number]
-type HomeTool = JournalSection | '修行手记' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息' | '聚灵阵' | '洞府神器'
+type HomeTool = JournalSection | '修行手记' | '洞府事务' | '洞府灵宠' | '洞府灵圃' | '渡劫调息' | '聚灵阵' | '洞府神器' | '修为榜'
 const tab = ref<typeof destinations[number]['name'] | '洞府'>('洞府')
 const homeTool = ref<HomeTool>()
 const artifactTarget = ref<CultivationArtifact>('bottle')
@@ -554,6 +555,7 @@ onBeforeUnmount(() => {
         <button type="button" aria-haspopup="dialog" @click="openHomeTool('渡劫调息')"><CultivationNavIcon kind="trial" />渡劫调息<i v-if="trialReadyAlert" class="cult-alert-dot" aria-hidden="true"></i></button>
         <button type="button" aria-haspopup="dialog" title="挂画、灵宠与灵圃" @click="openHomeTool('洞府事务')"><CultivationNavIcon kind="affairs" />洞府事务<i v-if="gardenRipeAlert" class="cult-alert-dot" aria-hidden="true"></i></button>
         <button type="button" aria-haspopup="dialog" title="修行记录、九境历程与收藏" @click="openHomeTool('修行手记')"><CultivationNavIcon kind="journal" />修行手记</button>
+        <button type="button" aria-haspopup="dialog" @click="openHomeTool('修为榜')"><CultivationNavIcon kind="ranking" />修为榜</button>
       </nav>
       <button v-if="mounted && auth.isLoggedIn" class="abode-refresh" :disabled="game.loading || game.busy" @click="refresh"><CultivationNavIcon kind="refresh" />刷新洞府</button>
     </header>
@@ -640,7 +642,7 @@ onBeforeUnmount(() => {
             <button v-if="tab === '大地图' && currentGathering && !quickPage" class="workshop-back" type="button" @click="returnFromGathering">返回{{ currentGathering.from }}</button>
             <h2 ref="workspaceHeading" id="cult-workspace-title" tabindex="-1" autofocus>{{ quickPage ? '奇遇画页' : workspace }}</h2>
             <div v-if="workspace === '洞府神器'" ref="workspaceTabsHost" class="workspace-tabs-host"></div>
-            <small v-else-if="!quickPage" class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
+            <small v-else-if="!quickPage && workspace !== '修为榜'" class="item-hint-instruction" aria-hidden="true">{{ hintInstructions[workspace] ?? '悬停物品看详情' }}</small>
             <button type="button" @click="goHome">返回洞府 <span aria-hidden="true">×</span></button>
           </header>
           <div v-if="quickPage" class="workspace-body">
@@ -656,6 +658,7 @@ onBeforeUnmount(() => {
               </div>
               <ArtifactPanel v-if="homeTool === '洞府神器'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-artifact="artifactTarget"
                 :initial-region="artifactRegion" :tabs-host="workspaceTabsHost" :converted="game.converted" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" @fitting="openFitting" />
+              <CultivationRanking v-else-if="homeTool === '修为榜'" />
               <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"

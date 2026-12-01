@@ -5,6 +5,7 @@ export type CultivationIconKind =
   | 'trial'
   | 'affairs'
   | 'journal'
+  | 'ranking'
   | 'refresh'
   | 'gear'
   | 'sword'
@@ -44,6 +45,10 @@ defineProps<{ kind: CultivationIconKind }>()
       <path d="M5.5 5.5A2.5 2.5 0 0 1 8 3h10.5v16.5H8a2.5 2.5 0 0 0-2.5 2.5V5.5Z" />
       <path d="M5.5 19.5A2.5 2.5 0 0 1 8 17h10.5" />
       <path d="M9.5 7.5h5M9.5 11h4" />
+    </template>
+    <template v-else-if="kind === 'ranking'">
+      <path d="M4 20h16M5 19v-7h4v7m1.5 0V7h4v12m1.5 0v-9h3v9" />
+      <path d="M11 4.5h3" />
     </template>
     <template v-else-if="kind === 'refresh'">
       <path d="M20 12a8 8 0 1 1-2.3-5.6" />
