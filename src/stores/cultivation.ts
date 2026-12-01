@@ -7,10 +7,11 @@ import { useAuthStore } from './auth'
 import { kilnFormula, type KilnRecipe } from '@/components/cultivation/materialDescription'
 
 function isCultivationPayment(input: CultivationInput): input is CultivationPayment {
-  return input.action === 'gear-buy' || input.action === 'artifact-draw' || input.action === 'trip-print' || input.action === 'trip-frame-buy'
+  return input.action === 'gear-buy' || input.action === 'artifact-draw' || input.action === 'trip-print' || input.action === 'trip-frame-buy' || input.action === 'supply-buy'
 }
 
 function paymentSelection(order: CultivationPayment) {
+  if (order.action === 'supply-buy') return JSON.stringify([order.action, order.item, order.realm, order.price, order.date])
   if (order.action === 'trip-frame-buy') return JSON.stringify([order.action, order.price])
   if (order.action === 'trip-print') return JSON.stringify([order.action, order.source, order.edition, order.frame,
     order.inscription, order.signature, order.price])
@@ -132,7 +133,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     if (!command || busy.value || !auth.isLoggedIn) return
     const actor = owner.value
     const input = command.input
-    const lookupHint = input.action === 'trip-print' || input.action === 'trip-frame-buy'
+    const lookupHint = input.action === 'trip-print' || input.action === 'trip-frame-buy' || input.action === 'supply-buy'
       ? '查询不会扣游园币。' : '查询不会扣分或使用抽数。'
     const lookup = recover && isCultivationPayment(input)
     busy.value = true
@@ -274,6 +275,15 @@ export const useCultivationStore = defineStore('cultivation', () => {
   }
   function submit(input: CultivationInput) {
     if (pending.value || busy.value || loading.value || readError.value || !state.value || !auth.isLoggedIn) return
+    if (input.action === 'supply-buy') {
+      const shop = state.value.journey.supplies
+      const offer = shop?.items.find(item => item.id === input.item)
+      if (!shop || shop.realm !== input.realm || shop.date !== input.date || offer?.price !== input.price) {
+        noticeAction.value = undefined
+        message.value = '驿站补给报价已变化，请查看当前报价后重新确认。'
+        return load()
+      }
+    }
     const snapshot = input.action === 'gear-look' && 'face' in input && input.face
       ? { ...input, face: { ...input.face } }
       : { ...input }

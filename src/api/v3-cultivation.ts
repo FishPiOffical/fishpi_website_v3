@@ -150,7 +150,21 @@ const atelier = fields({ coins: natural, prices: fields({ single: positive, pair
 export type CultivationPrint = ReturnType<typeof journeyPrint>
 export type CultivationPrintSource = ReturnType<typeof printSource>
 export type CultivationAtelier = ReturnType<typeof atelier>
-const journeyState = fields({ atelier: optional(atelier), partners: array(fields({ id: string, name: string })), incoming: array(invitation),
+const supplyId = oneOf('food', 'heal', 'ward')
+export type CultivationSupplyId = ReturnType<typeof supplyId>
+const supplyAmount: Record<CultivationSupplyId, number> = { food: 3, heal: 1, ward: 1 }
+const supplyOffer = fields({ id: supplyId, amount: positive, price: positive, remaining: natural })
+const readSupplies = fields({ coins: natural, date: string, realm: natural, items: array(supplyOffer) })
+function supplies(value: unknown) {
+  const shop = readSupplies(value)
+  const day = new Date(shop.date + 'T00:00:00Z')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(shop.date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== shop.date
+    || shop.realm > 8 || new Set(shop.items.map(item => item.id)).size !== shop.items.length
+    || shop.items.some(item => item.remaining > 1 || item.amount !== supplyAmount[item.id])) return invalid()
+  return shop
+}
+export type CultivationSupplies = ReturnType<typeof supplies>
+const journeyState = fields({ atelier: optional(atelier), supplies: optional(supplies), partners: array(fields({ id: string, name: string })), incoming: array(invitation),
   outgoing: (v: unknown) => v === null ? null : invitation(v),
   outgoingResult: optional(v => v === null ? null : invitationResult(v)),
   pages: array(journeyPage), reflections: optional(array(journeyPage)),
@@ -375,6 +389,7 @@ function state(value: unknown) {
   const snapshot = readState(value)
   const lastRealm = snapshot.ascended ? 9 : snapshot.realm
   if (snapshot.realmHistory && snapshot.realmHistory.length !== lastRealm + 1) return invalid()
+  if (snapshot.journey.supplies && snapshot.journey.supplies.realm !== snapshot.realm) return invalid()
   // 旧版服务端在飞升后仍会下发渡劫境的标准日产。
   if (snapshot.ascended) snapshot.daily = 0
   return snapshot
@@ -407,6 +422,7 @@ export type CultivationInput =
   | { action: 'trip-print'; source: string; edition: 'single' | 'pair'; frame: CultivationPrint['frame'];
       inscription: CultivationPrint['inscription']; signature: boolean; price: number }
   | { action: 'trip-frame-buy'; price: number }
+  | { action: 'supply-buy'; item: CultivationSupplyId; realm: number; price: number; date: string }
   | { action: 'trip-print-claim' | 'trip-print-hang'; work: string }
   | { action: 'trip-print-style'; work: string; frame: CultivationPrint['frame'] }
   | { action: 'garden-gather' | 'garden-plant'; region: number }
@@ -491,7 +507,7 @@ export async function readCultivationMyPetSpar(region: number, scenario: Cultiva
   }
   return result
 }
-export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' | 'trip-print' | 'trip-frame-buy' }>
+export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' | 'trip-print' | 'trip-frame-buy' | 'supply-buy' }>
 
 export async function readCultivationPaymentReceipt(input: CultivationPayment, key: string) {
   const result = record(await data(base + '/' + input.action + '/receipt', {
@@ -515,6 +531,9 @@ function decodeCultivationReceipt(input: CultivationInput, value: unknown) {
   if (result.action !== input.action) return invalid()
   const message = string(result.message)
   if (input.action === 'trip-frame-buy' && result.paidCoins !== input.price) return invalid()
+  if (input.action === 'supply-buy' && (result.item !== input.item || result.realm !== input.realm || result.date !== input.date
+      || result.price !== input.price || result.paidCoins !== input.price || result.amount !== supplyAmount[input.item]
+      || (input.item === 'food' ? result.grade !== undefined : result.grade !== 0))) return invalid()
   if (input.action === 'trip-print' && (result.source !== input.source || result.edition !== input.edition
       || result.frame !== input.frame || result.inscription !== input.inscription || result.signature !== input.signature
       || result.paidCoins !== input.price || !string(result.work))) return invalid()

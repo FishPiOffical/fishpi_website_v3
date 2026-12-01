@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import AbodeGardenPlot from './AbodeGardenPlot.vue'
 import JourneyPage from './JourneyPage.vue'
 import JourneyAtelier from './JourneyAtelier.vue'
+import JourneySupplies from './JourneySupplies.vue'
 import JourneyInvitations from './JourneyInvitations.vue'
 import StationRouteIcon from './StationRouteIcon.vue'
 import { journeyPageArt, journeyPageRoutes, sourceForJourney } from './journeyPageDisplay'
@@ -16,9 +17,15 @@ const props = defineProps<{
 const emit = defineEmits<{ command: [input: CultivationInput]; 'show-region': [region: number] }>()
 const region = ref(props.player.world.region), route = ref('foot'), peer = ref('')
 const basicSections = ['出游', '同行邀请', '同行手记'] as const
-type StationSection = typeof basicSections[number] | '山海装裱铺'
-const sections = computed<readonly StationSection[]>(() => props.player.journey.atelier ? [...basicSections, '山海装裱铺'] : basicSections)
+type StationSection = typeof basicSections[number] | '游园补给' | '山海装裱铺'
+const sections = computed<StationSection[]>(() => {
+  const tabs: StationSection[] = [...basicSections]
+  if (props.player.journey.supplies) tabs.push('游园补给')
+  if (props.player.journey.atelier) tabs.push('山海装裱铺')
+  return tabs
+})
 const section = ref<StationSection>('出游')
+watch(sections, tabs => { if (!tabs.includes(section.value)) section.value = '出游' })
 const atelierSource = ref<string>(), atelierWork = ref<string>()
 const sectionControls = ref<HTMLElement | null>(null)
 const journalRoute = ref('')
@@ -220,9 +227,11 @@ function planRoute(id: string) {
         <button type="button" @click="planRoute(journalEntry.id)">{{ journalEntry.page ? '重游这条路线' : '查看这条路线' }}</button>
       </div>
     </div>
+    <JourneySupplies v-if="section === '游园补给' && journal.supplies" :supplies="journal.supplies" :catalog="catalog"
+      :player="player" :locked="locked" @command="emit('command', $event)" />
     <JourneyAtelier v-if="section === '山海装裱铺' && journal.atelier" :atelier="journal.atelier" :catalog="catalog"
       :locked="locked" :initial-source="atelierSource" :initial-work="atelierWork" @command="emit('command', $event)" @travel="visitGrove" />
-    <JourneyInvitations v-show="section !== '山海装裱铺'" :itinerary="routeLabel" :player="player" :locked="locked" :expanded="section === '同行邀请'"
+    <JourneyInvitations v-show="section !== '山海装裱铺' && section !== '游园补给'" :itinerary="routeLabel" :player="player" :locked="locked" :expanded="section === '同行邀请'"
       @command="emit('command', $event)" @show-invites="goToSection('同行邀请')" />
     <button v-if="section === '同行邀请'" type="button" class="arrange-trip" @click="goToSection('出游')">安排出游</button>
   </section>

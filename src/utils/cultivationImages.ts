@@ -189,6 +189,7 @@ const images: Readonly<Record<string, string>> = {
   "seed-7.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275239.webp",
   "seed-8.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275240.webp",
   "spirit-array.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275241.webp",
+  "station-supplies.webp": "https://file.fishpi.cn/yui/files/2026/12/01/275459.webp",
   "trial-sky.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275242.webp",
   "wardrobe-pavilion.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275243.webp"
 }

@@ -123,6 +123,46 @@ assert.equal(game.message, '报价已变更')
 globalThis.cultivationTest.request = currentRequest
 
 // 查询失败保留原单。查到历史成交、或明确查无记录后，只通过 GET 刷新当前资产。
+const supplies = { coins: 240, realm: 0, date: '2026-12-01', items: [
+  { id: 'food', amount: 3, price: 120, remaining: 1 },
+  { id: 'heal', amount: 1, price: 180, remaining: 1 },
+  { id: 'ward', amount: 1, price: 240, remaining: 1 },
+] }
+const supplyOrder = offer => ({ action: 'supply-buy', item: offer.id, price: offer.price, date: supplies.date, realm: supplies.realm })
+const supplyPurchases = supplies.items.map(offer => {
+  const input = supplyOrder(offer)
+  return [input, { ...input, paidCoins: offer.price, amount: offer.amount, ...(offer.id === 'food' ? {} : { grade: 0 }),
+    at: 1, message: '已购得驿站补给' }]
+})
+fixture.journey.supplies = supplies
+await game.load()
+assert.deepEqual(game.state.journey.supplies, supplies)
+{
+  const [order, receipt] = supplyPurchases[0]
+  const before = fixture.food
+  let purchases = 0
+  globalThis.cultivationTest.request = (path, init) => {
+    if (path.endsWith('/supply-buy')) {
+      purchases++
+      assert.deepEqual(JSON.parse(init.body), { item: order.item, price: order.price, realm: order.realm, date: order.date })
+      fixture.food += receipt.amount
+      fixture.journey.supplies = { ...supplies, coins: supplies.coins - order.price,
+        items: supplies.items.map(item => item.id === order.item ? { ...item, remaining: 0 } : item) }
+      return { code: 0, data: receipt }
+    }
+    return currentRequest(path, init)
+  }
+  await game.submit(order)
+  assert.equal(game.pending, null)
+  assert.equal(purchases, 1)
+  assert.equal(game.state.food, before + 3)
+  assert.equal(game.state.journey.supplies.coins, 120)
+  assert.equal(game.state.journey.supplies.items[0].remaining, 0)
+  fixture.food = before
+  fixture.journey.supplies = supplies
+  globalThis.cultivationTest.request = currentRequest
+  await game.load()
+}
 for (const [input, receipt] of [
   [{ action: 'gear-buy', item: 'tide-sword', revision: 1, price: 512 },
     { action: 'gear-buy', item: 'tide-sword', revision: 1, paidPoints: 512, message: '已兑换潮生剑' }],
@@ -133,6 +173,7 @@ for (const [input, receipt] of [
       work: 'print-one', paidCoins: 600, message: '双份同行画已装裱' }],
   [{ action: 'trip-frame-buy', price: 2400 },
     { action: 'trip-frame-buy', paidCoins: 2400, message: '已解锁青竹画框' }],
+  ...supplyPurchases,
 ]) {
   const endpoint = '/api/v3/me/cultivation/' + input.action
   const writes = [], reads = []
@@ -156,17 +197,24 @@ for (const [input, receipt] of [
   }
   await game.submit(input)
   assert.ok(game.pending)
-  assert.match(game.message, input.action.startsWith('trip-') ? /查询不会扣游园币/ : /查询不会扣分/)
+  const coinPurchase = 'paidCoins' in receipt
+  assert.match(game.message, coinPurchase ? /查询不会扣游园币/ : /查询不会扣分/)
   for (const error of [new ApiError('读取失败', 503, 'offline'), new ApiError('路由不存在', 404, 'not_found')]) {
     readFailure = error
     await game.retry()
     assert.ok(game.pending, '接口不通不能当作未成交')
   }
   readFailure = undefined
-  for (const bad of [
+  const badReceipts = [
     { status: 'not_found', receipt }, { status: 'unknown' },
-    { status: 'completed', receipt: { ...receipt, [input.action.startsWith('trip-') ? 'paidCoins' : 'paidPoints']: 1 } },
-  ]) {
+    { status: 'completed', receipt: { ...receipt, [coinPurchase ? 'paidCoins' : 'paidPoints']: 1 } },
+  ]
+  if (input.action === 'supply-buy') {
+    for (const changed of [{ item: 'unknown' }, { date: '2026-12-02' }, { price: 1 }, { realm: 1 }, { amount: 2 }, { grade: 1 }]) {
+      badReceipts.push({ status: 'completed', receipt: { ...receipt, ...changed } })
+    }
+  }
+  for (const bad of badReceipts) {
     storedReceipt = bad
     await game.retry()
     assert.ok(game.pending, '无效回执不能清除原单或付款')
@@ -182,7 +230,7 @@ for (const [input, receipt] of [
   await game.retry()
   assert.equal(writes.length, 1, '补积分、跨周恢复额度和点击查询都不会发收费请求')
   assert.ok(writes[0][0])
-  assert.deepEqual(reads, Array(6).fill(writes[0][0]))
+  assert.deepEqual(reads, Array(badReceipts.length + 3).fill(writes[0][0]))
 
   // 旧单可能在查询后才到达。只有玩家再次确认相同选项才能发 POST，并沿用原键防止重复成交。
   await game.submit(input)
@@ -199,6 +247,65 @@ for (const [input, receipt] of [
   assert.equal(writes.length, 2, '已查到回执后，读取资产失败也不能重复付款')
 }
 globalThis.cultivationTest.request = currentRequest
+// 旧单跨日恢复时只查原购买日。玩家接受新报价后才会创建另一单。
+{
+  const [order] = supplyPurchases[0]
+  const refreshed = { ...supplies, date: '2026-12-02', coins: 1000 }
+  const writes = []
+  let readKey
+  globalThis.cultivationTest.request = (path, init) => {
+    if (path.endsWith('/supply-buy')) {
+      writes.push({ key: init.headers['Idempotency-Key'], body: JSON.parse(init.body) })
+      if (writes.length === 1) throw new ApiError('连接中断', 0, 'offline')
+      throw new ApiError('今日库存已售完', 409, 'cultivation_unavailable')
+    }
+    if (path.endsWith('/supply-buy/receipt')) {
+      assert.equal(init.method, 'GET')
+      readKey = init.headers['Idempotency-Key']
+      return { code: 0, data: { status: 'not_found' } }
+    }
+    return currentRequest(path, init)
+  }
+  await game.submit(order)
+  fixture.journey.supplies = refreshed
+  await game.retry()
+  assert.equal(writes.length, 1)
+  assert.equal(readKey, writes[0].key)
+  assert.equal(game.state.journey.supplies.coins, 1000)
+  await game.submit(order)
+  assert.equal(writes.length, 1, '拒绝用昨天的确认报价买今天的库存')
+  assert.match(game.message, /重新确认/)
+  await game.submit({ ...order, date: refreshed.date })
+  assert.notEqual(writes[1].key, readKey)
+  assert.deepEqual(writes[1].body, { item: order.item, price: order.price, realm: order.realm, date: refreshed.date })
+  assert.equal(game.pending, null, '明确拒绝不再恢复扣款')
+  globalThis.cultivationTest.request = currentRequest
+}
+{
+  fixture.journey.supplies = supplies
+  await game.load()
+  const lookup = Promise.withResolvers(), [order, receipt] = supplyPurchases[1]
+  globalThis.cultivationTest.request = (path, init) => {
+    if (path.endsWith('/supply-buy')) throw new ApiError('连接中断', 0, 'offline')
+    if (path.endsWith('/supply-buy/receipt')) return lookup.promise
+    return currentRequest(path, init)
+  }
+  await game.submit(order)
+  auth.accessToken = 'refreshed-token'
+  assert.deepEqual(game.pending.input, order, '本人令牌轮换保留补给订单')
+  const checking = game.retry()
+  auth.account = { oId: 'other-supply-buyer' }
+  lookup.resolve({ code: 0, data: { status: 'completed', receipt } })
+  await checking
+  assert.equal(game.state, null)
+  assert.equal(game.pending, null)
+  assert.equal(game.message, '', '换号后迟到的原单回执不能写回')
+  auth.account = { oId: 'first' }
+  globalThis.cultivationTest.request = currentRequest
+}
+delete fixture.journey.supplies
+await game.load()
+assert.equal(game.state.journey.supplies, undefined, '旧服务端缺少驿站报价时不生成库存')
 
 // 两人原本都是普通退宗。丢掉拒绝响应后，同一键核对不能升级成解散。
 const leaves = []
@@ -433,6 +540,16 @@ for (const invalidColor of ['#abc', 'red', '#AA0011\n', null]) {
 catalog.journey.seeds = []
 
 const { readCultivation } = await import(api)
+for (const invalidShop of [
+  { ...supplies, date: '2026-02-30' }, { ...supplies, realm: 1 },
+  { ...supplies, items: [supplies.items[0], supplies.items[0]] },
+  { ...supplies, items: [{ ...supplies.items[0], remaining: 2 }] },
+  { ...supplies, items: [{ ...supplies.items[0], amount: 1 }] },
+]) {
+  fixture.journey.supplies = invalidShop
+  await assert.rejects(readCultivation, e => e.code === 'invalid_response')
+}
+delete fixture.journey.supplies
 const liveStateRequest = globalThis.cultivationTest.request
 for (const [ascended, reported, expected] of [[false, 500000000, 500000000], [true, 500000000, 0], [true, 0, 0]]) {
   globalThis.cultivationTest.request = async () => ({ code: 0, data: { ...fixture, realm: 8, ascended, daily: reported } })
