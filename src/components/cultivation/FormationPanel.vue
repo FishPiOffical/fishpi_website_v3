@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationPortraitVariant, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import MeditationDais from './MeditationDais.vue'
 import FormationStone from './FormationStone.vue'
 import WorkshopTabs from './WorkshopTabs.vue'
 
-const props = defineProps<{ catalog: CultivationCatalog; player: CultivationState; locked: boolean; compact?: boolean }>()
+const props = defineProps<{ variant?: CultivationPortraitVariant; catalog: CultivationCatalog; player: CultivationState; locked: boolean; compact?: boolean }>()
 const emit = defineEmits<{ open: []; map: [region: number]; command: [input: CultivationInput] }>()
 const formation = computed(() => props.player.formation)
 const quote = computed(() => formation.value?.next)
@@ -89,7 +89,7 @@ function upgrade() {
     </button>
     <div v-else-if="room === '修行与升阵'" class="formation-room" role="tabpanel" :aria-label="room">
       <section class="formation-dais" aria-label="当前阵法">
-        <MeditationDais v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" :level="formation.level" />
+        <MeditationDais :variant="variant" v-if="formation.mode === 'meditate'" class="formation-art" :catalog="catalog" :gear="player.gear" :level="formation.level" />
         <FormationStone v-else class="formation-art" :level="formation.level" />
         <h3>{{ formation.level ? tierName(formation.level) + '聚灵阵' : '尚未布阵' }}</h3>
         <p>{{ formation.mode === 'hunt' ? '外出巡猎中' : formation.mode === 'meditate' ? '洞府打坐中' : '修行已暂停' }}<template v-if="formation.level && !player.ascended"> · 加速 {{ formation.percent }}%</template></p>

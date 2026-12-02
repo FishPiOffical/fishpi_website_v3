@@ -108,6 +108,15 @@ try {
     region:0, mapName:'青竹谷', companion:{ species:'hexiaotun', name:'阿荷' }, relic:'mist-bell', dyeColor:'#548273' }
   reply = () => ({ code:0, data:{ list:[{ userId:'3', cultivation:{ ...card, inventory:['private'], companion:{ ...card.companion, petId:'private' } } }] } })
   assert.deepEqual((await readChatGameStatuses(['3'])).get('3'), { cultivation:card })
+  reply = () => ({ code:0, data:{ list:[
+    {userId:'3', cultivation:{ ...card, portraitVariant:'female' }},
+    {userId:'4', cultivation:{ ...card, portraitVariant:'future' }},
+    {userId:'5', cultivation:card},
+  ] } })
+  const portraits = await readChatGameStatuses(['3','4','5'])
+  assert.deepEqual(portraits.get('3').cultivation, { ...card, portraitVariant:'female' })
+  assert.deepEqual(portraits.get('4').cultivation, card)
+  assert.deepEqual(portraits.get('5').cultivation, card)
   const oldPet = { name:'发言时的宠物', state:'idle', level:4, speciesId:'paixiaoyu' }
   const pet = { name:'现在的宠物', state:'course', level:12, speciesId:'hexiaotun', petId:'82' }
   const games = { cultivation:card, parkingFree:false, partner:{ full:true, displayValue:'108000' } }

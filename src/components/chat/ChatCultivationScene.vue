@@ -25,7 +25,7 @@ const portrait = computed(() => species.value && '/images/pets/' + species.value
     </div>
     <div class="figure">
       <img v-if="portrait" :src="portrait" alt="" class="companion" width="42" height="42">
-      <CultivationAvatar :look="card.look" :dye="card.dyeColor" :relic="card.relic" size="map"
+      <CultivationAvatar :look="card.look" :variant="card.portraitVariant ?? 'male'" :dye="card.dyeColor" :relic="card.relic" size="map"
         direction="sw" :pose="card.activity === 'meditate' ? 'meditate' : 'standing'" />
     </div>
   </div>

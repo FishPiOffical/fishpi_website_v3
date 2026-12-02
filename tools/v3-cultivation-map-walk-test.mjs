@@ -24,10 +24,10 @@ window.HTMLElement.prototype.animate = function (frames, options) {
 
 const source = file => new URL('../src/components/cultivation/' + file, import.meta.url).pathname
 const Avatar = defineComponent({
-  props: ['direction', 'walking', 'look', 'dye', 'size', 'relic'],
+  props: ['direction', 'walking', 'look', 'dye', 'size', 'relic', 'variant'],
   setup(props) { return () => h('i', {
     'data-direction': props.direction, 'data-walking': props.walking, 'data-dye': props.dye, 'data-hair': props.look?.face?.hair, 'data-avatar': '',
-    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false', 'data-outfit': props.look.outfit, 'data-relic': props.relic,
+    'data-fisher': props.look.robe && props.look.hat && props.look.basket ? 'true' : 'false', 'data-outfit': props.look.outfit, 'data-relic': props.relic, 'data-variant': props.variant,
   }) },
 })
 globalThis.mapAvatarStub = Avatar
@@ -38,6 +38,7 @@ const art = {
 }
 art['./CultivationRelic.vue'] = await moduleFrom(source('CultivationRelic.vue'), { './itemArt': art['./itemArt'] })
 const look = await moduleFrom(source('CultivationLook.vue'), art)
+const visitorDetails = await moduleFrom(source('CultivationVisitorDetails.vue'), { './CultivationLook.vue': look })
 const terrain = await moduleFrom(source('CultivationTerrain.vue'), { ...art, './CultivationLook.vue': look })
 const petLabels = await moduleFrom(source('../pets/petActivityStatus.ts'), { './usePetClock': moduleUrl('export function petDuration() {}') })
 const material = {
@@ -47,7 +48,7 @@ const material = {
 }
 const rewards = { ...material, './RegionLoot.vue': await moduleFrom(source('RegionLoot.vue'), material) }
 const WorldPanel = (await import(await moduleFrom(source('WorldPanel.vue'), {
-  ...art, ...rewards, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain,
+  ...art, ...rewards, './CultivationLook.vue': look, './CultivationTerrain.vue': terrain, './CultivationVisitorDetails.vue': visitorDetails,
   './gearDetails': await moduleFrom(source('gearDetails.ts'), material),
   './RegionDrops.vue': await moduleFrom(source('RegionDrops.vue'), rewards),
   './PetBattleHelp.vue': await moduleFrom(source('PetBattleHelp.vue'), material),
@@ -84,7 +85,7 @@ const world = ref({ region: 0, x: 2, y: 2, monsters: [], nearby: [], daily: {}, 
 const gear = ref({ robe: true, hat: true, basket: true, sword: true })
 const dye = ref('map-red')
 const app = createApp({ render: () => mounted.value ? h(WorldPanel, {
-  key: actor.value, catalog, mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
+  key: actor.value, catalog, variant: 'female', mode: '大地图', locked: locked.value, practiceVisit: practiceVisit.value, initialSection: initialSection.value,
   player: { realm: realm.value, hp: 1000, serverNow: 1000, food: 1, expedition: trip.value, hunting: hunting.value, journey: { seeds: [], plot: null }, world: world.value, gear: { owned: [], paperDoll: gear.value, equipped: { outfit: '', dye: dye.value, relic: 'wood-seal' } } },
   onCommand(input) { locked.value = true; writes.push(input) },
   onReadEncounter(region, path, trigger, source = 'explore') { readings.push({ region, path, trigger, source }) },
@@ -127,6 +128,7 @@ try {
   assert.equal(walking(), false)
   assert.equal(avatar().dataset.dye, '#ae5544')
   assert.equal(avatar().dataset.relic, 'wood-seal')
+  assert.equal(avatar().dataset.variant, 'female')
   assert.equal(avatar().dataset.direction, 'se')
   assert.equal(tile(2,2).disabled, true)
   assert.equal(document.querySelectorAll('.terrain-player').length, 1)
@@ -135,7 +137,7 @@ try {
   const nearby = [
     { x: 1, y: 1, name: '望舒', outfit: 'future-cloud', dye: '', paperDoll: null },
     { x: 1, y: 1, name: '小葵', outfit: '', dye: 'map-blue', relic: 'mist-bell', paperDoll: publicLook },
-    { x: 1, y: 1, name: '听雪', outfit: 'fisher', dye: 'leaf-dye', relic: 'tide-seal', paperDoll: null },
+    { x: 1, y: 1, name: '听雪', outfit: 'fisher', dye: 'leaf-dye', relic: 'tide-seal', paperDoll: null, face: { ...publicLook.face, hair: 'pony' }, portraitVariant: 'female' },
     { x: 1, y: 1, name: '晚晴', outfit: '', dye: '', paperDoll: null },
     { x: 2, y: 2, name: '秋白', outfit: 'future-cloud', dye: '', paperDoll: null },
     { x: 2, y: 2, name: '归舟', outfit: '', dye: '', paperDoll: publicLook },
@@ -146,7 +148,7 @@ try {
   world.value = { ...world.value, nearby, monsters: [{ x: 2, y: 2, name: '碧鬃狼王', target: 'elite', hp: 48, maxHp: 480 },
     { x: 4, y: 4, name: '竹影狼', target: 'normal', hp: 10, maxHp: 10 }] }
   await nextTick()
-  const painted = (x,y) => tile(x,y).querySelectorAll('[data-avatar], .outfit-image')
+  const painted = (x,y) => tile(x,y).querySelectorAll('[data-avatar]')
   assert.equal(painted(1,1).length, 2, '普通格最多画两位，人数仍包含其余道友')
   assert.equal(painted(2,2).length, 1, '自己与魔兽同格时仍给一位道友留出位置')
   assert.ok(tile(2,2).querySelector('img.terrain-marker'))
@@ -159,8 +161,12 @@ try {
   assert.equal(drawn.dataset.fisher, 'true', '旧存档单独背鱼篓的道友在地图上也穿整套钓客服')
   assert.equal(drawn.dataset.dye, '#5577aa', '同格道友只采用各自公开的面容与染方')
   assert.equal(tile(1,1).querySelector('[data-avatar]').dataset.relic, 'mist-bell')
-  assert.ok(tile(1,1).querySelector('img[data-relic=tide-seal]'), '固定立绘同时绘制本命法宝')
-  assert.ok(tile(1,1).querySelector('img[src="' + cultivationImage('outfit-fisher.webp') + '"]'), '旧整套时装也有地图立绘')
+  assert.equal(drawn.dataset.variant, 'male', '旧道友没有款式字段时不能套用观看者的女款')
+  const fixed = tile(1,1).querySelector('[data-relic=tide-seal]')
+  assert.equal(fixed.dataset.fisher, 'true', '旧固定钓客服也走统一人物立绘')
+  assert.equal(fixed.dataset.hair, 'knot', '固定装扮只使用默认面容，不取私有捏脸')
+  assert.equal(fixed.dataset.variant, 'female')
+  assert.equal(fixed.dataset.dye, '#588260')
   assert.equal(painted(0,1).length, 0, '未知服装不借用其他人的画稿')
   assert.match(tile(0,1).getAttribute('aria-label'), /青禾/)
 
@@ -210,14 +216,21 @@ try {
   tile(1,1).click()
   await nextTick()
   assert.deepEqual(listedPeople(), ['望舒', '小葵', '听雪', '晚晴'])
+  const rosterEntry = [...document.querySelectorAll('.cult-list details')].find(node => node.querySelector('summary')?.textContent.startsWith('听雪'))
+  assert.ok(rosterEntry)
+  assert.equal(rosterEntry.querySelector('[data-avatar]'), null, '折叠的道友名片不挂载人物图层')
+  rosterEntry.open = true
+  rosterEntry.dispatchEvent(new window.Event('toggle'))
+  await nextTick()
+  assert.equal(rosterEntry.querySelector('[data-avatar]').dataset.variant, 'female')
   assert.equal(tileCard().textContent.includes('归舟'), false)
   world.value = { ...world.value, nearby: nearby.map(p => p.name === '小葵'
-    ? { ...p, outfit: 'bamboo-traveler', paperDoll: { ...publicLook, basket: false, face: { ...publicLook.face, hair: 'braid' } } }
+    ? { ...p, portraitVariant: 'female', outfit: 'bamboo-traveler', paperDoll: { ...publicLook, basket: false, face: { ...publicLook.face, hair: 'braid' } } }
     : p) }
   await nextTick()
   for (const view of [tile(1,1), tileCard()]) {
     assert.ok(view.querySelector('[data-hair=braid]'), '现有道友换装后，地块与打开的名片都随快照更新')
-    assert.ok(view.querySelector('[data-outfit=bamboo-traveler][data-hair=braid]'), '从穿戴槽恢复整套青篁行者并保留同图道友的脸型')
+    assert.ok(view.querySelector('[data-outfit=bamboo-traveler][data-hair=braid][data-variant=female]'), '从穿戴槽恢复整套青篁行者并跟随道友自己的最新脸型及款式')
     assert.equal(view.querySelector('[data-hair=twin]'), null)
   }
   world.value = { ...world.value, nearby: nearby.filter(p => p.y !== 1) }

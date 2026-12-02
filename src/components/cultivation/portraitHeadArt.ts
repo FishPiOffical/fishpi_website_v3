@@ -170,13 +170,15 @@ async function composeHead(variant: PortraitHeadVariant, face: CultivationFace) 
   ])
   const head = paintFace(base, closed, variant, face)
   const locks = coloredHair(hair, face)
-  return (c: CanvasRenderingContext2D, neck: CanvasRenderingContext2D) => {
+  const draw = (c: CanvasRenderingContext2D, neck: CanvasRenderingContext2D) => {
     // The fashion plates have different open collars. Extend the painted neck underneath the
     // cloth; the collar itself then covers it at exactly the correct height and angle.
     neck.clearRect(0, 0, neck.canvas.width, neck.canvas.height)
-    neck.drawImage(head, 0, 507, 627, 18, 0, 0, 627, 168)
+    neck.drawImage(head, 0, 507, 627, 18, 0, 0, neck.canvas.width, neck.canvas.height)
     c.clearRect(0, 0, c.canvas.width, c.canvas.height)
     c.save()
+    if (c.canvas.width < 920) c.imageSmoothingQuality = 'high'
+    c.scale(c.canvas.width / 920, c.canvas.height / 900)
     c.translate(252, 100)
     c.drawImage(head, 0, 0, 627, 509, 0, 0, 627, 509)
     // Only the back seam of a collar passes behind the cylinder of the neck.
@@ -194,6 +196,21 @@ async function composeHead(variant: PortraitHeadVariant, face: CultivationFace) 
     c.restore()
     c.drawImage(locks, ...hairRects[face.hair])
     c.restore()
+  }
+  let thumbnail: { head: HTMLCanvasElement; neck: HTMLCanvasElement } | undefined
+  return (c: CanvasRenderingContext2D, neck: CanvasRenderingContext2D) => {
+    if (c.canvas.width !== 230) return draw(c, neck)
+    // A group of map markers can share one resampled face. Copying at native size
+    // also preserves the same antialiasing when a marker is recycled or resized.
+    if (!thumbnail) {
+      const small = surface(230, 225), collar = surface(157, 42)
+      draw(small, collar)
+      thumbnail = { head: small.canvas, neck: collar.canvas }
+    }
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height)
+    c.drawImage(thumbnail.head, 0, 0)
+    neck.clearRect(0, 0, neck.canvas.width, neck.canvas.height)
+    neck.drawImage(thumbnail.neck, 0, 0)
   }
 }
 

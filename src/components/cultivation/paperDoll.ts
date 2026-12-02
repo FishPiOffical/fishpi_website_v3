@@ -1,5 +1,10 @@
 import type { CultivationCatalog, CultivationFace, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
 
+export const avatarDirections = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw'] as const
+export type AvatarDirection = (typeof avatarDirections)[number]
+export type AvatarSize = 'small' | 'large' | 'portrait' | 'swatch' | 'map'
+export type AvatarPose = 'standing' | 'meditate'
+
 export const defaultCultivationFace: CultivationFace = { shape: 'oval', skin: 'wheat', hair: 'knot', eyes: 'calm' }
 
 export const wardrobeOutfits = {
@@ -24,11 +29,13 @@ export function wearOutfit(look: CultivationPaperDoll, outfit: WardrobeOutfit): 
   return { ...layers, ...named, robe: outfit !== 'training', hat: fisher, basket: fisher }
 }
 
-export function playerLookFromGear(gear: CultivationState['gear']): CultivationPaperDoll {
-  const saved = gear.paperDoll
-  const look = { robe: true, hat: false, basket: false, sword: false, ...saved, face: saved?.face ?? gear.face ?? defaultCultivationFace }
-  const outfit = gear.equipped.outfit
+export function lookFromAppearance(saved: CultivationPaperDoll | null | undefined, outfit: string, face?: CultivationFace): CultivationPaperDoll {
+  const look = { robe: true, hat: false, basket: false, sword: false, ...saved, face: saved?.face ?? face ?? defaultCultivationFace }
   return wearOutfit(look, !saved && outfit === 'fisher' ? 'fisher' : wornOutfit(look, outfit))
+}
+
+export function playerLookFromGear(gear: CultivationState['gear']): CultivationPaperDoll {
+  return lookFromAppearance(gear.paperDoll, gear.equipped.outfit, gear.face)
 }
 
 export function outfitDye(catalog: CultivationCatalog, outfit: WardrobeOutfit, dye: string) {

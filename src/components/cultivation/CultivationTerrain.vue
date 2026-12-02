@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { CultivationCatalog, CultivationPaperDoll, CultivationState } from '@/api/v3-cultivation'
-import type { AvatarDirection } from './qAvatar'
+import type { CultivationCatalog, CultivationPaperDoll, CultivationPortraitVariant, CultivationState } from '@/api/v3-cultivation'
+import type { AvatarDirection } from './paperDoll'
 import CultivationAvatar from './CultivationAvatar.vue'
 import CultivationLook from './CultivationLook.vue'
-import { outfitArtBase } from './itemArt'
+import { hasFixedOutfit } from './itemArt'
 
 const props = defineProps<{
   region: CultivationCatalog['world']['regions'][number]
   catalog: CultivationCatalog
   world: CultivationState['world']
   look: CultivationPaperDoll
+  variant?: CultivationPortraitVariant
   dye?: string
   relic?: string
   locked: boolean
@@ -28,7 +29,7 @@ const tiles = computed(() => {
     const here = x === world.x && y === world.y
     const monster = world.monsters.find(m => m.target === 'elite' && m.hp > 0 && m.x === x && m.y === y)
     const others = world.nearby.filter(p => p.x === x && p.y === y)
-    const visitors = others.filter(p => p.paperDoll || outfitArtBase(p.outfit)).slice(0, here || monster ? 1 : 2)
+    const visitors = others.filter(p => p.paperDoll || hasFixedOutfit(p.outfit)).slice(0, here || monster ? 1 : 2)
     return { x, y, here, monster, others, visitors }
   })
 })
@@ -129,7 +130,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
           :src="cultivationImage('monster-' + region.id + '-' + tile.monster.target + '.webp')" width="52" height="52" alt="">
         <span v-if="tile.visitors.length" class="visitors" :class="{ pair: tile.visitors.length > 1 }" aria-hidden="true">
           <CultivationLook v-for="(p, i) in tile.visitors" :key="i" marker
-            :catalog="catalog" :paper-doll="p.paperDoll" :relic="p.relic" :outfit="p.outfit" :dye="p.dye" />
+            :catalog="catalog" :paper-doll="p.paperDoll" :variant="p.portraitVariant" :relic="p.relic" :outfit="p.outfit" :dye="p.dye" />
         </span>
         <span v-if="tile.monster" class="beast-label">首领</span>
         <span v-if="tile.others.length" class="visitor-label">{{ tile.others.length }} 人</span>
@@ -139,7 +140,7 @@ watch([() => props.world.x, () => props.world.y], ([x, y], [previousX, previousY
       width: 100 / region.width + '%', height: 100 / region.height + '%', transform: tileTransform(world.x, world.y)
     }">
       <span class="here-label">我</span>
-      <CultivationAvatar :look="look" :dye="dye" :relic="relic" :direction="direction" :walking="walking" size="map" />
+      <CultivationAvatar :look="look" :variant="variant" :dye="dye" :relic="relic" :direction="direction" :walking="walking" size="map" show-direction />
     </div>
   </div>
 </template>

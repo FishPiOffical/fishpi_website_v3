@@ -45,6 +45,7 @@ const alchemyPanel = await moduleFrom('src/components/cultivation/AlchemyPanel.v
   }),
 })
 const { default: View } = await import(await moduleFrom('src/views/CultivationView.vue', {
+  '@/composables/useCultivationPortraitVariant': moduleUrl(`import {ref} from '${import.meta.resolve('vue')}'; export const provideCultivationPortraitVariant=()=>({variant:ref('female')})`),
   '@/components/cultivation/paperDoll': await moduleFrom('src/components/cultivation/paperDoll.ts'),
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
   '@/components/cultivation/CultivationFeedback.vue': await moduleFrom('src/components/cultivation/CultivationFeedback.vue', { '@/stores/cultivation': storeModule }),

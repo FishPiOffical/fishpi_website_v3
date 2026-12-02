@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationPortraitVariant, CultivationState } from '@/api/v3-cultivation'
 import CultivationAvatar from './CultivationAvatar.vue'
 import { dyeColor } from './itemArt'
 import { outfitDye, playerLookFromGear, wornOutfit } from './paperDoll'
 import FormationStone from './FormationStone.vue'
 import { formationArtLevel } from './formationArt'
 
-const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; level: number }>()
+const props = defineProps<{ variant?: CultivationPortraitVariant; catalog: CultivationCatalog; gear: CultivationState['gear']; level: number }>()
 const look = computed(() => playerLookFromGear(props.gear))
 const dye = computed(() => dyeColor(props.catalog, outfitDye(props.catalog, wornOutfit(look.value), props.gear.equipped.dye)))
 const tier = computed(() => formationArtLevel(props.level))
@@ -30,7 +30,7 @@ const auraStyle = computed(() => ({
 <template>
   <div class="meditation-dais">
     <FormationStone class="dais-stone" :level="level" seated active />
-    <CultivationAvatar class="dais-sitter" :look="look" :dye="dye" :relic="gear.equipped.relic" size="large" pose="meditate" />
+    <CultivationAvatar :variant="variant" class="dais-sitter" :look="look" :dye="dye" :relic="gear.equipped.relic" size="large" pose="meditate" />
     <svg class="meditation-aura" viewBox="0 0 200 200" aria-hidden="true" focusable="false" fill="none" stroke-linecap="round"
       :style="auraStyle">
       <g v-for="(curve, i) in paths" :key="curve" class="qi-stream" :style="{ animationDelay: -(7.5 * i / paths.length) + 's' }">

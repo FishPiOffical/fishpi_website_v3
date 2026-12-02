@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 
 // The browser suites deliberately tolerate missing images. Check the shipped art separately.
 const root = new URL('../public/images/cultivation/', import.meta.url)
-const names = ['wardrobe-pavilion','abode','abode-small','furnace','forge-hearth','garden-bed','trial-sky','spirit-array','outfit-robe','outfit-robe-mask','outfit-fisher','outfit-fisher-mask','outfit-bamboo-traveler','outfit-bamboo-traveler-mask']
+const names = ['wardrobe-pavilion','abode','abode-small','furnace','forge-hearth','garden-bed','trial-sky','spirit-array','outfit-robe','outfit-robe-mask','outfit-bamboo-traveler','outfit-bamboo-traveler-mask']
 names.push('station-supplies')
 const pills = ['qi','spirit','barrier','entry','guard','violet','recovery','heal','treasure','mend','ward','forage']
 const gear = ['bamboo-sword','linen-robe','wood-seal','tide-sword','rain-robe','tide-seal','mist-bell','bamboo-crown','stone-crown','vine-bracer','scale-bracer','cloud-boots','rock-boots']
@@ -18,17 +18,35 @@ for (let region = 0; region < 9; region++) {
   for (const type of ['normal','elite']) names.push('monster-' + region + '-' + type)
   for (const route of ['foot','pet','cart']) names.push('page-' + region + '-' + route)
 }
+async function checkWebp(file) {
+  const bytes = await readFile(file)
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF', file.pathname)
+  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', file.pathname)
+  assert.equal(bytes.readUInt32LE(4) + 8, bytes.length, '文件被截断 ' + file.pathname)
+}
 for (const name of names) {
   const file = name + '.webp'
   assert.match(cultivationImage(file), /^https:\/\/file\.fishpi\.cn\//, file)
-  const bytes = await readFile(new URL(file, root))
-  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF', file)
-  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', file)
-  assert.equal(bytes.readUInt32LE(4) + 8, bytes.length, '文件被截断 ' + file)
+  await checkWebp(new URL(file, root))
 }
 console.log('修仙正式素材可读，共 ' + names.length + ' 个 WebP 文件')
 
-// Verify the canvas contract shared by large previews, option thumbnails, and map strides.
+const plates = new URL('../src/assets/cultivation-portraits/', import.meta.url)
+for (const variant of ['m', 'f']) {
+  for (const outfit of ['robe', 'training', 'fisher', 'bamboo']) {
+    for (const pose of ['layers', 'seated']) {
+      const body = pose + '/' + variant + '-' + outfit
+      await checkWebp(new URL(body + '.webp', plates))
+      await checkWebp(new URL(body + '-dye.webp', plates))
+      if (pose === 'seated' || outfit === 'fisher' || outfit === 'bamboo') {
+        await checkWebp(new URL(body + '-skin.webp', plates))
+      }
+    }
+  }
+}
+console.log('四套男女款的站姿、坐姿及配色图层均完整')
+
+// Keep the archived eight-way illustration study reproducible.
 const { moduleFrom, moduleUrl } = await import('./helpers/cultivation-ui-fixture.mjs')
 const source = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
 const { relicArt } = await import(await moduleFrom(source('itemArt.ts')))
@@ -38,8 +56,8 @@ for (const id of gear) {
 }
 assert.equal(relicArt('unknown-relic'), undefined)
 const description = await moduleFrom(source('paperDoll.ts'))
-const { defaultCultivationFace } = await import(description)
-const { paintAvatar, avatarDirections, walkFrames } = await import(await moduleFrom(source('qAvatar.ts'), {
+const { defaultCultivationFace, avatarDirections } = await import(description)
+const { paintAvatar, walkFrames } = await import(await moduleFrom(source('qAvatar.ts'), {
   './paperDoll': description,
   './pixelAvatarPalette': moduleUrl('export function applySpritePalette(ctx) { ctx.pixelPalette = true }'),
   './illustratedHead': moduleUrl('export const drawIllustratedHead = (ctx, ...args) => ctx.heads.push(args)'),

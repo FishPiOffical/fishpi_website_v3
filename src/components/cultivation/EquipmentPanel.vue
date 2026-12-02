@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import type { CultivationCatalog, CultivationDrawGear, CultivationGearItem, CultivationInput, CultivationMark, CultivationOwnedGear, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationDrawGear, CultivationGearItem, CultivationInput, CultivationMark, CultivationOwnedGear, CultivationPortraitVariant, CultivationState } from '@/api/v3-cultivation'
 import GearFittingMirror from './GearFittingMirror.vue'
 import GearIcon from './GearIcon.vue'
 import PointsPaymentDialog from './PointsPaymentDialog.vue'
@@ -15,7 +15,7 @@ import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 
 const props = defineProps<{
-  area: EquipmentArea; catalog: CultivationCatalog; player: CultivationState; locked: boolean; accountId?: string
+  area: EquipmentArea; catalog: CultivationCatalog; player: CultivationState; locked: boolean; accountId?: string; variant?: CultivationPortraitVariant
   initialItem?: string; initialMark?: CultivationMark; initialSlot?: BattleSlot | ''; initialForgeRealm?: number; initialForgeTask?: ForgeTask; forgedItem?: string
   initialIdentity?: GearGatheringPiece['identity']; initialPieceRealm?: number
 }>()
@@ -311,7 +311,7 @@ function equip(i: CultivationGearItem) {
     <section v-if="area === 'forge' || area === 'gear' || area === 'shop'" class="equipment-bench" :class="'bench-' + area"
       :role="area === 'forge' ? 'tabpanel' : undefined" :aria-label="area === 'forge' ? forgeNames[forgeTask] : undefined">
       <div v-if="area === 'gear'" class="fitting-side" :class="{ 'six-slots': equippedSlots.length > 3 }">
-        <GearFittingMirror :catalog="catalog" :gear="gear" />
+        <GearFittingMirror :catalog="catalog" :gear="gear" :variant="variant" />
         <p v-if="player.path?.discipline" class="figure-path">{{ player.stageName }} · {{ pathName(player.path.discipline, player.path.oath) }}</p>
         <div class="equipped-slots" role="group" aria-label="当前战斗装配">
           <button v-for="{ slot, id, item, piece, levels, icon } in equippedSlots" :key="slot" class="gear-socket" :class="{ empty: !id }" type="button"
@@ -340,7 +340,7 @@ function equip(i: CultivationGearItem) {
         <div v-if="items.length" ref="shelf" class="item-rack" role="group" aria-label="选择器物">
           <button v-for="{ item: i, grade, levels, hint, status } in rackItems" :key="i.id" type="button" class="gear-tile" data-dismiss-hint :data-item-name="i.name" v-bind="hint"
             :aria-pressed="!missingPiece && selected?.id === i.id" @click="select(i, $event)">
-            <GearIcon :catalog="catalog" :item="i" :grade="grade" />
+            <GearIcon :catalog="catalog" :gear="gear" :variant="variant" :item="i" :grade="grade" />
             <span class="gear-caption"><span>{{ i.name }}</span><small v-for="level in levels" :key="level"> · {{ level }}</small></span>
             <small>{{ status }}</small>
           </button>
@@ -353,11 +353,11 @@ function equip(i: CultivationGearItem) {
       </div>
       <p v-if="missingPiece" role="status" class="empty-detail">{{ missingMark ? '原器纹的配方已不可用，请重新选择器物。' : '这件成品已不在当前库存中，请重新选择器物。' }}</p>
       <section v-else-if="selected" ref="pieceDetail" class="bench-actions" aria-label="当前器物" tabindex="-1">
-        <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" />
+        <GearFittingMirror v-if="area === 'shop' && !combatItem(selected)" class="shop-preview" :catalog="catalog" :gear="gear" :item="selected" :variant="variant" />
         <div v-else-if="area !== 'gear'" class="blueprint-art" :class="{ 'forge-hearth': area === 'forge' }" role="group" tabindex="0" :aria-label="selected.name" :data-item-name="selected.name"
           v-bind="gearHint(catalog, player, selected, owned)">
           <img v-if="area === 'forge'" class="forge-hearth-bg" src="https://file.fishpi.cn/yui/files/2026/11/30/275067.webp" alt="" width="900" height="600">
-          <GearIcon :catalog="catalog" :item="selected" :grade="owned?.grade" />
+          <GearIcon :catalog="catalog" :gear="gear" :variant="variant" :item="selected" :grade="owned?.grade" />
         </div>
         <div class="chosen-heading">
           <h3 :id="blueprint ? 'cultivation-forge-blueprint' : area === 'forge' && owned ? 'cultivation-forge-piece' : undefined" tabindex="-1">{{ selected.name }}</h3>
@@ -446,10 +446,10 @@ function equip(i: CultivationGearItem) {
         <p v-else-if="area === 'forge' && forgeTask === 'engrave' && requestedMark && !markRecipe" role="status">原器纹的配方已不可用，请重新选择器物。</p>
         <PointsPaymentDialog v-if="area === 'shop' && quote?.id === selected.id" :item="selected.name" :price="quote.price"
           :balance="gear.points" :locked="locked || !!buyReason(selected)" @cancel="quote = null" @confirm="buy">
-          <template #icon><GearIcon :catalog="catalog" :item="selected" /></template>
+          <template #icon><GearIcon :catalog="catalog" :gear="gear" :variant="variant" :item="selected" /></template>
         </PointsPaymentDialog>
       </section>
-      <GearFittingMirror v-else-if="area === 'shop'" :catalog="catalog" :gear="gear" />
+      <GearFittingMirror v-else-if="area === 'shop'" :catalog="catalog" :gear="gear" :variant="variant" />
       <div v-else-if="area === 'forge' && forgeTask === 'reforge'" class="empty-detail"><button type="button" @click="openForgeTask('craft')">去选打造图纸</button></div>
     </section>
     <CultivationPathPanel v-if="area === 'path' && hasPath" :catalog="catalog" :player="player" :locked="locked"

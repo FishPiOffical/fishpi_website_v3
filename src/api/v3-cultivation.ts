@@ -107,6 +107,9 @@ export function readCultivationLook(value: unknown): CultivationPaperDoll {
   return layers
 }
 const paperDoll = optional(value => value === null ? null : readCultivationLook(value))
+export function publicPortraitVariant(value: unknown): CultivationPortraitVariant | undefined {
+  return value === 'male' || value === 'female' ? value : undefined
+}
 const ownedGear = fields({ id: string, realm: natural, mark: optional(string), instanceId: optional(string),
   grade: optional(natural), power: optional(natural), affix: optional(string) })
 export type CultivationOwnedGear = ReturnType<typeof ownedGear>
@@ -325,7 +328,10 @@ function encounterJournal(value: unknown) {
   })
 }
 const readWorld = fields({
-  region: number, x: number, y: number, nearby: array(fields({ name: string, x: number, y: number, outfit: string, dye: string, relic: optional(string), paperDoll })),
+  region: number, x: number, y: number, nearby: array(fields({
+    name: string, x: number, y: number, outfit: string, dye: string, relic: optional(string), paperDoll,
+    portraitVariant: publicPortraitVariant,
+  })),
   bossReports: optional(array(fields({ region: natural, generation: natural, at: natural,
     ...contribution, outcome: oneOf('victory', 'exhausted'), rewarded: boolean, petReport: optional(petReport), homeGrowth: optional(homeGrowth),
     remainingHp: optional(natural), maxHp: optional(positive), monsterRemainingHp: optional(natural), monsterMaxHp: optional(positive),

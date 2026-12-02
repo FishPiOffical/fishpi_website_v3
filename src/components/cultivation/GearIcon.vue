@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { cultivationImageCss } from '@/utils/cultivationImages'
 import { computed } from 'vue'
-import type { CultivationCatalog, CultivationGearItem } from '@/api/v3-cultivation'
-import { dyeColor, gearArt } from './itemArt'
-const props = defineProps<{ catalog: CultivationCatalog; item: CultivationGearItem; grade?: number }>()
+import type { CultivationCatalog, CultivationGearItem, CultivationPortraitVariant, CultivationState } from '@/api/v3-cultivation'
+import { dyeColor, gearArt, isOutfitProduct } from './itemArt'
+import LayeredCultivationPortrait from './LayeredCultivationPortrait.vue'
+import { defaultCultivationFace, outfitDye } from './paperDoll'
+const props = defineProps<{
+  catalog: CultivationCatalog; item: CultivationGearItem; grade?: number
+  gear?: CultivationState['gear']; variant?: CultivationPortraitVariant; large?: boolean
+}>()
+const outfit = computed(() => props.item.slot === 'outfit' && isOutfitProduct(props.item.id) ? props.item.id : undefined)
+const face = computed(() => props.gear?.paperDoll?.face ?? props.gear?.face ?? defaultCultivationFace)
+const outfitColor = computed(() => outfit.value && props.gear
+  ? dyeColor(props.catalog, outfitDye(props.catalog, outfit.value, props.gear.equipped.dye)) : undefined)
 const src = computed(() => gearArt(props.item))
 const swatch = computed(() => props.item.slot === 'dye' ? dyeColor(props.catalog, props.item.id) : undefined)
 const quality = computed(() => [0, 1, 2, 3, 4].includes(props.grade ?? -1) ? props.grade : undefined)
@@ -14,9 +23,10 @@ const frameUrl = computed(() => {
 })
 </script>
 <template>
-  <span v-if="src || swatch" aria-hidden="true" class="gear-icon" :data-grade="quality"
+  <span v-if="outfit || src || swatch" aria-hidden="true" class="gear-icon" :data-grade="quality"
     :style="frameUrl ? { '--grade-frame': frameUrl } : undefined">
-    <img v-if="src" :src="src" alt="" width="120" height="100" loading="lazy" decoding="async">
+    <LayeredCultivationPortrait v-if="outfit" :outfit="outfit" :variant="variant ?? 'male'" :face="face" :dye="outfitColor" :compact="!large" />
+    <img v-else-if="src" :src="src" alt="" width="120" height="100" loading="lazy" decoding="async">
     <span v-else class="fabric" :style="{ backgroundColor: swatch }"></span>
   </span>
 </template>
@@ -32,7 +42,7 @@ const frameUrl = computed(() => {
 }
 .gear-icon img { position: relative; z-index: 1; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .gear-icon[data-grade] { aspect-ratio: 1; }
-.gear-icon[data-grade] img { inline-size: 74%; block-size: 74%; filter: drop-shadow(0 2px 3px rgba(24, 48, 41, .18)); }
+.gear-icon[data-grade] :is(img, .layered-portrait) { inline-size: 74%; block-size: 74%; filter: drop-shadow(0 2px 3px rgba(24, 48, 41, .18)); }
 .gear-icon[data-grade="0"] { --glow: #92a6ba; }
 .gear-icon[data-grade="1"] { --glow: #27af83; }
 .gear-icon[data-grade="2"] { --glow: #ad72e5; }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, ref, shallowRef, watch } from 'vue'
-import type { CultivationArtifact, CultivationDrawGear, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill } from '@/api/v3-cultivation'
-import { gearArt } from './itemArt'
+import type { CultivationArtifact, CultivationDrawGear, CultivationCatalog, CultivationInput, CultivationState, CultivationRefinedPill, CultivationPortraitVariant } from '@/api/v3-cultivation'
+import GearIcon from './GearIcon.vue'
 import { formatDateTime } from '@/utils/time'
 import BottleConversion from './BottleConversion.vue'
 import ArtifactMirror from './ArtifactMirror.vue'
@@ -11,7 +11,7 @@ import PointsPaymentDialog from './PointsPaymentDialog.vue'
 
 const props = defineProps<{
   catalog: CultivationCatalog; player: CultivationState; locked: boolean; initialArtifact: CultivationArtifact; initialRegion?: number
-  tabsHost?: HTMLElement | null; converted?: CultivationRefinedPill | null
+  tabsHost?: HTMLElement | null; converted?: CultivationRefinedPill | null; variant?: CultivationPortraitVariant
 }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; map: [region: number]; fitting: [id: CultivationDrawGear] }>()
 const target = ref(props.initialArtifact)
@@ -50,8 +50,7 @@ const landscape = computed(() => gearTarget.value ? 'https://file.fishpi.cn/yui/
   bottle.value ? 'https://file.fishpi.cn/yui/files/2026/11/30/275018.webp' : cultivationImage('map-' + mirrorRegion.value + '.webp'))
 const sceneLabel = computed(() => gearTarget.value ? (gearTarget.value.kind === 'relic' ? '本命法宝' : '整套时装') : bottle.value ? props.player.realmName + ' · 洞府' :
   (props.catalog.world.regions.find(r => r.id === mirrorRegion.value)?.name ?? '') + ' · 镜境')
-const portrait = computed(() => piece.value ? gearArt(piece.value) :
-  !gearTarget.value && selected.value ? cultivationImage('artifact-' + selected.value.id + '.webp') : undefined)
+const portrait = computed(() => !gearTarget.value && selected.value ? cultivationImage('artifact-' + selected.value.id + '.webp') : undefined)
 const risen = ref<CultivationRefinedPill | null>(null)
 // 重新打开丹瓶时，旧回执不会再次触发成丹。
 watch(() => props.converted, pill => { risen.value = bottle.value ? pill ?? null : null })
@@ -74,7 +73,8 @@ watch(target, () => { risen.value = null })
         <div class="artifact-stage" :class="{ 'for-draw': !owned }">
           <img class="artifact-landscape" :src="landscape" alt="">
           <span class="artifact-ring" aria-hidden="true"></span>
-          <img v-if="portrait" class="artifact-portrait" :src="portrait" alt="" width="224" height="224">
+          <span v-if="piece" class="artifact-portrait"><GearIcon large :catalog="catalog" :item="piece" :gear="player.gear" :variant="variant" /></span>
+          <img v-else-if="portrait" class="artifact-portrait" :src="portrait" alt="" width="224" height="224">
           <Transition name="artifact-rise">
             <span v-if="risen && bottle" class="risen-pill" aria-hidden="true"><PillIcon :pill="risen.pill" :grade="risen.grade" /></span>
           </Transition>
@@ -100,7 +100,10 @@ watch(target, () => { risen.value = null })
           </div>
           <PointsPaymentDialog v-if="quote" :item="selected.name" :price="quote.price" :balance="player.gear.points"
             :draw-chance="chance" :locked="locked || !drawCount" @cancel="quote = undefined" @confirm="draw">
-            <template #icon><img v-if="portrait" :src="portrait" alt="" width="72" height="64"></template>
+            <template #icon>
+              <GearIcon v-if="piece" :catalog="catalog" :item="piece" :gear="player.gear" :variant="variant" />
+              <img v-else-if="portrait" :src="portrait" alt="" width="72" height="64">
+            </template>
           </PointsPaymentDialog>
         </section>
       </div>
@@ -135,6 +138,7 @@ watch(target, () => { risen.value = null })
 .artifact-stage::after { content: ''; position: absolute; z-index: -2; inset: 0; background: radial-gradient(ellipse at 50% 34%, #ffebb12e, transparent 58%), linear-gradient(0deg,#15382ef0,transparent 50%); }
 .artifact-ring { position: absolute; left: 50%; top: 43%; width: min(72%, 15rem); aspect-ratio: 1; transform: translate(-50%, -50%); border: 1px solid #e9ce9599; border-radius: 50%; box-shadow: 0 0 0 4px #f3d39b13; }
 .artifact-portrait { position: absolute; top: 8%; width: 69%; height: 66%; object-fit: contain; filter: drop-shadow(0 .65rem .65rem #123a31a6); }
+.artifact-portrait :deep(.gear-icon) { inline-size: 100%; block-size: 100%; }
 .artifact-inscription { position: absolute; inset: auto 1.25rem 1.1rem; color: #fff4d6; text-shadow: 0 1px 4px #103027; pointer-events: none; }
 .artifact-inscription small { margin: 0 0 .1rem; color: #ebdcb2; font-size: .82rem; letter-spacing: .14em; }
 .artifact-inscription h3 { color: inherit; font: 500 clamp(1.45rem, 4.4cqw, 2.25rem)/1.16 var(--cult-display); letter-spacing: .1em; margin: 0; }

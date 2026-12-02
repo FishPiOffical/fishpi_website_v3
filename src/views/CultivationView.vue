@@ -35,11 +35,13 @@ import { petBattlePoster } from '@/components/pets/animations'
 import type { PetPracticeVisit } from '@/components/pets/petNavigation'
 import WorldPanel, { type GatheringTarget } from '@/components/cultivation/WorldPanel.vue'
 import { useCultivationStore } from '@/stores/cultivation'
+import { provideCultivationPortraitVariant } from '@/composables/useCultivationPortraitVariant'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useAuthStore } from '@/stores/auth'
 
 usePageSeo(() => ({ title: '灵宠修仙', path: '/cultivation', robots: 'noindex' }))
 const game = useCultivationStore(), auth = useAuthStore()
+const { variant: portraitVariant } = provideCultivationPortraitVariant(() => auth.account?.oId)
 const destinations = [
   { name: '大地图', art: 'map-0', scene: true, hint: '选择历练地点，寻找首领' },
   { name: '丹房', art: 'furnace', hint: '查看丹方、用料和出丹品质' },
@@ -621,7 +623,7 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </div>
-            <FormationPanel compact :catalog="game.catalog" :player="game.state" :locked="locked" @open="openHomeTool('聚灵阵')" />
+            <FormationPanel :variant="portraitVariant" compact :catalog="game.catalog" :player="game.state" :locked="locked" @open="openHomeTool('聚灵阵')" />
             <div class="abode-object abode-kiln">
               <img src="https://file.fishpi.cn/yui/files/2026/11/30/275068.webp" alt="" width="560" height="560">
               <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="丹炉炼丹" @click="enterDestination('丹房')">
@@ -629,8 +631,8 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <div class="abode-object abode-character">
-              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" aria-hidden="true" :catalog="game.catalog" :gear="game.state.gear" :level="game.state.formation.level" />
-              <CultivationLook v-else marker aria-hidden="true" :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" :relic="game.state.gear.equipped.relic" />
+              <MeditationDais v-if="game.state.formation?.mode === 'meditate'" :variant="portraitVariant" aria-hidden="true" :catalog="game.catalog" :gear="game.state.gear" :level="game.state.formation.level" />
+              <CultivationLook v-else :variant="portraitVariant" marker aria-hidden="true" :catalog="game.catalog" :outfit="game.state.gear.equipped.outfit" :dye="game.state.gear.equipped.dye" :paper-doll="playerLook" :relic="game.state.gear.equipped.relic" />
               <button type="button" class="abode-object-action" aria-haspopup="dialog" aria-label="人物换装" @click="enterWorkshop({ area: 'wardrobe' })">
                 <span>换装</span>
               </button>
@@ -690,10 +692,10 @@ onBeforeUnmount(() => {
               <div v-else-if="homeTool === '洞府灵宠' || homeTool === '洞府灵圃'" class="affairs-back">
                 <button type="button" @click="openHomeTool('洞府事务', homeTool === '洞府灵圃' ? 'abode-open-garden' : 'abode-open-pet')">返回洞府事务</button>
               </div>
-              <ArtifactPanel v-if="homeTool === '洞府神器'" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-artifact="artifactTarget"
+              <ArtifactPanel v-if="homeTool === '洞府神器'" :variant="portraitVariant" :catalog="game.catalog" :player="game.state" :locked="locked" :initial-artifact="artifactTarget"
                 :initial-region="artifactRegion" :tabs-host="workspaceTabsHost" :converted="game.converted" @command="game.submit" @map="r => openMap(r, undefined, 'explore')" @fitting="openFitting" />
               <CultivationRanking v-else-if="homeTool === '修为榜'" />
-              <FormationPanel v-else-if="homeTool === '聚灵阵'" :catalog="game.catalog" :player="game.state" :locked="locked"
+              <FormationPanel v-else-if="homeTool === '聚灵阵'" :variant="portraitVariant" :catalog="game.catalog" :player="game.state" :locked="locked"
                 @command="game.submit" @map="r => openMap(r, undefined, 'explore')" />
               <TrialPanel v-else-if="homeTool === '渡劫调息'" :catalog="game.catalog" :player="game.state" :received-at="game.receivedAt" :locked="locked" @command="game.submit"
                 @inventory="openStock" @entry-recipe="openEntryRecipe" @cooldown-elapsed="!locked && autoRefresh()" @map="r => openMap(r, undefined, 'explore')" />
@@ -746,13 +748,13 @@ onBeforeUnmount(() => {
               @artifact="openArtifact('bottle')"
               :refined="game.refined === resultBeforeTrialRecipe ? null : game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r, true)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="gatherForKiln" />
-            <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked" :account-id="auth.account?.oId"
+            <EquipmentPanel v-else-if="tab === '炼器坊'" :variant="portraitVariant" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked" :account-id="auth.account?.oId"
               :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
               :initial-forge-task="equipment.forgeTask" :initial-identity="equipment.identity" :initial-piece-realm="equipment.pieceRealm" :forged-item="game.forgedItem"
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" @gather-piece="gatherForPiece"
               @gather-path="target => gather({ from: '修行功法', ...target })" />
             <JourneyPanel v-else-if="tab === '山海驿站'" :initial-region="stationRegion" :initial-route="stationRoute" :initial-section="stationSection" :initial-source="atelierTarget?.source" :initial-work="atelierTarget?.work" :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" />
-            <WorldPanel v-else :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
+            <WorldPanel v-else :variant="portraitVariant" :practice-visit="practiceVisit" :initial-region="mapPreview" :initial-section="mapSection" :initial-path="mapPath" @show-trip="openTrip"
               :gathering="currentGathering" @show-region="gatherForGuild"
               @artifact="r => openArtifact('mirror', r)" @read-encounter="openEncounter"
               :catalog="game.catalog" :player="game.state" :locked="locked" :mode="tab" @command="worldCommand" />

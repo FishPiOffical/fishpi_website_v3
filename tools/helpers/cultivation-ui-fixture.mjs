@@ -49,11 +49,12 @@ export async function inventoryPanelModule() {
   })
 }
 
-export async function equipmentPanelModule(api) {
+export async function equipmentPanelModule(api, avatar) {
   const dir = 'src/components/cultivation/'
   const materials = await moduleFrom(dir + 'materialDescription.ts')
   const details = await moduleFrom(dir + 'gearDetails.ts', { './materialDescription': materials })
   const materialCost = await moduleFrom(dir + 'MaterialCost.vue', { './materialDescription': materials })
+  const art = { './itemArt': await moduleFrom(dir + 'itemArt.ts'), './paperDoll': await moduleFrom(dir + 'paperDoll.ts') }
   return moduleFrom(dir + 'EquipmentPanel.vue', {
     './PointsPaymentDialog.vue': await moduleFrom(dir + 'PointsPaymentDialog.vue'),
     './CultivationPathPanel.vue': await moduleFrom(dir + 'CultivationPathPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details, './MaterialCost.vue': materialCost }),
@@ -61,7 +62,7 @@ export async function equipmentPanelModule(api) {
     './MaterialCost.vue': materialCost,
     './gearDetails': details, './materialDescription': materials,
     './GearFittingMirror.vue': await moduleFrom(dir + 'GearFittingMirror.vue', {
-      './itemArt': await moduleFrom(dir + 'itemArt.ts'), './paperDoll': await moduleFrom(dir + 'paperDoll.ts'),
+      ...art, './CultivationLook.vue': await moduleFrom(dir + 'CultivationLook.vue', avatar ? { ...art, './CultivationAvatar.vue': avatar } : art),
     }),
     './SparPanel.vue': await moduleFrom(dir + 'SparPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),
     './PetSparPanel.vue': await moduleFrom(dir + 'PetSparPanel.vue', { '@/api/v3-cultivation': api, './gearDetails': details }),

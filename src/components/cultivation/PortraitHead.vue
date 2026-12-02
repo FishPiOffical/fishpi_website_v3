@@ -3,7 +3,7 @@ import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { CultivationFace } from '@/api/v3-cultivation'
 import { preparePortraitHead, type PortraitHeadVariant } from './portraitHeadArt'
 
-const props = defineProps<{ variant: PortraitHeadVariant; face: CultivationFace }>()
+const props = defineProps<{ variant: PortraitHeadVariant; face: CultivationFace; compact?: boolean }>()
 const collar = ref<HTMLCanvasElement>()
 const canvas = ref<HTMLCanvasElement>()
 const state = ref<'loading' | 'ready' | 'error'>('loading')
@@ -13,7 +13,7 @@ const retryFailed = () => { if (state.value === 'error') retry.value++ }
 
 onMounted(() => {
   window.addEventListener('online', retryFailed)
-  stop = watch(() => [props.variant, { ...props.face }, retry.value] as const, async ([variant, face], _, onCleanup) => {
+  stop = watch(() => [props.variant, { ...props.face }, retry.value, props.compact] as const, async ([variant, face], _, onCleanup) => {
     let current = true
     onCleanup(() => { current = false })
     state.value = 'loading'
@@ -27,7 +27,7 @@ onMounted(() => {
     } catch {
       if (current) state.value = 'error'
     }
-  }, { immediate: true })
+  }, { immediate: true, flush: 'post' })
 })
 onBeforeUnmount(() => {
   stop?.()
@@ -36,8 +36,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <canvas ref="collar" class="portrait-head portrait-neck" width="627" height="168" aria-hidden="true" :data-state="state" />
-  <canvas ref="canvas" class="portrait-head" width="920" height="900" aria-hidden="true" :data-state="state" />
+  <canvas ref="collar" class="portrait-head portrait-neck" :width="compact ? 157 : 627" :height="compact ? 42 : 168" aria-hidden="true" :data-state="state" />
+  <canvas ref="canvas" class="portrait-head" :width="compact ? 230 : 920" :height="compact ? 225 : 900" aria-hidden="true" :data-state="state" />
   <span v-if="state === 'error'" class="portrait-head-error" role="status">脸部图片未加载</span>
 </template>
 
@@ -55,5 +55,5 @@ onBeforeUnmount(() => {
   position: absolute; top: 5%; left: 50%; transform: translateX(-50%); white-space: nowrap;
   padding: .2em .45em; color: var(--cult-ink); background: var(--cult-paper); font-size: 24px;
 }
-.portrait-head[data-state='error'] { visibility: hidden; }
+.portrait-head:not([data-state='ready']) { visibility: hidden; }
 </style>

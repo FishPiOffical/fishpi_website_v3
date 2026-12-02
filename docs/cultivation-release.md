@@ -2,6 +2,17 @@
 
 从鱼游入口进入 `/cultivation`。洞府首屏展示人物境界、修行状态和玩法入口。七个玩法页共用同一套界面。地图、旅程、装备和药品的名称、角色身份和实际结算仍来自 Rhythm。[玩法与数值](cultivation.md)
 
+## 2026-12-02 新旧站统一人物立绘
+
+| 场景 | 本地实测 |
+| --- | --- |
+| 洞府、聚灵阵、衣橱 | Chrome 在隔离试玩存档中穿着染过的女款道袍。洞府与阵法详情显示同一套盘坐衣装；暂停后灵气停止，站起来恢复原眼形。衣橱的地图镜沿用同一身衣装，首次进入洞府至打开衣橱只读取一次账号款式。[阵盘实景](cultivation-art/screens/layered-meditation.webp) |
+| 大地图、装备与试穿 | 另一角色在青竹谷实际向西北、东南和西方移动，方向标对应 315°、135°、270°，并返回原格。本人烟波钓客与装备、试穿相同。另将本地服务端的公开回包送入地图，用地块名片核对女款练功短衫、发色和本命，以及旧存档的基础面容。[地图实景](cultivation-art/screens/layered-map.webp) |
+| 坊市和洞府神器 | 用已有时装的女款角色和未持有时装的男款角色打开烟波钓客商品、试穿、青篁行者抽取预览与扣分确认。商品图和确认窗口正确显示本人的脸与款式，普通武器和听澜铃仍显示物品原图。关闭确认后没有发出游戏写请求；浏览器也没有请求退役的旧钓客整图。[烟波钓客男女款](cultivation-art/screens/layered-fisher.webp) |
+| 新旧聊天室 | 两个公开查询入口对同一批本地测试角色返回一致。Chrome 用这些回包展开新版徽章及经典桌面、移动版名片，检查女款打坐、男款钓客和旧存档青篁行者。对方使用固定时装时，公开回包里没有本人衣橱留存的捏脸。移动版用模拟视口验收。[新版](cultivation-art/screens/layered-chat.webp) · [经典版](cultivation-art/screens/layered-classic-chat.webp) |
+
+站姿、坐姿和商品试穿沿用人物已有的账号款式，美术回归核对各套衣装的站姿、坐姿和染色图层。公开名片使用 Rhythm 的账号款式表，发布服务端前须执行该版本的 `sql/20261202_cultivation_portrait.sql`。
+
 ## 2026-12-02 衣橱分层立绘
 
 四套衣装各有男、女款。Chrome 在本地试衣镜逐一切换八套并染色，各款同一捏脸画面的像素摘要在换衣前后相同。放大检查八个衣领，钓客的斗笠背在肩后。全身、特写、地图落点可切换，980 像素宽桌面未出现横向溢出。[八款实际画面](cultivation-art/screens/layered-wardrobe.webp)
@@ -318,7 +329,7 @@ Chrome 在开发服对照手绘原画、48 格和 64 格小像。四套衣服、
 | 地方药材 | `materials/dew` 叶上清露、`materials/grit` 矿砂、`materials/marrow` 兽髓切面，各一枚；本地材料名与境阶随物品展示 | 地图物产、丹房用料与行囊 |
 | 药引与补给 | `materials/catalyst-{品}` 四枚，`materials/stones` 灵石、`materials/food` 兽粮、`materials/legacy` 旧主材 | 备料合成、历练收获、灵宠喂食 |
 | 战斗装备 | `gear-bamboo-sword`、`gear-linen-robe`、`gear-wood-seal`、`gear-tide-sword`、`gear-rain-robe`、`gear-tide-seal` | 坊市、器室、衣橱与试剑台 |
-| 两套衣装 | `outfit-robe`、`outfit-fisher`，每套另有对齐的 `-mask` | 洞府、试穿、衣橱和同图道友名片；染方改变衣料，保留头发、鱼篓与斗笠 |
+| 人物衣装 | 四套各有男女款，站姿用 `layers/`，盘坐用 `seated/`，头部共用 `heads/` | 洞府、衣橱、地图和聊天室展示保存的款式与配色 |
 | 山海旅行画页 | `page-{境}-foot`、`page-{境}-pet`、`page-{境}-cart`，合计 27 幅 | 驿站选路、首次旅行手记与洞府装裱；真实同行与坐骑记录另行展示 |
 | 灵圃 | 每境各有 `seed-{境}` 与 `flower-{境}`，共 18 件 | 地图采种、灵圃与染坊 |
 | 宗门收藏 | `guild-0` 百草堂、`guild-1` 听涛阁、`guild-2` 观星台 | 本门丹坊与个人已炼制收藏 |

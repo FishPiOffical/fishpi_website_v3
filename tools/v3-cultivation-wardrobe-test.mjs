@@ -7,7 +7,6 @@ for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement']
 const { createApp, h, nextTick, reactive, ref } = await import('vue')
 const file = name => new URL('../src/components/cultivation/' + name, import.meta.url).pathname
 const description = await moduleFrom(file('paperDoll.ts'))
-const directions = moduleUrl("export const avatarDirections = ['s','se','e','ne','n','nw','w','sw']")
 const avatar = moduleUrl(`
   import { h } from '${import.meta.resolve('vue')}'
   export default { props: ['look', 'dye', 'direction', 'walking', 'relic'], setup: props => () => h('canvas', {
@@ -37,7 +36,7 @@ const preferences = await moduleFrom('src/composables/useCultivationPortraitVari
   '@/api/v3-cultivation': portraitApi,
 })
 const component = await moduleFrom(file('PaperDollWardrobe.vue'), {
-  './CultivationAvatar.vue': avatar, './qAvatar': directions,
+  './CultivationAvatar.vue': avatar,
   './LayeredCultivationPortrait.vue': portraitArt, './CultivationRelic.vue': relic,
   './PortraitVariantPicker.vue': await moduleFrom(file('PortraitVariantPicker.vue')),
   '@/composables/useCultivationPortraitVariant': preferences,
@@ -170,7 +169,7 @@ try {
   assert.equal(stage().dataset.variant, 'female', '重新打开本账号恢复款式')
   owner.value = 'B'; await settled()
   assert.equal(document.querySelector('.mirror-stage canvas').dataset.dye, undefined)
-  assert.match(hint(), /暂未开放 Q 版装扮保存/)
+  assert.match(hint(), /暂未开放装扮保存/)
   assert.equal(button('保存装扮').disabled, true)
   await choose('umber')
   assert.equal(outfitIn('.face-mirror'), 'robe')

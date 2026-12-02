@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { installWorkspaceDialog, moduleFrom } from './helpers/cultivation-ui-fixture.mjs'
+import { installWorkspaceDialog, moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
 const { window } = new JSDOM('<main></main>', { pretendToBeVisual: true })
 installWorkspaceDialog(window)
@@ -15,16 +15,25 @@ const bottle = await moduleFrom(dir + 'BottleConversion.vue', {
   './PillIcon.vue': pillIcon, '@/components/FpPagination.vue': await moduleFrom('src/components/FpPagination.vue'),
 })
 const mirror = await moduleFrom(dir + 'ArtifactMirror.vue')
+const art = await moduleFrom(dir + 'itemArt.ts')
+const outfitModel = moduleUrl(`import { h } from '${import.meta.resolve('vue')}'
+export default { props: ['outfit', 'variant', 'face', 'compact', 'dye'], setup(p) { return () => h('i', {
+  'data-outfit': p.outfit, 'data-variant': p.variant, 'data-hair': p.face.hair, 'data-dye': p.dye, 'data-compact': String(p.compact)
+}) } }`)
 const panel = (await import(await moduleFrom(dir + 'ArtifactPanel.vue', {
   './PointsPaymentDialog.vue': await moduleFrom(dir + 'PointsPaymentDialog.vue'),
-  '@/utils/time': time, './BottleConversion.vue': bottle, './ArtifactMirror.vue': mirror, './PillIcon.vue': pillIcon, './itemArt': await moduleFrom(dir + 'itemArt.ts'),
+  './GearIcon.vue': await moduleFrom(dir + 'GearIcon.vue', {
+    './itemArt': art, './paperDoll': await moduleFrom(dir + 'paperDoll.ts'), './LayeredCultivationPortrait.vue': outfitModel,
+  }),
+  '@/utils/time': time, './BottleConversion.vue': bottle, './ArtifactMirror.vue': mirror, './PillIcon.vue': pillIcon,
 }))).default
 const catalog = {
   artifacts: { drawPrice: 256, oddsDenominator: 400, weeklyLimit: 5, bottleMaxCharges: 3, bottleChargeHours: 24, bottleFeeUnits: 2,
     items: [{ id: 'bottle', name: '凝霞丹瓶', description: '点化' }, { id: 'mirror', name: '山海留影镜', description: '奇遇' }],
     gearTargets: [{ id: 'mist-bell', kind: 'relic', name: '听澜铃', minRealm: 2, description: '回响' },
       { id: 'bamboo-traveler', kind: 'outfit', name: '青篁行者', minRealm: 0, description: '整套时装' }] },
-  gear: { items: [{ id: 'mist-bell' }, { id: 'bamboo-traveler' }] },
+  gear: { items: [{ id: 'mist-bell', slot: 'relic' }, { id: 'bamboo-traveler', slot: 'outfit' }] },
+  journey: { seeds: [{ dye: 'mist-dye', swatch: '#87A9A2' }] },
   grades: ['下品', '中品', '上品', '极品', '神品'],
   realms: [{ id: 0, name: '炼气', stoneRate: 100 }, { id: 1, name: '筑基', stoneRate: 200 }], pills: [
     { id: 'qi', name: '聚气丹', effectLabels: ['0.25%', '0.5%', '0.75%', '1%', '2%'] },
@@ -33,7 +42,7 @@ const catalog = {
   world: { regions: [{ id: 0, name: '青竹谷' }, { id: 1, name: '云栖山' }, { id: 2, name: '赤霞岭' }] },
 }
 const player = reactive({
-  realm: 1, realmName: '筑基', stones: 400, gear: { points: 1024, owned: [] }, world: { region: 0 },
+  realm: 1, realmName: '筑基', stones: 400, gear: { points: 1024, owned: [], equipped: { dye: 'mist-dye' }, face: { hair: 'braid' } }, world: { region: 0 },
   previews: [{ pill: 'qi', grade: 4, detail: '当前额度可补本境 0.6%' }],
   inventory: [{ realm: 1, pill: 'qi', grade: 2, quantity: 2 }, { realm: 0, pill: 'qi', grade: 3, quantity: 1 },
     { realm: 1, pill: 'spirit', grade: 1, quantity: 4 }, { realm: 1, pill: 'spirit', grade: 2, quantity: 0 }],
@@ -42,7 +51,7 @@ const player = reactive({
 const locked = ref(false)
 const writes = [], trips = []
 const previousConversion = { realm: 1, pill: 'qi', grade: 4, quantity: 1 }
-const app = createApp(() => h(panel, { player, catalog, locked: locked.value, initialArtifact: 'bottle', initialRegion: 1,
+const app = createApp(() => h(panel, { player, catalog, variant: 'female', locked: locked.value, initialArtifact: 'bottle', initialRegion: 1,
   converted: previousConversion,
   onCommand: input => writes.push(input), onMap: region => trips.push(region) }))
 const siteDialogs = ref(0)
@@ -166,13 +175,17 @@ try {
   await nextTick()
   assert.match(document.body.textContent, /还没有上品或极品丹药/)
   await selectTool('mist-bell')
+  assert.ok(one('.artifact-portrait .gear-icon img'), '法宝仍使用独立物品图')
   assert.ok(drawButton().disabled, '未达结丹不可抽听澜铃')
   await selectTool('bamboo-traveler')
+  const garment = '[data-outfit="bamboo-traveler"][data-variant="female"][data-hair="braid"][data-dye="#87A9A2"]'
+  assert.ok(one('.artifact-portrait ' + garment + '[data-compact="false"]'), '未持有的整套时装显示本人的脸和款式')
   assert.ok(drawButton().disabled, '抽完神器也会用完时装周次数')
   player.artifacts.weeklyUsed = 4
   await nextTick()
   await click(drawButton())
   assert.match(one('dialog[open]').textContent, /青篁行者/)
+  assert.ok(one('dialog[open] ' + garment + '[data-compact="true"]'), '确认框用同一时装的小图')
   await click(payButton())
   assert.deepEqual(writes.pop(), { action: 'artifact-draw', artifact: 'bamboo-traveler', price: 256 })
   player.gear.owned.push({ id: 'bamboo-traveler', realm: 0 })

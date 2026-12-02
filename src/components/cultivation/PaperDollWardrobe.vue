@@ -5,15 +5,14 @@ import CultivationAvatar from './CultivationAvatar.vue'
 import CultivationRelic from './CultivationRelic.vue'
 import LayeredCultivationPortrait from './LayeredCultivationPortrait.vue'
 import PortraitVariantPicker from './PortraitVariantPicker.vue'
-import { useCultivationPortraitVariant, type CultivationPortraitVariant } from '@/composables/useCultivationPortraitVariant'
-import { avatarDirections, type AvatarPixelGrid } from './qAvatar'
+import { useWardrobePortraitVariant, type CultivationPortraitVariant } from '@/composables/useCultivationPortraitVariant'
 import { dyeColor } from './itemArt'
 import { defaultHairColor, defaultIrisColor } from './faceColors'
-import { defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
+import { avatarDirections, defaultCultivationFace, faceColorSwatches, faceNames, outfitDye, paperDollDescription, playerLookFromGear, supportsFaceOption, wardrobeOutfits, wearOutfit, wornOutfit, type FaceFeature, type WardrobeOutfit } from './paperDoll'
 
 const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; locked: boolean; view: 'outfit' | 'face'; initialItem?: string; accountId?: string }>()
 const emit = defineEmits<{ command: [input: CultivationInput]; drawOutfit: [] }>()
-const { variant, selectVariant, sync, error, temporary, refresh } = useCultivationPortraitVariant(() => props.accountId)
+const { variant, selectVariant, sync, error, temporary, refresh } = useWardrobePortraitVariant(() => props.accountId)
 const mapPreview = ref(false)
 function choosePortrait(value: CultivationPortraitVariant) {
   selectVariant(value)
@@ -33,8 +32,6 @@ const saved = computed(() => props.gear.paperDoll)
 const current = computed(() => playerLookFromGear(props.gear))
 const facing = ref(avatarDirections.indexOf('sw'))
 const walking = ref(false)
-const previewAvailable = import.meta.env?.DEV
-const pixelGrid = ref<AvatarPixelGrid>()
 const compass = ['南', '东南', '东', '东北', '北', '西北', '西', '西南']
 function turn(step: number) {
   facing.value = (facing.value + step + avatarDirections.length) % avatarDirections.length
@@ -133,7 +130,7 @@ function reset() {
     <figure v-if="view === 'outfit'" class="mirror">
       <span class="mirror-label">{{ changed || dyeChanged ? '试穿中' : '当前装扮' }}</span>
       <div class="mirror-stage" :class="{ 'portrait-stage': !mapPreview }">
-        <CultivationAvatar v-if="mapPreview" :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" :pixel-grid="pixelGrid" size="large" />
+        <CultivationAvatar v-if="mapPreview" :look="look" :relic="gear.equipped.relic" :dye="shade" :direction="avatarDirections[facing]" :walking="walking" :variant="variant" show-direction size="large" />
         <div v-else class="portrait-figure">
           <LayeredCultivationPortrait :variant="variant" :outfit="outfit" :face="face" :dye="shade" />
           <CultivationRelic :relic="gear.equipped.relic" />
@@ -157,11 +154,6 @@ function reset() {
     </figure>
     <div class="fitting-controls">
       <PortraitVariantPicker v-if="accountId" class="fitting-variant" :variant="variant" :sync="sync" :error="error" :temporary="temporary" @select="choosePortrait" @retry="refresh" />
-      <label v-if="previewAvailable && mapPreview && view === 'outfit'" class="mirror-style">地图小像画风
-        <select v-model="pixelGrid" aria-label="试衣镜画风">
-          <option :value="undefined">手绘原画</option><option :value="48">像素 · 48 格</option><option :value="64">像素 · 64 格</option>
-        </select>
-      </label>
       <fieldset v-if="view === 'outfit'" class="outfit-picker">
         <legend>整套时装</legend>
         <div class="outfit-options">
@@ -234,7 +226,7 @@ function reset() {
         </div>
       </div>
       <p class="fitting-hint" role="status">
-        <template v-if="saved === undefined">当前服务暂未开放 Q 版装扮保存。</template>
+        <template v-if="saved === undefined">当前服务暂未开放装扮保存。</template>
         <template v-else-if="unsupportedColors">当前服务暂未开放自定义调色，可以先试色。</template>
         <template v-else-if="unsupported">当前服务暂未开放这款面容，仍可试穿。</template>
         <template v-else-if="missing">这身装扮还需拥有「{{ missing }}」。</template>

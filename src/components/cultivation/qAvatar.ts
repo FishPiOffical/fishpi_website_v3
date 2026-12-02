@@ -1,13 +1,9 @@
 import type { CultivationPaperDoll } from '@/api/v3-cultivation'
 import { drawIllustratedBody, drawMeditatingBody } from './illustratedBody'
 import { drawIllustratedHead } from './illustratedHead'
-import { defaultCultivationFace } from './paperDoll'
+import { defaultCultivationFace, type AvatarDirection, type AvatarPose, type AvatarSize } from './paperDoll'
 import { applySpritePalette } from './pixelAvatarPalette'
 
-export const avatarDirections = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw'] as const
-export type AvatarDirection = (typeof avatarDirections)[number]
-export type AvatarSize = 'small' | 'large' | 'portrait' | 'swatch' | 'map'
-export type AvatarPose = 'standing' | 'meditate'
 export type AvatarPixelGrid = 48 | 64
 export const walkFrames = 12
 const swatchViews = {

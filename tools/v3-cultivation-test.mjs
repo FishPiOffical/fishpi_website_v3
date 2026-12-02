@@ -662,6 +662,7 @@ assert.deepEqual((await readCultivationCatalog()).gear.faceOptions, faceOptions)
 const look = { robe: true, hat: false, basket: false, sword: false, face: { shape: 'heart', skin: 'rose', hair: 'braid', eyes: 'peach' } }
 fixture.gear.paperDoll = look
 fixture.world.nearby = [{ name: '同行', x: 0, y: 0, outfit: '', dye: '', paperDoll: look }]
+fixture.world.nearby.push({ name: '钓客', x: 1, y: 2, outfit: 'fisher', dye: '', paperDoll: null, face: look.face, portraitVariant: 'female' })
 const requestState = globalThis.cultivationTest.request
 globalThis.cultivationTest.request = (path, init) => {
   assert.equal(path, '/api/v3/me/cultivation?facePalette=2')
@@ -670,6 +671,9 @@ globalThis.cultivationTest.request = (path, init) => {
 const portraitState = await readCultivation()
 assert.deepEqual(portraitState.gear.paperDoll, look)
 assert.deepEqual(portraitState.world.nearby[0].paperDoll, look)
+assert.equal(portraitState.world.nearby[0].portraitVariant, undefined)
+assert.equal(portraitState.world.nearby[1].portraitVariant, 'female')
+assert.ok(!('face' in portraitState.world.nearby[1]), '其他玩家的私有面容不进入地图状态')
 globalThis.cultivationTest.request = requestState
 look.face.hairColor = '#F53207'
 look.face.irisColor = '#01CDBE'

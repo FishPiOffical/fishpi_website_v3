@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CultivationCatalog, CultivationGearItem, CultivationState } from '@/api/v3-cultivation'
+import type { CultivationCatalog, CultivationGearItem, CultivationPortraitVariant, CultivationState } from '@/api/v3-cultivation'
 import CultivationLook from './CultivationLook.vue'
-import { dyeColor, outfitArtBase } from './itemArt'
+import { dyeColor, hasFixedOutfit } from './itemArt'
 import { outfitDye, playerLookFromGear, wearOutfit, wornOutfit } from './paperDoll'
 
-const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; item?: CultivationGearItem }>()
+const props = defineProps<{ catalog: CultivationCatalog; gear: CultivationState['gear']; item?: CultivationGearItem; variant?: CultivationPortraitVariant }>()
 const fitting = computed(() => {
   const { gear, item, catalog } = props
   let doll = gear.paperDoll ? playerLookFromGear(gear) : null
@@ -14,7 +14,7 @@ const fitting = computed(() => {
   let available = true
   if (cosmetic && item) {
     const required = item.slot === 'outfit' ? item.id : item.requires
-    available = (!required || !!outfitArtBase(required)) && (item.slot !== 'dye' || !!dyeColor(catalog, item.id))
+    available = (!required || hasFixedOutfit(required)) && (item.slot !== 'dye' || !!dyeColor(catalog, item.id))
     if (available) {
       if (required) outfit = required
       if (doll && (required === 'fisher' || required === 'bamboo-traveler')) doll = wearOutfit(doll, required)
@@ -22,7 +22,7 @@ const fitting = computed(() => {
       dye = outfitDye(catalog, style, item.slot === 'dye' ? item.id : dye)
     }
   }
-  const hasFigure = !!(doll || outfitArtBase(outfit))
+  const hasFigure = !!(doll || hasFixedOutfit(outfit))
   return { doll, outfit, dye, cosmetic, hasFigure, available: available && hasFigure }
 })
 </script>
@@ -35,7 +35,7 @@ const fitting = computed(() => {
     </figcaption>
     <div v-if="fitting.hasFigure" class="gear-figure">
       <CultivationLook large :catalog="catalog" :outfit="fitting.outfit" :dye="fitting.dye"
-        :paper-doll="fitting.doll" :relic="gear.equipped.relic" />
+        :paper-doll="fitting.doll" :face="gear.face" :variant="variant" :relic="gear.equipped.relic" />
     </div>
     <span v-else class="missing-figure">当前装扮暂无立绘</span>
   </figure>
@@ -54,10 +54,8 @@ const fitting = computed(() => {
 }
 .missing-figure { align-self: center; padding: .3rem .5rem; background: #faf6e7; color: #304b3f; }
 .gear-figure { position: relative; height: 85%; max-width: 100%; aspect-ratio: 1; margin-bottom: 2.5%; }
-.gear-figure :deep(.dress), .gear-figure :deep(.dress-art), .gear-figure :deep(.cult-avatar) {
+.gear-figure :deep(.dress), .gear-figure :deep(.cult-avatar) {
   display: block; width: 100%; height: 100%; max-width: none; box-sizing: border-box;
 }
-.gear-figure :deep(.dress-art img) { object-fit: contain; }
-.gear-figure :deep(.dress-dye) { mask-size: contain; -webkit-mask-size: contain; }
 .gear-figure :deep(.dress-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

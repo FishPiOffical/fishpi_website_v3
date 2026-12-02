@@ -15,10 +15,12 @@ export function relicArt(id?: string) {
   return name ? { name, src: cultivationImage('gear-' + id + '.webp') } : undefined
 }
 
-export function outfitArtBase(outfit: string) {
-  if (outfit === '') return 'outfit-robe'
-  if (outfit === 'fisher') return 'outfit-fisher'
-  if (outfit === 'bamboo-traveler') return 'outfit-bamboo-traveler'
+export function isOutfitProduct(id: string): id is 'fisher' | 'bamboo-traveler' {
+  return id === 'fisher' || id === 'bamboo-traveler'
+}
+
+export function hasFixedOutfit(outfit: string) {
+  return outfit === '' || isOutfitProduct(outfit)
 }
 
 export function pillArt(id: string) {
@@ -26,8 +28,6 @@ export function pillArt(id: string) {
 }
 
 export function gearArt(item: CultivationGearItem) {
-  const outfit = item.id && outfitArtBase(item.id)
-  if (outfit) return cultivationImage(outfit + '.webp')
   return gear.has(item.id) ? cultivationImage('gear-' + item.id + '.webp') : undefined
 }
 

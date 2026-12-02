@@ -1,6 +1,6 @@
 import { ApiError, request } from './http'
 import { decodeChatPetStatus, type ChatPetStatus } from './v3-chat-messages'
-import type { CultivationPaperDoll } from './v3-cultivation'
+import type { CultivationPaperDoll, CultivationPortraitVariant } from './v3-cultivation'
 
 export const CHAT_GAME_BATCH_SIZE = 50
 export const chatGameUserId = /^[1-9][0-9]{0,18}$/
@@ -24,6 +24,7 @@ export interface ChatCultivationStatus {
   stageName: string
   activity: 'idle' | 'meditate' | 'hunt' | 'boss'
   look: CultivationPaperDoll
+  portraitVariant?: CultivationPortraitVariant
   region?: number
   mapName?: string
   dyeColor?: string
@@ -71,14 +72,16 @@ function label(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : invalid()
 }
 
-function readCultivation(value: unknown, readLook: (value: unknown) => CultivationPaperDoll): ChatCultivationStatus {
+function readCultivation(value: unknown, api: typeof import('./v3-cultivation')): ChatCultivationStatus {
   const row = record(value)
   const { activity, ascended } = row
   if (typeof ascended !== 'boolean' || (activity !== 'idle' && activity !== 'meditate' && activity !== 'hunt' && activity !== 'boss')) invalid()
   const status: ChatCultivationStatus = {
     realm: realmIndex(row.realm), ascended, activity, realmName: label(row.realmName), stageName: label(row.stageName),
-    look: readLook(row.look),
+    look: api.readCultivationLook(row.look),
   }
+  const variant = api.publicPortraitVariant(row.portraitVariant)
+  if (variant) status.portraitVariant = variant
   if (row.region !== undefined) status.region = realmIndex(row.region)
   if (row.mapName !== undefined) status.mapName = label(row.mapName)
   if (row.dyeColor !== undefined) {
@@ -103,7 +106,7 @@ export async function readChatGameStatuses(userIds: string[]) {
   const list = response?.code === 0 ? record(response.data).list : invalid()
   if (!Array.isArray(list) || list.length > requested.size) invalid()
   const statuses = new Map<string, ChatGameStatus | undefined>()
-  let readLook: typeof import('./v3-cultivation').readCultivationLook | undefined
+  let cultivationApi: typeof import('./v3-cultivation') | undefined
   for (const value of list) {
     const row = record(value)
     if (typeof row.userId !== 'string' || !requested.has(row.userId) || statuses.has(row.userId)) invalid()
@@ -121,10 +124,10 @@ export async function readChatGameStatuses(userIds: string[]) {
       }
     }
     if (row.cultivation !== undefined) {
-      readLook ??= (await import('./v3-cultivation')).readCultivationLook
+      cultivationApi ??= await import('./v3-cultivation')
       // A newer appearance or activity must not hide the other authors in this batch.
       try {
-        status.cultivation = readCultivation(row.cultivation, readLook)
+        status.cultivation = readCultivation(row.cultivation, cultivationApi)
       } catch (error) {
         if (!(error instanceof ApiError && error.code === 'invalid_response')) throw error
       }

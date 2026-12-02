@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, readonly, ref, shallowReactive, watch } from 'vue'
+import { computed, inject, provide, type InjectionKey, onMounted, onUnmounted, readonly, ref, shallowReactive, watch } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { readCultivationPortraitVariant, saveCultivationPortraitVariant, type CultivationPortraitVariant } from '@/api/v3-cultivation'
@@ -121,4 +121,16 @@ export function useCultivationPortraitVariant(accountId: () => string | undefine
   return { variant: computed(() => preview.value ? previewChoice.value
     : temporary.value && owner.value ? unsupportedServerChoices.get(sessionKey()) ?? 'male' : variant.value),
     selectVariant, sync: readonly(sync), error: readonly(error), temporary: readonly(temporary), refresh }
+}
+
+const portraitPreferenceKey: InjectionKey<ReturnType<typeof useCultivationPortraitVariant>> = Symbol('cultivation-portrait-preference')
+
+export function provideCultivationPortraitVariant(accountId: () => string | undefined) {
+  const preference = useCultivationPortraitVariant(accountId)
+  provide(portraitPreferenceKey, preference)
+  return preference
+}
+
+export function useWardrobePortraitVariant(accountId: () => string | undefined) {
+  return inject(portraitPreferenceKey, null) ?? useCultivationPortraitVariant(accountId)
 }

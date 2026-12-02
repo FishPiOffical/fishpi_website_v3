@@ -26,7 +26,7 @@ const catalog = { gear: { items: [sword, robe, tide, fisher], herb: 12, beast: 8
     { id: 1, name: '筑基', herbName: '卧云芝', beastName: '云纹灵骨', stoneRate: 200 }], world: { regions: [] } }
 const player = { realm: 1, stones: 800, inventory: [], world: { companion: null }, materials: [{ realm: 0, herb: 10, beast: 7, legacyMain: 2 }],
   gear: { owned: [{ id: robe.id, realm: 0 }], equipped: { weapon: '', robe: robe.id, relic: '', outfit: '', dye: '' },
-    points: 900, active: '', paperDoll: null } }
+    points: 900, active: '', paperDoll: null, face: { shape: 'heart', skin: 'rose', hair: 'braid', eyes: 'peach', irisColor: '#57a9ac' } } }
 const writes = [], sparReads = []
 let receipt, sparReply, nextReadError, keyNumber = 0
 globalThis.equipmentFixture = {
@@ -59,7 +59,14 @@ const { useCultivationStore } = await import(await moduleFrom('src/stores/cultiv
   '@/api/http': api, '@/api/v3-profile': api, '@/api/v3-cultivation': api, './auth': api,
 }))
 const { ApiError } = await import(api)
-const panel = (await import(await equipmentPanelModule(api))).default
+const mirrorAvatar = moduleUrl(`
+  import { h } from '${import.meta.resolve('vue')}'
+  export default { props: ['look', 'variant'], setup: p => () => h('span', {
+    'data-mirror-style': p.variant, 'data-hair': p.look.face.hair, 'data-iris': p.look.face.irisColor,
+    'data-hat': String(p.look.hat), 'data-basket': String(p.look.basket),
+  }) }
+`)
+const panel = (await import(await equipmentPanelModule(api, mirrorAvatar))).default
 const pinia = createPinia(), game = useCultivationStore(pinia)
 await game.load()
 const destination = shallowRef({ area: 'forge' })
@@ -67,7 +74,7 @@ const equipmentPanel = shallowRef(null)
 const pieceGatherings = []
 const visit = (area, initialItem, initialMark) => { destination.value = { area, initialItem, initialMark } }
 const app = createApp({ render: () => game.catalog && game.state ? h(panel, { ...destination.value, ref: equipmentPanel, key: destination.value.area,
-  catalog: game.catalog, player: game.state, locked: game.busy || !!game.pending || game.loading,
+  catalog: game.catalog, player: game.state, variant: 'female', locked: game.busy || !!game.pending || game.loading,
   forgedItem: game.forgedItem, onCommand: game.submit, onNavigate: visit, onGatherPiece: target => pieceGatherings.push(target) }) : null })
 app.use(pinia)
 app.component('RouterLink', { render: () => null })
@@ -175,6 +182,7 @@ async function permanentPaths() {
   player.realm = 0
   await game.load({ refreshCatalog: true })
   visit('gear'); await nextTick()
+  assert.ok(document.querySelector('.gear-mirror [data-mirror-style=female][data-hair=braid][data-iris="#57a9ac"][data-hat=false]'), '本人装备镜从固定衣装与本人存档还原脸型和款式')
   const initialWrites = writes.length
   await click(button('定主修'))
   assert.equal(destination.value.area, 'path')
@@ -654,6 +662,7 @@ try {
   assert.equal(tile(sword.name), null, '普通打造图纸不占坊市货架')
   assert.equal(document.querySelector('.equipped-slots'), null)
   await click(tile(fisher.name)); assert.equal(preview(), fisher.id)
+  assert.ok(document.querySelector('.gear-mirror [data-mirror-style=female][data-hair=braid][data-iris="#57a9ac"][data-hat=true][data-basket=true]'), '试穿整套钓客服只更换衣装，保留本人款式及捏脸')
   await click(tile(tide.name)); await click(button('去试剑台试打'))
   assert.equal(document.querySelector('[aria-label="试剑配置"] select[name=item]').value, tide.id)
   assert.equal(destination.value.area, 'spar')

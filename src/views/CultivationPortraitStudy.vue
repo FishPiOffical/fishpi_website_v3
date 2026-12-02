@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import '@/components/cultivation/cultivation.css'
 import LayeredCultivationPortrait from '@/components/cultivation/LayeredCultivationPortrait.vue'
 import { defaultCultivationFace, faceNames, wardrobeOutfits, type WardrobeOutfit } from '@/components/cultivation/paperDoll'
 import { useCultivationPortraitVariant } from '@/composables/useCultivationPortraitVariant'
 import type { CultivationFace } from '@/api/v3-cultivation'
 import { cultivationImageCss } from '@/utils/cultivationImages'
 
-const emit = defineEmits<{ compare: [] }>()
 const outfits = ['bamboo-traveler', 'fisher', 'robe', 'training'] as const
-const views = { full: '全身立绘', face: '面容特写', map: '地图小像' } as const
+const views = { full: '全身立绘', face: '面容特写', meditate: '盘腿打坐', map: '地图小像' } as const
 const selected = ref<WardrobeOutfit>('bamboo-traveler')
 const face = ref<CultivationFace>({ ...defaultCultivationFace, hairColor: '#334450', irisColor: '#ac753c' })
 // Trying on an unowned item here must never change a player's saved wardrobe.
@@ -28,21 +28,18 @@ const backdrops = {
   '--pavilion': cultivationImageCss('wardrobe-pavilion.webp'),
   '--valley': cultivationImageCss('map-0.webp'),
 }
-const compare = ref<HTMLButtonElement>()
-defineExpose({ focusCompare: () => compare.value?.focus() })
 </script>
 
 <template>
   <article class="cultivation fp-page portrait-study">
     <header class="portrait-header">
       <div><p class="place">洞府衣橱 · 本地样板</p><h1>人物立绘</h1></div>
-      <button ref="compare" type="button" class="compare" @click="emit('compare')">看看上一版 <span aria-hidden="true">↗</span></button>
     </header>
 
     <div class="gallery" :style="backdrops">
       <figure class="portrait-stage" :data-view="framing">
         <LayeredCultivationPortrait v-if="framing !== 'map'" class="full-art"
-          :framing="framing" :outfit="selected" :variant="variant" :face="face" :dye="dye" />
+          :framing="framing === 'face' ? 'face' : 'full'" :pose="framing === 'meditate' ? 'meditate' : 'standing'" :outfit="selected" :variant="variant" :face="face" :dye="dye" />
         <template v-else>
           <span class="map-name">青竹谷 <small>点选落点移动</small></span>
           <button v-for="(stop, index) in stops" :key="index" type="button" class="map-stop"
@@ -105,8 +102,6 @@ defineExpose({ focusCompare: () => compare.value?.focus() })
 .portrait-header { justify-content: space-between; gap: .8rem; margin: 0 0 1.15rem; }
 .portrait-header .place { margin: 0 0 .23rem; font-size: .8rem; letter-spacing: .14em; color: var(--cult-jade); }
 .portrait-header h1 { margin: 0; font: 600 clamp(1.8rem, 3.5vw, 2.7rem)/1.16 var(--cult-display); }
-.portrait-header .compare { padding: .45rem 0 .45rem .5rem; border: 0; background: transparent; color: var(--cult-jade); }
-.compare span { margin-left: .18rem; }
 .gallery { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem); gap: clamp(1rem, 2.5vw, 2rem); }
 .portrait-stage { position: relative; isolation: isolate; margin: 0; min-width: 0; height: clamp(24rem, 66vh, 40rem); overflow: hidden;
   border: 1px solid var(--cult-line); border-radius: .35rem;

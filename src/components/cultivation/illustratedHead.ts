@@ -1,5 +1,5 @@
 import type { CultivationFace } from '@/api/v3-cultivation'
-import type { AvatarDirection } from './qAvatar'
+import type { AvatarDirection } from './paperDoll'
 import { hairPaint, irisPaint, type HairPaint } from './faceColors'
 
 type Brush = CanvasRenderingContext2D

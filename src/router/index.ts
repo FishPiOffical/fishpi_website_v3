@@ -403,7 +403,7 @@ const routes = [
   { path: '/cultivation', name: 'cultivation', component: () => import('@/views/CultivationView.vue'), meta: { auth: true, robots: 'noindex' } },
   ...(import.meta.env.DEV ? [{
     path: '/cultivation/preview/chibi', name: 'cultivation-chibi-preview',
-    component: () => import('@/views/CultivationChibiPreview.vue'), meta: { robots: 'noindex' },
+    component: () => import('@/views/CultivationPortraitStudy.vue'), meta: { robots: 'noindex' },
   }] : []),
   { path: '/partners', name: 'partners', component: () => import('@/views/PartnersView.vue'), meta: { auth: true, robots: 'noindex' } },
   { path: '/parking', name: 'parking', component: () => import('@/views/ParkingView.vue'), meta: { auth: true, robots: 'noindex' } },

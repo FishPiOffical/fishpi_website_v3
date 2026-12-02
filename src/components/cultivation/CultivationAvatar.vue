@@ -1,82 +1,65 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchPostEffect } from 'vue'
-import type { CultivationPaperDoll } from '@/api/v3-cultivation'
-import { defaultCultivationFace, faceDescription, paperDollDescription } from './paperDoll'
+import { computed } from 'vue'
+import type { CultivationPaperDoll, CultivationPortraitVariant } from '@/api/v3-cultivation'
+import { defaultCultivationFace, faceDescription, paperDollDescription, wornOutfit, type AvatarDirection, type AvatarPose, type AvatarSize } from './paperDoll'
 import CultivationRelic from './CultivationRelic.vue'
-import { paintAvatar, walkFrames, type AvatarDirection, type AvatarPixelGrid, type AvatarPose, type AvatarSize, type SwatchFocus } from './qAvatar'
+import LayeredCultivationPortrait from './LayeredCultivationPortrait.vue'
 
 const props = withDefaults(defineProps<{
   look: CultivationPaperDoll
+  variant?: CultivationPortraitVariant
   direction?: AvatarDirection
   pose?: AvatarPose
   walking?: boolean
+  showDirection?: boolean
   relic?: string
   dye?: string
   size?: AvatarSize
-  swatchFocus?: SwatchFocus
-  pixelGrid?: AvatarPixelGrid
-}>(), { direction: 'se', size: 'small', pose: 'standing' })
+}>(), { variant: 'male', direction: 'se', size: 'small', pose: 'standing' })
 
-const canvas = ref<HTMLCanvasElement | null>(null)
-const mounted = ref(false)
-const revision = ref(0)
-const state = ref<'loading' | 'ready' | 'error'>('loading')
 const face = computed(() => props.look.face ?? defaultCultivationFace)
-const portrait = computed(() => props.size === 'portrait' || props.size === 'swatch')
-const meditating = computed(() => props.pose === 'meditate' && !portrait.value)
-const facing = computed(() => meditating.value ? 's' : props.direction)
-const label = computed(() => props.size === 'swatch' ? faceDescription(face.value)
-  : (meditating.value ? '盘腿打坐，' : '') + paperDollDescription(props.look) + '，' + faceDescription(face.value))
-const walk = computed(() => !!props.walking && !portrait.value && !meditating.value)
-
-onMounted(() => { mounted.value = true })
-watchPostEffect(() => {
-  if (!mounted.value || !canvas.value) return
-  void revision.value
-  try {
-    paintAvatar(canvas.value, props.look, props.dye, facing.value, props.size, walk.value, window.devicePixelRatio || 1, props.pose, props.swatchFocus, props.pixelGrid)
-    state.value = 'ready'
-  } catch {
-    state.value = 'error'
-  }
-})
+const outfit = computed(() => wornOutfit(props.look))
+const closeup = computed(() => props.size === 'portrait' || props.size === 'swatch')
+const walking = computed(() => !!props.walking && props.pose === 'standing' && !closeup.value)
+const label = computed(() => [props.variant === 'female' ? '女款' : '男款', paperDollDescription(props.look),
+  props.pose === 'meditate' ? '盘腿打坐' : '', faceDescription(face.value)].filter(Boolean).join('，'))
+const bearing: Record<AvatarDirection, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 }
 </script>
+
 <template>
-  <span class="cult-avatar" :class="'avatar-' + size" :data-state="state" :data-direction="facing" :data-pose="pose" :data-swatch-focus="swatchFocus"
-    :data-walking="String(walk)" :data-pixel-grid="pixelGrid" :style="{ '--steps': walkFrames / 2, '--columns': walkFrames / 2 + 1 }">
-    <span class="avatar-crop" role="img" :aria-label="label">
-      <canvas :key="pixelGrid ? 'sprite' : 'illustration'" ref="canvas" aria-hidden="true"></canvas>
+  <span class="cult-avatar" :class="'avatar-' + size" :data-pose="pose" :data-direction="direction"
+    :data-walking="String(walking)" role="img" :aria-label="label">
+    <span class="figure-motion">
+      <span class="figure-facing">
+        <LayeredCultivationPortrait :variant="variant" :outfit="outfit" :face="face" :dye="dye" :pose="pose"
+          :framing="closeup ? 'face' : 'full'" :compact="size === 'map' || size === 'small' || size === 'swatch'" aria-hidden="true" />
+      </span>
     </span>
-    <CultivationRelic v-if="state === 'ready' && !portrait" :relic="relic" />
-    <span v-if="state !== 'ready' && size !== 'map' && size !== 'swatch'" class="avatar-status">
-      <template v-if="state === 'loading'">正在绘制…</template>
-      <button v-else type="button" @click="revision++">重载形象</button>
-    </span>
+    <span v-if="showDirection && pose === 'standing'" class="figure-bearing"
+      :style="{ rotate: bearing[direction] + 'deg' }" aria-hidden="true"></span>
+    <CultivationRelic v-if="!closeup" :relic="relic" />
   </span>
 </template>
+
 <style scoped>
-.cult-avatar { display: inline-block; position: relative; flex: none; width: 64px; height: 64px; vertical-align: middle; }
-.avatar-map { width: 100%; height: 100%; filter: drop-shadow(0 1px 1px #eee9d8); }
-.cult-avatar:is([data-direction=e], [data-direction=se], [data-direction=ne]) { --relic-x: 11%; }
-.cult-avatar[data-pose=meditate] { --relic-y: 57%; --relic-x: 67%; }
+.cult-avatar { position: relative; display: inline-block; vertical-align: middle; flex: none; width: 64px; height: 64px; }
 .avatar-large { width: 256px; height: 256px; max-width: 100%; }
+.avatar-map { width: 100%; height: 100%; }
 .avatar-portrait { width: 192px; height: 192px; }
 .avatar-swatch { width: 52px; height: 52px; }
-.avatar-swatch[data-swatch-focus=eyes] { aspect-ratio: 2; height: auto; margin-block: auto; border-radius: .35rem; overflow: hidden; }
-.avatar-crop { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; }
-.cult-avatar canvas { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; max-width: none; }
-.cult-avatar[data-pixel-grid] canvas { image-rendering: pixelated; }
-.cult-avatar[data-walking=true] canvas { width: calc(100% * var(--columns)); height: 200%; }
-.cult-avatar:not([data-state=ready]) canvas { visibility: hidden; }
-.avatar-status { position: absolute; inset: 0; display: grid; place-content: center; color: inherit; font-size: .8rem; }
+.figure-motion, .figure-facing { position: absolute; display: block; inset: 0; transform-origin: 50% 97%; }
+.cult-avatar:is([data-direction=w], [data-direction=nw], [data-direction=sw])[data-pose=standing] .figure-facing { transform: scaleX(-1); }
+.cult-avatar[data-pose=meditate] { --relic-y: 58%; --relic-x: 75%; }
+.figure-bearing { position: absolute; right: 4%; bottom: 6%; width: clamp(8px, 17%, 16px); aspect-ratio: 1; border: 1px solid #d9c494;
+  border-radius: 50%; background: #254739; box-shadow: 0 1px 2px #16271d70; }
+.figure-bearing::after { content: ''; position: absolute; inset: 15% 23% 20%; background: #ffebaf; clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%); }
 @media (prefers-reduced-motion: no-preference) {
-  .cult-avatar[data-state=ready][data-walking=true] canvas {
-    animation: cult-stride .4s steps(var(--steps), end) infinite, cult-stride-row .8s step-end infinite;
-  }
+  .cult-avatar[data-walking=true] .figure-motion { animation: portrait-step .48s ease-in-out infinite; }
 }
-@keyframes cult-stride { from { transform: translateX(calc(-100% / var(--columns))); } to { transform: translateX(-100%); } }
-@keyframes cult-stride-row { 0% { translate: 0 0; } 50% { translate: 0 -50%; } }
-@media (max-width: 520px) {
-  .avatar-large { width: 208px; height: 208px; }
+@keyframes portrait-step {
+  0%, 50%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-2%) rotate(-1deg); }
+  75% { transform: translateY(-2%) rotate(1deg); }
 }
+@media (max-width: 520px) { .avatar-large { width: 208px; height: 208px; } }
 </style>

@@ -136,8 +136,6 @@ const images: Readonly<Record<string, string>> = {
   "monster-8-normal.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275152.webp",
   "outfit-bamboo-traveler-mask.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275153.webp",
   "outfit-bamboo-traveler.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275154.webp",
-  "outfit-fisher-mask.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275155.webp",
-  "outfit-fisher.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275156.webp",
   "outfit-robe-mask.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275157.webp",
   "outfit-robe.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275158.webp",
   "page-0-cart.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275159.webp",

@@ -1,5 +1,5 @@
 import type { CultivationPaperDoll } from '@/api/v3-cultivation'
-import type { AvatarDirection } from './qAvatar'
+import type { AvatarDirection } from './paperDoll'
 import { illustratedSkinTones } from './illustratedHead'
 
 type Brush = string | CanvasGradient

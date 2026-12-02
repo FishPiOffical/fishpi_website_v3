@@ -18,8 +18,8 @@ const stone = await load('FormationStone', { './formationArt': formationLevel, '
 const paperDoll = await moduleFrom(features + 'paperDoll.ts')
 const avatar = await load('CultivationAvatar', {
   './paperDoll': paperDoll,
-  './qAvatar': moduleUrl(`export const walkFrames = 12
-    export function paintAvatar(canvas, look, dye) { canvas.dataset.appearance = JSON.stringify({ look, dye }) }`),
+  './LayeredCultivationPortrait.vue': moduleUrl(`import {h} from '${import.meta.resolve('vue')}'
+    export default {props:['variant','outfit','face','pose','dye'], setup: p=>()=>h('span',{'data-portrait':JSON.stringify(p)})}`),
 })
 const meditationDais = await load('MeditationDais', {
   './CultivationAvatar.vue': avatar, './paperDoll': paperDoll, './itemArt': art,
@@ -110,6 +110,7 @@ const sparApi = await moduleFrom('src/api/v3-cultivation.ts', {
 const stores = moduleUrl(`export const useCultivationStore=()=>globalThis.pathTest;
   export const useAuthStore=()=>({isLoggedIn:true,initialized:true});export const usePageSeo=()=>{};`)
 const View = (await import(await moduleFrom('src/views/CultivationView.vue', {
+  '@/composables/useCultivationPortraitVariant': moduleUrl(`import {ref} from '${import.meta.resolve('vue')}'; export const provideCultivationPortraitVariant=()=>({variant:ref('female')})`),
   '@/components/cultivation/paperDoll': paperDoll,
   '@/components/cultivation/MeditationDais.vue': meditationDais,
   '@/composables/useDialog': new URL('../src/composables/useDialog.ts', import.meta.url).href,
@@ -1186,8 +1187,9 @@ try {
   await nextTick()
   for (const figure of seated()) {
     assert.equal(figure.dataset.walking, 'false')
-    assert.deepEqual(JSON.parse(figure.querySelector('canvas').dataset.appearance),
-      { look: game.state.gear.paperDoll, dye: '#aa5156' }, '使用玩家保存的佩剑、发色和衣色')
+    const painted = JSON.parse(figure.querySelector('[data-portrait]').dataset.portrait)
+    assert.deepEqual(painted, { variant: 'female', outfit: 'fisher', face: game.state.gear.paperDoll.face, pose: 'meditate', dye: '#aa5156' },
+      '洞府与聚灵阵共用本人款式、捏脸、衣色与盘坐姿势')
   }
   assert.match(document.querySelector('.formation-entry').textContent, /一重聚灵阵今日余 1 小时 20 分钟/)
   assert.match(dialog().textContent, /修到筑基解锁/)
