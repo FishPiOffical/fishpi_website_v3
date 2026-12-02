@@ -31,7 +31,7 @@ export function ensureRiskCaptcha(context: CaptchaContext = { flowId: captchaDia
   }
   if (!opener) {
     captchaDiagnostic('opener.missing', context)
-    return Promise.reject(new Error('访问过于频繁，请完成人机验证后再试'))
+    return Promise.reject(new Error('请完成人机验证后重试'))
   }
   const open = opener
   captchaDiagnostic('opener.open', context)

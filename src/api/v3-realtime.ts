@@ -1,4 +1,4 @@
-import { ApiError, getAccessToken, request } from './http'
+import { ApiError, getAccessToken, request, retryAfterAt } from './http'
 import * as chatMessages from './v3-chat-messages'
 import type { ChatMessage } from './v3-chat-messages'
 
@@ -85,12 +85,6 @@ export function subscribeBreezemoonChanges(changed: () => void, state: (value: C
   return subscribeChanges('breezemoons', '/api/v3/breezemoons/realtime-ticket', changed, undefined, undefined, state)
 }
 
-function rateLimitRetryAt(value: string | undefined, now: number) {
-  const header = value?.trim() ?? ''
-  const retryAt = /^\d+$/.test(header) ? now + Number(header) * 1_000 : Date.parse(header)
-  return Number.isFinite(retryAt) ? Math.max(now + 1_000, retryAt) : now + 60_000
-}
-
 function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'breezemoons',path:string,changed:()=>void,articleId?:string,chatEvent?:(value:ChatRealtimeEvent)=>void,connectionState?:(value:ChatRealtimeState)=>void,unavailable?:()=>void,initialRead?:()=>void):()=>void {
   if (import.meta.env.SSR) return () => {}
   const unreadChannel = channel === 'notifications' || channel === 'messages'
@@ -132,7 +126,7 @@ function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'b
   window.addEventListener?.('pageshow', resume)
   window.addEventListener?.('online', online)
   window.addEventListener?.('fp:captcha-passed', captchaPassed)
-  if (channel === 'chat' || channel === 'breezemoons') window.addEventListener?.('fp:home-reads-resumed', homeReadsResumed)
+  window.addEventListener?.('fp:home-reads-resumed', homeReadsResumed)
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', resume)
   const current = () => !stopped && getAccessToken() === token
   function timers() {
@@ -287,25 +281,19 @@ function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'b
     } catch (error) {
       if (!current() || turn !== sequence) return
       const needsCaptcha = error instanceof ApiError && (error.code === 'captcha' || error.code === 'captcha_required')
-      if ((channel === 'chat' || channel === 'breezemoons') && error instanceof ApiError && !needsCaptcha) {
-        if (error.code === 'home_reads_paused') {
-          homeReadsPaused = true
-          retire()
-          if (error.retryAfter !== undefined) retryTicketAt(rateLimitRetryAt(error.retryAfter, Date.now()))
-          return
-        }
-        if (error.status === 429) {
-          retire()
-          retryTicketAt(rateLimitRetryAt(error.retryAfter, Date.now()))
-          return
-        }
+      if (error instanceof ApiError && !needsCaptcha && (error.status === 429 || error.code === 'home_reads_paused')) {
+        homeReadsPaused = error.code === 'home_reads_paused'
+        retire()
+        // Offline/session pauses have no retry deadline. Wait for the homepage's explicit resume.
+        if (!homeReadsPaused || error.retryAfter !== undefined) retryTicketAt(retryAfterAt(error.retryAfter, Date.now()))
+        return
       }
       if ((channel === 'article' || channel === 'breezemoons') && error instanceof ApiError && !needsCaptcha && [403,404].includes(error.status)) {
         retire()
         unavailable?.()
         return
       }
-      if (error instanceof ApiError && ([401, 403, 429].includes(error.status) || needsCaptcha || error.code === 'home_reads_paused')) {
+      if (error instanceof ApiError && ([401, 403].includes(error.status) || needsCaptcha)) {
         captchaBlocked = needsCaptcha
         retire()
         connectionState?.('blocked')
@@ -322,7 +310,7 @@ function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'b
     window.removeEventListener?.('pageshow', resume)
     window.removeEventListener?.('online', online)
     window.removeEventListener?.('fp:captcha-passed', captchaPassed)
-    if (channel === 'chat' || channel === 'breezemoons') window.removeEventListener?.('fp:home-reads-resumed', homeReadsResumed)
+    window.removeEventListener?.('fp:home-reads-resumed', homeReadsResumed)
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', resume)
     if (retry) clearTimeout(retry)
     retry = null; retire()

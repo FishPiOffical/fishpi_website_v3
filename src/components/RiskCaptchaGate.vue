@@ -51,7 +51,7 @@ async function openGate(nextContext: CaptchaContext): Promise<void> {
     rejectWait = reject
   })
   void pending.catch(() => {})
-  tip.value = '访问过于频繁，请完成人机验证后继续'
+  tip.value = '请完成人机验证后继续'
   open.value = true
   await nextTick()
   if (turn !== generation) { diagnose('gate.ignored', { phase: 'open', reason: 'stale-generation' }); return pending }

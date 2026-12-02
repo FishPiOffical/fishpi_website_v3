@@ -19,6 +19,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Retry-After is either whole seconds or an HTTP date. Leave time for a new attempt even if it has just expired. */
+export function retryAfterAt(value: string | undefined, now: number): number {
+  const header = value?.trim() ?? ''
+  let deadline = NaN
+  if (/^\d+$/.test(header)) deadline = now + Number(header) * 1000
+  else if (/^[a-z]{3,9}, .+ GMT$/i.test(header)) deadline = Date.parse(header)
+  else if (/^[a-z]{3} [a-z]{3} +\d{1,2} [\d:]{8} \d{4}$/i.test(header)) deadline = Date.parse(header + ' GMT')
+  return Number.isSafeInteger(deadline) && deadline <= 8.64e15
+    ? Math.max(now + 1000, deadline) : now + 60_000
+}
+
 type SsrReadGate = <T>(load: () => Promise<T>) => Promise<T>
 let ssrReadGate: SsrReadGate | undefined
 export function setSsrReadGate(gate: SsrReadGate) {
@@ -32,6 +43,8 @@ let refreshRejected = false
 let refreshFlight: { version: number; promise: Promise<boolean> } | null = null
 let credentialQueue: Promise<unknown> = Promise.resolve()
 const tokenListeners = new Set<(token: string | null) => void>()
+// These Rhythm GET endpoints each report their own quota using the same business error code.
+const limitedReadResources = new Map<string, number>()
 
 function publishToken(token: string | null) {
   if (import.meta.env.SSR) return
@@ -46,6 +59,7 @@ export function setAccessToken(token: string | null) {
   if (import.meta.env.SSR) return
   authVersion++
   refreshRejected = false
+  limitedReadResources.clear()
   publishToken(token)
 }
 
@@ -120,10 +134,14 @@ export function resumeHomeReads() {
   return true
 }
 
+function isRealtimeTicket(path: string, method: string) {
+  return method === 'POST' && /\/(?:realtime-ticket|realtime\/tickets)$/.test(path)
+}
+
 function queueHomeRead<T>(path: string, init: RequestInitExtra, run: () => Promise<T>, priority: boolean): Promise<T> {
   const generation = homeReadGeneration, version = authVersion
   const sessionRead = priority || path === '/api/v3/me/membership'
-  const retryableTicket = path === '/api/v3/chat/realtime-ticket' || path === '/api/v3/breezemoons/realtime-ticket'
+  const retryableTicket = isRealtimeTicket(path, (init.method || 'GET').toUpperCase())
   const pauseError = (pause: NonNullable<typeof homeReadPause>) => {
     const error = new ApiError(pause.message, 0, 'home_reads_paused')
     if (retryableTicket && pause.rateLimited) error.retryAfter = String(Math.ceil((pause.until - Date.now()) / 1_000))
@@ -157,18 +175,14 @@ function queueHomeRead<T>(path: string, init: RequestInitExtra, run: () => Promi
     try {
       return await request
     } catch (error) {
-      const petAccountLimit = /^\/api\/v3\/me\/pet(?:\/|\?|$)/.test(path) && error instanceof ApiError &&
-        (error.code === 'pet_rate_limited' || error.code === 'pet_transport_limited')
-      if (!priority && generation === homeReadGeneration && version === authVersion && !petAccountLimit &&
-        error instanceof ApiError && !isCaptchaRequired(error) && (error.status === 401 || error.status === 429 || error.code === 'offline')) {
+      if (!priority && generation === homeReadGeneration && version === authVersion && error instanceof ApiError &&
+        (error.code === 'offline' || error.status === 429 && !isResourceLimit(path, init, error.code))) {
         const now = Date.now()
-        const header = error.retryAfter
-        const retryAt = header && /^\d+$/.test(header) ? now + Number(header) * 1000 : Date.parse(header ?? '')
         homeReadPause = {
-          until: Math.max(now + (error.status === 429 ? 60_000 : 15_000), Number.isFinite(retryAt) ? retryAt : 0),
+          until: error.status === 429 ? retryAfterAt(error.retryAfter, now) : now + 15_000,
           rateLimited: error.status === 429,
           message: error.status === 429 ? '请求过于频繁，首页已暂停读取。'
-            : error.code === 'offline' ? '连接暂不可用，首页已暂停读取。' : '访问暂时受限，首页已暂停读取。',
+            : '连接暂不可用，首页已暂停读取。',
         }
         try { window.sessionStorage.setItem(HOME_READ_PAUSE_KEY, String(homeReadPause.until) + (homeReadPause.rateLimited ? ':429' : '')) } catch { /* Storage may be disabled. */ }
         const paused = pauseError(homeReadPause)
@@ -221,7 +235,9 @@ function queueCredentialRequest<T>(run: () => Promise<T>, signal?: AbortSignal |
   return next
 }
 
-export async function refreshAccessToken(): Promise<boolean> {
+// The startup probe only needs a boolean. A request refreshing its own expired token
+// also needs to distinguish a terminal 401 from a temporary failure of /refresh.
+async function refreshCredentials(): Promise<boolean> {
   if (import.meta.env.SSR) return false
   const version = authVersion
   if (refreshFlight?.version === version) return refreshFlight.promise
@@ -235,16 +251,22 @@ export async function refreshAccessToken(): Promise<boolean> {
     return true
   }).catch((error: unknown) => {
     // A temporary transport or captcha failure must not erase a usable identity.
-    if (version === authVersion && error instanceof ApiError && error.status === 401) {
+    if (version !== authVersion) return false
+    if (error instanceof ApiError && error.status === 401 && !isCaptchaRequired(error)) {
       refreshRejected = true
       publishToken(null)
+      return false
     }
-    return false
+    throw error
   }).finally(() => {
     if (refreshFlight?.promise === promise) refreshFlight = null
   })
   refreshFlight = { version, promise }
   return promise
+}
+
+export async function refreshAccessToken(): Promise<boolean> {
+  try { return await refreshCredentials() } catch { return false }
 }
 
 export function isCaptchaRequired(e: unknown) {
@@ -426,7 +448,27 @@ function diagnosticResponse(res: Response, trace: DiagnosticRequest, authorizati
   })
 }
 
+function limitedReadResource(path: string, init: RequestInit) {
+  if ((init.method ?? 'GET').toUpperCase() !== 'GET') return undefined
+  return /^\/api\/v3\/(?:suggestions\/(?:users|tags)|chat\/mutes)(?=\?|$)/.exec(path)?.[0]
+}
+
+function isResourceLimit(path: string, init: RequestInit, code?: string) {
+  if (code === 'too_many_requests') return Boolean(limitedReadResource(path, init))
+  return /^\/api\/v3\/me\/pet(?:\/|\?|$)/.test(path) && (code === 'pet_rate_limited' || code === 'pet_transport_limited')
+}
+
 async function requestOnceTransport<T = unknown>(path: string, init: RequestInitExtra, identity: RequestIdentity, trace: DiagnosticRequest): Promise<T> {
+  const readResource = !import.meta.env.SSR && limitedReadResource(path, init)
+  if (readResource && limitedReadResources.has(readResource)) {
+    const remaining = limitedReadResources.get(readResource)! - Date.now()
+    if (remaining > 0) {
+      const error = new ApiError('操作过于频繁，请稍后重试', 429, 'too_many_requests')
+      error.retryAfter = String(Math.ceil(remaining / 1000))
+      throw error
+    }
+    limitedReadResources.delete(readResource)
+  }
   const headers = new Headers(init.headers)
   if (import.meta.env.SSR && !headers.has('User-Agent')) headers.set('User-Agent', FISHPI_UA)
   if (init.body && !headers.has('Content-Type') && !(init.body instanceof FormData)) {
@@ -458,18 +500,23 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
     const petRequest = /^\/api\/v3\/me\/pet(?:\/|\?|$)/.test(path)
     const parkingPurchase = path === '/api/v3/me/parking/buy' && init.method?.toUpperCase() === 'POST'
     let code: string | undefined
-    if ((petRequest || parkingPurchase) && isJsonContentType(res.headers.get('content-type'))) {
+    if ((petRequest || parkingPurchase || readResource) && isJsonContentType(res.headers.get('content-type'))) {
       const text = await readNetworkBody(() => res.text(), init.signal, identity)
       try {
         const candidate = JSON.parse(text)?.code
         if (petRequest && (candidate === 'pet_rate_limited' || candidate === 'pet_transport_limited')) code = candidate
         if (parkingPurchase && candidate === 'parking_rate_limited') code = candidate
+        if (readResource && candidate === 'too_many_requests') code = candidate
       } catch { /* 无法确认来源时仍按普通限流保护。 */ }
     } else {
       void res.body?.cancel().catch(() => {})
     }
     const error = new ApiError('操作过于频繁，请稍后重试', 429, code)
     error.retryAfter = res.headers.get('Retry-After') ?? undefined
+    if (readResource && code === 'too_many_requests' && identity.version === authVersion) {
+      const until = retryAfterAt(error.retryAfter, Date.now())
+      limitedReadResources.set(readResource, Math.max(until, limitedReadResources.get(readResource) ?? 0))
+    }
     throw error
   }
 
@@ -481,7 +528,7 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
     const pathname = (redirect ? new URL(redirect, resolveUrl(path)) : new URL(res.url)).pathname
     if (/^\/test\/?$/.test(pathname)) {
       if (ssrRead) void res.body?.cancel().catch(() => {})
-      throw new ApiError('访问过于频繁，请完成人机验证后再试', 302, 'captcha')
+      throw new ApiError('请完成人机验证后重试', 302, 'captcha')
     }
   } catch (e) {
     if (e instanceof ApiError) throw e
@@ -559,8 +606,9 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
   if (timeout) init = { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout }
   const identity = requestIdentity()
   const version = identity.version
-  const sentToken = getAccessToken()
+  let sentToken: string | null = null
   const failureRevision = captchaFailureRevision
+  let queuedHomeGeneration: number | undefined
   const trace: DiagnosticRequest = { requestId: captchaDiagnosticId('request'), attempt: 0, flowId: captchaFlowId }
   captchaDiagnostic('http.queued', diagnosticRequestFields(path, init, trace))
   const explicitAuthorization = new Headers(init.headers).has('Authorization')
@@ -569,7 +617,8 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       captchaDiagnostic('request.invalidated', { ...trace, reason: 'captcha-failed' })
       throw captchaFailure
     }
-    if (version !== authVersion || init.signal?.aborted) {
+    if (version !== authVersion || init.signal?.aborted ||
+      (queuedHomeGeneration !== undefined && queuedHomeGeneration !== homeReadGeneration)) {
       captchaDiagnostic('request.invalidated', { ...trace, reason: version !== authVersion ? 'identity-changed' : 'aborted' })
       throw new ApiError('请求已取消', 0, 'aborted')
     }
@@ -577,12 +626,16 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       throw new ApiError('登录状态已变更', 401, 'stale_session')
     }
   }
+  const dispatch = () => {
+    sentToken = getAccessToken()
+    return requestOnce<T>(path, init, identity, trace)
+  }
   const transport = () => !import.meta.env.SSR && isCredentialPath(path)
     ? queueCredentialRequest(() => {
       // Waiting behind another Cookie operation can cross logout/account boundaries.
       valid()
-      return requestOnce<T>(path, init, identity, trace)
-    }, init.signal) : requestOnce<T>(path, init, identity, trace)
+      return dispatch()
+    }, init.signal) : dispatch()
   const run = async () => {
     if (!import.meta.env.SSR && !isRiskCaptchaPath(path) && captchaRecovery) {
       trace.flowId = captchaFlowId
@@ -611,15 +664,16 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       }
     }
   }
-  if (!import.meta.env.SSR && homeReadsActive && isV3Path(path)) {
-    const method = (init.method || 'GET').toUpperCase()
-    const refresh = path === '/api/v3/auth/refresh'
-    const ticket = /\/(?:realtime-ticket|realtime\/tickets)$/.test(path)
-    if (method === 'GET' || refresh || ticket) {
-      return queueHomeRead(path, init, run, refresh || (method === 'GET' && path === '/api/v3/me'))
-    }
-  }
   try {
+    if (!import.meta.env.SSR && homeReadsActive && isV3Path(path)) {
+      const method = (init.method || 'GET').toUpperCase()
+      const refresh = path === '/api/v3/auth/refresh'
+      if (method === 'GET' || refresh || isRealtimeTicket(path, method)) {
+        if (!refresh && path !== '/api/v3/me' && path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
+        // Leave the homepage queue before refreshing an expired token. Refresh itself needs the queue.
+        return await queueHomeRead(path, init, run, refresh || path === '/api/v3/me')
+      }
+    }
     if (timeout && ssrReadGate) {
       return await ssrReadGate(async () => {
         try { return await run() }
@@ -636,8 +690,12 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
     if (!import.meta.env.SSR && isV3Path(path) && !isCredentialPath(path) && init.credentials !== 'omit' && !explicitAuthorization &&
       (sentToken || getAccessToken()) && e instanceof ApiError && e.status === 401 && !init.__v3Retried && version === authVersion) {
       // A late 401 may belong to the token that another request has already rotated.
-      const refreshed = getAccessToken() !== sentToken && Boolean(getAccessToken()) || await refreshAccessToken()
-      if (refreshed && version === authVersion) return request<T>(path, { ...init, __v3Retried: true })
+      valid()
+      const refreshed = getAccessToken() !== sentToken && Boolean(getAccessToken()) || await refreshCredentials()
+      valid()
+      if (refreshed) {
+        return request<T>(path, { ...init, __v3Retried: true })
+      }
     }
     if (!import.meta.env.SSR && isV3Path(path) && !isCredentialPath(path) && init.credentials !== 'omit' && !explicitAuthorization &&
       init.__v3Retried && version === authVersion && sentToken === getAccessToken() &&
@@ -713,7 +771,7 @@ async function requestTextTransport(path: string, init: RequestInitExtra, trace:
   try {
     const pathname = new URL(res.url).pathname
     if (/^\/test\/?$/.test(pathname)) {
-      throw new ApiError('访问过于频繁，请完成人机验证后再试', 302, 'captcha')
+      throw new ApiError('请完成人机验证后重试', 302, 'captcha')
     }
   } catch (e) {
     if (e instanceof ApiError) throw e

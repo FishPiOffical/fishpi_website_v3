@@ -2,11 +2,16 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import ts from 'typescript'
 const url=s=>'data:text/javascript;base64,'+Buffer.from(ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText).toString('base64')
+const diagnostics = url(await fs.readFile('src/utils/captchaDiagnostics.ts','utf8'))
+const actualHttp = url((await fs.readFile('src/api/http.ts','utf8'))
+  .replace("from '@/utils/captchaDiagnostics'", `from '${diagnostics}'`)
+  .replace("from '@/utils/riskCaptcha'", `from '${url('export function ensureRiskCaptcha(){throw Error("Unexpected dialog")}')}'`))
+const { retryAfterAt } = await import(actualHttp)
 let now=100000, id=0, tickets=0, token='A'
 const originalNow=Date.now;Date.now=()=>now
 const timers=new Map()
-globalThis.__heartbeat={get token(){return token},request:async path=>({code:0,data:{ticket:`ticket_${++tickets}`,path:'/api/v3/realtime',channel:path.includes('articles/')?'article':path.includes('/chat/')?'chat':path.includes('/messages/')?'messages':'notifications',articleId:'2'}}),set(fn,delay,repeat=false){timers.set(++id,{fn,delay,repeat});return id},clear(id){timers.delete(id)}}
-const shim=url(`export class ApiError extends Error{};export const getAccessToken=()=>globalThis.__heartbeat.token;export const request=globalThis.__heartbeat.request`)
+globalThis.__heartbeat={retryAfterAt,get token(){return token},request:async path=>({code:0,data:{ticket:`ticket_${++tickets}`,path:'/api/v3/realtime',channel:path.includes('articles/')?'article':path.includes('/chat/')?'chat':path.includes('/messages/')?'messages':path.includes('/breezemoons/')?'breezemoons':'notifications',articleId:'2'}}),set(fn,delay,repeat=false){timers.set(++id,{fn,delay,repeat});return id},clear(id){timers.delete(id)}}
+const shim=url(`export const retryAfterAt=globalThis.__heartbeat.retryAfterAt; export class ApiError extends Error{};export const getAccessToken=()=>globalThis.__heartbeat.token;export const request=globalThis.__heartbeat.request`)
 const source=(await fs.readFile('src/api/v3-realtime.ts','utf8')).replaceAll('import.meta.env.SSR','false').replace("from './http'",`from '${shim}'`).replace("from './v3-chat-messages'",`from '${url('export const decodeChatMessage=()=>{}')}'`).replaceAll('setTimeout(', '__heartbeat.set(').replaceAll('setInterval(', '( (fn,ms)=>__heartbeat.set(fn,ms,true))(').replaceAll('clearTimeout(', '__heartbeat.clear(').replaceAll('clearInterval(', '__heartbeat.clear(')
 class Socket{static OPEN=1;static CONNECTING=0;static all=[];readyState=1;sent=[];constructor(url){this.url=url;Socket.all.push(this)}send(data){this.sent.push(JSON.parse(data))}close(){this.readyState=3}addEventListener(){}}
 globalThis.WebSocket=Socket
@@ -49,7 +54,7 @@ globalThis.__heartbeat.request=async path=>{
  if(captchaBlocked)throw Object.assign(new Error('captcha'),{status:403,code:'captcha_required'})
  return originalRequest(path)
 }
-const captchaShim=url(`export class ApiError extends Error{static [Symbol.hasInstance](e){return typeof e?.status==='number'}};export const getAccessToken=()=>globalThis.__heartbeat.token;export const request=(...args)=>globalThis.__heartbeat.request(...args)`)
+const captchaShim=url(`export const retryAfterAt=globalThis.__heartbeat.retryAfterAt; export class ApiError extends Error{static [Symbol.hasInstance](e){return typeof e?.status==='number'}};export const getAccessToken=()=>globalThis.__heartbeat.token;export const request=(...args)=>globalThis.__heartbeat.request(...args)`)
 const captchaRt=await import(url(source.replace(shim,captchaShim)))
 dispose=captchaRt.subscribeArticleChanges('2',()=>{},()=>unavailable++)
 await tick();assert.equal(captchaTickets,1);assert.equal(unavailable,0);assert.equal(timers.size,0)
@@ -111,4 +116,66 @@ const cooldown=await startFailedChat({status:429})
 cooldown.stop();assert.equal(timers.size,0)
 window.dispatchEvent(new Event('fp:home-reads-resumed'));await tick();assert.equal(ticketCalls,1)
 console.log('PASS chat 429 and homepage recovery: deadline, fresh ticket, no duplicates, auth handling and cleanup')
+
+const subscriptions = [
+  ['notifications', rt => rt.subscribeNotificationChanges],
+  ['messages', rt => rt.subscribeMessageChanges],
+  ['article', rt => changed => rt.subscribeArticleChanges('2', changed)],
+  ['breezemoons', rt => changed => rt.subscribeBreezemoonChanges(changed, () => {})],
+]
+for (const [channel, subscribe] of subscriptions) {
+  for (const failure of [{ status: 429, retryAfter: '3' }, { code: 'home_reads_paused', status: 0 }]) {
+    ticketCalls = 0
+    ticketFailure = failure
+    const sockets = Socket.all.length
+    let changes = 0
+    const changed = () => changes++
+    const stop = subscribe(captchaRt)(changed, changed)
+    await tick()
+    assert.equal(ticketCalls, 1)
+    assert.equal(Socket.all.length, sockets)
+    ticketFailure = null
+    if (failure.status === 429) {
+      assert.equal(timers.size, 1)
+      window.dispatchEvent(new Event('fp:home-reads-resumed'))
+      now += 2999
+      await retry()
+      assert.equal(ticketCalls, 1)
+      now++
+      await retry()
+    } else {
+      assert.equal(timers.size, 0)
+      window.dispatchEvent(new Event('fp:home-reads-resumed'))
+      window.dispatchEvent(new Event('fp:home-reads-resumed'))
+      await tick()
+    }
+    assert.equal(ticketCalls, 2)
+    assert.equal(Socket.all.length, sockets + 1)
+    const recovered = Socket.all.at(-1)
+    message(recovered, 'authentication.required')
+    message(recovered, 'ready', { channel, articleId: '2' })
+    assert.equal(intervals().length, 1)
+    if (channel === 'article' || channel === 'breezemoons') message(recovered, channel + '.changed', { articleId: '2' })
+    assert.equal(changes, 1, channel)
+    stop()
+    assert.equal(timers.size, 0)
+  }
+}
+// A very long server cooldown needs several bounded timers. A timer surviving a
+// credential change must never request a ticket for the new account.
+const longDelay = 3_000_000_000
+const previousToken = token
+const longCooldown = await startFailedChat({status:429,retryAfter:String(longDelay / 1_000)})
+assert.equal([...timers.values()][0].delay, 2_147_483_647)
+now += 2_147_483_647
+await retry()
+assert.equal([...timers.values()][0].delay, longDelay - 2_147_483_647)
+token = 'another-account'
+now += longDelay - 2_147_483_647
+await retry()
+assert.equal(ticketCalls, 1)
+longCooldown.stop()
+assert.equal(timers.size, 0)
+token = previousToken
+console.log('PASS unread, article and breezemoon tickets recover after cooldown or explicit resume; long deadlines and account changes are isolated')
 Date.now=originalNow

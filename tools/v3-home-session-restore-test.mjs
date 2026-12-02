@@ -16,6 +16,10 @@ const authSource = await fs.readFile('src/stores/auth.ts', 'utf8')
 let requests = []
 let refreshStatus = 200
 let accountStatus = 200
+let requireRotatedToken = false
+let refreshBarrier
+let suggestionCode = 'too_many_requests'
+let retryAfter = '120'
 let challenge = false
 let verified = false
 let captchaCalls = 0
@@ -26,25 +30,32 @@ globalThis.__homeSessionCaptcha = async () => {
   verified = true
 }
 
-const server = http.createServer((request, response) => {
+const server = http.createServer(async (request, response) => {
   requests.push(request.url)
   const reply = (status, body, headers = {}) => {
     response.writeHead(status, { 'Content-Type': 'application/json', ...headers })
     response.end(JSON.stringify(body))
   }
   if (request.url === '/api/v3/auth/refresh') {
+    if (refreshBarrier) await refreshBarrier()
     if (challenge && !verified) return reply(403, { code: 'captcha_required' })
     if (refreshStatus === 0) return request.socket.destroy()
     if (refreshStatus !== 200) return reply(refreshStatus, { code: refreshStatus === 401 ? 'unauthorized' : 'rate_limited' })
     return reply(200, { code: 0, data: { accessToken: 'fixture-session-token' } })
   }
+  if (requireRotatedToken && ['/api/v3/me', '/api/v3/fixture/private'].includes(request.url) &&
+    request.headers.authorization !== 'Bearer fixture-session-token') return reply(401, { code: 'unauthorized' })
   if (request.url === '/api/v3/me') {
     if (accountStatus !== 200) return reply(accountStatus, { code: accountStatus === 401 ? 'unauthorized' : 'rate_limited' })
     return reply(200, { code: 0, data: { id: 'fixture-user' } })
   }
   if (request.url === '/api/v3/fixture/rate') {
-    return reply(429, { code: 'rate_limited' }, { 'Retry-After': '120' })
+    return reply(429, { code: 'rate_limited' }, retryAfter === undefined ? {} : { 'Retry-After': retryAfter })
   }
+  if (request.url?.startsWith('/api/v3/suggestions/') || request.url?.split('?')[0] === '/api/v3/chat/mutes') {
+    return reply(429, { code: suggestionCode }, { 'Retry-After': '60' })
+  }
+  if (request.url === '/api/v3/fixture/offline') return request.socket.destroy()
   return reply(200, { code: 0, data: {} })
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -55,6 +66,10 @@ async function fixture(persisted = true) {
   requests = []
   refreshStatus = 200
   accountStatus = 200
+  requireRotatedToken = false
+  refreshBarrier = undefined
+  suggestionCode = 'too_many_requests'
+  retryAfter = '120'
   challenge = false
   verified = false
   captchaCalls = 0
@@ -91,6 +106,133 @@ async function fixture(persisted = true) {
 const paused = error => error.code === 'home_reads_paused'
 let current
 try {
+  for (const path of ['/api/v3/fixture/private', '/api/v3/me']) {
+    current = await fixture(false)
+    requireRotatedToken = true
+    current.api.setAccessToken('fixture-expired')
+    const version = current.api.getAuthContextVersion()
+    assert.equal((await current.api.request(path)).code, 0)
+    assert.deepEqual(requests, [path, '/api/v3/auth/refresh', path])
+    assert.equal(current.api.getAccessToken(), 'fixture-session-token')
+    assert.equal(current.api.getAuthContextVersion(), version)
+    assert.equal(current.api.getHomeReadPause(), null)
+    assert.equal(captchaCalls, 0)
+    current.auth.$dispose()
+  }
+  current = await fixture(false)
+  current.api.setAccessToken('fixture-expired')
+  accountStatus = 401
+  await assert.rejects(current.api.request('/api/v3/me'), error => error.status === 401)
+  assert.deepEqual(requests, ['/api/v3/me', '/api/v3/auth/refresh', '/api/v3/me'])
+  assert.equal(current.api.getAccessToken(), null)
+  assert.equal(current.api.getHomeReadPause(), null)
+  current.auth.$dispose()
+  console.log('PASS homepage authenticated reads recover one token rotation, including /me; final 401 stays scoped')
+
+  current = await fixture(false)
+  current.api.setAccessToken('fixture-expired')
+  requireRotatedToken = true
+  refreshStatus = 429
+  await assert.rejects(current.api.request('/api/v3/fixture/private'), error => error.status === 429)
+  assert.equal(current.api.getAccessToken(), 'fixture-expired')
+  assert.equal(current.api.wasRefreshRejected(), false)
+  assert.equal(current.api.getHomeReadPause(), null)
+  assert.deepEqual(requests, ['/api/v3/fixture/private', '/api/v3/auth/refresh'])
+  refreshStatus = 200
+  assert.equal((await current.api.request('/api/v3/fixture/private')).code, 0)
+  assert.deepEqual(requests.slice(2), ['/api/v3/fixture/private', '/api/v3/auth/refresh', '/api/v3/fixture/private'])
+  assert.equal(current.api.getAccessToken(), 'fixture-session-token')
+  current.auth.$dispose()
+  current = await fixture()
+  requireRotatedToken = true
+  current.api.setAccessToken('fixture-expired')
+  refreshStatus = 429
+  await current.auth.restore()
+  assert.equal(current.auth.initialized, false)
+  assert.equal(current.api.getAccessToken(), 'fixture-expired')
+  assert.deepEqual(requests, ['/api/v3/me', '/api/v3/auth/refresh'])
+  refreshStatus = 200
+  await current.auth.restore()
+  assert.equal(current.auth.isLoggedIn, true)
+  assert.deepEqual(requests.slice(2), ['/api/v3/me', '/api/v3/auth/refresh', '/api/v3/me'])
+  current.auth.$dispose()
+  console.log('PASS a temporary refresh limit keeps the current identity and can recover on a later explicit read')
+
+  for (const interruption of ['change-account', 'leave-home', 'abort']) {
+    current = await fixture(false)
+    requireRotatedToken = true
+    current.api.setAccessToken('fixture-expired')
+    const controller = new AbortController()
+    const started = Promise.withResolvers(), release = Promise.withResolvers()
+    refreshBarrier = () => { started.resolve(); return release.promise }
+    const read = assert.rejects(current.api.request('/api/v3/fixture/private', { signal: controller.signal }), error =>
+      error.status === 401 || error.code === 'aborted')
+    await started.promise
+    if (interruption === 'change-account') current.api.setAccessToken('fixture-next-user')
+    else if (interruption === 'leave-home') current.api.setHomeReadsActive(false)
+    else controller.abort()
+    release.resolve()
+    await read
+    assert.deepEqual(requests, ['/api/v3/fixture/private', '/api/v3/auth/refresh'])
+    if (interruption === 'change-account') assert.equal(current.api.getAccessToken(), 'fixture-next-user')
+    current.auth.$dispose()
+  }
+  console.log('PASS account switch, navigation and cancellation during refresh cannot replay the prior homepage read')
+
+  current = await fixture(false)
+  current.api.setAccessToken('fixture-user')
+  const limitedPaths = ['/api/v3/suggestions/users', '/api/v3/suggestions/tags', '/api/v3/chat/mutes']
+  for (const path of limitedPaths) {
+    const first = path.endsWith('/mutes') ? '?p=1' : '?prefix=test'
+    const next = path.endsWith('/mutes') ? '?p=2' : '?prefix=second'
+    const before = requests.length
+    await assert.rejects(current.api.request(path + first), error =>
+      error.status === 429 && error.retryAfter === '60')
+    await assert.rejects(current.api.request(path + next), error => error.status === 429)
+    assert.deepEqual(requests.slice(before), [path + first], '同类联想或名单不因切换搜索词、页码而重新发送')
+    assert.equal(current.api.getHomeReadPause(), null)
+    assert.equal((await current.api.request('/api/v3/fixture/public')).code, 0)
+  }
+  const startedAt = Date.now
+  try {
+    Date.now = () => startedAt() + 60_001
+    suggestionCode = 'rate_limited'
+    await assert.rejects(current.api.request('/api/v3/suggestions/users?prefix=test'), paused)
+    await assert.rejects(current.api.request('/api/v3/fixture/public'), paused)
+    assert.equal(requests.length, 7)
+  } finally { Date.now = startedAt }
+  assert.equal(captchaCalls, 0)
+  current.auth.$dispose()
+  console.log('PASS suggestion and mute-list cooldowns suppress same-resource reads; unrelated home modules still load and unknown 429 pauses home')
+
+  const clock = Date.now
+  try {
+    const t0 = Date.parse('2026-12-02T04:00:00Z')
+    for (const [header, wait] of [['2', 2000], [new Date(t0 + 3000).toUTCString(), 3000],
+      [undefined, 60_000], ['invalid-date', 60_000], ['9'.repeat(400), 60_000]]) {
+      Date.now = () => t0
+      current = await fixture(false)
+      retryAfter = header
+      await assert.rejects(current.api.request('/api/v3/fixture/rate'), paused)
+      assert.equal(current.api.getHomeReadPause()?.until, t0 + wait)
+      Date.now = () => t0 + wait - 1
+      assert.equal(current.api.resumeHomeReads(), false)
+      Date.now = () => t0 + wait
+      assert.equal(current.api.resumeHomeReads(), true)
+      assert.deepEqual(requests, ['/api/v3/fixture/rate'])
+      current.auth.$dispose()
+    }
+  } finally { Date.now = clock }
+  console.log('PASS gateway cooldown uses valid delta/date and falls back for missing, malformed or overflowing Retry-After')
+
+  current = await fixture(false)
+  await assert.rejects(current.api.request('/api/v3/fixture/offline'), paused)
+  await assert.rejects(current.api.request('/api/v3/fixture/public'), paused)
+  assert.deepEqual(requests, ['/api/v3/fixture/offline'])
+  assert.equal(captchaCalls, 0)
+  current.auth.$dispose()
+  console.log('PASS offline homepage requests still pause the queue')
+
   current = await fixture()
   const initialPause = current.api.getHomeReadPause()
   const initialStorage = current.storage.get(pauseKey)

@@ -525,7 +525,7 @@ export async function validateRiskCaptcha(captcha: unknown) {
     method: 'POST',
     body: JSON.stringify({ captcha }),
   })
-  if (res.code) throw new Error(res.msg || '人机验证失败，请重试')
+  if (res?.code !== 0) throw new Error(res?.msg || '人机验证未通过，请重试')
 }
 
 export interface ProfileUpdate {

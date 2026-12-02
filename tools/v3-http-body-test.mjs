@@ -152,19 +152,19 @@ try{
  assert.equal(api.getAccessToken(),'synthetic-test-only')
  console.log('PASS HTTP guest 401 skips refresh and a structured captcha opens verification before retry')
 
- const pauseStart=received.length
+ const homeGuestStart = received.length
+ api.setAccessToken(null)
  api.setHomeReadsActive(true)
- await Promise.all(['/api/v3/fixture/guest-401','/api/v3/fixture/json'].map(path=>
-  assert.rejects(api.request(path),error=>error.code==='home_reads_paused')))
- assert.deepEqual(received.slice(pauseStart).map(entry=>entry.path),['/api/v3/fixture/guest-401'])
- assert.equal(api.resumeHomeReads(),false)
+ await assert.rejects(api.request('/api/v3/fixture/guest-401'), error => error.status === 401)
+ assert.equal((await api.request('/api/v3/fixture/json')).code, 0)
+ assert.deepEqual(received.slice(homeGuestStart).map(entry => entry.path), ['/api/v3/fixture/guest-401', '/api/v3/fixture/json'])
+ assert.equal(api.getHomeReadPause(), null)
+ assert.equal(captchaCalls, 1)
  const originalNow=Date.now
  try {
   const wallStart=originalNow()
   let now=wallStart
   Date.now=()=>now+originalNow()-wallStart
-  now+=16_000
-  assert.equal(api.resumeHomeReads(),true)
   const rateStart=received.length
   const ticketPath='/api/v3/chat/realtime-ticket'
   const ticketOptions={method:'POST',body:'{}'}
@@ -206,6 +206,6 @@ try{
   Date.now=originalNow
   api.setHomeReadsActive(false)
  }
- console.log('PASS homepage queue stops on 401/429, respects Retry-After and requires explicit resume')
+ console.log('PASS homepage guest 401 only affects its module; gateway 429 respects Retry-After and explicit resume')
 
 }finally{globalThis.fetch=nativeFetch;globalThis.window=oldWindow;server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

@@ -48,8 +48,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (expected !== version) throw new ApiError('登录状态已变更', 401, 'stale_session')
   }
 
-  async function loadAccount(expected: number) {
-    const res = await request<{ code: number; msg?: string; data?: V3AccountInfo }>('/api/v3/me')
+  async function loadAccount(expected: number, freshToken = false) {
+    const res = await request<{ code: number; msg?: string; data?: V3AccountInfo }>('/api/v3/me', { __v3Retried: freshToken })
     assertCurrent(expected)
     if (res.code !== 0 || !res.data) throw new ApiError(res.msg || '登录状态已失效', 401)
     account.value = toAccount(res.data)
@@ -64,13 +64,15 @@ export const useAuthStore = defineStore('auth', () => {
     const expected = version
     const operation = withHomeSessionPriority(async () => {
       try {
-        if (!getAccessToken() && !await refreshAccessToken()) {
+        const needsToken = !getAccessToken()
+        if (needsToken && !await refreshAccessToken()) {
           // Definitive absence is cached; transient failures may be retried on a later navigation.
           if (expected === version) initialized.value = wasRefreshRejected()
           return
         }
         assertCurrent(expected)
-        await loadAccount(expected)
+        // A rejection of the token just issued by /refresh must not rotate the cookie again.
+        await loadAccount(expected, needsToken)
         assertCurrent(expected)
         void refreshMembership()
         initialized.value = true
@@ -125,7 +127,7 @@ export const useAuthStore = defineStore('auth', () => {
         assertCurrent(expected)
         // Publish synchronously before /me, rather than relying on Vue's deferred watch queue.
         setAccessToken(token)
-        await loadAccount(expected)
+        await loadAccount(expected, true)
         assertCurrent(expected)
         void refreshMembership()
         initialized.value = true
