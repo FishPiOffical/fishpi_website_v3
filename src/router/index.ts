@@ -472,7 +472,13 @@ export function createAppRouter(history?: RouterHistory) {
     // SSR 不知道登录态：需登录页由 AppShell 输出空占位，客户端再决定渲染或跳登录。
     if (import.meta.env.SSR) return true
     // The first client tree must match credential-free SSR. AppShell gates private routes.
-    if (from === START_LOCATION) return true
+    if (from === START_LOCATION) {
+      if (to.name === 'offline') {
+        const navigation = window.performance?.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined
+        to.meta.reloadedOffline = navigation?.type === 'reload'
+      }
+      return true
+    }
     const startup = useClientStartupStore()
     startup.navigationStarted()
     if (!to.meta.auth) return true

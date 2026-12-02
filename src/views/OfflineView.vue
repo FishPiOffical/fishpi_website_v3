@@ -1,40 +1,56 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
 import { pingApi } from '@/api/http'
 import { usePageSeo } from '@/composables/usePageSeo'
 import WaitingFishGame from '@/games/waitingFish/WaitingFishGame.vue'
+import { offlineReturnPath } from '@/utils/offlineNav'
 
 const route = useRoute()
 const router = useRouter()
 const checking = ref(false)
 const lastError = ref('')
-const onlineHint = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+const onlineHint = ref(true)
+let probe: AbortController | undefined
 
 usePageSeo(() => ({ title: '无法连接服务器', path: route.fullPath, robots: 'noindex' }))
 
-function backTarget() {
-  const from = typeof route.query.from === 'string' ? route.query.from : ''
-  if (from.startsWith('/') && !from.startsWith('//') && !/^\/(?:offline|error)(?:[/?#]|$)/.test(from)) return from
-  return '/'
+function cancelProbe() {
+  probe?.abort()
+  probe = undefined
+  checking.value = false
 }
 
 async function retry() {
+  if (checking.value) return
+  const target = offlineReturnPath(route.query.from, window.location.origin) ?? '/'
+  const controller = new AbortController()
+  probe = controller
   checking.value = true
   lastError.value = ''
   onlineHint.value = navigator.onLine
+  let returning = false
   try {
-    const ok = await pingApi()
+    const ok = await pingApi(undefined, controller.signal)
+    if (controller.signal.aborted) return
     if (!ok) {
       lastError.value = '暂时连不上摸鱼派，请稍后再试'
       return
     }
-    const failure = await router.replace(backTarget())
-    if (failure) lastError.value = '服务已恢复，但页面跳转失败，请重试'
+    returning = true
+    const failure = await router.replace(target)
+    if (probe === controller && failure && !isNavigationFailure(failure, NavigationFailureType.cancelled)) {
+      lastError.value = '服务已恢复，但页面跳转失败，请重试'
+    }
   } catch (e) {
-    lastError.value = e instanceof Error ? e.message : '仍然连不上后端'
+    if (probe === controller && (returning || !controller.signal.aborted)) {
+      lastError.value = returning ? '服务已恢复，但页面跳转失败，请重试' : (e instanceof Error ? e.message : '仍然连不上后端')
+    }
   } finally {
-    checking.value = false
+    if (probe === controller) {
+      probe = undefined
+      checking.value = false
+    }
   }
 }
 
@@ -45,11 +61,19 @@ function onOffline() {
   onlineHint.value = false
 }
 
+onBeforeRouteLeave(() => probe?.abort())
+onBeforeRouteUpdate(() => {
+  cancelProbe()
+  lastError.value = ''
+})
 onMounted(() => {
+  onlineHint.value = navigator.onLine
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
+  if (route.meta.reloadedOffline && offlineReturnPath(route.query.from, window.location.origin)) void retry()
 })
 onUnmounted(() => {
+  cancelProbe()
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
 })
@@ -63,7 +87,7 @@ onUnmounted(() => {
       请检查网络连接，或稍后再试。<br/>等恢复的功夫，先摸几竿鱼吧。
     </p>
     <p v-if="!onlineHint" class="warn">⚠️ 检测到浏览器处于离线状态，请先恢复网络。</p>
-    <p v-if="lastError" class="err">❌ {{ lastError }}</p>
+    <p v-if="lastError" class="err" role="alert">{{ lastError }}</p>
     <div class="actions">
       <button type="button" class="primary" :disabled="checking" @click="retry">
         {{ checking ? '检测中…' : '重新连接' }}
@@ -71,7 +95,7 @@ onUnmounted(() => {
       <RouterLink to="/" class="ghost">回首页</RouterLink>
       <RouterLink to="/recent" class="ghost">看最新</RouterLink>
     </div>
-    <p class="hint">可以稍后再尝试；服务恢复后点「重新连接」会回到刚才的页面。</p>
+    <p class="hint" v-if="typeof route.query.from === 'string'">服务恢复后，点「重新连接」或刷新本页即可返回刚才的页面。</p>
     <div class="game-wrap">
       <WaitingFishGame />
     </div>

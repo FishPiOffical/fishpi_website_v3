@@ -332,26 +332,56 @@ function asNetworkError(e: unknown, identity: RequestIdentity): never {
   throw e instanceof Error ? e : new Error(msg)
 }
 
-/** 仅完整、成功的 v3 JSON 响应表示服务恢复；代理自身的 HTTP 响应不算。 */
-export async function pingApi(timeoutMs = 8000): Promise<boolean> {
-  if (import.meta.env.SSR) return true
+async function probeCaptchaOptions(timeoutMs: number, signal?: AbortSignal): Promise<'ready' | 'captcha' | 'unavailable'> {
+  if (signal?.aborted) return 'unavailable'
   const ctrl = new AbortController()
-  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
+  const abort = () => ctrl.abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  const timer = window.setTimeout(abort, timeoutMs)
   try {
     const res = await fetch(resolveUrl('/api/v3/auth/captcha-options'), {
       method: 'GET',
+      cache: 'no-store',
       credentials: 'include',
       signal: ctrl.signal,
     })
-    if (!res.ok || res.redirected || !isJsonContentType(res.headers.get('content-type'))) return false
+    if (res.redirected || (!res.ok && res.status !== 403) || !isJsonContentType(res.headers.get('content-type'))) {
+      void res.body?.cancel().catch(() => {})
+      return 'unavailable'
+    }
     const body = await res.json()
-    return body?.code === 0 && body?.data?.provider === 'geetest4' &&
+    if (res.status === 403 && body?.code === 'captcha_required') return 'captcha'
+    const ready = res.ok && body?.code === 0 && body?.data?.provider === 'geetest4' &&
       typeof body.data.captchaId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(body.data.captchaId)
+    return ready ? 'ready' : 'unavailable'
   } catch {
-    return false
+    return 'unavailable'
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
   }
+}
+
+/** Require a fresh, complete v3 response, including after any server-required verification. */
+export async function pingApi(timeoutMs = 8000, signal?: AbortSignal): Promise<boolean> {
+  if (import.meta.env.SSR) return true
+  const version = authVersion
+  if (captchaRecovery) await captchaRecovery
+  const revision = captchaRevision, failureRevision = captchaFailureRevision
+  const current = () => !signal?.aborted && version === authVersion
+  if (!current()) return false
+  const result = await probeCaptchaOptions(timeoutMs, signal)
+  if (!current()) return false
+  if (result !== 'captcha') return result === 'ready'
+  if (failureRevision !== captchaFailureRevision && captchaFailure) throw captchaFailure
+  if (revision === captchaRevision) {
+    await recoverCaptcha({ requestId: captchaDiagnosticId('request'), attempt: 1, flowId: null })
+  }
+  if (!current()) return false
+  const confirmed = await probeCaptchaOptions(timeoutMs, signal)
+  if (!current()) return false
+  if (confirmed === 'captcha') throw new ApiError('服务仍要求人机验证，请重新连接', 403, 'captcha_required')
+  return confirmed === 'ready'
 }
 
 type RequestInitExtra = RequestInit & {
