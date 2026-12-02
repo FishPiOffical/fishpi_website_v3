@@ -746,7 +746,7 @@ onBeforeUnmount(() => {
               @artifact="openArtifact('bottle')"
               :refined="game.refined === resultBeforeTrialRecipe ? null : game.refined" :refining="game.refining" @show-stock="(r, pill, grade) => openStock(pill, grade, r, true)"
               :catalog="game.catalog" :player="game.state" :locked="locked" @command="game.submit" @show-region="gatherForKiln" />
-            <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked"
+            <EquipmentPanel v-else-if="tab === '炼器坊'" ref="equipmentPanel" :key="equipment.area" :catalog="game.catalog" :player="game.state" :locked="locked" :account-id="auth.account?.oId"
               :area="equipment.area" :initial-item="equipment.item" :initial-mark="equipment.mark" :initial-slot="equipment.slot" :initial-forge-realm="equipment.forgeRealm"
               :initial-forge-task="equipment.forgeTask" :initial-identity="equipment.identity" :initial-piece-realm="equipment.pieceRealm" :forged-item="game.forgedItem"
               @command="game.submit" @draw="openDraw" @navigate="navigateEquipment" @gather="gatherForForge" @gather-piece="gatherForPiece"

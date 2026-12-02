@@ -22,7 +22,7 @@ const shade = computed(() => dyeColor(props.catalog, visibleDye.value))
       <span v-if="shade" class="dress-dye" :style="{ '--dye': shade, '--cloth': cultivationImageCss(base + '-mask.webp') }"></span>
       <CultivationRelic :relic="relic" />
     </span>
-    <span v-if="!marker" class="dress-name"><span>{{ dressed ? paperDollDescription(dressed) : name(outfit) || outfit || '素色道袍' }}</span><template v-if="!dressed || dressed.robe"> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(visibleDye) || visibleDye || '原色' }}</span></template></span>
+    <span v-if="!marker" class="dress-name"><span>{{ dressed ? paperDollDescription(dressed) : name(outfit) || outfit || '素色道袍' }}</span> · <span class="dye-name"><i v-if="shade" aria-hidden="true" :style="{ backgroundColor: shade }"></i>{{ name(visibleDye) || visibleDye || '原色' }}</span></span>
   </span>
 </template>
 <style scoped>

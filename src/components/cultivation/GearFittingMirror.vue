@@ -18,8 +18,6 @@ const fitting = computed(() => {
     if (available) {
       if (required) outfit = required
       if (doll && (required === 'fisher' || required === 'bamboo-traveler')) doll = wearOutfit(doll, required)
-      // A map dye fits both long outfits. The training tunic has no dyeable cloth.
-      if (doll && item.slot === 'dye' && wornOutfit(doll) === 'training') doll = wearOutfit(doll, 'robe')
       const style = doll ? wornOutfit(doll) : outfit === 'fisher' || outfit === 'bamboo-traveler' ? outfit : 'robe'
       dye = outfitDye(catalog, style, item.slot === 'dye' ? item.id : dye)
     }

@@ -15,7 +15,7 @@ import MaterialCost from './MaterialCost.vue'
 import MaterialIcon from './MaterialIcon.vue'
 
 const props = defineProps<{
-  area: EquipmentArea; catalog: CultivationCatalog; player: CultivationState; locked: boolean
+  area: EquipmentArea; catalog: CultivationCatalog; player: CultivationState; locked: boolean; accountId?: string
   initialItem?: string; initialMark?: CultivationMark; initialSlot?: BattleSlot | ''; initialForgeRealm?: number; initialForgeTask?: ForgeTask; forgedItem?: string
   initialIdentity?: GearGatheringPiece['identity']; initialPieceRealm?: number
 }>()
@@ -455,7 +455,7 @@ function equip(i: CultivationGearItem) {
     <CultivationPathPanel v-if="area === 'path' && hasPath" :catalog="catalog" :player="player" :locked="locked"
       @command="emit('command',$event)" @gather="emit('gather-path', $event)" />
     <PaperDollWardrobe v-if="area === 'wardrobe'" ref="wardrobe" role="tabpanel" :aria-label="outfitNames[outfitView]" :view="outfitView" :initial-item="initialItem"
-      :catalog="catalog" :gear="gear" :locked="locked" @command="emit('command', $event)" @draw-outfit="emit('draw', 'bamboo-traveler')" />
+      :catalog="catalog" :gear="gear" :locked="locked" :account-id="accountId" @command="emit('command', $event)" @draw-outfit="emit('draw', 'bamboo-traveler')" />
     <template v-if="area === 'spar'">
       <SparPanel v-show="sparView === 'gear'" :role="sparSections.length > 1 ? 'tabpanel' : undefined" :aria-label="sparNames.gear"
         :catalog="catalog" :player="player" :initial="initialItem ?? ''" :initial-identity="initialIdentity" :initial-mark="initialMark" />

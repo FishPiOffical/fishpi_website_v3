@@ -45,7 +45,7 @@ function mix(hex: string, target: string, amount: number) {
   return 'rgb(' + rgb.join(',') + ')'
 }
 function silk(dye: string | undefined, robe: boolean) {
-  const base = robe ? (dye && /^#[0-9a-f]{6}$/i.test(dye) ? dye : '#418e89') : '#73828d'
+  const base = dye && /^#[0-9a-f]{6}$/i.test(dye) ? dye : (robe ? '#418e89' : '#73828d')
   return {
     light: mix(base, '#fff4cf', .68), soft: mix(base, '#d7eece', .29), base,
     shade: mix(base, '#233845', .40), dark: mix(base, '#182832', .62),

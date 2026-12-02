@@ -32,7 +32,7 @@ export function playerLookFromGear(gear: CultivationState['gear']): CultivationP
 }
 
 export function outfitDye(catalog: CultivationCatalog, outfit: WardrobeOutfit, dye: string) {
-  if (!dye || outfit === 'training') return ''
+  if (!dye) return ''
   const required = catalog.gear.items.find(item => item.id === dye)?.requires
   return required && required !== wardrobeOutfits[outfit].unlock ? '' : dye
 }

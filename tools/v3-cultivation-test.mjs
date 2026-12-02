@@ -1077,4 +1077,23 @@ await assert.rejects((await import(api)).readCultivation, e => e.code === 'inval
   resumed.$dispose()
   delete globalThis.window
 }
-console.log('PASS 修仙写回执丢失、幂等恢复、后置读取失败、换号隔离和响应解码')
+{
+  const { readCultivationPortraitVariant, saveCultivationPortraitVariant } = await import(api)
+  const signal = new AbortController().signal
+  let stored = 'male'
+  globalThis.cultivationTest.request = (path, init) => {
+    assert.equal(path, '/api/v3/me/cultivation/portrait-style')
+    if (init.method === 'PUT') {
+      assert.equal(init.headers['Idempotency-Key'], 'portrait-test')
+      assert.deepEqual(JSON.parse(init.body), { variant: 'female' })
+      stored = 'female'
+    }
+    return { code: 0, data: { variant: stored } }
+  }
+  assert.equal(await readCultivationPortraitVariant(signal), 'male')
+  await saveCultivationPortraitVariant('female', 'portrait-test')
+  assert.equal(await readCultivationPortraitVariant(signal), 'female')
+  stored = 'other'
+  await assert.rejects(readCultivationPortraitVariant(signal), /数据格式异常/)
+}
+console.log('PASS 修仙写回执丢失、幂等恢复、后置读取失败、换号隔离、立绘款式和响应解码')

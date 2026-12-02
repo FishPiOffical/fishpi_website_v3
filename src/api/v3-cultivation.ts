@@ -453,6 +453,20 @@ async function data(path: string, init: RequestInit = {}) {
 }
 export async function readCultivationCatalog() { return catalog(await data('/api/v3/cultivation/catalog')) }
 export async function readCultivation() { return state(await data(base + '?facePalette=2')) }
+export type CultivationPortraitVariant = 'male' | 'female'
+function readPortraitVariant(value: unknown): CultivationPortraitVariant {
+  const { variant } = record(value)
+  return variant === 'male' || variant === 'female' ? variant : invalid()
+}
+export async function readCultivationPortraitVariant(signal: AbortSignal) {
+  return readPortraitVariant(await data(base + '/portrait-style', { signal }))
+}
+export async function saveCultivationPortraitVariant(variant: CultivationPortraitVariant, key: string) {
+  const result = readPortraitVariant(await data(base + '/portrait-style', {
+    method: 'PUT', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ variant }),
+  }))
+  if (result !== variant) return invalid()
+}
 const rankingRow = fields({
   rank: positive, tied: boolean, userId: string, userName: string, userNickname: string,
   realm: natural, realmName: string, stageName: string, xp: natural, ascended: boolean,

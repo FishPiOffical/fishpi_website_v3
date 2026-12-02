@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import bamboo from '@/assets/cultivation-portraits/bamboo.webp'
-import fisher from '@/assets/cultivation-portraits/fisher.webp'
-import { wardrobeOutfits } from '@/components/cultivation/paperDoll'
+import LayeredCultivationPortrait from '@/components/cultivation/LayeredCultivationPortrait.vue'
+import { defaultCultivationFace, faceNames, wardrobeOutfits, type WardrobeOutfit } from '@/components/cultivation/paperDoll'
+import { useCultivationPortraitVariant } from '@/composables/useCultivationPortraitVariant'
+import type { CultivationFace } from '@/api/v3-cultivation'
 import { cultivationImageCss } from '@/utils/cultivationImages'
 
 const emit = defineEmits<{ compare: [] }>()
-const outfits = [
-  { key: 'bamboo-traveler', image: bamboo, detail: '青竹纹披风、交领行袍' },
-  { key: 'fisher', image: fisher, detail: '竹编斗笠、烟波蓑衣' },
-] as const
+const outfits = ['bamboo-traveler', 'fisher', 'robe', 'training'] as const
 const views = { full: '全身立绘', face: '面容特写', map: '地图小像' } as const
-const selected = ref<(typeof outfits)[number]['key']>('bamboo-traveler')
+const selected = ref<WardrobeOutfit>('bamboo-traveler')
+const face = ref<CultivationFace>({ ...defaultCultivationFace, hairColor: '#334450', irisColor: '#ac753c' })
+// Trying on an unowned item here must never change a player's saved wardrobe.
+const { variant, selectVariant } = useCultivationPortraitVariant(() => undefined, true)
+const dyes = [{ name: '原色', color: '' }, { name: '竹青', color: '#588260' }, { name: '霞红', color: '#aa5156' }]
+const swatches = ref<Partial<Record<WardrobeOutfit, string>>>({})
+const dye = computed(() => swatches.value[selected.value] ?? '')
 const framing = ref<keyof typeof views>('full')
 const stops = [{ x: 1, y: 3 }, { x: 2, y: 2 }, { x: 3, y: 1 }]
 const position = ref(1)
@@ -19,8 +23,7 @@ function tilePosition(index: number) {
   const stop = stops[index]!
   return { left: (stop.x + .5) * 20 + '%', top: (stop.y + .5) * 20 + '%' }
 }
-const outfit = computed(() => outfits.find(row => row.key === selected.value)!)
-const name = computed(() => wardrobeOutfits[outfit.value.key].name)
+const outfit = computed(() => wardrobeOutfits[selected.value])
 const backdrops = {
   '--pavilion': cultivationImageCss('wardrobe-pavilion.webp'),
   '--valley': cultivationImageCss('map-0.webp'),
@@ -38,32 +41,53 @@ defineExpose({ focusCompare: () => compare.value?.focus() })
 
     <div class="gallery" :style="backdrops">
       <figure class="portrait-stage" :data-view="framing">
-        <img v-if="framing === 'full'" class="full-art" :src="outfit.image" :alt="name + '全身立绘'">
-        <img v-else-if="framing === 'face'" class="face-art crop" :src="outfit.image" :alt="name + '面容特写'">
+        <LayeredCultivationPortrait v-if="framing !== 'map'" class="full-art"
+          :framing="framing" :outfit="selected" :variant="variant" :face="face" :dye="dye" />
         <template v-else>
           <span class="map-name">青竹谷 <small>点选落点移动</small></span>
           <button v-for="(stop, index) in stops" :key="index" type="button" class="map-stop"
             :aria-pressed="position === index" :aria-label="`移至第 ${stop.x + 1} 列第 ${stop.y + 1} 行`"
             :style="tilePosition(index)" @click="position = index"></button>
           <span class="map-pin" :style="tilePosition(position)"><span class="pin-frame">
-            <img class="crop" :src="outfit.image" :alt="name + '地图头像'">
+            <LayeredCultivationPortrait framing="face" :outfit="selected" :variant="variant" :face="face" :dye="dye" />
           </span></span>
         </template>
       </figure>
 
       <aside class="portrait-desk" aria-label="立绘试穿">
         <div class="outfit-heading" aria-live="polite">
-          <h2>{{ name }}</h2>
+          <h2>{{ outfit.name }}</h2>
           <p>{{ outfit.detail }}</p>
         </div>
+        <fieldset class="variant-list">
+          <legend>试穿款式</legend>
+          <button v-for="(title, key) in { male: '男款', female: '女款' }" :key="key" type="button"
+            :aria-pressed="variant === key" @click="selectVariant(key)">{{ title }}</button>
+        </fieldset>
         <fieldset class="outfit-list">
           <legend>整套衣装</legend>
-          <label v-for="row in outfits" :key="row.key" :class="{ chosen: selected === row.key }">
-            <span class="sample"><img class="crop" :src="row.image" alt=""></span>
-            <span>{{ wardrobeOutfits[row.key].name }}</span>
-            <input v-model="selected" type="radio" name="portrait-outfit" :value="row.key" :aria-label="wardrobeOutfits[row.key].name">
-          </label>
+          <div class="outfit-options">
+            <label v-for="key in outfits" :key="key" :class="{ chosen: selected === key }">
+              <input v-model="selected" type="radio" name="portrait-outfit" :value="key">{{ wardrobeOutfits[key].name }}
+            </label>
+          </div>
         </fieldset>
+        <fieldset class="dye-list">
+          <legend>衣料染色</legend>
+          <button v-for="swatch in dyes" :key="swatch.name" type="button" :aria-pressed="dye === swatch.color"
+            @click="swatches[selected] = swatch.color"><i :style="{ background: swatch.color || '#eee9d7' }"></i>{{ swatch.name }}</button>
+        </fieldset>
+        <details class="face-controls">
+          <summary>捏脸与发色</summary>
+          <div class="face-fields">
+            <label>脸型<select v-model="face.shape"><option v-for="(title, key) in faceNames.shape" :key="key" :value="key">{{ title }}</option></select></label>
+            <label>肤色<select v-model="face.skin"><option v-for="(title, key) in faceNames.skin" :key="key" :value="key">{{ title }}</option></select></label>
+            <label>发型<select v-model="face.hair"><option v-for="(title, key) in faceNames.hair" :key="key" :value="key">{{ title }}</option></select></label>
+            <label>眼神<select v-model="face.eyes"><option v-for="(title, key) in faceNames.eyes" :key="key" :value="key">{{ title }}</option></select></label>
+            <label>发色<input v-model="face.hairColor" type="color"></label>
+            <label>瞳色<input v-model="face.irisColor" type="color"></label>
+          </div>
+        </details>
         <fieldset class="view-list">
           <legend>取景</legend>
           <label v-for="(title, key) in views" :key="key" :class="{ chosen: framing === key }">
@@ -89,9 +113,6 @@ defineExpose({ focusCompare: () => compare.value?.focus() })
   background: linear-gradient(125deg, #f9f2dae0, #fbf6e6b3 52%, #dce3ccd9), var(--pavilion) center / cover, #eeebde; }
 .portrait-stage[data-view=full] { display: grid; place-items: center; }
 .full-art { display: block; width: 100%; height: 100%; min-height: 0; padding: .55rem; box-sizing: border-box; object-fit: contain; }
-.crop { position: absolute; top: 44%; left: 50%; height: auto; max-width: none;
-  transform: translate(-52.5%, -8.8%); }
-.face-art { width: min(220%, 65rem); top: 32%; }
 .portrait-stage[data-view=map] { background: var(--valley) center / cover, #cbd3b6; }
 .map-name { position: absolute; inset: .8rem auto auto .8rem; padding: .3rem .65rem; border: 1px solid #c5b584;
   color: #233f33; background: #f8f2daeb; font: 600 1.1rem var(--cult-display); }
@@ -104,7 +125,7 @@ defineExpose({ focusCompare: () => compare.value?.focus() })
 @media (prefers-reduced-motion: no-preference) { .map-pin { transition: left .26s ease-out, top .26s ease-out; } }
 .map-pin::before { content: ''; position: absolute; left: calc(50% - .4rem); bottom: -.22rem; width: .8rem; aspect-ratio: 1; background: #ba9f64; transform: rotate(45deg); }
 .pin-frame { position: relative; display: block; width: 3.35rem; aspect-ratio: 1; overflow: hidden; border: 2px solid #c8ad71; border-radius: 50%; background: #f5edda; }
-.pin-frame img { width: 440%; }
+
 .portrait-desk { min-width: 0; align-self: center; }
 .outfit-heading { padding-bottom: 1.1rem; }
 .outfit-heading h2 { margin: 0; font: 600 clamp(1.65rem, 3vw, 2.3rem)/1.3 var(--cult-display); }
@@ -112,13 +133,18 @@ defineExpose({ focusCompare: () => compare.value?.focus() })
 .portrait-desk fieldset { min-width: 0; margin: 0; padding: .95rem 0; border: 0; border-top: 1px solid var(--cult-line); }
 .portrait-desk legend { float: left; width: 100%; padding: 0 0 .65rem; margin: 0; font-weight: 600; color: var(--cult-reading); }
 .portrait-desk legend + * { clear: both; }
-.outfit-list label { gap: .6rem; margin: 0 0 .45rem; padding: .25rem .6rem .25rem .25rem; border: 1px solid var(--cult-line); border-radius: .25rem; cursor: pointer; }
-.outfit-list label:last-child { margin-bottom: 0; }
-.outfit-list label.chosen { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
-.sample { position: relative; display: block; width: 3rem; height: 3.2rem; overflow: hidden; background: #eae6d4; border-radius: .12rem; }
-.sample img { width: 400%; top: 40%; }
-.portrait-desk input[type=radio] { appearance: auto; width: 1rem; height: 1rem; padding: 0; accent-color: var(--cult-jade); }
-.outfit-list input { margin: 0 0 0 auto; }
+.outfit-options { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.outfit-options label { gap: .35rem; padding: .4rem .35rem; justify-content: center; border: 1px solid var(--cult-line); border-radius: .25rem; cursor: pointer; }
+.outfit-options label.chosen { border-color: var(--cult-jade); background: var(--fp-primary-soft); }
+.portrait-desk input[type=radio] { appearance: auto; width: .9rem; height: .9rem; margin: 0; padding: 0; accent-color: var(--cult-jade); }
+.variant-list button, .dye-list button { display: inline-flex; align-items: center; gap: .3rem; margin: 0 .35rem .25rem 0; padding: .35rem .6rem; border: 1px solid var(--cult-line); }
+.variant-list button[aria-pressed=true], .dye-list button[aria-pressed=true] { color: var(--cult-jade); border-color: var(--cult-jade); background: var(--fp-primary-soft); }
+.dye-list i { width: .8rem; height: .8rem; border: 1px solid #0002; border-radius: 50%; }
+.face-controls { padding: .65rem 0; border-top: 1px solid var(--cult-line); }
+.face-controls summary { cursor: pointer; font-weight: 600; }
+.face-fields { margin-top: .65rem; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+.face-fields label { display: flex; align-items: center; gap: .3rem; font-size: .8rem; }
+.face-fields select, .face-fields input { min-width: 0; flex: 1; max-width: 5.5rem; padding: .12rem; }
 .portrait-desk .view-list { padding-bottom: 0; }
 .view-list label { display: inline-flex; gap: .25rem; margin: .2rem .4rem .35rem 0; font-size: .88rem; cursor: pointer; }
 .view-list input { margin: 0; }

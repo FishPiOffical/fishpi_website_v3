@@ -5,6 +5,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
 import AppearancePicker from '@/components/packs/AppearancePicker.vue'
+import PortraitVariantPicker from '@/components/cultivation/PortraitVariantPicker.vue'
+import { useCultivationPortraitVariant } from '@/composables/useCultivationPortraitVariant'
 import EmojiPacks from '@/components/EmojiPacks.vue'
 import OwnerProfileSettings from '@/components/settings/OwnerProfileSettings.vue'
 import OwnerCardBackground from '@/components/settings/OwnerCardBackground.vue'
@@ -69,6 +71,8 @@ const helpLinks = [
   { to: '/article/1631460144004', title: 'Markdown 教程', tip: '排版指南' },
 ]
 const tab = computed(() => String(route.meta.settingsTab || 'profile'))
+const { variant, selectVariant, sync, temporary, error: portraitError, refresh: refreshPortrait } = useCultivationPortraitVariant(() =>
+  tab.value === 'system' && isLoggedIn.value ? account.value?.oId : undefined)
 const tabs = menuGroups.flatMap(group => group.items)
 const currentTabLabel = computed(() => tabs.find(item => item.id === tab.value)?.label || '个人资料')
 
@@ -150,6 +154,10 @@ onMounted(() => { mounted.value = true; if (tab.value === 'account') scrollToHas
         <section class="card fp-card">
           <p class="hint">主题免费。对话框和头像框的进阶样式需<RouterLink to="/vips">开通 VIP</RouterLink>。</p>
           <AppearancePicker />
+        </section>
+        <section v-if="isLoggedIn" class="card fp-card">
+          <h2>灵宠修仙</h2>
+          <PortraitVariantPicker :variant="variant" :sync="sync" :error="portraitError" :temporary="temporary" @select="selectVariant" @retry="refreshPortrait" />
         </section>
         <OwnerPreferences v-if="isLoggedIn" key="site-skins" resource="display" title="站点皮肤" :fields="['skin', 'mobileSkin']" />
         <OwnerCardBackground v-if="isLoggedIn" />
