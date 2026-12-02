@@ -6,6 +6,7 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, provide, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useRouteDomBoundary } from '@/composables/useRouteDomBoundary'
 import { useExtensionMarket } from '@/composables/useExtensionMarket'
+import { useFrontendUsage } from '@/composables/useFrontendUsage'
 import { useClientStartupStore } from '@/stores/clientStartup'
 import { useAuthStore } from '@/stores/auth'
 import { getAuthContextVersion } from '@/api/http'
@@ -150,6 +151,7 @@ const ssrAuthShell = computed(() => Boolean(route.meta.auth) && (!mounted.value 
 const router = useRouter()
 const auth = useAuthStore()
 useExtensionMarket()
+useFrontendUsage()
 const appearance = useAppearanceStore()
 const isDarkTheme = computed(() => appearance.state.theme === 'classic-dark')
 const themeToggleLabel = computed(() => isDarkTheme.value ? '切换到浅色主题' : '切换到暗色主题')
