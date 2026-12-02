@@ -20,7 +20,7 @@ export function wornOutfit(look: CultivationPaperDoll, equipped?: string): Wardr
 export function wearOutfit(look: CultivationPaperDoll, outfit: WardrobeOutfit): CultivationPaperDoll {
   const fisher = outfit === 'fisher'
   const { outfit: previous, ...layers } = look
-  const named = outfit === 'bamboo-traveler' ? { outfit } : previous !== undefined ? { outfit: '' } : {}
+  const named = outfit === 'bamboo-traveler' || previous !== undefined ? { outfit: wardrobeOutfits[outfit].unlock } : {}
   return { ...layers, ...named, robe: outfit !== 'training', hat: fisher, basket: fisher }
 }
 

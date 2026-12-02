@@ -249,6 +249,12 @@ try {
   gear.value = { ...gear.value, equipped: { outfit: traveler, dye: '', relic: 'mist-bell' }, paperDoll }
   await nextTick()
   assert.equal(button('保存装扮').disabled, true)
+  gear.value = { ...gear.value, owned: [...gear.value.owned, { id: 'fisher', realm: 0 }] }
+  await nextTick()
+  await wear('烟波钓客')
+  await press('保存装扮')
+  assert.equal(commands.at(-1).outfit, 'fisher', '从青篁行者换成钓客时，时装名须与斗笠、鱼篓一致')
+  assert.equal(commands.at(-1).hat && commands.at(-1).basket, true)
   await wear('素色道袍')
   assert.equal(document.querySelector('.mirror-stage canvas').dataset.irisColor, colored.irisColor)
   await press('保存装扮')
