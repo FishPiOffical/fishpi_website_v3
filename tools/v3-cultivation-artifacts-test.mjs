@@ -67,6 +67,10 @@ const selectTool = target => click(one('input[name=cult-artifact][value=' + targ
 const omen = event => one('input[name=artifact-omen][value=' + event + ']')
 try {
   assert.equal(one('.risen-pill'), null, '打开弹窗不重播旧点化回执')
+  assert.match(document.body.textContent, /本周剩余.*北京时间周一零点重置/)
+  player.artifacts.drawPeriod = 'day'
+  await nextTick()
+  assert.match(document.body.textContent, /今日剩余.*每天 5 抽，北京时间零点重置/)
   assert.match(document.body.textContent, /可抽 2 次，至少一次命中约 0.50%/)
   assert.equal(one('[data-convert]'), null)
   await click(option('1/qi/2'))
@@ -99,9 +103,9 @@ try {
   await nextTick()
   await click(drawButton())
   const oldPay = payButton()
-  player.artifacts.weekResetsAt += 7 * 86400_000
+  player.artifacts.weekResetsAt += 86400_000
   await nextTick()
-  assert.equal(payButton(), undefined, '即使共享抽数相同，跨周也必须重新确认')
+  assert.equal(payButton(), undefined, '即使共享抽数相同，跨日也必须重新确认')
   oldPay.click()
   assert.deepEqual(writes, [])
   await click(drawButton())
@@ -180,7 +184,7 @@ try {
   await selectTool('bamboo-traveler')
   const garment = '[data-outfit="bamboo-traveler"][data-variant="female"][data-hair="braid"][data-dye="#87A9A2"]'
   assert.ok(one('.artifact-portrait ' + garment + '[data-compact="false"]'), '未持有的整套时装显示本人的脸和款式')
-  assert.ok(drawButton().disabled, '抽完神器也会用完时装周次数')
+  assert.ok(drawButton().disabled, '抽完神器也会用完时装今日次数')
   player.artifacts.weeklyUsed = 4
   await nextTick()
   await click(drawButton())

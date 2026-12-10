@@ -257,13 +257,13 @@ const mirrorEvent = oneOf('herbs', 'ore', 'healer')
 export type CultivationArtifact = ReturnType<typeof artifactId> | CultivationDrawGear
 export type CultivationMirrorEvent = ReturnType<typeof mirrorEvent>
 const artifactDirectory = fields({
-  drawPrice: positive, oddsDenominator: positive, weeklyLimit: positive,
+  drawPrice: positive, oddsDenominator: positive, weeklyLimit: positive, drawPeriod: optional(oneOf('day', 'week')),
   bottleMaxCharges: positive, bottleChargeHours: positive, bottleFeeUnits: natural,
   items: array(fields({ id: artifactId, name: string, description: string })),
   gearTargets: optional(array(fields({ id: drawGearId, name: string, description: string, minRealm: natural, kind: oneOf('relic', 'outfit') }))),
 })
 const artifactState = fields({
-  owned: array(artifactId), weeklyUsed: natural, weekResetsAt: natural,
+  owned: array(artifactId), weeklyUsed: natural, weekResetsAt: natural, drawPeriod: optional(oneOf('day', 'week')),
   bottleCharges: natural, nextBottleChargeAt: natural, mirrorAvailable: boolean,
   mirrorPending: (v: unknown) => v === null ? null : fields({ region: natural, event: mirrorEvent })(v),
 })

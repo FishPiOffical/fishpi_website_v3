@@ -26,12 +26,13 @@ const owned = computed(() => gearTarget.value ? props.player.gear.owned.some(ite
 const realmLocked = computed(() => !!gearTarget.value && props.player.realm < gearTarget.value.minRealm)
 const unlockRealm = computed(() => props.catalog.realms.find(realm => realm.id === gearTarget.value?.minRealm)?.name)
 const remaining = computed(() => Math.max(0, (directory.value?.weeklyLimit ?? 0) - (state.value?.weeklyUsed ?? 0)))
+const dailyDraws = computed(() => state.value?.drawPeriod === 'day')
 const affordable = computed(() => directory.value ? Math.max(0, Math.floor(props.player.gear.points / directory.value.drawPrice)) : 0)
 const drawCount = computed(() => owned.value || realmLocked.value ? 0 : Math.min(affordable.value, remaining.value))
 const chance = computed(() => directory.value ? 100 / directory.value.oddsDenominator : 0)
 const cumulative = computed(() => directory.value && drawCount.value ? -Math.expm1(drawCount.value * Math.log1p(-1 / directory.value.oddsDenominator)) * 100 : 0)
 const quote = shallowRef<Extract<CultivationInput, { action: 'artifact-draw' }>>()
-watch([target, () => selected.value?.name, remaining, () => state.value?.weekResetsAt, () => props.player.gear.points,
+watch([target, () => selected.value?.name, dailyDraws, remaining, () => state.value?.weekResetsAt, () => props.player.gear.points,
   owned, realmLocked, () => directory.value?.drawPrice, chance], () => { quote.value = undefined }, { flush: 'sync' })
 function confirmPrice() {
   if (props.locked || quote.value || !directory.value || !selected.value || !drawCount.value) return
@@ -87,11 +88,11 @@ watch(target, () => { risen.value = null })
         <section v-if="!owned" aria-label="定向抽取" class="draw-form">
           <dl class="draw-stats">
             <div><dt>单抽命中率</dt><dd>{{ chance }}%</dd></div>
-            <div><dt>本周剩余</dt><dd>{{ remaining }} / {{ directory.weeklyLimit }}</dd></div>
+            <div><dt>{{ dailyDraws ? '今日剩余' : '本周剩余' }}</dt><dd>{{ remaining }} / {{ directory.weeklyLimit }}</dd></div>
             <div><dt>我的社区积分</dt><dd>{{ player.gear.points.toLocaleString('zh-CN') }}</dd></div>
           </dl>
-          <small>所有定向宝物共用每周 {{ directory.weeklyLimit }} 抽，北京时间周一重置。每抽独立，无保底。</small>
-          <small v-if="drawCount">按当前积分和周额度可抽 {{ drawCount }} 次，至少一次命中约 {{ cumulative.toFixed(2) }}%。</small>
+          <small>所有定向宝物共用{{ dailyDraws ? '每天' : '每周' }} {{ directory.weeklyLimit }} 抽，北京时间{{ dailyDraws ? '零点' : '周一零点' }}重置。每抽独立，无保底。</small>
+          <small v-if="drawCount">按当前积分和剩余次数可抽 {{ drawCount }} 次，至少一次命中约 {{ cumulative.toFixed(2) }}%。</small>
           <div class="cult-actions">
             <button type="button" aria-haspopup="dialog" :disabled="locked || !drawCount" @click="confirmPrice">抽一次 · {{ directory.drawPrice.toLocaleString('zh-CN') }} 社区积分</button>
             <small v-if="realmLocked">{{ unlockRealm }}解锁</small>
