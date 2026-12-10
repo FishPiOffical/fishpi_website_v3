@@ -27,7 +27,9 @@ export const timeline=reactive({changeHint:null,notices:[]});
 export const publication=reactive({pending:null,receipt:null,async send(content,origin){window.fixtureRepeats.push({content,origin})}});
 const privateInbox=reactive({inboxPeer:'',inboxPeerId:''});
 export const usePrivateInboxStore=()=>privateInbox;
-export const chat=reactive({messages:[],sending:false,loading:false,loadingMore:false,hasMore:false,error:'',topicError:'',discuss:'本地引用定位专项',onlineTotal:1,nodeName:'本地夹具',nodeOptions:[],chatStyle:'classic',connecting:false,
+const noticeCounts=reactive({unread:{unreadAtNotificationCnt:3},total:3,revision:0});
+export const useNoticeStore=()=>noticeCounts;
+export const chat=reactive({messages:[],sending:false,loading:false,loadingMore:false,hasMore:false,error:'',topicError:'',discuss:'本地引用定位专项',onlineTotal:1,nodeName:'青竹测试节点',chatStyle:'classic',connected:true,connecting:false,
  acquire(){window.acquired=(window.acquired||0)+1},release(){},loadMore(){window.mainLoads++},refreshMessages(){window.mainReads++},async send(content,replyToMessageId){window.fixtureSends.push({content,replyToMessageId});return true},clearScreen(){},toggleChatStyle(){this.chatStyle=this.chatStyle==='classic'?'modern':'classic'}});
 window.auth=auth;window.timeline=timeline;window.chat=chat;window.mainLoads=0;window.mainReads=0;window.fixtureSends=[];window.fixtureRepeats=[];window.apiRequests=[];window.resolvedRequests=[];
 export const storeToRefs=toRefs,useAuthStore=()=>auth,useChatPreferencesStore=()=>prefs,useFunctionPreferencesStore=()=>prefs,useChatStore=()=>chat,useV3ChatTimelineStore=()=>timeline,useV3ChatPublicationStore=()=>publication;
@@ -42,10 +44,10 @@ export async function request(url,options={}){
 }
 export default {props:['open'],setup(p,{slots}){return()=>p.open===false?null:slots.default?.()||null}};
 `)
-for (const name of ['pinia', '@/stores/auth', '@/stores/chatPreferences', '@/stores/functionPreferences', '@/stores/v3ChatTimeline', '@/stores/v3ChatPublication', '@/stores/chatFilter', '@/stores/privateInbox', '@/api/http', '@/utils/time']) modules.set(name, mocks)
+for (const name of ['pinia', '@/stores/auth', '@/stores/chatPreferences', '@/stores/functionPreferences', '@/stores/v3ChatTimeline', '@/stores/v3ChatPublication', '@/stores/chatFilter', '@/stores/privateInbox', '@/stores/notices', '@/api/http', '@/utils/time']) modules.set(name, mocks)
 modules.set('@/components/ChatComposer.vue', publish('composer', `import {h} from '${vue}';export default {props:['modelValue','height'],emits:['update:modelValue','submit'],setup(p,{slots,expose,emit}){expose({flush:()=>p.modelValue,reveal(){document.querySelector('[data-editor]')?.focus()},insert(text){emit('update:modelValue',p.modelValue+text)}});return()=>h('div',{class:'fixture-composer'},[slots.top?.(),h('textarea',{'data-editor':'true','aria-label':'聊天输入框',value:p.modelValue,style:{height:(p.height||100)+'px'}}),h('div',{class:'bar'},[slots.tools?.(),slots['inline-context']?.(),slots.actions?.(),h('button',{type:'button','data-fixture-send':'true',onClick:()=>emit('submit')},'夹具发送')])])}}`))
 const noop = publish('noop', 'export default {setup(){return()=>null}}')
-for (const name of ['ChatGameStatus', 'ChatToolDialog', 'ChatRoomNotice', 'ChatConnectionStatus', 'ChatRevokeAction', 'ChatRevokeRecovery', 'ChatPublicationRecovery', 'ChatTopicEditor', 'ChatTopicRecovery', 'ChatOnlineList', 'ChatRedPacketCard', 'CollectChatEmoji']) modules.set(`@/components/chat/${name}.vue`, noop)
+for (const name of ['ChatGameStatus', 'ChatToolDialog', 'ChatRoomNotice', 'ChatRevokeAction', 'ChatRevokeRecovery', 'ChatPublicationRecovery', 'ChatTopicEditor', 'ChatTopicRecovery', 'ChatOnlineList', 'ChatRedPacketCard', 'CollectChatEmoji']) modules.set(`@/components/chat/${name}.vue`, noop)
 for (const name of ['V3ReactionBar', 'ReportDialog', 'FpLoading', 'ImageLightbox']) modules.set(`@/components/${name}.vue`, noop)
 modules.set('@/components/ChatCard.vue', publish('special-card', `import{h}from'${vue}';export default {props:['card'],setup(props){return()=>h('div',{'data-special-card':true},props.card.title)}}`))
 modules.set('@/components/chat/V3PrivateMessages.vue', publish('private-panel', `import{h}from'${vue}';export default {props:['chatroomActive'],setup(props,{slots}){return()=>h('div',[slots['sidebar-top']?.(),props.chatroomActive ? slots['main-override']?.() : null])}}`))
@@ -57,14 +59,16 @@ modules.set('@/components/packs/ManagedBubbleShape.vue', noop)
 modules.set('@/components/packs/SakuraDecoration.vue', noop)
 let css = ''
 function rewrite(code, filename) {
-  return code.replace(/import\.meta\.env\.SSR/g, 'false').replace(/\bfrom\s+(['"])([^'"]+)\1/g, (_, quote, specifier) => {
-    let target = specifier
-    if (specifier.startsWith('.')) target = '@/' + path.posix.normalize(path.posix.join(path.posix.dirname(filename.replace(/^src\//, '')), specifier))
-    target = target.replace(/\.ts$/, '')
-    const resolved = modules.get(target)
-    if (!resolved) throw Error(`缺少浏览器夹具依赖：${filename} → ${target}`)
-    return `from '${resolved}'`
-  })
+  return code.replace(/import\.meta\.env\.SSR/g, 'false').replaceAll('import.meta.env.VITE_API_TARGET', 'undefined')
+    .replace("import('@/views/NotificationsView.vue')", () => `import('${modules.get('@/views/NotificationsView.vue')}')`)
+    .replace(/\bfrom\s+(['"])([^'"]+)\1/g, (_, quote, specifier) => {
+      let target = specifier
+      if (specifier.startsWith('.')) target = '@/' + path.posix.normalize(path.posix.join(path.posix.dirname(filename.replace(/^src\//, '')), specifier))
+      target = target.replace(/\.ts$/, '')
+      const resolved = modules.get(target)
+      if (!resolved) throw Error(`缺少浏览器夹具依赖：${filename} → ${target}`)
+      return `from '${resolved}'`
+    })
 }
 function compileTs(file) {
   const key = '@/' + file.replace(/^src\//, '').replace(/\.ts$/, '')
@@ -89,6 +93,7 @@ compileTs('src/chat/mention.ts')
 compileTs('src/chat/messageShortcuts.ts')
 compileTs('src/api/v3-reactions.ts')
 compileTs('src/api/v3-chat-messages.ts')
+compileTs('src/api/v3-notifications.ts')
 compileTs('src/composables/useChatContext.ts')
 compileTs('src/composables/useChatQuoteNavigation.ts')
 compileTs('src/composables/useChatScrollFollow.ts')
@@ -105,7 +110,13 @@ compileVue('src/components/chat/ChatContextPanel.vue')
 compileVue('src/components/chat/ChatRepeatAction.vue')
 compileVue('src/components/chat/ChatRepeatList.vue')
 compileVue('src/components/chat/ChatMessageEntry.vue')
+compileVue('src/components/chat/ChatConnectionStatus.vue')
+compileVue('src/components/notifications/NoticeIcon.vue')
 const view = compileVue('src/views/ChatroomView.vue')
+const notificationsView = compileVue('src/views/NotificationsView.vue')
+compileVue('src/components/navigation/NavIcon.vue')
+compileVue('src/components/navigation/NavUnreadBadge.vue')
+const notificationLauncher = compileVue('src/components/notifications/NotificationLauncher.vue')
 const floatingView = compileVue('src/components/chat/WhisperConversations.vue')
 const avatar = 'data:image/png;base64,' + fs.readFileSync('public/images/user-thumbnail.png').toString('base64')
 function message(id, quoteId = '') {
@@ -146,12 +157,13 @@ ${fs.readFileSync('src/styles/inner-pages.css', 'utf8')}
 *{box-sizing:border-box}body{margin:0;font:14px system-ui;background:#f4f6f8;--fp-card:#fff;--fp-border:#dfe4e9;--fp-text:#252a31;--fp-title:#252a31;--fp-muted:#737c89;--fp-primary:#62ae37;--fp-accent:#4d9633;--fp-accent-soft:#edf4e7;--fp-hover:#f4f6f8;--fp-bg:#f5f6f8;--fp-self:#edf4e7;--fp-avatar-radius:8px;--fp-link:#3977c8;--fp-nav-h:58px;--fp-page-gap:20px;--fp-panel-padding:20px;--fp-panel-radius:12px}
 header.fixture-nav{height:58px;position:fixed;top:0;inset-inline:0;background:#fff;border-bottom:1px solid #ddd;z-index:50;padding:16px}#app{max-width:1200px;margin:70px auto 0;padding:0 12px}.fixture-composer textarea{display:block;width:100%;resize:none;border:1px solid #ddd;border-radius:7px;padding:10px;font:inherit}.fixture-composer .bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:40px}.fixture-composer button{cursor:pointer}a{color:inherit}${css}
 </style><header class="fixture-nav">聊天室引用定位 · 只读本地夹具</header><div id="app"></div><script type="module">
-import {createApp,h} from '${vue}';import {createRouter,createWebHistory,RouterView} from '${router}';import View from '${view}';import FloatingView from '${floatingView}';import {chat} from '${mocks}';import {asV3Line} from '${modules.get('@/stores/chat')}';
+import {createApp,h} from '${vue}';import {createRouter,createWebHistory,RouterView} from '${router}';import View from '${view}';import NotificationsView from '${notificationsView}';import FloatingView from '${floatingView}';import {chat} from '${mocks}';import {asV3Line} from '${modules.get('@/stores/chat')}';
+import NotificationLauncher from '${notificationLauncher}';
 const params=new URLSearchParams(location.search),mode=params.get('mode')||'classic';
 chat.messages=(params.has('quoteLayout')?${JSON.stringify(quoteLayoutMessages)}:${JSON.stringify(initial)}).map(asV3Line);chat.chatStyle=mode;
-const router=createRouter({history:createWebHistory(),routes:[{path:'/cr',component:View},{path:'/member/:name',component:{render:()=>h('p','资料页')}}],${scrollBehavior}});window.fixtureRouter=router;
+const router=createRouter({history:createWebHistory(),routes:[{path:'/cr',component:View},{path:'/notifications',component:NotificationsView},{path:'/member/:name',component:{render:()=>h('p','资料页')}}],${scrollBehavior}});window.fixtureRouter=router;
 window.addRealtime=()=>chat.messages.push(asV3Line(${JSON.stringify(message('9999'))}));
-createApp({render:()=>mode==='floating'?h(FloatingView,{modelValue:true}):h(RouterView)}).use(router).mount('#app');window.fixtureReady=true;
+createApp({render:()=>mode==='floating'?h(FloatingView,{modelValue:true}):[params.has('noticeWindow')&&h(NotificationLauncher),h(RouterView)]}).use(router).mount('#app');window.fixtureReady=true;
 </script>`
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -165,8 +177,20 @@ try {
     const url = new URL(route.request().url())
     if (url.origin !== origin) { unexpected.push(url.href); await route.abort(); return }
     if (files.has(url.pathname)) { await route.fulfill({ contentType: 'text/javascript', body: files.get(url.pathname) }); return }
-    if (url.pathname === '/cr') { await route.fulfill({ contentType: 'text/html', body: html }); return }
+    if (url.pathname === '/cr' || url.pathname === '/notifications') { await route.fulfill({ contentType: 'text/html', body: html }); return }
+    if (url.pathname === '/api/v3/me/notifications') {
+      const base = { category: 'at', hasRead: false, createdAt: Date.UTC(2026, 11, 10), contentAvailable: true, url: '/cr' }
+      const list = [
+        { ...base, id: '701', type: 38, title: '聊天室提到你', descriptionHtml: '<p>测试 @ 通知</p>', chatMessageId: '100' },
+        { ...base, id: '702', type: 39, title: '收到红包', descriptionHtml: '<p>测试红包通知</p>', chatMessageId: '200' },
+        { ...base, id: '703', type: 38, title: '旧版通知', descriptionHtml: '<p>未返回消息 ID</p>' },
+        { ...base, id: '704', type: 38, title: '已撤回的消息', contentAvailable: false },
+      ]
+      await route.fulfill({ json: { code: 0, data: { list, pagination: { p: 1, size: 10, total: list.length, pageCount: 1 } } } })
+      return
+    }
     if (url.pathname === '/images/chat-client-icons.svg') { await route.fulfill({ path: 'public/images/chat-client-icons.svg', contentType: 'image/svg+xml' }); return }
+    if (url.pathname === '/nav-icons.svg') { await route.fulfill({ path: 'public/nav-icons.svg', contentType: 'image/svg+xml' }); return }
     if (url.pathname === '/delayed.svg') {
       await new Promise(resolve => { imageRelease = resolve })
       await route.fulfill({ contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="800"><rect width="400" height="800" fill="#b8d8ee"/></svg>' }); return
@@ -324,6 +348,32 @@ try {
     assert.equal(await page.locator('.chat-context li').count(), 11, '首次只显示目标及前后各五条')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '历史窗口不横向溢出')
   }
+  for (const [mode, width, id, title] of [['classic', 1200, '100', '聊天室提到你'], ['modern', 390, '200', '收到红包']]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`${origin}/notifications?mode=${mode}`)
+    const link = page.locator('.notice').filter({ hasText: title }).getByRole('link', { name: '查看原消息' })
+    await link.waitFor()
+    assert.equal(await link.getAttribute('href'), `/cr#chatroom${id}`)
+    assert.equal(await page.getByRole('link', { name: '前往聊天室', exact: true }).getAttribute('href'), '/cr')
+    assert.equal(await page.locator('.notice').filter({ hasText: '已撤回的消息' }).getByRole('link').count(), 0)
+    await link.press('Enter')
+    await anchorVisible(id, mode === 'modern')
+    const node = page.locator('.chat-connection-status').filter({ hasText: '青竹测试节点' })
+    await node.waitFor()
+    assert.equal(await node.getAttribute('title'), '实时连接 · 青竹测试节点')
+    await page.evaluate(() => { window.chat.nodeName = '' })
+    assert.equal(await page.locator('.chat-connection-status').getAttribute('title'), '实时连接')
+    assert.deepEqual((await calls()).slice(1), [`/api/v3/chat/messages/${id}/context?radius=5`])
+  }
+  console.log('PASS 通知页键盘打开聊天室 @ 与红包的原消息、旧通知和撤回回退、经典与窄屏简约显示当前节点。')
+  await page.goto(`${origin}/cr?mode=modern&noticeWindow`)
+  await page.locator('.notice-trigger').hover()
+  await page.getByRole('button', { name: '悬浮查看' }).click()
+  const noticeWindow = page.getByRole('dialog', { name: '通知窗口' })
+  await noticeWindow.getByRole('link', { name: '查看原消息' }).first().click()
+  await noticeWindow.waitFor({ state: 'detached' })
+  await anchorVisible('100', true)
+  console.log('PASS 悬浮通知跳转到原消息后自动收起。')
   for (const mode of ['classic', 'modern']) for (const width of [1200, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`${origin}/cr?mode=${mode}`)

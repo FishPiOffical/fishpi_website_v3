@@ -1,17 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 
 defineProps<{ compact?: boolean }>()
 const { isLoggedIn } = storeToRefs(useAuthStore())
-const { connected, connecting } = storeToRefs(useChatStore())
+const { connected, connecting, nodeName } = storeToRefs(useChatStore())
+const label = computed(() => {
+  if (connected.value) return nodeName.value ? `实时连接 · ${nodeName.value}` : '实时连接'
+  if (connecting.value) return '连接中'
+  return isLoggedIn.value ? '未连接' : '游客模式'
+})
 </script>
 
 <template>
-  <span class="chat-connection-status" :class="{ 'is-connected': connected, 'is-compact': compact }" role="status" :title="connected ? '实时连接' : connecting ? '连接中' : isLoggedIn ? '未连接' : '游客模式'">
+  <span class="chat-connection-status" :class="{ 'is-connected': connected, 'is-compact': compact }" role="status" :title="label">
     <span class="status-dot" aria-hidden="true" />
-    <span :class="{ 'sr-only': compact }">{{ connected ? '实时连接' : connecting ? '连接中' : isLoggedIn ? '未连接' : '游客模式' }}</span>
+    <span class="status-label" :class="{ 'sr-only': compact }">{{ label }}</span>
   </span>
 </template>
 
@@ -27,7 +33,9 @@ const { connected, connecting } = storeToRefs(useChatStore())
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .is-compact { margin-inline-start: 2px; padding: 8px 4px; }
+.status-label { max-inline-size: min(16em, 40vw); overflow: hidden; text-overflow: ellipsis; }
 .status-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;

@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useNoticeStore } from '@/stores/notices'
 import { getAuthContextVersion } from '@/api/http'
 import { markV3NotificationsRead, notificationReadKey } from '@/api/v3-notifications'
+import { useChatQuoteNavigation } from '@/composables/useChatQuoteNavigation'
 import NavIcon from '@/components/navigation/NavIcon.vue'
 import NavUnreadBadge from '@/components/navigation/NavUnreadBadge.vue'
 import NoticeIcon from './NoticeIcon.vue'
@@ -63,6 +64,7 @@ function closeWindow(restoreFocus = true) {
   window.removeEventListener('resize', clamp)
   if (restoreFocus) trigger.value?.focus()
 }
+useChatQuoteNavigation(() => { if (opened.value) closeWindow(false) })
 function startDrag(event: PointerEvent) {
   if (event.button !== 0 || (event.target as HTMLElement).closest('button,a')) return
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: position.value.x, top: position.value.y }

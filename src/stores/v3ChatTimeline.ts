@@ -11,6 +11,7 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
  const notices=ref<ChatRoomNotice[]>([])
  const changeHint=ref<{id:string;version:number}|null>(null)
  const sakuraArrival = ref<string | null>(null)
+ const nodeName = ref('')
  const messages=ref<ChatMessage[]>([]),loading=ref(false),loadingMore=ref(false),hasMore=ref(false),error=ref(''),connected=ref(false),connecting=ref(false),topic=ref(''),topicError=ref('')
  let wanted=false,blocked=false,generation=0,latestRun=0,before='',oldestRun=0,version=0,boundary=getAuthContextVersion(),owner=account.value?.oId,stop:(()=>void)|null=null,latestAbort:AbortController|null=null,olderAbort:AbortController|null=null,topicAbort:AbortController|null=null,topicRun=0,topicBusy=false,topicDirty=false
  let cancelStartup: (() => void) | undefined
@@ -19,7 +20,7 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
  const localChanges=new Map<string,{version:number;message:ChatMessage|null}>()
  const active=()=>!blocked&&!import.meta.env.SSR&&!!accessToken.value&&!!account.value?.oId
  function proof(requireConsumer=true){const run=generation,context=getAuthContextVersion(),actor=account.value?.oId;return()=>(!requireConsumer||wanted)&&active()&&run===generation&&context===getAuthContextVersion()&&actor===account.value?.oId}
- function clear(){cancelStartup?.();barrage.value=null;notices.value=[];sakuraArrival.value=null;changeHint.value={id:'',version:++version};blocked=false;generation++;latestRun++;oldestRun++;topicRun++;latestAbort?.abort();olderAbort?.abort();topicAbort?.abort();latestAbort=olderAbort=topicAbort=null;cancelSnapshotRecovery();stop?.();stop=null;messages.value=[];before='';hasMore.value=false;loading.value=false;loadingMore.value=false;connected.value=false;connecting.value=false;topic.value='';topicError.value='';error.value='';localChanges.clear();removed.clear();version=0;topicBusy=false;topicDirty=false}
+ function clear(){cancelStartup?.();barrage.value=null;notices.value=[];sakuraArrival.value=null;changeHint.value={id:'',version:++version};blocked=false;generation++;latestRun++;oldestRun++;topicRun++;latestAbort?.abort();olderAbort?.abort();topicAbort?.abort();latestAbort=olderAbort=topicAbort=null;cancelSnapshotRecovery();stop?.();stop=null;messages.value=[];before='';hasMore.value=false;loading.value=false;loadingMore.value=false;connected.value=false;connecting.value=false;nodeName.value='';topic.value='';topicError.value='';error.value='';localChanges.clear();removed.clear();version=0;topicBusy=false;topicDirty=false}
  function deny(){clear();blocked=true;error.value='聊天室授权不可用，请重新登录或授权'}
  function merge(message:ChatMessage){const list=messages.value.filter(m=>m.id!==message.id);list.push(message);list.sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1);messages.value=list}
  function upsertConfirmed(message: ChatMessage, created = true) {
@@ -90,6 +91,7 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
    stop?.()
    const valid = proof()
    const initialLatestRun = latestRun
+   nodeName.value = ''
    connecting.value = true
    return new Promise<void>(resolve => {
      let started = false
@@ -112,10 +114,11 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
      }
      stop = subscribeChatChanges(value => {
        if (valid()) event(value)
-     }, state => {
+     }, (state, name) => {
        if (!valid()) return
        connected.value = state === 'ready'
        connecting.value = state === 'connecting'
+       nodeName.value = state === 'ready' ? name ?? '' : ''
        if (state === 'ready') {
          // Subscribe first so that the initial snapshot cannot miss an invalidation.
          // If HTTP fallback already ran, reconcile the gap when the socket recovers.
@@ -134,10 +137,10 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
    wanted=false;cancelStartup?.();generation++;latestRun++;oldestRun++;topicRun++
    latestAbort?.abort();olderAbort?.abort();topicAbort?.abort()
    latestAbort=olderAbort=topicAbort=null;cancelSnapshotRecovery();stop?.();stop=null
-   loading.value=false;loadingMore.value=false;connected.value=false;connecting.value=false
+   loading.value=false;loadingMore.value=false;connected.value=false;connecting.value=false;nodeName.value=''
    topicBusy=false;topicDirty=false;barrage.value=null;notices.value=[]
  }
  const stopAuth=watch([accessToken,()=>account.value?.oId],()=>{blocked=false;const next=getAuthContextVersion(),actor=account.value?.oId,changed=next!==boundary||actor!==owner||!accessToken.value;if(changed)clear();else{cancelStartup?.();generation++;latestRun++;oldestRun++;topicRun++;latestAbort?.abort();olderAbort?.abort();topicAbort?.abort();cancelSnapshotRecovery();stop?.();stop=null;loading.value=false;loadingMore.value=false;topicBusy=false;topicDirty=false}boundary=next;owner=actor;if(wanted&&active())void bind()},{flush:'sync'})
  onScopeDispose(()=>{stopAuth();wanted=false;clear()})
- return{barrage,notices,changeHint,sakuraArrival,messages,loading,loadingMore,hasMore,error,connected,connecting,topic,topicError,connect,disconnect,loadMore,readLatest,readTopic,sync,clearVisible,upsertConfirmed,removeConfirmed}
+ return{barrage,notices,changeHint,sakuraArrival,messages,loading,loadingMore,hasMore,error,connected,connecting,nodeName,topic,topicError,connect,disconnect,loadMore,readLatest,readTopic,sync,clearVisible,upsertConfirmed,removeConfirmed}
 })

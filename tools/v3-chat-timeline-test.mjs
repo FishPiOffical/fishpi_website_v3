@@ -53,10 +53,18 @@ await view.store.connect()
 assert.equal(view.store.connected,false)
 assert.equal(state.calls.length-count,2)
 const recovering=state.subscriptions.at(-1)
-recovering.state('ready')
+recovering.state('ready', '溪岸节点')
+assert.equal(view.store.nodeName, '溪岸节点')
 assert.deepEqual(view.store.messages.map(m=>m.id),['11','12'])
 await tick()
 assert.equal(state.calls.length-count,4)
+recovering.state('closed')
+assert.equal(view.store.nodeName, '')
+recovering.state('ready', '竹海节点')
+assert.equal(view.store.nodeName, '竹海节点')
+view.user.accessToken = null
+recovering.state('ready', '旧会话节点')
+assert.equal(view.store.nodeName, '')
 view.store.$dispose()
 console.log('PASS timeline 18 slow socket falls back to HTTP once, then reconciles once without clearing visible messages')
 
@@ -72,15 +80,18 @@ globalThis.WebSocket=class {
 }
 state.dispatch=async()=>env({ticket:'fixture-ticket',path:'/api/v3/realtime',channel:'chat'})
 const delivered=[]
-const unsubscribe=realtime.subscribeChatChanges(value=>delivered.push(value),()=>{})
+const states = []
+const unsubscribe=realtime.subscribeChatChanges(value=>delivered.push(value),(state, name)=>states.push([state, name]))
 await tick()
 const frame=(type,data)=>socket.onmessage({data:JSON.stringify({type,data})})
 const petStatus={name:'荷小豚',state:'idle',speciesId:'hexiaotun',level:15}
 const payload={messageId:'12',revision:'1',message:{...msg('12'),petStatus,tail:{text:'今天也要开心🐟'},appearance:{bubbleId:'candy',frameId:'gold',version:1}}}
 frame('chat.message.created',payload)
 assert.equal(delivered.length,0)
+assert.deepEqual(states, [['connecting', undefined]])
 socket.onopen()
-frame('ready',{channel:'chat'})
+frame('ready',{channel:'chat',nodeName:' 溪岸节点 '})
+assert.deepEqual(states.at(-1), ['ready', '溪岸节点'])
 frame('chat.message.created',payload)
 frame('chat.message.updated',{...payload,revision:'2',message:msg('99')})
 frame('chat.message.deleted',{...payload,revision:'3'})

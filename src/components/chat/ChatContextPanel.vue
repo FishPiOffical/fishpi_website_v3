@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-    <section ref="scrollArea" class="chat-context" :class="{ 'chat-context-contained': contained }" aria-label="引用消息前后的聊天记录" tabindex="0">
+    <section ref="scrollArea" class="chat-context" :class="{ 'chat-context-contained': contained }" aria-label="目标消息及前后的聊天记录" tabindex="0">
       <div class="context-toolbar"><span>正在查看历史消息</span><button type="button" @click="emit('latest')">回到最新消息 <span aria-hidden="true">↗</span></button></div>
       <p v-if="!accessToken" class="context-state">登录后查看聊天记录。</p>
       <p v-else-if="context.busy.value" class="context-state" role="status">加载中…</p>

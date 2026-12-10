@@ -77,7 +77,8 @@ function barrageEvent(value:unknown):ChatBarrageEvent|null{
  return{id:d.id,content:d.content,color:d.color,createdAt:d.createdAt,author:{id:a.id,userName:a.userName,userNickname:a.userNickname,userAvatarURL:avatar}}
 }
 export type ChatRealtimeState='connecting'|'ready'|'closed'|'blocked'
-export function subscribeChatChanges(event:(value:ChatRealtimeEvent)=>void,state:(value:ChatRealtimeState)=>void):()=>void{
+type RealtimeStateListener = (state: ChatRealtimeState, nodeName?: string) => void
+export function subscribeChatChanges(event:(value:ChatRealtimeEvent)=>void,state:RealtimeStateListener):()=>void{
  return subscribeChanges('chat','/api/v3/chat/realtime-ticket',()=>{},undefined,event,state)
 }
 
@@ -85,7 +86,7 @@ export function subscribeBreezemoonChanges(changed: () => void, state: (value: C
   return subscribeChanges('breezemoons', '/api/v3/breezemoons/realtime-ticket', changed, undefined, undefined, state)
 }
 
-function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'breezemoons',path:string,changed:()=>void,articleId?:string,chatEvent?:(value:ChatRealtimeEvent)=>void,connectionState?:(value:ChatRealtimeState)=>void,unavailable?:()=>void,initialRead?:()=>void):()=>void {
+function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'breezemoons',path:string,changed:()=>void,articleId?:string,chatEvent?:(value:ChatRealtimeEvent)=>void,connectionState?:RealtimeStateListener,unavailable?:()=>void,initialRead?:()=>void):()=>void {
   if (import.meta.env.SSR) return () => {}
   const unreadChannel = channel === 'notifications' || channel === 'messages'
   if (typeof WebSocket === 'undefined') {
@@ -215,7 +216,7 @@ function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'b
       transport.onmessage = (event) => {
         if (!valid()) return
         try {
-          const message = JSON.parse(event.data) as { type?: unknown; data?: { presenceControl?: boolean; channel?: unknown; articleId?:unknown;messageId?:unknown;revision?:unknown;message?:unknown;reactions?:unknown;reactionsUnavailable?:unknown } }
+          const message = JSON.parse(event.data) as { type?: unknown; data?: { presenceControl?: boolean; channel?: unknown; nodeName?: unknown; articleId?:unknown;messageId?:unknown;revision?:unknown;message?:unknown;reactions?:unknown;reactionsUnavailable?:unknown } }
           if (message.type === 'pong') { if (authenticated) lastPong = Date.now(); return }
           if (message.type === 'authentication.required') { authenticate(); return }
           if (message.type === 'ready') {
@@ -229,7 +230,10 @@ function subscribeChanges(channel:'notifications'|'article'|'messages'|'chat'|'b
               transport.addEventListener('close', () => presenceListeners.delete(notify), { once: true })
               notify()
             }
-            connectionState?.('ready')
+            const name = message.data.nodeName
+            const nodeName = channel === 'chat' && typeof name === 'string' && name.length <= 64
+              && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name.trim() || undefined : undefined
+            connectionState?.('ready', nodeName)
             if (!valid()) return
             if (deadline) clearTimeout(deadline); deadline = null
             heartbeat = setInterval(() => {

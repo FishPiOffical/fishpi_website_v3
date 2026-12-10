@@ -47,6 +47,11 @@ export function notificationLink(value: unknown): string {
     return url.pathname + url.search + url.hash
   } catch { return '' }
 }
+
+export function isChatNotification(type: NoticeItem['dataType']): boolean {
+  return type === 38 || type === 39 || type === '38' || type === '39'
+}
+
 export function adaptNotification(value: unknown): NoticeItem {
   const source = row(value), id = text(source.id), category = text(source.category)
   if (!/^\d{1,32}$/.test(id) || !categories.includes(category as NoticeType) || typeof source.hasRead !== 'boolean'
@@ -60,6 +65,13 @@ export function adaptNotification(value: unknown): NoticeItem {
     url: available ? notificationLink(source.url) : '',
   }
   if (!available) return result
+  if (isChatNotification(type)) {
+    const rawMessageId = source.chatMessageId
+    const messageId = typeof rawMessageId === 'string' && /^\d{1,32}$/.test(rawMessageId)
+      ? rawMessageId : /^\/cr#chatroom(\d{1,32})$/.exec(result.url ?? '')?.[1]
+    if (messageId) result.chatMessageId = messageId
+    result.url = messageId ? `/cr#chatroom${messageId}` : '/cr'
+  }
   const article = source.article === undefined ? null : row(source.article)
   if (article) result.articleTitle = text(article.title)
   const comment = source.comment === undefined ? null : row(source.comment)

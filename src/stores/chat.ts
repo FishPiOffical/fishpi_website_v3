@@ -1,10 +1,7 @@
 import { defineStore } from 'pinia'
 import { createChatConnectionOwners } from '@/utils/chatConnectionOwners'
 import { computed,ref,watch,onScopeDispose } from 'vue'
-import {
-  type ChatNodeOption,
-  type RedPacketContent,
-} from '@/api/fishpi'
+import type { RedPacketContent } from '@/api/fishpi'
 import { type ChatCardData } from '@/utils/chatCard'
 import {useV3ChatPublicationStore} from './v3ChatPublication'
 import {useV3ChatOnlineStore} from './v3ChatOnline'
@@ -69,8 +66,7 @@ export const useChatStore = defineStore('chat', () => {
   const loadingMore = computed(()=>timeline.loadingMore)
   const hasMore = computed(()=>timeline.hasMore)
   const error=computed(()=>timeline.error)
-  const nodeName=computed(()=>timeline.connected?'当前站点':'未连接')
-  const nodeOptions = ref<ChatNodeOption[]>([])
+  const nodeName = computed(() => timeline.nodeName)
   async function connect(){await Promise.all([timeline.connect(),online.connect()])}
   watch(()=>timeline.connected,value=>{if(value)void online.connect()})
 
@@ -78,8 +74,6 @@ export const useChatStore = defineStore('chat', () => {
   function disconnect(){timeline.disconnect();online.disconnect()}
   const consumers = createChatConnectionOwners(() => { void connect() }, disconnect)
   onScopeDispose(() => consumers.dispose())
-  async function switchNode(_option:ChatNodeOption){}
-  async function refreshNodes(){}
   watch(()=>publication.currentMessage,message=>{if(message)timeline.upsertConfirmed(message)})
   async function refreshMessages(){await timeline.readLatest()}
 
@@ -100,7 +94,6 @@ export const useChatStore = defineStore('chat', () => {
     hasMore,
     error,
     nodeName,
-    nodeOptions,
     acquire: consumers.acquire,
     release: consumers.release,
     loadMore,
@@ -108,8 +101,6 @@ export const useChatStore = defineStore('chat', () => {
     topicError:computed(()=>timeline.topicError),
     send,
     clearScreen,
-    switchNode,
-    refreshNodes,
     chatStyle,
     restoreStyle,
     setChatStyle(style: ChatStyle) {

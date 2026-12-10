@@ -36,6 +36,24 @@ assert.equal(api.adaptNotification({...item,actor:undefined,comment:{anonymous:f
 assert.equal(api.adaptNotification({...item,type:5,category:'following',actor:undefined}).authorName,'reader')
 console.log('PASS notices 7 absent action actor never becomes article/comment target author; current actor and signed avatar remain exact; normal content author fallback remains')
 
+const chatNotice = { ...item, type: 38, category: 'at', url: '/cr' }
+const messageId = '9007199254740993999'
+for (const type of [38, 39]) {
+  const adapted = api.adaptNotification({ ...chatNotice, type, chatMessageId: messageId })
+  assert.equal(adapted.chatMessageId, messageId)
+  assert.equal(adapted.url, `/cr#chatroom${messageId}`)
+}
+assert.equal(api.adaptNotification({ ...chatNotice, url: `https://fishpi.cn/cr#chatroom${messageId}` }).chatMessageId, messageId)
+assert.equal(api.adaptNotification({ ...chatNotice, url: `https://other.example/cr#chatroom${messageId}` }).url, '/cr')
+assert.equal(api.adaptNotification({ ...chatNotice, chatMessageId: '123/456' }).url, '/cr')
+assert.equal(api.adaptNotification({ ...chatNotice, chatMessageId: 123 }).chatMessageId, undefined)
+assert.equal(api.adaptNotification(chatNotice).chatMessageId, undefined, '通知 ID 不能当作聊天室消息 ID')
+const removedChatNotice = api.adaptNotification({ ...chatNotice, contentAvailable: false, chatMessageId: messageId })
+assert.equal(removedChatNotice.chatMessageId, undefined)
+assert.equal(removedChatNotice.url, '')
+assert.equal(api.adaptNotification({ ...item, chatMessageId: messageId }).url, '/article/7?p=2#9')
+console.log('PASS 聊天室 @ 与红包通知保留字符串消息 ID，旧响应回到聊天室，已失效内容和外站锚点不参与定位')
+
 const groups={commented:2,reply:1,at:0,following:0,point:0,broadcast:0,'sys-announce':0,other:1}
 __noticeResponses.push({code:0,data:{total:4,categories:groups}});assert.equal((await api.fetchV3UnreadCount()).unreadOtherNotificationCnt,1)
 __noticeResponses.push({code:0,data:{total:5,categories:groups}});await assert.rejects(api.fetchV3UnreadCount(),e=>e.code==='invalid_response')

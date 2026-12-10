@@ -10,7 +10,7 @@ import {
   type NoticeType,
   type UnreadCount,
 } from '@/api/fishpi'
-import { fetchNotificationPage, markV3NotificationsRead, notificationReadKey } from '@/api/v3-notifications'
+import { fetchNotificationPage, isChatNotification, markV3NotificationsRead, notificationReadKey } from '@/api/v3-notifications'
 import { useAuthStore } from '@/stores/auth'
 import { useNoticeStore } from '@/stores/notices'
 import FpLoading from '@/components/FpLoading.vue'
@@ -257,14 +257,16 @@ function readAll() { return mark('all') }
               <div class="notice-meta">
                 <RouterLink v-if="noticeAuthor(n)" :to="`/member/${encodeURIComponent(noticeAuthor(n))}`" class="author">{{ noticeAuthor(n) }}</RouterLink>
                 <span v-else class="author">{{ n.notificationTitle || `${currentTab.label}消息` }}</span>
-                <span v-if="String(n.dataType) === '38'" class="source-label">聊天室</span>
+                <span v-if="isChatNotification(n.dataType)" class="source-label">聊天室</span>
                 <span v-if="n.hasRead === false" class="unread-dot" aria-label="未读" />
                 <time>{{ noticeTime(n) }}</time>
               </div>
               <RouterLink v-if="noticeHref(n) && noticeTitle(n)" :to="noticeHref(n)" class="notice-title">{{ noticeTitle(n) }}</RouterLink>
               <div v-if="isPlain(n)" class="notice-body plain">{{ plainText(n) }}</div>
               <div v-else class="notice-body" @click="onBodyClick" v-html="noticeHtml(n)" />
-              <RouterLink v-if="n.contentAvailable !== false && String(n.dataType) === '38'" to="/cr" class="context-link">前往聊天室<NoticeIcon name="chevron" /></RouterLink>
+              <RouterLink v-if="n.contentAvailable !== false && isChatNotification(n.dataType)" :to="n.url || '/cr'" class="context-link">
+                {{ n.chatMessageId ? '查看原消息' : '前往聊天室' }}<NoticeIcon name="chevron" />
+              </RouterLink>
             </div>
           </li>
         </ol>

@@ -38,9 +38,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useChatPreferencesStore } from '@/stores/chatPreferences'
 import { useChatFilterStore } from '@/stores/chatFilter'
-import type { ChatNodeOption } from '@/api/fishpi'
 import FpLoading from '@/components/FpLoading.vue'
-import FpDialog from '@/components/FpDialog.vue'
 
 const auth = useAuthStore()
 const chat = useChatStore(),publication=useV3ChatPublicationStore()
@@ -81,8 +79,6 @@ const {
   error,
   discuss,
   onlineTotal,
-  nodeName,
-  nodeOptions,
   chatStyle,
 } = storeToRefs(chat)
 const visibleMessages = computed(() => messages.value.filter((line) => chatFilter.modeFor(line) === 'show'))
@@ -118,7 +114,6 @@ function toolOpen(id: typeof chatTools[number]['id']) { return activeTool.value 
 function togglePanel(panel: typeof chatTools[number]['id']) { activeTool.value = activeTool.value === panel ? '' : panel }
 watch(()=>JSON.stringify([getAuthContextVersion(),!!accessToken.value,account.value?.oId||'']),()=>{activeTool.value=''},{flush:'sync'})
 
-const showNodes = ref(false)
 const {quote,quoteBusy,quoteErr,quoteMessage:readQuote,clearQuote}=useChatMessageSource()
 provide(CHAT_QUICK_QUOTE, {
   enabled: id => isLoggedIn.value && !!composerRef.value && !sending.value && !publication.pending && quoteBusy.value !== id,
@@ -299,17 +294,6 @@ function insertPaint(md: string) {
   return true
 }
 
-async function pickNode(opt: ChatNodeOption) {
-  showNodes.value = false
-  await chat.switchNode(opt)
-}
-
-async function openNodePicker() {
-  showNodes.value = !showNodes.value
-  if (showNodes.value) await chat.refreshNodes()
-}
-
-
 function onModernScroll() {
   const el = scroller.value
   if (!el) return
@@ -403,9 +387,6 @@ function clearScreen() {
                 </div>
               </template>
               <template #actions>
-                <button type="button" v-if="nodeOptions.length" class="classic-btn" :title="nodeName || '选择大区'" @click="openNodePicker">
-                  🌐 {{ nodeName ? `大区: ${nodeName}` : '选择大区' }}
-                </button>
                 <button type="button" class="classic-btn style-toggle toolbar-icon" aria-label="切换到简约模式" title="切换到简约模式" @click="toggleChatStyle">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18M8 8h8"/></svg>
                 </button>
@@ -510,16 +491,7 @@ function clearScreen() {
       <section class="cr-modern-main">
         <!-- 顶部操作栏 -->
         <header class="cr-header">
-          <div class="cr-header-left">
-            <button
-              v-if="isLoggedIn&&nodeOptions.length"
-              type="button" class="cr-top-btn node-select-btn"
-              :title="nodeName || '选择大区'"
-              @click="openNodePicker"
-            >
-              🌐 {{ nodeName ? `大区: ${nodeName}` : '选择大区' }}
-            </button>
-          </div>
+          <ChatConnectionStatus />
 
           <div class="cr-header-right">
             <span v-if="error" class="top-error-tip">{{ error }}</span>
@@ -633,7 +605,6 @@ function clearScreen() {
                 <button v-for="tool in chatTools" :key="tool.id" type="button" class="composer-tool-btn" :class="{'is-active':toolOpen(tool.id)}" :title="tool.title" :aria-label="tool.title" :aria-expanded="toolOpen(tool.id)" aria-haspopup="dialog" @click="togglePanel(tool.id)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="tool.path" /></svg><span>{{ tool.label }}</span>
                 </button>
-                <ChatConnectionStatus />
               </template>
               <template #inline-context>
                 <div class="classic-topic-pill" :title="discuss">
@@ -655,7 +626,6 @@ function clearScreen() {
           <div v-else-if="composerReady" class="guest-bottom-bar">
             <span>登录后即可参与发言、抢红包与互动。</span>
             <RouterLink to="/login" class="login-link">立即登录</RouterLink>
-            <ChatConnectionStatus />
           </div>
         </div>
       </section>
@@ -677,28 +647,7 @@ function clearScreen() {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 15h4v6h6v-6h4l-7-8zM4 3h16v2H4z" /></svg>
     </button>
 
-    <!-- ==================== 浮层与弹窗 ==================== -->
-    <!-- 大区节点选择弹层 -->
     <ChatToolDialog v-if="isLoggedIn" :tool="activeTool" :insert-paint="insertPaint" @close="activeTool=''" />
-    <FpDialog :open="showNodes && isLoggedIn" title="切换聊天室大区节点" :width="520" @close="showNodes = false">
-      <div class="node-grid">
-        <button
-          v-for="opt in nodeOptions"
-          :key="opt.node + opt.name"
-          type="button"
-          class="node-opt"
-          :class="{ current: opt.name === nodeName }"
-          @click="pickNode(opt)"
-        >
-          <span class="opt-name">{{ opt.name }}</span>
-          <em v-if="opt.online != null">{{ opt.online }} 人</em>
-        </button>
-      </div>
-    </FpDialog>
-
-
-
-
   </div>
 </template>
 
@@ -940,7 +889,6 @@ function clearScreen() {
   flex-shrink: 0;
 }
 
-.cr-header-left,
 .cr-header-right {
   display: flex;
   align-items: center;
@@ -1167,50 +1115,6 @@ function clearScreen() {
 /* =========================================================
    弹窗与浮层
    ========================================================= */
-
-
-
-.node-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 10px;
-}
-
-.node-opt {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  border: 1px solid var(--fp-border);
-  background: var(--fp-bg);
-  color: var(--fp-title);
-  border-radius: 6px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.node-opt:hover {
-  border-color: var(--fp-accent);
-}
-
-.node-opt.current {
-  border-color: var(--fp-accent);
-  background: var(--fp-hover);
-  color: var(--fp-accent);
-  font-weight: 600;
-}
-
-.node-opt em {
-  font-style: normal;
-  color: var(--fp-muted);
-}
-
-
-
-
-
-
 
 .packet-detail-list {
   list-style: none;

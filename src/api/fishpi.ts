@@ -234,6 +234,7 @@ export interface NoticeItem {
   thumbnailURL?: string
   dataId?: string
   dataType?: string | number
+  chatMessageId?: string
 }
 
 export interface UnreadCount {
@@ -680,13 +681,6 @@ export interface MembershipStatus {
   lvCode?: string
   configJson?: string
   isVip: boolean
-}
-
-export interface ChatNodeOption {
-  node: string
-  name: string
-  online?: number
-  weight?: number
 }
 
 export interface MyMedal {
