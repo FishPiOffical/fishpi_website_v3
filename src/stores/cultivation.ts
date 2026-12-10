@@ -22,7 +22,7 @@ function paymentSelection(order: CultivationPayment) {
 
 function receiptSelection(input: CultivationInput) {
   if (input.action === 'recycle') return JSON.stringify([input.action, input.stones,
-    input.items.map(item => [item.realm, item.item, item.grade, item.quantity])])
+    input.items.map(item => 'instanceId' in item ? [item.instanceId] : [item.realm, item.item, item.grade, item.quantity])])
   if (isCultivationPayment(input)) return paymentSelection(input)
 }
 

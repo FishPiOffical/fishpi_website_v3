@@ -111,7 +111,7 @@ export function publicPortraitVariant(value: unknown): CultivationPortraitVarian
   return value === 'male' || value === 'female' ? value : undefined
 }
 const ownedGear = fields({ id: string, realm: natural, mark: optional(string), instanceId: optional(string),
-  grade: optional(natural), power: optional(natural), affix: optional(string) })
+  grade: optional(natural), power: optional(natural), affix: optional(string), recycleStones: optional(positive) })
 export type CultivationOwnedGear = ReturnType<typeof ownedGear>
 const equippedInstances = fields({ weapon: optional(string), robe: optional(string), relic: optional(string),
   crown: optional(string), bracer: optional(string), boots: optional(string) })
@@ -273,7 +273,7 @@ const recyclingRealm = fields({ realm: natural, prices: (value: unknown) => {
   return prices
 } })
 function recyclingCatalog(value: unknown) {
-  const directory = fields({ maxGroups: natural, maxQuantity: natural, realms: array(recyclingRealm) })(value)
+  const directory = fields({ maxGroups: natural, maxQuantity: natural, realms: array(recyclingRealm), equipment: optional(boolean) })(value)
   if (!directory.maxGroups || directory.maxGroups > 24 || !directory.maxQuantity || directory.maxQuantity > 1_000_000
       || directory.realms.some(row => row.realm > 8) || new Set(directory.realms.map(row => row.realm)).size !== directory.realms.length) return invalid()
   return directory
@@ -415,7 +415,7 @@ function state(value: unknown) {
 export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>
-export type CultivationRecycleItem = { realm: number; item: string; grade: number; quantity: number }
+export type CultivationRecycleItem = { realm: number; item: string; grade: number; quantity: number } | { instanceId: string }
 export type CultivationRecycle = { action: 'recycle'; items: CultivationRecycleItem[]; stones: number }
 
 export type CultivationInput =
@@ -567,12 +567,15 @@ function decodeCultivationReceipt(input: CultivationInput, value: unknown) {
   if (result.action !== input.action) return invalid()
   const message = string(result.message)
   if (input.action === 'recycle') {
-    const items = array(fields({ realm: natural, item: string, grade: natural, quantity: natural, stones: natural }))(result.items)
+    const items = array(fields({ realm: natural, item: string, grade: optional(natural), quantity: positive, stones: positive,
+      instanceId: optional(string) }))(result.items)
     if (result.stones !== input.stones || items.length !== input.items.length
       || items.reduce((total, item) => total + item.stones, 0) !== input.stones
       || items.some((item, i) => {
         const selected = input.items[i]!
-        return item.realm !== selected.realm || item.item !== selected.item || item.grade !== selected.grade || item.quantity !== selected.quantity
+        if ('instanceId' in selected) return item.instanceId !== selected.instanceId || item.quantity !== 1
+        return item.instanceId !== undefined || item.realm !== selected.realm || item.item !== selected.item
+          || item.grade !== selected.grade || item.quantity !== selected.quantity
       })) return invalid()
   }
   if (input.action === 'trip-frame-buy' && result.paidCoins !== input.price) return invalid()
