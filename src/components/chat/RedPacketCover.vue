@@ -52,11 +52,18 @@ const skin = computed(() => redPacketSkin(props.skinId))
 .red-packet-cover.is-exhausted::before { filter: saturate(.32); }
 .packet-cover-copy {
   position: absolute;
-  inset: 20% 34% auto 10%;
+  inset: 20% 34% 29% 10%;
+  overflow: hidden;
   color: inherit;
   font-family: 'Songti SC',STSong,'Noto Serif CJK SC',serif;
 }
-.packet-cover-copy small { display: block; font: 500 clamp(11px, 4.7cqw, 12px)/1.3 system-ui,sans-serif; }
+.packet-cover-copy small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 clamp(11px, 4.7cqw, 12px)/1.3 system-ui,sans-serif;
+}
 .packet-cover-copy strong {
   display: -webkit-box;
   overflow: hidden;
@@ -92,4 +99,14 @@ const skin = computed(() => redPacketSkin(props.skinId))
     linear-gradient(155deg, #e64e43 0 45%, #bf3e37 46% 50%, #e95a45 51%);
 }
 .red-packet-cover:not([data-packet-skin]) .packet-cover-copy { inset-inline: 29% 8%; }
+
+@container (width < 170px) {
+  .packet-cover-copy { inset-block-start: 15%; }
+  .packet-cover-copy small { font-size: 10px; }
+  .packet-cover-copy strong { margin-top: 2px; font-size: 12px; line-height: 1.15; }
+}
+
+@container (width < 124px) {
+  .packet-cover-copy strong { -webkit-line-clamp: 1; }
+}
 </style>

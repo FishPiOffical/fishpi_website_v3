@@ -101,7 +101,7 @@ function selected(kind: PackKind) {
 .shop-entry { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:10px 12px; border:1px solid var(--fp-border); border-radius:10px; background:var(--fp-card); color:var(--fp-text); cursor:pointer; }
 .shop-entry span { color:var(--fp-muted); font-size:11px; }
 .packet-selection { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
-.worn-cover { width:126px; }
+.worn-cover { width: min(100%, 164px); }
 .packet-buttons { display:grid; gap:6px; }
 .packet-buttons button { font:inherit; font-size:12px; }
 .picker {
