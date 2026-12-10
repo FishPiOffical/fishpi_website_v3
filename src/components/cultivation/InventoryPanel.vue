@@ -4,6 +4,7 @@ import type { CultivationCatalog, CultivationInput, CultivationState } from '@/a
 import FpPagination from '@/components/FpPagination.vue'
 import MaterialIcon from './MaterialIcon.vue'
 import PillIcon from './PillIcon.vue'
+import RecyclePanel from './RecyclePanel.vue'
 import WorkshopTabs from './WorkshopTabs.vue'
 import { inventoryPill, remainingPillQuota } from './inventoryPill'
 import { itemHintAttributes } from './itemHint'
@@ -82,6 +83,18 @@ const visibleMaterials = computed(() => materials.value.slice((materialPage.valu
 
 const picked = ref<{ key: string; preview: PillInfo; fromKiln: boolean }>()
 const notice = ref('')
+const recycling = ref(false)
+const recycleButton = ref<HTMLButtonElement>()
+function openRecycling() {
+  picked.value = undefined
+  notice.value = ''
+  recycling.value = true
+}
+async function closeRecycling() {
+  recycling.value = false
+  await nextTick()
+  recycleButton.value?.focus({ preventScroll: true })
+}
 watch(shelf, () => { picked.value = undefined; notice.value = '' }, { flush: 'sync' })
 const detail = ref<HTMLElement>()
 const active = computed(() => {
@@ -116,6 +129,7 @@ watch([() => props.stockRealm, () => props.pill, () => props.grade, () => props.
   picked.value = undefined
   notice.value = ''
   if (realm === undefined) return
+  recycling.value = false
   shelf.value = '丹药'
   if (fromKiln || !includesRealm(realm)) changeFilter(realm)
   const index = pills.value.findIndex(s => s.realm === realm && s.pill === pill && s.grade === grade)
@@ -157,6 +171,9 @@ function confirmUse() {
 
 <template>
   <div class="inventory-workspace">
+    <RecyclePanel v-if="recycling && catalog.recycle" :catalog="catalog" :player="player" :prices="catalog.recycle"
+      :materials="allMaterials" :locked="locked" @back="closeRecycling" @command="emit('command', $event)" />
+    <template v-else>
     <header class="pack-bar">
       <WorkshopTabs v-model="shelf" :options="shelves" :names="shelfLabels" label="行囊分柜" />
       <button v-if="trialOpened" type="button" class="cult-primary" :disabled="locked" @click="emit('trial')">{{ player.trial.readyAt > player.serverNow ? '返回渡劫调息' : '返回渡劫' }}</button>
@@ -167,6 +184,7 @@ function confirmUse() {
         <span tabindex="0" data-item-name="灵宠兽粮" v-bind="itemHintAttributes(materialHintSections(catalog, 'food', player.realm, undefined, player.food))">
           <MaterialIcon kind="food" />兽粮 <b>{{ formatCultivationQuantity(player.food) }}</b>
         </span>
+        <button v-if="catalog.recycle" ref="recycleButton" type="button" class="pack-recycle-entry" @click="openRecycling">回收旧物</button>
       </div>
     </header>
     <fieldset class="realm-filter">
@@ -242,6 +260,7 @@ function confirmUse() {
       </div>
     </article>
     <p v-if="notice" role="status">{{ notice }}</p>
+    </template>
   </div>
 </template>
 
@@ -260,6 +279,7 @@ function confirmUse() {
 .realm-choice label small { margin: 0; padding-inline: .15rem; border: 1px solid currentColor; border-radius: .15rem; font-size: .65rem; font-weight: 400; line-height: 1.3; color: inherit; }
 .pack-wallet { gap: .35rem .8rem; flex-wrap: wrap; color: var(--cult-ink); font-size: .86rem; }
 .pack-wallet > span { gap: .35rem; --material-size: 1.8rem; }
+.pack-recycle-entry { color: var(--cult-jade); }
 .pack-wallet b, .pack-shelves b { font-variant-numeric: tabular-nums; }
 .pack-bar .pack-wallet > span:hover, .pack-bar .pack-wallet > span:focus-visible { background: var(--fp-primary-soft); }
 @media (forced-colors: active) {

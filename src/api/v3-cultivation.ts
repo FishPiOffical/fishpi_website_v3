@@ -267,7 +267,19 @@ const artifactState = fields({
   bottleCharges: natural, nextBottleChargeAt: natural, mirrorAvailable: boolean,
   mirrorPending: (v: unknown) => v === null ? null : fields({ region: natural, event: mirrorEvent })(v),
 })
+const recyclingRealm = fields({ realm: natural, prices: (value: unknown) => {
+  const prices: Record<string, number[]> = Object.create(null)
+  for (const [id, amounts] of Object.entries(record(value))) prices[id] = array(natural)(amounts)
+  return prices
+} })
+function recyclingCatalog(value: unknown) {
+  const directory = fields({ maxGroups: natural, maxQuantity: natural, realms: array(recyclingRealm) })(value)
+  if (!directory.maxGroups || directory.maxGroups > 24 || !directory.maxQuantity || directory.maxQuantity > 1_000_000
+      || directory.realms.some(row => row.realm > 8) || new Set(directory.realms.map(row => row.realm)).size !== directory.realms.length) return invalid()
+  return directory
+}
 const catalog = fields({
+  recycle: optional(recyclingCatalog),
   artifacts: optional(artifactDirectory),
   formation: optional(fields({ dailyMs: natural, levels: array(fields(formationLevel)) })),
   path: optional(pathDirectory), gear: gearDirectory, journey: journeyDirectory, petSpecialties: optional(array(petSpecialty)),
@@ -403,7 +415,11 @@ function state(value: unknown) {
 export type CultivationCatalog = ReturnType<typeof catalog>
 export type CultivationState = ReturnType<typeof state>
 export type CultivationJourneyPage = ReturnType<typeof journeyPage>
+export type CultivationRecycleItem = { realm: number; item: string; grade: number; quantity: number }
+export type CultivationRecycle = { action: 'recycle'; items: CultivationRecycleItem[]; stones: number }
+
 export type CultivationInput =
+  | CultivationRecycle
   | { action: 'path-discipline'; discipline: CultivationDiscipline }
   | { action: 'path-oath'; oath: CultivationOath }
   | { action: 'path-refine'; level: number }
@@ -529,7 +545,7 @@ export async function readCultivationMyPetSpar(region: number, scenario: Cultiva
 }
 export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' | 'trip-print' | 'trip-frame-buy' | 'supply-buy' }>
 
-export async function readCultivationPaymentReceipt(input: CultivationPayment, key: string) {
+export async function readCultivationPaymentReceipt(input: CultivationPayment | CultivationRecycle, key: string) {
   const result = record(await data(base + '/' + input.action + '/receipt', {
     method: 'GET', headers: { 'Idempotency-Key': key },
   }))
@@ -550,6 +566,15 @@ function decodeCultivationReceipt(input: CultivationInput, value: unknown) {
   const result = record(value)
   if (result.action !== input.action) return invalid()
   const message = string(result.message)
+  if (input.action === 'recycle') {
+    const items = array(fields({ realm: natural, item: string, grade: natural, quantity: natural, stones: natural }))(result.items)
+    if (result.stones !== input.stones || items.length !== input.items.length
+      || items.reduce((total, item) => total + item.stones, 0) !== input.stones
+      || items.some((item, i) => {
+        const selected = input.items[i]!
+        return item.realm !== selected.realm || item.item !== selected.item || item.grade !== selected.grade || item.quantity !== selected.quantity
+      })) return invalid()
+  }
   if (input.action === 'trip-frame-buy' && result.paidCoins !== input.price) return invalid()
   if (input.action === 'supply-buy' && (result.item !== input.item || result.realm !== input.realm || result.date !== input.date
       || result.price !== input.price || result.paidCoins !== input.price || result.amount !== supplyAmount[input.item]

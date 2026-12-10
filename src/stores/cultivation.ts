@@ -20,6 +20,12 @@ function paymentSelection(order: CultivationPayment) {
     : [order.action, order.artifact, order.price])
 }
 
+function receiptSelection(input: CultivationInput) {
+  if (input.action === 'recycle') return JSON.stringify([input.action, input.stones,
+    input.items.map(item => [item.realm, item.item, item.grade, item.quantity])])
+  if (isCultivationPayment(input)) return paymentSelection(input)
+}
+
 function parseKilnPlan(raw: string): KilnRecipe | undefined {
   try {
     const plan = JSON.parse(raw)
@@ -78,7 +84,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
   const refining = computed(() => busy.value && pending.value?.input.action === 'refine')
   const pendingPayment = computed(() => !!pending.value && isCultivationPayment(pending.value.input))
   // 查无记录只代表查询当时尚未成交。同一选择重新确认时复用原键，避免迟到的旧单再扣一次。
-  const unrecordedPayments = new Map<string, string>()
+  const unrecordedReceipts = new Map<string, string>()
   let sequence = 0, uncertain = false
   let catalogNeedsRefresh = false
 
@@ -88,7 +94,7 @@ export const useCultivationStore = defineStore('cultivation', () => {
     kilnMemoryOnly = false
     receivedAt.value = 0
     state.value = catalog.value = pending.value = null
-    unrecordedPayments.clear()
+    unrecordedReceipts.clear()
     catalogNeedsRefresh = false
     refined.value = null
     converted.value = null
@@ -133,9 +139,11 @@ export const useCultivationStore = defineStore('cultivation', () => {
     if (!command || busy.value || !auth.isLoggedIn) return
     const actor = owner.value
     const input = command.input
-    const lookupHint = input.action === 'trip-print' || input.action === 'trip-frame-buy' || input.action === 'supply-buy'
-      ? '查询不会扣游园币。' : '查询不会扣分或使用抽数。'
-    const lookup = recover && isCultivationPayment(input)
+    const recycling = input.action === 'recycle'
+    const lookupHint = recycling ? '查询不会回收物品。'
+      : input.action === 'trip-print' || input.action === 'trip-frame-buy' || input.action === 'supply-buy'
+        ? '查询不会扣游园币。' : '查询不会扣分或使用抽数。'
+    const lookup = recover && (recycling || isCultivationPayment(input))
     busy.value = true
     try {
       if (recover && input.action === 'breakthrough') {
@@ -164,8 +172,10 @@ export const useCultivationStore = defineStore('cultivation', () => {
       pending.value = null
       uncertain = false
       if (!result) {
-        if (lookup) unrecordedPayments.set(paymentSelection(input), command.key)
-        message.value = '未查到这次操作的成交记录。如需购买，请重新确认。'
+        const selection = receiptSelection(input)
+        if (lookup && selection) unrecordedReceipts.set(selection, command.key)
+        message.value = recycling ? '未查到这次的回收记录。如需回收，请重新确认。'
+          : '未查到这次操作的成交记录。如需购买，请重新确认。'
         await load({ refreshCatalog: true })
         return
       }
@@ -249,10 +259,10 @@ export const useCultivationStore = defineStore('cultivation', () => {
         pending.value = null
         uncertain = false
         message.value = e.message
-        await load({ refreshCatalog: paid || purchase.action === 'formation-upgrade' })
+        await load({ refreshCatalog: paid || recycling || purchase.action === 'formation-upgrade' })
       } else {
         uncertain = true
-        if (paid) {
+        if (paid || recycling) {
           message.value = '尚未收到成交结果。' + lookupHint
         } else if (purchase.action === 'breakthrough') {
           message.value = '尚未确认渡劫结果。核对会先查看本轮是否结束。已结束时只显示当前状态，仍是原轮且上次未结算时，会按原选择再试一次。'
@@ -284,12 +294,12 @@ export const useCultivationStore = defineStore('cultivation', () => {
         return load()
       }
     }
-    const snapshot = input.action === 'gear-look' && 'face' in input && input.face
-      ? { ...input, face: { ...input.face } }
-      : { ...input }
-    const selection = isCultivationPayment(input) ? paymentSelection(input) : undefined
-    const key = selection && unrecordedPayments.get(selection)
-    if (selection) unrecordedPayments.delete(selection)
+    const snapshot = input.action === 'recycle' ? { ...input, items: input.items.map(item => ({ ...item })) }
+      : input.action === 'gear-look' && 'face' in input && input.face ? { ...input, face: { ...input.face } }
+        : { ...input }
+    const selection = receiptSelection(input)
+    const key = selection && unrecordedReceipts.get(selection)
+    if (selection) unrecordedReceipts.delete(selection)
     pending.value = { input: snapshot, key: key || profileOperationKey(),
       ...(input.action === 'breakthrough' ? { trialFailures: state.value.trial.failures } : {}) }
     if (input.action === 'refine') refined.value = null
