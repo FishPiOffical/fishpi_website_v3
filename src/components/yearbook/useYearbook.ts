@@ -3,9 +3,10 @@ import { useAuthStore } from '@/stores/auth'
 import { getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { fetchYearbook, reserveYearbook, type Yearbook } from '@/api/v3-yearbook'
+import { dismissInvitation } from '@/components/yearbook/invitation'
 
 /** 预约只负责入队，页面每次以本人状态为准。换号或离开后不保留报告。 */
-export function useYearbook() {
+export function useYearbook(mode: 'page' | 'manual' = 'page') {
   const auth = useAuthStore()
   const mounted = ref(false)
   const signedIn = computed(() => mounted.value && !!auth.accessToken && !!auth.account?.oId)
@@ -69,7 +70,8 @@ export function useYearbook() {
       unknown.value = false
       if (data.state !== 'available') key = ''
       status.value = data
-      schedule(data)
+      if (data.state === 'reserved' && owner) dismissInvitation(owner, true)
+      if (mode === 'page') schedule(data)
     } catch (e) {
       if (current())
         error.value = unknown.value
@@ -101,7 +103,7 @@ export function useYearbook() {
     ([ready, id, ctx], last) => {
       if (last && last[0] === ready && id === last[1] && ctx === last[2]) return
       reset()
-      if (ready) void load()
+      if (ready && mode === 'page') void load()
     },
     { flush: 'sync' },
   )

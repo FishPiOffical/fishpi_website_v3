@@ -22,6 +22,8 @@ const transport =
 `)
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '@/components/yearbook/invitation')
+      return { url: new URL('../src/components/yearbook/invitation.ts', import.meta.url).href, shortCircuit: true }
     if (context.parentURL?.endsWith('/yearbook/useYearbook.ts') && specifier === '@/api/v3-yearbook')
       return { url: new URL('../src/api/v3-yearbook.ts', import.meta.url).href, shortCircuit: true }
     if (
@@ -169,3 +171,49 @@ assert.equal(model.status.value, undefined)
 app.unmount()
 assert.equal(calls.length, 7)
 console.log('PASS 无自动写入、双击、回执丢失后只读核对、原键重试、凭据轮换和换号隔离')
+
+const { mayInvite, dismissInvitation, invitationKey } = await import('../src/components/yearbook/invitation.ts')
+const storage = new Map()
+globalThis.window = {
+  localStorage: {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  },
+}
+const now = Date.now
+try {
+  Date.now = () => bookingAt + 86400000 - 1
+  dismissInvitation('101', false)
+  assert.equal(storage.get(invitationKey('101')), '2026-12-13')
+  assert.equal(mayInvite('101'), false)
+  assert.equal(mayInvite('2'), true)
+  Date.now = () => bookingAt + 86400000
+  assert.equal(mayInvite('101'), true)
+  dismissInvitation('101', true)
+  dismissInvitation('101', false)
+  Date.now = () => bookingAt + 2 * 86400000
+  assert.equal(mayInvite('101'), false)
+  fake.auth.accessToken = 'fixture'
+  const home = renderer.createApp({
+    setup() {
+      model = useYearbook('manual')
+      return () => h('div')
+    },
+  })
+  home.mount({})
+  assert.equal(calls.length, 7)
+  const check = model.load()
+  calls[7].resolve(envelope('reserved', bookingAt))
+  await check
+  assert.equal(mayInvite('2'), false)
+  assert.equal(storage.get(invitationKey('2')), 'off')
+  home.unmount()
+  Object.defineProperty(window, 'localStorage', { get() { throw Error('storage disabled') } })
+  assert.equal(mayInvite('3'), true)
+  dismissInvitation('3', true)
+  assert.equal(mayInvite('3'), false)
+} finally {
+  Date.now = now
+  delete globalThis.window
+}
+console.log('PASS 首页手动核对、预约后静默、按账号与北京时间隔离提醒、禁用存储时页面内生效')

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { drawScene, type Scene } from './illustrations'
-const props = defineProps<{ scene: Scene; detail?: number }>()
+const props = defineProps<{ scene: Scene; detail?: number; decorative?: boolean }>()
 const canvas = ref<HTMLCanvasElement>()
 const playing = ref(false),
   reduced = ref(false)
@@ -67,7 +67,7 @@ onBeforeUnmount(() => {
 <template>
   <canvas ref="canvas" aria-hidden="true"></canvas>
   <button
-    v-if="!reduced"
+    v-if="!reduced && !decorative"
     type="button"
     class="motion"
     :aria-label="playing ? '暂停动画' : '播放动画'"

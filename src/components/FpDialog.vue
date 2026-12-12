@@ -8,6 +8,8 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     title?: string
+    /** 内容自带标题和关闭按钮时，仍用 title 作为弹窗的可访问名称。 */
+    hideHeader?: boolean
     /** 面板最大宽度（px） */
     width?: number
     /** danger：顶部强调色条，用于公告/警示类 */
@@ -95,9 +97,10 @@ onBeforeUnmount(() => {
           :style="{ maxWidth: `${width}px` }"
           role="dialog"
           aria-modal="true"
-          :aria-labelledby="title || $slots.title ? titleId : undefined"
+          :aria-label="hideHeader ? title : undefined"
+          :aria-labelledby="!hideHeader && (title || $slots.title) ? titleId : undefined"
         >
-          <header v-if="title || $slots.title || closable" class="fp-dialog-head">
+          <header v-if="!hideHeader && (title || $slots.title || closable)" class="fp-dialog-head">
             <h2 :id="titleId" class="fp-dialog-title">
               <slot name="title">{{ title }}</slot>
             </h2>
