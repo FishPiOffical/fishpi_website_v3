@@ -48,7 +48,7 @@ const destinations = [
   { name: '行囊', art: 'pill-qi', hint: '清点材料，查看服丹收益' },
   { name: '炼器坊', art: 'gear-tide-sword', hint: '打造、重铸与刻纹' },
   { name: '山海驿站', art: 'page-0-cart', scene: true, hint: '选择路线、邀请搭子、收集画页' },
-  { name: '宗门', art: 'guild-0', hint: '查看宗门丹方与收藏' },
+  { name: '宗门', art: 'guild-0', hint: '共建丹方，点亮九境宗谱' },
 ] as const
 const journals = ['修行记录', '九境历程', '九境见闻', '图录拓印', '境界总览'] as const
 type JournalSection = typeof journals[number]
@@ -132,7 +132,7 @@ const workspace = computed(() => tab.value === '炼器坊' ? equipmentNames[equi
 const hintInstructions: Partial<Record<NonNullable<typeof workspace.value>, string>> = {
   大地图: '悬停魔兽看掉落', 炼器坊: '悬停器物看属性与词条', 山海驿站: '选路线看画页，悬停看条件',
   人物装备: '悬停装备看属性与战技', 积分坊市: '悬停商品看属性与效果',
-  行囊: '悬停看药效或材料用途，点丹药可确认服用', 宗门: '悬停丹方和收藏看用途与获取条件',
+  行囊: '悬停看药效或材料用途，点丹药可确认服用', 宗门: '悬停查看丹方、用料和首录人',
   渡劫调息: '悬停看药效，点选试算成功率', 洞府事务: '悬停画页、灵宠或染植看详情',
   修行手记: '悬停图标看详情，点缺项去收集', 九境见闻: '悬停图标看详情，点缺项去收集',
 }
@@ -236,8 +236,13 @@ function canResume(target: GatheringTarget) {
   const player = game.state, catalog = game.catalog
   if (!player || !catalog || target.realm > player.realm || !catalog.realms.some(r => r.id === target.realm)) return false
   if (target.from === '丹房') return target.realm === player.realm && !!kilnFormula(catalog, target)
-  if (target.from === '宗门丹坊') return target.guildId === player.world.guild?.id && target.theme === player.world.guild.theme
-    && catalog.world.themes.some(t => t.id === target.theme)
+  if (target.from === '宗门丹坊' || target.from === '宗门共建') {
+    const guild = player.world.guild
+    if (guild?.id !== target.guildId || !catalog.world.themes.some(t => t.id === target.theme)) return false
+    const project = guild.study?.projects.find(t => t.theme === target.theme)
+    if (target.from === '宗门共建') return !!catalog.world.guildStudy && !!project && target.theme !== guild.theme
+    return guild.theme === target.theme || !!project?.unlocked
+  }
   if (target.from === '修行功法') {
     const next = nextPathLevel(catalog, player)
     return next?.level === target.level && next.realm === target.realm && player.path?.discipline === target.discipline
@@ -285,9 +290,9 @@ function gather(target: GatheringTarget) {
   openMap(target.realm, undefined, 'resources')
   gathering.value = { owner: game.owner, target }
 }
-function gatherForGuild(region: number, theme: number) {
+function gatherForGuild(region: number, theme: number, study = false) {
   const guild = game.state?.world.guild
-  if (guild) gather({ from: '宗门丹坊', guildId: guild.id, theme, realm: region })
+  if (guild) gather({ from: study ? '宗门共建' : '宗门丹坊', guildId: guild.id, theme, realm: region })
 }
 function gatherForKiln(choice: KilnRecipe) {
   if (!canResume({ ...choice, from: '丹房' })) return
@@ -335,7 +340,9 @@ function returnFromGathering() {
 function worldCommand(input: CultivationInput) {
   const guild = game.state?.world.guild
   if (input.action === 'guild-craft' && guild && !locked.value) {
-    gathering.value = { owner: game.owner, target: { from: '宗门丹坊', guildId: guild.id, theme: guild.theme, realm: input.realm, submitted: true } }
+    gathering.value = { owner: game.owner, target: { from: '宗门丹坊', guildId: guild.id, theme: input.theme ?? guild.theme, realm: input.realm, submitted: true } }
+  } else if (input.action === 'guild-contribute' && guild?.id === input.guildId && !locked.value) {
+    gathering.value = { owner: game.owner, target: { from: '宗门共建', guildId: input.guildId, theme: input.theme, realm: input.realm } }
   }
   return game.submit(input)
 }
@@ -443,7 +450,7 @@ const abodeBuffs = computed(() => {
   return list
 })
 const backgroundInterval = computed(() => {
-  if (tab.value === '山海驿站' || tab.value === '大地图' || boss.value?.autoBattle) return pollInterval
+  if (tab.value === '山海驿站' || tab.value === '大地图' || tab.value === '宗门' || boss.value?.autoBattle) return pollInterval
   if (game.state?.hunting || (game.state?.formation?.mode === 'meditate' && !game.state.ascended && game.state.xp < game.state.threshold)) return huntInterval
   return 0
 })
@@ -544,7 +551,7 @@ watch(() => game.owner, () => {
 }, { flush: 'post' })
 watch(() => route?.fullPath, routeTarget)
 watch(tab, name => {
-  if (name !== '大地图' && !(name === '宗门' && gathering.value?.target.from === '宗门丹坊')) gathering.value = undefined
+  if (name !== '大地图' && !(name === '宗门' && (gathering.value?.target.from === '宗门丹坊' || gathering.value?.target.from === '宗门共建'))) gathering.value = undefined
   if (name !== '丹房') alchemyFormula.value = ''
   if (name !== '行囊') stockTarget.value = undefined
   if (name !== '山海驿站') {

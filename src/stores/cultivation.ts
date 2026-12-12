@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
-import { readCultivation, readCultivationCatalog, readCultivationPaymentReceipt, writeCultivationReceipt, type CultivationCatalog, type CultivationInput, type CultivationPayment, type CultivationRefinedPill, type CultivationState } from '@/api/v3-cultivation'
+import { readCultivation, readCultivationCatalog, readCultivationPaymentReceipt, writeCultivationReceipt, type CultivationCatalog, type CultivationInput, type GuildStudyInput, type CultivationPayment, type CultivationRefinedPill, type CultivationState } from '@/api/v3-cultivation'
 import { useAuthStore } from './auth'
 import { kilnFormula, type KilnRecipe } from '@/components/cultivation/materialDescription'
 
@@ -20,7 +20,15 @@ function paymentSelection(order: CultivationPayment) {
     : [order.action, order.artifact, order.price])
 }
 
+function isGuildStudy(input: CultivationInput): input is GuildStudyInput {
+  return input.action === 'guild-publish' || input.action === 'guild-contribute'
+    || (input.action === 'guild-craft' && input.guildId !== undefined)
+}
+
 function receiptSelection(input: CultivationInput) {
+  if (input.action === 'guild-contribute') return JSON.stringify([input.action, input.guildId, input.theme, input.realm, input.date])
+  if (input.action === 'guild-craft' && input.guildId) return JSON.stringify([input.action, input.guildId, input.theme, input.realm])
+  if (input.action === 'guild-publish') return JSON.stringify([input.action, input.guildId])
   if (input.action === 'recycle') return JSON.stringify([input.action, input.stones,
     input.items.map(item => 'instanceId' in item ? [item.instanceId] : [item.realm, item.item, item.grade, item.quantity])])
   if (isCultivationPayment(input)) return paymentSelection(input)
@@ -140,10 +148,11 @@ export const useCultivationStore = defineStore('cultivation', () => {
     const actor = owner.value
     const input = command.input
     const recycling = input.action === 'recycle'
-    const lookupHint = recycling ? '查询不会回收物品。'
+    const studying = isGuildStudy(input)
+    const lookupHint = studying ? '查询不会重新提交或扣料。' : recycling ? '查询不会回收物品。'
       : input.action === 'trip-print' || input.action === 'trip-frame-buy' || input.action === 'supply-buy'
         ? '查询不会扣游园币。' : '查询不会扣分或使用抽数。'
-    const lookup = recover && (recycling || isCultivationPayment(input))
+    const lookup = recover && (studying || recycling || isCultivationPayment(input))
     busy.value = true
     try {
       if (recover && input.action === 'breakthrough') {
@@ -174,7 +183,8 @@ export const useCultivationStore = defineStore('cultivation', () => {
       if (!result) {
         const selection = receiptSelection(input)
         if (lookup && selection) unrecordedReceipts.set(selection, command.key)
-        message.value = recycling ? '未查到这次的回收记录。如需回收，请重新确认。'
+        message.value = studying ? '未查到这次宗门记录，请查看最新进度后再决定是否提交。'
+          : recycling ? '未查到这次的回收记录。如需回收，请重新确认。'
           : '未查到这次操作的成交记录。如需购买，请重新确认。'
         await load({ refreshCatalog: true })
         return
@@ -262,7 +272,9 @@ export const useCultivationStore = defineStore('cultivation', () => {
         await load({ refreshCatalog: paid || recycling || purchase.action === 'formation-upgrade' })
       } else {
         uncertain = true
-        if (paid || recycling) {
+        if (studying) {
+          message.value = '尚未收到宗门结果。' + lookupHint
+        } else if (paid || recycling) {
           message.value = '尚未收到成交结果。' + lookupHint
         } else if (purchase.action === 'breakthrough') {
           message.value = '尚未确认渡劫结果。核对会先查看本轮是否结束。已结束时只显示当前状态，仍是原轮且上次未结算时，会按原选择再试一次。'

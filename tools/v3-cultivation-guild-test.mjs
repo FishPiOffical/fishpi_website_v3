@@ -201,7 +201,7 @@ try {
   await nextTick()
   await click(button('创建宗门'))
   await fill(panel.querySelector('input[name=guildName]'), '云水')
-  await fill(panel.querySelector('select[name=theme]'), '2')
+  await click(panel.querySelector('.choose-school button[data-item-name="星纹夜明丹"]'))
   await click(button('藏阁'))
   player.value.world.collection = []
   await nextTick()
@@ -210,7 +210,7 @@ try {
   await click(button('宗务'))
   await click(button('创建宗门'))
   assert.equal(panel.querySelector('input[name=guildName]').value, '云水', '查看收藏后保留建宗草稿')
-  assert.equal(panel.querySelector('select[name=theme]').value, '2')
+  assert.equal(panel.querySelector('.choose-school [aria-pressed=true]').dataset.itemName, '星纹夜明丹')
   await fill(panel.querySelector('input[name=guildName]'), '云 水')
   assert.ok(button('创建').disabled, '宗门名中间的空格仍然无效')
   await fill(panel.querySelector('input[name=guildName]'), ' 云水 ')

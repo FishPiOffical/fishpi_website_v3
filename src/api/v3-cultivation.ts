@@ -289,6 +289,7 @@ const catalog = fields({
   hunt: fields({ herb: number, beast: number, common: number, veinChance: number, veinHerb: number, veinCommon: number, foodHours: number,
     dewHours: optional(natural), gritHours: optional(natural) }),
   world: fields({ regions: array(region), themes: array(theme), guildCreateRealm: optional(natural), limits: fields(quotas), exploration: array(exploration),
+    guildStudy: optional(fields({ goal: v => positive(v) <= 100 ? v as number : invalid(), herb: positive, beast: positive, feeUnits: positive })),
     normalFoodChance: number, eliteCatalystOdds: array(number), treasureBeast: number }),
 })
 
@@ -303,7 +304,14 @@ const trial = fields({
   base: number, entryBonus: number, failBonus: number, failures: number, guaranteed: boolean,
   chance: number, opened: boolean, readyAt: number, options: array(protection),
 })
-const guild = fields({ id: string, name: string, theme: number, members: number })
+const guildSummary = { id: string, name: string, theme: natural, members: natural }
+const guildStudy = fields({
+  contributedToday: boolean,
+  projects: array(fields({ theme: natural, count: natural, unlocked: boolean })),
+  pages: array(fields({ theme: natural, realm: natural, at: natural, author: string })),
+  roster: array(fields({ name: string, realm: natural, ascended: boolean, contributions: natural, me: boolean })),
+})
+const guild = fields({ ...guildSummary, study: optional(guildStudy) })
 function rewardMode(value: unknown) {
   if (value === null || value === 'reward' || value === 'assist') return value
   return invalid()
@@ -351,7 +359,7 @@ const readWorld = fields({
   monsters: array(fields({ ...contribution, target: string, name: string, x: number, y: number, generation: number, hp: number, maxHp: number,
     respawnAt: number, mode: rewardMode, countered: boolean, fed: boolean, technique: string, hits: natural, counters: natural, charge: natural,
     autoBattle: optional(boolean), petReport: optional(petReport), queuedSeal: optional(v => v === null ? null : oneOf('attack','guard')(v)) })),
-  guild: (value: unknown) => value === null ? null : guild(value), guilds: array(guild),
+  guild: (value: unknown) => value === null ? null : guild(value), guilds: array(fields(guildSummary)),
   collection: array(fields({ realm: number, theme: number, name: string })),
   recent: array(fields({ event: string, realm: number, herb: number, beast: number, legacyMain: number, food: number,
     catalysts: array(number), stones: number, reagents: optional(reagentCounts), forageHerb: optional(natural), at: number, homeGrowth: optional(homeGrowth) })),
@@ -363,6 +371,12 @@ const readWorld = fields({
 })
 function world(value: unknown) {
   const location = readWorld(value)
+  const study = location.guild?.study
+  if (study && (study.projects.length !== 3 || new Set(study.projects.map(p => p.theme)).size !== 3
+    || study.projects.some(p => p.theme > 2) || !study.projects.some(p => p.theme === location.guild?.theme && p.unlocked)
+    || study.roster.length > 20 || study.roster.some(m => m.realm > 8)
+    || study.pages.some(p => p.realm > 8 || !study.projects.some(t => t.theme === p.theme && t.unlocked))
+    || new Set(study.pages.map(p => p.theme + '/' + p.realm)).size !== study.pages.length)) return invalid()
   if ((location.companion === undefined) !== (location.groveJournal === undefined)) return invalid()
   const journal = location.encounterJournal
   if (journal !== undefined) {
@@ -459,13 +473,19 @@ export type CultivationInput =
   | { action: 'boss-leave' }
   | { action: 'attack'; region: number; target: string; generation: number; mode?: 'reward' | 'assist'; feed?: boolean; seal?: 'attack' | 'guard' }
   | { action: 'rubbing'; realm: number; ink: 'plain' | 'color' }
-  | { action: 'guild-craft'; realm: number }
+  | { action: 'guild-craft'; realm: number; guildId?: never; theme?: never }
+  | GuildStudyInput
   | { action: 'explore' }
   | { action: 'guild-leave'; guildId: string; confirmDissolve: boolean }
   | { action: 'explore'; path: 'footprints'; region?: number }
   | { action: 'explore'; path: 'scent'; petId: string; region?: number }
   | { action: 'guild-create'; name: string; theme: number }
   | { action: 'guild-join'; guildId: string }
+
+export type GuildStudyInput =
+  | { action: 'guild-craft'; guildId: string; theme: number; realm: number }
+  | { action: 'guild-contribute'; guildId: string; theme: number; realm: number; date: string }
+  | { action: 'guild-publish'; guildId: string }
 
 const base = '/api/v3/me/cultivation'
 async function data(path: string, init: RequestInit = {}) {
@@ -545,7 +565,7 @@ export async function readCultivationMyPetSpar(region: number, scenario: Cultiva
 }
 export type CultivationPayment = Extract<CultivationInput, { action: 'gear-buy' | 'artifact-draw' | 'trip-print' | 'trip-frame-buy' | 'supply-buy' }>
 
-export async function readCultivationPaymentReceipt(input: CultivationPayment | CultivationRecycle, key: string) {
+export async function readCultivationPaymentReceipt(input: CultivationPayment | CultivationRecycle | GuildStudyInput, key: string) {
   const result = record(await data(base + '/' + input.action + '/receipt', {
     method: 'GET', headers: { 'Idempotency-Key': key },
   }))
@@ -566,6 +586,16 @@ function decodeCultivationReceipt(input: CultivationInput, value: unknown) {
   const result = record(value)
   if (result.action !== input.action) return invalid()
   const message = string(result.message)
+  if (input.action === 'guild-contribute' || input.action === 'guild-publish' || (input.action === 'guild-craft' && input.guildId)) {
+    if (result.guildId !== input.guildId) return invalid()
+    if (input.action === 'guild-contribute' && (result.theme !== input.theme || result.realm !== input.realm
+      || result.date !== input.date || !positive(result.count))) return invalid()
+    if (input.action === 'guild-publish' && !positive(result.added)) return invalid()
+    if (input.action === 'guild-craft') {
+      const item = record(result.item)
+      if (item.theme !== input.theme || item.realm !== input.realm) return invalid()
+    }
+  }
   if (input.action === 'recycle') {
     const items = array(fields({ realm: natural, item: string, grade: optional(natural), quantity: positive, stones: positive,
       instanceId: optional(string) }))(result.items)

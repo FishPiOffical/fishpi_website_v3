@@ -28,6 +28,7 @@ import { formatDateTime } from '@/utils/time'
 export type GatheringTarget =
   | ({ from: '丹房' } & KilnRecipe)
   | ({ from: '宗门丹坊'; guildId: string } & GuildRecipe)
+  | ({ from: '宗门共建'; guildId: string } & GuildRecipe)
   | ({ from: '修行功法' } & PathRefinement)
   | { from: '炼器坊'; task: 'craft'; realm: number; item: string; slot?: BattleSlot | '' }
   | ({ from: '炼器坊' } & GearGatheringPiece)
@@ -40,7 +41,7 @@ const props = defineProps<{
   initialRegion?: number; initialPath?: EncounterPath; initialSection?: 'explore' | 'boss' | 'resources'
 }>()
 const emit = defineEmits<{
-  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]; 'show-region': [region: number, theme: number]
+  command: [input: CultivationInput]; artifact: [region: number]; 'show-trip': [region: number, route: string]; 'show-region': [region: number, theme: number, study?: boolean]
   'read-encounter': [region: number, path: EncounterPath, trigger: HTMLButtonElement, source?: 'reports']
 }>()
 const world = computed(() => props.player.world)
@@ -104,6 +105,15 @@ const mapSupplies = computed(() => {
   }
   const theme = props.catalog.world.themes.find(t => t.id === target.theme)
   if (!theme) return
+  if (target.from === '宗门共建') {
+    const formula = props.catalog.world.guildStudy
+    if (!formula) return
+    const cost = craftMaterialCost(props.catalog, props.player, target.realm, formula)
+    const study = world.value.guild?.study
+    const done = study?.projects.some(p => p.theme === theme.id && p.unlocked)
+    const status = done ? '客方已开放，无需再备料' : study?.contributedToday ? '今日已共建' : ''
+    return { recipe: theme.name + '共建', realm: cost.tier?.name, ready: cost.affordable, owned: false, status }
+  }
   const cost = craftMaterialCost(props.catalog, props.player, target.realm, { herb: theme.costHerb, beast: theme.costBeast, feeUnits: theme.feeUnits })
   const owned = world.value.collection.some(item => item.theme === target.theme && item.realm === target.realm)
   return { recipe: theme.recipe, realm: cost.tier?.name, ready: cost.affordable, owned }
@@ -356,7 +366,8 @@ function enterRegion() {
           <h2>{{ previewRegion?.name }}物产</h2>
           <div v-if="mapSupplies" class="map-supply">
             <span>{{ mapSupplies.realm }}阶 · {{ mapSupplies.recipe }}</span>
-            <small v-if="mapSupplies.owned">藏阁已收录</small>
+            <small v-if="'status' in mapSupplies && mapSupplies.status">{{ mapSupplies.status }}</small>
+            <small v-else-if="mapSupplies.owned">藏阁已收录</small>
             <small v-else-if="mapSupplies.ready">用料已齐</small>
             <button v-else type="button" @click="openRoute">去历练备料</button>
           </div>
@@ -492,7 +503,8 @@ function enterRegion() {
     </div>
   </div>
   <GuildPanel v-else-if="mode === '宗门'" :player="player" :catalog="catalog" :locked="locked" :initial-recipe="gathering?.from === '宗门丹坊' ? gathering : undefined"
-    @command="emit('command', $event)" @show-region="(region, theme) => emit('show-region', region, theme)" />
+    :initial-project="gathering?.from === '宗门共建' ? gathering : undefined"
+    @command="emit('command', $event)" @show-region="(region, theme, study) => emit('show-region', region, theme, study)" />
 </template>
 <style scoped>
 .world-workspace .boss-report-health { display: flex; flex-wrap: wrap; column-gap: 1em; font-variant-numeric: tabular-nums; }

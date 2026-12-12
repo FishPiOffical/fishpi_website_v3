@@ -27,7 +27,14 @@ const meditationDais = await load('MeditationDais', {
 })
 const pillIcon = await load('PillIcon', { './itemArt': art })
 const materialDescription = new URL('../src/components/cultivation/materialDescription.ts', import.meta.url).href
-const guild = await load('GuildPanel', { './materialDescription': materialDescription, './WorkshopTabs.vue': await load('WorkshopTabs') })
+const guild = await load('GuildPanel', {
+  './materialDescription': materialDescription, './WorkshopTabs.vue': await load('WorkshopTabs'),
+  './GuildStudy.vue': await load('GuildStudy', {
+    './materialDescription': materialDescription,
+    './MaterialCost.vue': await load('MaterialCost', { './materialDescription': materialDescription }),
+  }),
+  './GuildAtlas.vue': await load('GuildAtlas'),
+})
 const worldPanel = await load('WorldPanel', {
   './RegionExplore.vue': await load('RegionExplore'),
   './GuildPanel.vue': guild, './paperDoll': paperDoll, './itemArt': art, '@/utils/time': time,
@@ -1340,6 +1347,100 @@ try {
   assert.ok(found, '读取失败重挂载后，首个含目标的快照应恢复藏阁')
   assert.match(found.textContent, /沧浪凝珠丹.*筑基阶/s)
   assert.equal(writes.length, beforeGuildTrips + 1, '读失败后恢复收藏不需要再炼一次')
+
+  await openHome()
+  game.catalog.world.guildStudy = { goal: 6, herb: 8, beast: 4, feeUnits: 2 }
+  game.catalog.world.themes.push({ ...catalog.world.themes[0], id: 2, name: '观星台', recipe: '星纹夜明丹' })
+  game.state = guildPlayer()
+  game.state.world.guild.study = {
+    contributedToday: false, roster: [{ name: '小竹', me: true, realm: 2, ascended: false, contributions: 1 }],
+    projects: [{theme: 0, count: 5, unlocked: false}, {theme: 1, count: 0, unlocked: true}, {theme: 2, count: 0, unlocked: false}],
+    pages: [],
+  }
+  game.state.world.daily = { date: '2026-12-12' }
+  game.state.materials[1].beast = 3
+  const beginStudy = writes.length
+  await click(homeButton('宗门'))
+  const project = id => document.querySelectorAll('.research .scroll')[id]
+  const projectRealm = id => document.querySelectorAll('.research fieldset button')[id]
+  assert.match(project(0).textContent, /青叶留香丹.*5 \/ 6/s)
+  await click(inWorkspace('共建一份'))
+  assert.ok(inWorkspace('确认交付'))
+  await click(project(1))
+  assert.ok(!inWorkspace('确认交付'), '改选另一张客方不能带入原确认')
+  await click(projectRealm(1))
+  await click(inWorkspace('去区域1备料'))
+  assert.match(document.querySelector('.map-supply').textContent, /筑基阶.*观星台共建/s)
+  game.state.world.guild.study.contributedToday = true
+  await nextTick()
+  assert.match(document.querySelector('.map-supply').textContent, /今日已共建/)
+  game.state.world.guild.study.contributedToday = false
+  Object.assign(game.state.world.guild.study.projects[2], { unlocked: true, count: 6 })
+  await nextTick()
+  assert.match(document.querySelector('.map-supply').textContent, /客方已开放，无需再备料/)
+  assert.equal(document.querySelector('.map-supply button'), null, '同门已经集齐时无需继续备料')
+  Object.assign(game.state.world.guild.study.projects[2], { unlocked: false, count: 0 })
+  game.state.materials[1].beast = 4
+  await nextTick()
+  assert.match(document.querySelector('.map-supply').textContent, /用料已齐/)
+  await click(inWorkspace('返回宗门共建'))
+  assert.equal(project(1).getAttribute('aria-pressed'), 'true')
+  assert.equal(projectRealm(1).getAttribute('aria-pressed'), 'true')
+  assert.equal(writes.length, beginStudy)
+  await click(inWorkspace('共建一份'))
+  game.state.world.daily.date = '2026-12-13'
+  await nextTick()
+  assert.ok(!inWorkspace('确认交付'), '跨日后不能沿用昨天的确认')
+  await click(project(0))
+  await click(inWorkspace('共建一份'))
+  await click(inWorkspace('确认交付'))
+  assert.deepEqual(writes.at(-1), { action: 'guild-contribute', guildId: game.state.world.guild.id, theme: 0, realm: 1, date: '2026-12-13' })
+  game.state.world.guild.study.contributedToday = true
+  Object.assign(game.state.world.guild.study.projects[0], { unlocked: true, count: 6 })
+  const contributed = JSON.parse(JSON.stringify(game.state))
+  game.readError = '洞府读取失败'
+  game.state = null
+  await nextTick()
+  game.readError = ''
+  game.state = contributed
+  await nextTick()
+  assert.equal(project(0).getAttribute('aria-pressed'), 'true', '交付后的回读失败，恢复时仍停在已解锁客方')
+  await click(project(1))
+  assert.match(dialog().textContent, /今日已共建/)
+  assert.ok(!inWorkspace('共建一份'))
+  await click(project(0))
+  await click(inWorkspace('去丹坊炼制'))
+  assert.equal(selectedRecipe(), '青叶留香丹')
+  assert.equal(selectedRealm(), '1')
+  await click(inWorkspace('去区域1备料'))
+  Object.assign(game.state.materials[1], { herb: 48, beast: 24 })
+  game.state.stones = 2400
+  await click(guildBack())
+  assert.equal(selectedRecipe(), '青叶留香丹', '客席丹方备料返回后不切到本门')
+  assert.equal(selectedRealm(), '1')
+  await click(inWorkspace('炼制宗门收藏'))
+  assert.deepEqual(writes.at(-1), { action: 'guild-craft', guildId: game.state.world.guild.id, theme: 0, realm: 1 })
+  game.state.world.collection.push({ theme: 0, realm: 1, name: '青叶留香丹' }, { theme: 1, realm: 0, name: '沧浪凝珠丹' })
+  game.state.world.guild.study.pages.push({ theme: 0, realm: 1, author: '小竹', at: start })
+  await nextTick()
+  assert.match(document.querySelector('.collected-target').textContent, /青叶留香丹.*新收录/s)
+  await click(inWorkspace('宗谱'))
+  assert.equal(document.querySelectorAll('.register .page').length, 27)
+  assert.match(document.querySelector('.register .stamped').getAttribute('aria-description'), /小竹 首录/)
+  await click(inWorkspace('免费补录 1 页'))
+  assert.deepEqual(writes.at(-1), { action: 'guild-publish', guildId: game.state.world.guild.id })
+  game.state.world.guild.study.pages.push({ theme: 1, realm: 0, author: '', at: start })
+  await nextTick()
+  assert.equal(document.querySelectorAll('.register .stamped').length, 2)
+  assert.ok(!inWorkspace('免费补录 1 页'))
+  await click(document.querySelector('.register [data-item-name="炼气阶星纹夜明丹"]'))
+  assert.equal(project(1).getAttribute('aria-pressed'), 'true')
+  await click(inWorkspace('宗务'))
+  assert.match(document.querySelector('.member-list').textContent, /小竹.*共建 1 份/s)
+  assert.equal(writes.length, beginStudy + 3)
+  await openHome()
+  delete game.catalog.world.guildStudy
+  game.catalog.world.themes.pop()
 
   function alchemist() {
     const account = player()

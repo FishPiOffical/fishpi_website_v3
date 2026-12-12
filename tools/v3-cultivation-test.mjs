@@ -307,6 +307,57 @@ delete fixture.journey.supplies
 await game.load()
 assert.equal(game.state.journey.supplies, undefined, '旧服务端缺少驿站报价时不生成库存')
 
+// 断线后只查询原结果。补料或换宗都不会让未成交的旧操作自动生效。
+{
+  const id = '972'
+  const study = {
+    projects: [0, 1, 2].map(theme => ({ theme, count: 0, unlocked: theme === 0 })),
+    roster: [{ name: '小竹', realm: 0, me: true, ascended: false, contributions: 0 }],
+    pages: [{ theme: 0, realm: 0, at: 1, author: '小竹' }], contributedToday: false,
+  }
+  catalog.world.guildStudy = { goal: 6, herb: 8, beast: 4, feeUnits: 2 }
+  fixture.world.guild = { id, name: '青竹', members: 1, theme: 0, study }
+  fixture.world.guilds = [fixture.world.guild]
+  await game.load({ refreshCatalog: true })
+  assert.deepEqual(game.state.world.guild.study, study)
+  assert.equal(game.state.world.guilds[0].study, undefined)
+  assert.equal(game.catalog.world.guildStudy.goal, 6)
+  for (const [order, extra] of [
+    [{ action: 'guild-contribute', guildId: id, theme: 1, realm: 0, date: fixture.world.daily.date }, { count: 1 }],
+    [{ action: 'guild-craft', guildId: id, theme: 0, realm: 0 }, { item: { theme: 0, realm: 0 } }],
+    [{ action: 'guild-publish', guildId: id }, { added: 1 }],
+  ]) {
+    const actions = []
+    let lookup = null
+    globalThis.cultivationTest.request = async (path, init) => {
+      if (!path.includes('/' + order.action)) return currentRequest(path, init)
+      actions.push([init.method, init.headers['Idempotency-Key']])
+      if (init.method === 'POST') throw new ApiError('断线', 0, 'offline')
+      assert.ok(path.endsWith('/receipt'))
+      return { code: 0, data: lookup ? { status: 'completed', receipt: lookup } : { status: 'not_found' } }
+    }
+    await game.submit(order)
+    const key = game.pending.key
+    await game.retry()
+    assert.equal(game.pending, null)
+    assert.match(game.message, /未查到/)
+    await game.submit(order)
+    lookup = { ...order, ...extra, guildId: 'other', message: '不属于本次宗门' }
+    await game.retry()
+    assert.ok(game.pending, '不能确认其他宗门的回执')
+    lookup = { ...order, ...extra, message: '已恢复原结果' }
+    await game.retry()
+    assert.equal(game.message, '已恢复原结果')
+    assert.deepEqual(actions, ['POST','GET','POST','GET','GET'].map(method => [method, key]))
+    assert.equal(game.pending, null)
+  }
+  globalThis.cultivationTest.request = currentRequest
+  fixture.world.guild = null
+  fixture.world.guilds = []
+  delete catalog.world.guildStudy
+  await game.load({ refreshCatalog: true })
+}
+
 // 两人原本都是普通退宗。丢掉拒绝响应后，同一键核对不能升级成解散。
 const leaves = []
 globalThis.cultivationTest.request = (path, init) => {
