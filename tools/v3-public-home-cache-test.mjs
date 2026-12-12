@@ -17,7 +17,10 @@ assert.equal(b[0].title, '公开标题')
 now += 60000
 assert.equal((await read('recent', load))[0].title, '公开标题')
 assert.equal(calls, 1)
-now += 240000
+now += 239999
+assert.equal((await read('recent', load))[0].title, '公开标题')
+assert.equal(calls, 1)
+now++
 assert.deepEqual(await read('recent', async () => { calls++; return [] }), [])
 assert.equal(calls, 2)
 assert.deepEqual(await read('recent', load), [])
@@ -61,3 +64,47 @@ assert.deepEqual(await readOnFailure('public', async () => { throw Object.assign
 await new Promise(resolve => setImmediate(resolve))
 await assert.rejects(readOnFailure('public', unavailable, true), /temporary/)
 console.log('PASS temporary refresh failure retains old public data, confirmed removal invalidates it')
+
+const readAhead = createPublicHomeCache(300_000, 16, 30_000)
+const expiry = now + 300_000
+await readAhead('recent', async () => ['first'])
+now = expiry - 30_001
+let earlyCalls = 0, releaseEarly
+const earlyLoad = () => { earlyCalls++; return new Promise(resolve => { releaseEarly = resolve }) }
+assert.deepEqual(await readAhead('recent', earlyLoad), ['first'])
+assert.equal(earlyCalls, 0)
+now++
+const expiries = []
+const snapshots = await Promise.all([false, true].map(stale =>
+  readAhead('recent', earlyLoad, stale, expires => expiries.push(expires))))
+assert.deepEqual(snapshots, [['first'], ['first']])
+assert.notEqual(snapshots[0], snapshots[1])
+assert.deepEqual(expiries, [expiry, expiry])
+assert.equal(earlyCalls, 1)
+now = expiry
+const afterExpiry = readAhead('recent', earlyLoad, false, expires => expiries.push(expires))
+releaseEarly(['second'])
+assert.deepEqual(await afterExpiry, ['second'])
+assert.equal(earlyCalls, 1)
+assert.equal(expiries.at(-1), now + 300_000)
+console.log('PASS early refresh: opt-in, non-blocking, one shared request across expiry, original expiry preserved')
+
+now += 270_000
+let earlyFailures = 0
+const failEarly = () => { earlyFailures++; return unavailable() }
+assert.deepEqual(await readAhead('recent', failEarly), ['second'])
+await new Promise(resolve => setImmediate(resolve))
+now += 29_999
+assert.deepEqual(await readAhead('recent', failEarly, true, expires => expiries.push(expires)), ['second'])
+assert.equal(expiries.at(-1), now + 1)
+assert.equal(earlyFailures, 1)
+now++
+await assert.rejects(readAhead('recent', failEarly), /temporary/)
+assert.equal(earlyFailures, 2)
+await readAhead('public', async () => ['public'])
+now += 270_000
+const forbidden = async () => { throw Object.assign(Error('forbidden'), { status: 403 }) }
+assert.deepEqual(await readAhead('public', forbidden, true), ['public'])
+await new Promise(resolve => setImmediate(resolve))
+await assert.rejects(readAhead('public', unavailable, true), /temporary/)
+console.log('PASS early refresh failure: no repeated attempts before expiry, no TTL extension, permission loss invalidates immediately')

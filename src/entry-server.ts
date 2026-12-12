@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { setSsrReadGate } from './api/http'
 import { createSsrUpstreamGate } from './seo/ssrUpstreamGate'
 import { fetchDirectoryPage } from './api/v3-directory'
@@ -21,21 +22,22 @@ import { fetchV3Breezemoons } from './api/v3-breezemoons'
 import { listMilestones } from './api/v3-milestones'
 import { shouldPrefetchSsr } from './seo/ssrRoutes'
 
-setSsrReadGate(createSsrUpstreamGate())
-const readPublicHome = createPublicHomeCache()
+// Only the public homepage loaders may queue. Concurrent page renders keep the regular gate.
+const homePriority = new AsyncLocalStorage<number>()
+const upstream = createSsrUpstreamGate()
+setSsrReadGate(load => upstream(load, homePriority.getStore()))
+const readPublicHome = createPublicHomeCache(PUBLIC_HOME_CACHE_TTL_MS, 16, 30_000)
 const readPublicDirectory = createPublicHomeCache(1_800_000, 8)
 const readPublicListing = createPublicHomeCache(300_000, 64)
 const readPublicOverview = createPublicHomeCache(300_000, 24)
-const homeStaleKeys = new Set(['recent', 'hot', 'columnsRecent', 'columnsHot', 'tags', 'ranking:checkin:8', 'ranking:online:8', 'recent-members'])
+const firstScreen = ['recent', 'ranking:checkin:8', 'ranking:online:8'] as const
+const homeOrder = [
+  ...firstScreen,
+  'hot', 'columnsRecent', 'tags', 'recent-members',
+  'columnsHot', 'breezemoons:8', 'repeater:joke',
+] as const
+type HomeKey = typeof homeOrder[number]
 const upstreamOrigin = () => process.env.VITE_API_TARGET || process.env.API_TARGET || 'https://fishpi.cn'
-function homeRead<T>(key: string, load: () => Promise<T>, onExpiry?: (expires: number) => void) {
-  return readPublicHome(`${upstreamOrigin()}:${key}`, load, homeStaleKeys.has(key), onExpiry).catch(error => {
-    if (error?.code === 'ssr_deferred') throw error
-    // Resource and status only: never log upstream bodies, credentials or request headers.
-    console.warn('[SSR homepage] preload failed', key, typeof error?.status === 'number' ? error.status : 'network')
-    throw error
-  })
-}
 
 const SSR_PREFETCH_BUDGET_MS = 750
 type WithinBudget = <T>(task: Promise<T>) => Promise<T>
@@ -45,15 +47,35 @@ async function prefetchHome(withinBudget: WithinBudget): Promise<SsrPayload> {
   const rankingExpires: Partial<Record<'checkin' | 'online', number>> = {}
   let recentMembersExpires: number | undefined
   let homeBreezemoonFetchedAt: number | undefined
-  // The gate admits requests in start order. Recent and hot must reach it before secondary modules.
-  const settled = await Promise.allSettled([
-    fetchHomeBootstrap(key => withinBudget(homeRead(key, () => fetchHomeRead(key), expiry => { expires[key] = expiry }))),
-    withinBudget(homeRead('ranking:checkin:8', () => fetchRanking('checkin', 1, undefined, 8, 'omit'), expiry => { rankingExpires.checkin = expiry })),
-    withinBudget(homeRead('ranking:online:8', () => fetchRanking('online', 1, undefined, 8, 'omit'), expiry => { rankingExpires.online = expiry })),
-    withinBudget(homeRead('recent-members', fetchRecentMembers, expiry => { recentMembersExpires = expiry })),
-    withinBudget(homeRead('breezemoons:8', () => fetchV3Breezemoons(1, 8), expiry => { homeBreezemoonFetchedAt = expiry - PUBLIC_HOME_CACHE_TTL_MS })),
-    withinBudget(homeRead('repeater:joke', () => fetchRepeaterItems('joke'))),
-  ])
+  const foreground: Promise<unknown>[] = []
+  let stopWaiting!: () => void
+  const cutoff = new Promise<never>((_, reject) => {
+    stopWaiting = () => reject(new Error('SSR first screen ready'))
+  })
+  function homeRead<T>(key: HomeKey, load: () => Promise<T>, onExpiry?: (expires: number) => void) {
+    const priority = homeOrder.indexOf(key)
+    const stale = key !== 'breezemoons:8' && key !== 'repeater:joke'
+    const read = readPublicHome(`${upstreamOrigin()}:${key}`, () => homePriority.run(priority, load), stale, onExpiry)
+    const result = withinBudget(read.catch(error => {
+      // Resource and status only: never log upstream bodies, credentials or request headers.
+      if (error?.code !== 'ssr_deferred') console.warn('[SSR homepage] preload failed', key, typeof error?.status === 'number' ? error.status : 'network')
+      throw error
+    }))
+    if (priority >= firstScreen.length) return Promise.race([result, cutoff])
+    foreground.push(result)
+    return result
+  }
+  const tasks = [
+    fetchHomeBootstrap(key => homeRead(key, () => fetchHomeRead(key), expiry => { expires[key] = expiry })),
+    homeRead('ranking:checkin:8', () => fetchRanking('checkin', 1, undefined, 8, 'omit'), expiry => { rankingExpires.checkin = expiry }),
+    homeRead('ranking:online:8', () => fetchRanking('online', 1, undefined, 8, 'omit'), expiry => { rankingExpires.online = expiry }),
+    homeRead('recent-members', fetchRecentMembers, expiry => { recentMembersExpires = expiry }),
+    homeRead('breezemoons:8', () => fetchV3Breezemoons(1, 8), expiry => { homeBreezemoonFetchedAt = expiry - PUBLIC_HOME_CACHE_TTL_MS }),
+    homeRead('repeater:joke', () => fetchRepeaterItems('joke')),
+  ]
+  // Keep completed secondary results. Outstanding loads still populate the shared cache.
+  void Promise.allSettled(foreground).then(stopWaiting)
+  const settled = await Promise.allSettled(tasks)
   const val = <T>(i: number, fallback: T): T =>
     settled[i].status === 'fulfilled' ? (settled[i] as PromiseFulfilledResult<T>).value : fallback
   return {
