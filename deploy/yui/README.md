@@ -1,5 +1,13 @@
 # new.fishpi.cn 部署（原 yui.fishpi.cn）
 
+## 当前新机
+
+RySSH「摸鱼派」使用 Nginx 和 `fishpi-website.service`。玩家站发布到 `/home/yui/releases/<版本>`，切换 `/home/yui/current` 后仅重启玩家站。保留 `/home/yui/admin/current`、`/home/yui/feedback/current` 及独立反馈数据库。保留上一版带哈希的静态资源，方便已打开的页面继续使用。
+
+网站服务通过 systemd 的 `SSR_RHYTHM_IP` 指定内网 IPv4。构建和运行时均保留 `VITE_API_TARGET=https://fishpi.cn` 和 `VITE_BROWSER_API_ORIGIN=https://fishpi.cn`。内网地址只在服务端运行时配置。发布前验证 SSR 真实连接的对端地址、TLS 校验和缓存命中，检查浏览器构建不含内网地址。回滚仅将玩家站链接切回上一版本并重启网站服务。
+
+## 旧机部署记录
+
 使用服务器既有 Caddy 自动申请 HTTPS，独立 Node 24.12+ 运行时 `/opt/fishpi/runtime`，不替换服务器其他项目的 Node。将 Caddyfile 中的新域名块追加到服务器既有配置，验证通过后 reload，不能覆盖其他站点。
 
 网站和反馈服务使用各自 systemd 系统用户，仅监听 127.0.0.1:5173/5174。发布产物位于 `/opt/fishpi/releases/<版本>`，`/opt/fishpi/current` 指向当前发布；反馈数据库独立保存在 `/var/lib/fishpi-feedback`，不随发布替换。源码和构建包不得包含 `.host`、环境文件、node_modules、本地 SQLite 或测试账号数据。

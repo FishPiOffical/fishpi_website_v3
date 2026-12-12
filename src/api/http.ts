@@ -32,8 +32,12 @@ export function retryAfterAt(value: string | undefined, now: number): number {
 
 type SsrReadGate = <T>(load: () => Promise<T>) => Promise<T>
 let ssrReadGate: SsrReadGate | undefined
-export function setSsrReadGate(gate: SsrReadGate) {
-  if (import.meta.env.SSR) ssrReadGate = gate
+type SsrFetch = (url: string, init: RequestInit) => Promise<Response>
+let ssrFetch: SsrFetch | undefined
+export function setSsrReadGate(gate: SsrReadGate, transport?: SsrFetch) {
+  if (!import.meta.env.SSR) return
+  ssrReadGate = gate
+  ssrFetch = transport
 }
 
 // Browser-only transport state. SSR requests never read or mutate a shared identity.
@@ -513,7 +517,8 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
   let res: Response
   captchaDiagnostic('http.dispatch', { ...diagnosticRequestFields(path, init, trace), authorizationAttached: headers.has('Authorization') })
   try {
-    res = await fetch(resolveUrl(path), {
+    const send = ssrRead && ssrFetch ? ssrFetch : fetch
+    res = await send(resolveUrl(path), {
       ...fetchInit,
       ...(ssrRead ? { redirect: 'manual' as const } : {}),
       credentials: init.credentials ?? 'include',
