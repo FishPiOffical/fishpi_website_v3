@@ -11,7 +11,7 @@ const useAuthStore=defineStore('startup-test-auth',()=>{const initialized=ref(fa
 globalThis.__startupTest={useAuthStore,enforce:()=>enforced++}
 const authURL=url('export const useAuthStore=globalThis.__startupTest.useAuthStore'),appearanceURL=url('export function useAppearanceStore(){return{enforceVip:globalThis.__startupTest.enforce}}'),base=[['pinia',import.meta.resolve('pinia')],['vue',import.meta.resolve('vue')],['./auth',authURL],['./appearance',appearanceURL]]
 const startupSource=await fs.readFile('src/stores/clientStartup.ts','utf8'),startupURL=url(replace(compile(startupSource.replaceAll('import.meta.env.SSR','false')),base)),{useClientStartupStore}=await import(startupURL)
-let routerSource=await fs.readFile('src/router/index.ts','utf8');routerSource=routerSource.replaceAll('import.meta.env.SSR','false').replaceAll(/import\('@\/[^']+\.vue'\)/g,"Promise.resolve({default:{render(){return null}}})")
+let routerSource=await fs.readFile('src/router/index.ts','utf8');routerSource=routerSource.replaceAll('import.meta.env.SSR','false').replaceAll('import.meta.env.DEV','false').replaceAll(/import\('@\/[^']+\.vue'\)/g,"Promise.resolve({default:{render(){return null}}})")
 const {createAppRouter}=await import(url(replace(compile(routerSource),[['vue-router',import.meta.resolve('vue-router')],['@/stores/auth',authURL],['@/stores/appearance',appearanceURL],['@/stores/clientStartup',startupURL]])))
 const next=()=>new Promise(resolve=>setImmediate(resolve)),deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}}
 async function fixture(path){setActivePinia(createPinia());restoreCalls=0;enforced=0;const router=createAppRouter(createMemoryHistory()),auth=useAuthStore(),startup=useClientStartupStore();await router.push(path);await router.isReady();return{router,auth,startup}}
@@ -54,3 +54,13 @@ console.log('PASS startup 8 actual entry mounts first; actual private shell neve
 
 restoreWork=async auth=>{auth.initialized=true;auth.accessToken='A';auth.account={oId:'1'}};f=await fixture('/login?redirect=%2Fnotifications%3Ftype%3Dreply');assert.equal(restoreCalls,0);await f.startup.start(f.router);assert.equal(f.router.currentRoute.value.fullPath,'/notifications?type=reply');
 console.log('PASS startup 9 authenticated initial login page retains redirect behavior after hydration instead of before it')
+
+restoreWork = async auth => { auth.initialized = true }
+f = await fixture('/yearbook/2026')
+assert.equal(f.router.currentRoute.value.meta.auth, true)
+assert.equal(f.router.currentRoute.value.meta.robots, 'noindex')
+assert.equal(restoreCalls, 0)
+await f.startup.start(f.router)
+assert.equal(f.router.currentRoute.value.path, '/login')
+assert.equal(f.router.currentRoute.value.query.redirect, '/yearbook/2026')
+console.log('PASS 年报只在恢复身份后打开，游客登录后回到自己的年报')

@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { createRenderer, h, reactive } from 'vue'
+import { story, keywords, rules, scheduleTime } from '../src/components/yearbook/story.ts'
+
+// 保留真实适配器与组合函数，只替换当前身份和网络。
+const fake = (globalThis.yearbookFixture = {
+  auth: reactive({ accessToken: 'fixture', account: { oId: '1' } }),
+  context: 1,
+  calls: [],
+})
+const transport =
+  'data:text/javascript,' +
+  encodeURIComponent(`
+  export class ApiError extends Error {}
+  export const getAuthContextVersion = () => globalThis.yearbookFixture.context
+  export const useAuthStore = () => globalThis.yearbookFixture.auth
+  export const profileOperationKey = () => crypto.randomUUID()
+  export const request = (path, init) => new Promise((resolve, reject) => {
+    globalThis.yearbookFixture.calls.push({path,init,resolve,reject})
+  })
+`)
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.endsWith('/yearbook/useYearbook.ts') && specifier === '@/api/v3-yearbook')
+      return { url: new URL('../src/api/v3-yearbook.ts', import.meta.url).href, shortCircuit: true }
+    if (
+      ['@/stores/auth', '@/api/http', '@/api/v3-profile', './http'].includes(specifier) &&
+      /\/(useYearbook|v3-yearbook)\.ts$/.test(context.parentURL ?? '')
+    )
+      return { url: transport, shortCircuit: true }
+    return next(specifier, context)
+  },
+})
+const { decodeYearbook } = await import('../src/api/v3-yearbook.ts')
+const { useYearbook } = await import('../src/components/yearbook/useYearbook.ts')
+const bookingAt = Date.parse('2026-12-13T00:00+08:00'),
+  opensAt = Date.parse('2026-12-31T10:00+08:00'),
+  endAt = Date.parse('2027-01-01T00:00+08:00')
+function envelope(state, serverTime, extra = {}) {
+  return { code: 0, data: { year: 2026, bookingAt, opensAt, endAt, serverTime, state, ...extra } }
+}
+const empty = {
+  activeDays: 0,
+  longestStreak: 0,
+  checkins: 0,
+  articles: 0,
+  comments: 0,
+  breezemoons: 0,
+  reads: 0,
+  reactions: 0,
+  packetsSent: 0,
+  petTrips: 0,
+  parkingTrips: 0,
+  partnerTrades: 0,
+  cultivationDays: 0,
+  repliesReceived: 0,
+}
+const full = {
+  ...empty,
+  activeDays: 250,
+  longestStreak: 45,
+  checkins: 90,
+  chatDays: 120,
+  messages: 1000,
+  chatHour: 0,
+  articles: 4,
+  comments: 20,
+  packetsSent: 5,
+  petTrips: 4,
+}
+const ready = (report, serverTime = endAt, asOf = endAt) => envelope('ready', serverTime, { report, asOf })
+assert.equal(decodeYearbook(envelope('upcoming', bookingAt - 1)).state, 'upcoming')
+assert.equal(decodeYearbook(envelope('available', bookingAt)).state, 'available')
+assert.equal(decodeYearbook(envelope('reserved', opensAt - 1)).state, 'reserved')
+assert.equal(decodeYearbook(envelope('queued', opensAt)).state, 'queued')
+assert.equal(scheduleTime(opensAt), '12月31日 10:00')
+assert.equal(decodeYearbook(ready(full, opensAt, opensAt - 1)).asOf, opensAt - 1)
+for (const invalid of [
+  envelope('reserved', opensAt - 1, { report: full }),
+  envelope('available', bookingAt - 1),
+  ready(full, opensAt - 1, opensAt - 1),
+  ready(full, endAt + 2, endAt + 1),
+  ready({ ...full, chatHour: 24 }),
+  ready({ ...empty, activeDays: 366 }),
+  ready({ ...full, messages: undefined }),
+  ready({ ...full, checkins: -1 }),
+  ready({ ...full, reads: undefined }),
+  ready({ ...full, comments: 1.5 }),
+])
+  assert.throws(() => decodeYearbook(invalid))
+assert.equal(story(decodeYearbook(ready(full))).length, 8)
+assert.deepEqual(
+  story(decodeYearbook(ready(empty))).map((p) => p.scene),
+  ['welcome', 'portrait'],
+)
+assert.equal(keywords(empty, endAt)[0].term, '留白')
+assert.equal(keywords({ ...full, joinedAt: endAt - 1 }, endAt)[0].term, '初见')
+for (const [key, , thresholds, terms] of rules)
+  thresholds.forEach((threshold, i) => {
+    const metric = key === 'age' ? { joinedAt: endAt - threshold * 86400000 } : { [key]: threshold }
+    assert.equal(keywords({ ...empty, ...metric }, endAt)[0].term, terms[i])
+  })
+const hits = keywords(full, endAt)
+assert.ok(hits.length <= 5)
+assert.equal(new Set(hits.map((hit) => hit.group)).size, hits.length)
+console.log('PASS 年报状态与截止时间、缺失项、章节选择和 ' + rules.length * 4 + ' 个关键词档位')
+
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+globalThis.document = new EventTarget()
+const renderer = createRenderer({
+  createElement: () => ({}),
+  insert() {},
+  remove() {},
+  parentNode() {},
+  nextSibling() {},
+})
+let model
+const app = renderer.createApp({
+  setup() {
+    model = useYearbook()
+    return () => h('div')
+  },
+})
+app.mount({})
+const calls = fake.calls
+assert.equal(calls.length, 1)
+assert.equal(calls[0].path, '/api/v3/me/yearbook/2026')
+assert.equal(calls[0].init.cache, 'no-store')
+calls[0].resolve(envelope('available', bookingAt))
+await tick()
+const first = model.load(true)
+await model.load(true)
+assert.equal(calls.length, 2)
+assert.equal(calls[1].path, '/api/v3/me/yearbook/2026/reservation')
+assert.equal(calls[1].init.method, 'PUT')
+assert.equal(calls[1].init.body, undefined)
+calls[1].reject(new Error('lost response'))
+await first
+await model.load(true)
+assert.equal(calls.length, 2)
+const verify = model.load()
+assert.equal(calls[2].init.method, undefined)
+calls[2].resolve(envelope('available', bookingAt))
+await verify
+const retry = model.load(true)
+assert.equal(calls[1].init.headers['Idempotency-Key'], calls[3].init.headers['Idempotency-Key'])
+calls[3].resolve({ code: 0, data: { year: 2026 } })
+await tick()
+calls[4].resolve(envelope('reserved', bookingAt))
+await retry
+await model.load(true)
+assert.equal(calls.length, 5)
+fake.auth.accessToken = 'rotated'
+assert.equal(calls.length, 5)
+assert.equal(model.status.value.state, 'reserved')
+const refresh = model.load()
+fake.context++
+fake.auth.account = { oId: '2' }
+assert.equal(model.status.value, undefined)
+assert.ok(calls[5].init.signal.aborted)
+calls[6].resolve(ready(empty))
+await tick()
+calls[5].resolve(ready(full))
+await refresh
+assert.equal(model.status.value.report.activeDays, 0)
+fake.auth.accessToken = null
+assert.equal(model.status.value, undefined)
+app.unmount()
+assert.equal(calls.length, 7)
+console.log('PASS 无自动写入、双击、回执丢失后只读核对、原键重试、凭据轮换和换号隔离')
