@@ -1,6 +1,5 @@
 import { setSsrReadGate } from './api/http'
 import { createSsrUpstreamGate } from './seo/ssrUpstreamGate'
-import { createSsrRhythmFetch } from './seo/ssrRhythm'
 import { fetchDirectoryPage } from './api/v3-directory'
 import { fetchHomeBootstrap, fetchHomeRead, type HomeRead } from './api/v3-home-reads'
 import { createPublicHomeCache, PUBLIC_HOME_CACHE_TTL_MS } from './seo/publicHomeCache'
@@ -22,7 +21,7 @@ import { fetchV3Breezemoons } from './api/v3-breezemoons'
 import { listMilestones } from './api/v3-milestones'
 import { shouldPrefetchSsr } from './seo/ssrRoutes'
 
-setSsrReadGate(createSsrUpstreamGate(), createSsrRhythmFetch(process.env.SSR_RHYTHM_IP))
+setSsrReadGate(createSsrUpstreamGate())
 const readPublicHome = createPublicHomeCache()
 const readPublicDirectory = createPublicHomeCache(1_800_000, 8)
 const readPublicListing = createPublicHomeCache(300_000, 64)

@@ -20,8 +20,6 @@ main 分支仅支持 Rhythm v3 接口，双版本代码已备份至本地 `v1_v3
 npm run test:v3  # 全部 v3、反馈与仅 v3 边界专项；本地夹具，不替代构建和浏览器验收
 ```
 
-生产网站可在 SSR 进程启动时设置 `SSR_RHYTHM_IP` 为 Rhythm 的内网 IPv4。只对 `https://fishpi.cn/api/v3/` 下的 SSR GET 预取和缓存刷新生效，保留域名和 HTTPS 证书校验。留空按系统解析，内网不可用时沿用 SSR 退避和页面降级策略。浏览器 API 和 WebSocket 仍由 `VITE_BROWSER_API_ORIGIN` 决定。
-
 开发代理默认指向 `https://fishpi.cn`。若本地 Rhythm 在 `8080`，在 `.env.development` 设置：
 
 ```

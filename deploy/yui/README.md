@@ -2,9 +2,9 @@
 
 ## 当前新机
 
-RySSH「摸鱼派」使用 Nginx 和 `fishpi-website.service`。玩家站发布到 `/home/yui/releases/<版本>`，切换 `/home/yui/current` 后仅重启玩家站。保留 `/home/yui/admin/current`、`/home/yui/feedback/current` 及独立反馈数据库。保留上一版带哈希的静态资源，方便已打开的页面继续使用。
+RySSH「摸鱼派」使用 Nginx 和 `fishpi-website.service`。玩家站发布到 `/home/yui/releases/<版本>`，切换 `/home/yui/current` 后仅重启玩家站。保留 `/home/yui/admin/current`、`/home/yui/feedback/current`、独立反馈数据库及上一版带哈希的静态资源。
 
-网站服务通过 systemd 的 `SSR_RHYTHM_IP` 指定内网 IPv4。构建和运行时均保留 `VITE_API_TARGET=https://fishpi.cn` 和 `VITE_BROWSER_API_ORIGIN=https://fishpi.cn`。内网地址只在服务端运行时配置。发布前验证 SSR 真实连接的对端地址、TLS 校验和缓存命中，检查浏览器构建不含内网地址。回滚仅将玩家站链接切回上一版本并重启网站服务。
+保持 `VITE_API_TARGET=https://fishpi.cn` 和 `VITE_BROWSER_API_ORIGIN=https://fishpi.cn`。新机通过 `/etc/hosts` 将 `fishpi.cn` 解析到 Rhythm 内网地址，SSR 预取和缓存刷新沿用域名做 HTTPS 证书校验。浏览器使用访客自己的域名解析，API 和 WebSocket 仍直连主站。发布前在新机用 `getent ahostsv4 fishpi.cn` 核对解析，并验证 SSR 首次请求的实际连接地址及重复读取时的缓存命中。
 
 ## 旧机部署记录
 
