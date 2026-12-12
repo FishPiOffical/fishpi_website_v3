@@ -63,6 +63,10 @@ try {
   await key()
   await navigate('/privacy')
   assert.deepEqual(visits, [ids[0]])
+  await page.reload()
+  await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia._s.get('auth')?.isLoggedIn)
+  await key()
+  assert.deepEqual(visits, [ids[0]])
 
   await page.clock.setFixedTime(new Date(nextDay + 'T00:00:01+08:00'))
   receiptDate = nextDay
@@ -80,7 +84,7 @@ try {
   await Promise.all([response(), login(ids[1])])
   await navigate('/privacy')
   assert.deepEqual(visits, [ids[0], ids[0], ids[0], ids[1]])
-  console.log('PASS 新版统计：游客和后台标签页、首次可见、同日切页、北京跨日、统计失败后恢复、换账号')
+  console.log('PASS 新版统计：游客和后台标签页、首次可见、同日切页与刷新、北京跨日、统计失败后恢复、换账号')
 } finally {
   await browser.close()
 }

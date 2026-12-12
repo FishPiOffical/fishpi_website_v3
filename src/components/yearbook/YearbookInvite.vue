@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FpDialog from '@/components/FpDialog.vue'
 import { siteDialogCountKey } from '@/composables/useDialog'
 import { useSettingsDrawerStore } from '@/stores/settingsDrawer'
-import { dismissInvitation, invitationKey, mayInvite } from './invitation'
+import { dismissInvitation, invitationKey, mayInvite, nextInvitationCheck } from './invitation'
 import { scheduleTime } from './story'
 import { useYearbook } from './useYearbook'
 import YearbookScene from './YearbookScene.vue'
@@ -13,42 +13,114 @@ const dialogs = inject(siteDialogCountKey, null)
 const settings = useSettingsDrawerStore()
 const { status, busy, error, load, signedIn } = useYearbook('manual')
 const open = ref(false)
-const opensAt = ref(0)
+const opensAt = ref(Date.parse('2026-12-31T10:00:00+08:00'))
+const bookingAt = Date.parse('2026-12-13T00:00:00+08:00')
+const previewAt = bookingAt - 86_400_000
+const preview = ref(false)
 const ticket = ref<HTMLElement>()
 const reserved = computed(() => status.value?.state === 'reserved')
 let previous: HTMLElement | null = null
-let expiry: ReturnType<typeof setTimeout> | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+let obstruction: MutationObserver | undefined
+let mounted = false
 let expires = 0
+let checked = false
+
+function wakeAt(time: number) {
+  clearTimeout(timer)
+  timer = setTimeout(check, Math.min(2_147_000_000, Math.max(0, time - Date.now()) + 50))
+}
 
 function eligible() {
-  return (
-    signedIn.value &&
-    !props.blocked &&
-    !settings.open &&
-    !dialogs?.value &&
-    !document.hidden &&
-    !document.querySelector('dialog[open], [role="dialog"]:not([hidden])') &&
-    !document.activeElement?.matches(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
-    ) &&
-    mayInvite(props.owner)
+  if (props.blocked || settings.open || dialogs?.value || document.hidden) return false
+  if (document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
+    return false
+  // 原生弹窗和非 FpDialog 浮层没有共享计数。只在实际被遮挡期间等待它关闭。
+  const other = Array.from(document.querySelectorAll('dialog[open], [role="dialog"]:not([hidden])')).find(
+    (el) => el.getClientRects().length && el.getAttribute('aria-hidden') !== 'true',
   )
+  if (!other) return true
+  obstruction ??= new MutationObserver(check)
+  obstruction.observe(document.body, { childList: true, subtree: true })
+  obstruction.observe(other, {
+    attributes: true,
+    attributeFilter: ['open', 'hidden', 'aria-hidden', 'style', 'class'],
+  })
+  return false
 }
 
 function hide() {
-  clearTimeout(expiry)
+  clearTimeout(timer)
   open.value = false
   if (ticket.value?.contains(document.activeElement)) previous?.focus({ preventScroll: true })
 }
 function dismiss(permanently = false) {
   if (!reserved.value) dismissInvitation(props.owner, permanently)
   hide()
+  if (preview.value && !permanently) wakeAt(bookingAt)
 }
 function sync(event: StorageEvent) {
-  if (event.key === invitationKey(props.owner) && !mayInvite(props.owner)) hide()
+  if (event.key !== invitationKey(props.owner) || mayInvite(props.owner)) return
+  hide()
+  if (Date.now() < bookingAt && event.newValue !== 'off') wakeAt(bookingAt)
 }
-function checkExpiry() {
-  if (open.value && Date.now() >= expires) hide()
+function present(until: number) {
+  expires = until
+  wakeAt(until)
+  previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  open.value = true
+  void nextTick(() => ticket.value?.focus({ preventScroll: true }))
+}
+
+// 预告不请求接口。到预约时间再读取本人状态，输入、切后台或系统弹窗只推迟展示。
+async function check() {
+  obstruction?.disconnect()
+  if (!mounted || !signedIn.value || busy.value) return
+  const now = Date.now()
+  if (open.value) {
+    if (now < expires) return
+    hide()
+    if (!preview.value) return
+  }
+  if (now < previewAt) return wakeAt(previewAt)
+  if (now < bookingAt) wakeAt(bookingAt)
+  if (now >= opensAt.value || !mayInvite(props.owner)) return
+  if (now < bookingAt) {
+    if (eligible()) {
+      preview.value = true
+      present(bookingAt)
+    }
+    return
+  }
+  if (!eligible()) return
+  preview.value = false
+  if (!checked) {
+    const next = nextInvitationCheck(props.owner)
+    if (next) return wakeAt(next)
+    checked = true
+    await load()
+    if (!mounted) return
+    const data = status.value
+    if (data?.state === 'upcoming') {
+      // 浏览器时钟快于服务端，等到服务器给出的开放时刻再核对。
+      checked = false
+      wakeAt(Date.now() + data.bookingAt - data.serverTime)
+      return
+    }
+    if (data?.state !== 'available' || data.serverTime >= data.opensAt) return
+    opensAt.value = data.opensAt
+    expires = Date.now() + data.opensAt - data.serverTime
+  }
+  if (status.value?.state === 'available' && Date.now() < expires && mayInvite(props.owner) && eligible())
+    present(expires)
+}
+function afterFocus() {
+  void nextTick(check)
+}
+function resumeRead() {
+  if (open.value || !error.value) return
+  checked = false
+  void nextTick(check)
 }
 function cycleFocus(event: KeyboardEvent) {
   const buttons = ticket.value?.querySelectorAll('button')
@@ -65,32 +137,30 @@ function cycleFocus(event: KeyboardEvent) {
 }
 async function act() {
   if (!open.value || busy.value) return
+  if (preview.value) return dismiss()
   if (reserved.value || Date.now() >= expires) return hide()
   // 提交结果未知或回读失败时，按钮只核对本人状态。
   await load(!error.value)
   if (status.value && status.value.serverTime >= status.value.opensAt) hide()
 }
 
-onMounted(async () => {
-  if (!eligible()) return
-  await load()
-  const data = status.value
-  if (data?.state !== 'available' || data.serverTime >= data.opensAt || !eligible()) return
-  opensAt.value = data.opensAt
-  const remaining = data.opensAt - data.serverTime
-  expires = Date.now() + remaining
-  expiry = setTimeout(hide, remaining)
+watch([() => props.blocked, () => settings.open, () => dialogs?.value], check, { flush: 'post' })
+onMounted(() => {
+  mounted = true
   window.addEventListener('storage', sync)
-  document.addEventListener('visibilitychange', checkExpiry)
-  previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  open.value = true
-  await nextTick()
-  ticket.value?.focus({ preventScroll: true })
+  window.addEventListener('fp:retry-public', resumeRead)
+  document.addEventListener('visibilitychange', check)
+  document.addEventListener('focusout', afterFocus)
+  void check()
 })
 onBeforeUnmount(() => {
-  clearTimeout(expiry)
+  mounted = false
+  clearTimeout(timer)
+  obstruction?.disconnect()
   window.removeEventListener('storage', sync)
-  document.removeEventListener('visibilitychange', checkExpiry)
+  window.removeEventListener('fp:retry-public', resumeRead)
+  document.removeEventListener('visibilitychange', check)
+  document.removeEventListener('focusout', afterFocus)
 })
 </script>
 
@@ -136,8 +206,8 @@ onBeforeUnmount(() => {
       <div class="stub">
         <div class="boarding">
           <div>
-            <span>开放查看 · 北京时间</span>
-            <strong>{{ scheduleTime(opensAt) }}</strong>
+            <span>{{ preview ? '开放预约' : '开放查看' }} · 北京时间</span>
+            <strong>{{ scheduleTime(preview ? bookingAt : opensAt) }}</strong>
           </div>
           <div aria-live="polite">
             <span v-if="reserved" class="stamp">已预约</span>
@@ -146,9 +216,11 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
         <button class="primary" type="button" :aria-disabled="busy" @click="act">
-          {{ busy ? '请稍候…' : error ? '核对预约结果' : reserved ? '收好船票' : '预约我的年报' }}
+          {{
+            preview ? '知道了' : busy ? '请稍候…' : error ? '核对预约结果' : reserved ? '收好船票' : '预约我的年报'
+          }}
           <svg
-            v-if="!reserved"
+            v-if="!reserved && !preview"
             width="21"
             height="20"
             viewBox="0 0 21 20"
@@ -165,7 +237,8 @@ onBeforeUnmount(() => {
         <div class="options">
           <span v-if="reserved">届时从头像菜单打开「2026 摸鱼年报」</span>
           <template v-else>
-            <button type="button" @click="dismiss()">稍后再说</button>
+            <span v-if="preview">开放后可从头像菜单预约</span>
+            <button v-else type="button" @click="dismiss()">稍后再说</button>
             <button type="button" title="此账号在本浏览器不再收到今年的预约提醒" @click="dismiss(true)">
               不再弹出
             </button>

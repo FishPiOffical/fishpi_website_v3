@@ -227,9 +227,16 @@ app.unmount()
 assert.equal(calls.length, 7)
 console.log('PASS 无自动写入、双击、回执丢失后只读核对、原键重试、凭据轮换和换号隔离')
 
-const { mayInvite, dismissInvitation, invitationKey } = await import('../src/components/yearbook/invitation.ts')
+const { mayInvite, dismissInvitation, invitationKey, nextInvitationCheck } = await import(
+  '../src/components/yearbook/invitation.ts'
+)
 const storage = new Map()
+const session = new Map()
 globalThis.window = {
+  sessionStorage: {
+    getItem: (key) => session.get(key) ?? null,
+    setItem: (key, value) => session.set(key, value),
+  },
   localStorage: {
     getItem: (key) => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
@@ -237,6 +244,16 @@ globalThis.window = {
 }
 const now = Date.now
 try {
+  Date.now = () => bookingAt
+  assert.equal(nextInvitationCheck('101'), 0)
+  Date.now = () => bookingAt + 59_999
+  assert.equal(nextInvitationCheck('101'), bookingAt + 60_000)
+  assert.equal(nextInvitationCheck('2'), 0)
+  assert.equal(storage.size, 0)
+  Date.now = () => bookingAt + 60_000
+  assert.equal(nextInvitationCheck('101'), 0)
+  delete window.sessionStorage
+  assert.equal(nextInvitationCheck('101'), 0)
   Date.now = () => bookingAt + 86400000 - 1
   dismissInvitation('101', false)
   assert.equal(storage.get(invitationKey('101')), '2026-12-13')

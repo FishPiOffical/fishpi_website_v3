@@ -27,6 +27,16 @@ export function useFrontendUsage() {
     const day = Math.floor((now + SHANGHAI_OFFSET) / DAY)
     if (day === confirmedDay || now < retryAt) return
     if (/^\/(?:admin|manage|offline|error)(?:\/|$)/i.test(route.path) || route.name === 'not-found') return
+    // 同一标签页刷新后复用当天成功标记。只记日期，不缓存凭据或统计响应。
+    const owner = auth.account?.oId
+    if (!owner) return
+    const usageKey = 'fp.frontend-usage.day.' + owner
+    try {
+      if (window.sessionStorage.getItem(usageKey) === String(day)) {
+        confirmedDay = day
+        return
+      }
+    } catch { /* 存储不可用时仍按当前页面去重。 */ }
     const controller = new AbortController()
     pending = controller
     retryAt = now + 60_000
@@ -44,6 +54,9 @@ export function useFrontendUsage() {
         // 本地日期仅用于减少请求；账号与入账日期由服务端事务决定。
         confirmedDay = day
         retryAt = 0
+        if (receipt.data.date === new Date(day * DAY).toISOString().slice(0, 10)) {
+          try { window.sessionStorage.setItem(usageKey, String(day)) } catch { /* 仅内存去重。 */ }
+        }
       }
     } catch {
       // 单独的统计请求不应启动全站断线跳转、验证码或凭据刷新。

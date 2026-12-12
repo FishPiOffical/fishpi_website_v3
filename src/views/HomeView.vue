@@ -50,12 +50,10 @@ const recentRead = useHomeRead('recent', boot.recent, boot.expires.recent), hotR
 const columnsRecentRead = useHomeRead('columnsRecent', boot.columnsRecent, boot.expires.columnsRecent), columnsHotRead = useHomeRead('columnsHot', boot.columnsHot, boot.expires.columnsHot, () => activeLongShelf.value === 'hot')
 const homeReady = ref(false)
 const YearbookInvite = defineAsyncComponent(() => import('@/components/yearbook/YearbookInvite.vue'))
-// 只在活动期间按需加载邀请函。是否可预约仍由本人接口确认。
+// 预约前一天展示本地预告。跨零点和临时遮挡由邀请函自行处理。
 const inviteOwner = computed(() => {
   if (!homeReady.value || !isLoggedIn.value || !auth.account?.oId) return
-  const now = Date.now()
-  if (now >= Date.parse('2026-12-13T00:00:00+08:00') && now < Date.parse('2026-12-31T10:00:00+08:00'))
-    return auth.account.oId
+  if (Date.now() < Date.parse('2026-12-31T10:00:00+08:00')) return auth.account.oId
 })
 const readPause = ref<ReturnType<typeof getHomeReadPause>>(null)
 const retryTip = ref('')

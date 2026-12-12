@@ -12,7 +12,7 @@ npm run sitemap      # 生成 public/sitemap.xml
 
 开发服务器固定 `http://127.0.0.1:5173`，占用时请先结束旧进程，不会自动换端口。
 
-登录用户可从首页个人卡片和头像菜单进入 [2026 摸鱼年报](docs/yearbook-2026.md)。预约、队列和开放时间由 Rhythm 控制，发布前需先完成服务端迁移。
+登录用户可从顶部头像菜单进入 [2026 摸鱼年报](docs/yearbook-2026.md)。预约、队列和开放时间由 Rhythm 控制，发布前需先完成服务端迁移。
 
 main 分支仅支持 Rhythm v3 接口，双版本代码已备份至本地 `v1_v3` 分支（`ce9e4dd`，包含最近两次 UI 调整）。版本切换、旧 apiKey 登录及 v1 适配器已移除；旧 `fp.apiMode` Cookie 不会改变请求目标，旧 `/api/` 端点返回 410。开发上游通过 `VITE_API_TARGET` 配置，须指向支持 v3 的 Rhythm，不自动回退现网旧接口。
 

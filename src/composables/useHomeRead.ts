@@ -7,11 +7,12 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
   const data = shallowRef<HomeData[K] | null>(null), loading = ref(false), error = ref('')
   try { data.value = decodeHomeRead(key, initial) } catch { /* A current read follows mount. */ }
   const snapshotKey = `home:${key}`
-  let mounted = false, sequence = 0, fromSnapshot = false
+  // loading only controls the empty-state UI. Background revalidation is also pending.
+  let mounted = false, sequence = 0, fromSnapshot = false, pending = false
   function clear() { fromSnapshot = false; sequence++; data.value = null; loading.value = false; error.value = '' }
   async function read() {
     if (!mounted || !enabled() || import.meta.env.SSR) return
-    sequence++; error.value = ''
+    sequence++; error.value = ''; pending = true
     const run = sequence
     const current = () => mounted && run === sequence
     loading.value = data.value === null
@@ -25,15 +26,19 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
         error.value = e instanceof Error ? e.message : '读取失败'
       }
     }
-    finally { if (current()) loading.value = false }
+    finally { if (current()) { pending = false; loading.value = false } }
   }
   async function restoreAndRead() {
     if (!mounted || !enabled()) return
-    if (data.value === null) {
-      const run = ++sequence
-      const snapshot = await readPublicSnapshot(snapshotKey, key === 'tags' ? PUBLIC_DIRECTORY_TTL : PUBLIC_LIST_TTL, value => decodeHomeRead(key, value))
-      if (!mounted || run !== sequence) return
-      if (snapshot) { data.value = snapshot.value; fromSnapshot = true; if (snapshot.fresh) return }
+    const run = ++sequence
+    pending = true
+    const snapshot = await readPublicSnapshot(snapshotKey, key === 'tags' ? PUBLIC_DIRECTORY_TTL : PUBLIC_LIST_TTL, value => decodeHomeRead(key, value))
+    if (!mounted || run !== sequence) return
+    pending = false
+    if (snapshot && (snapshot.fresh || data.value === null)) {
+      data.value = snapshot.value
+      fromSnapshot = true
+      if (snapshot.fresh) return
     }
     await read()
   }
@@ -41,18 +46,19 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
     if (!mounted || !enabled()) return
     const cached = recentReads.get(key)
     if (cached && cached.expires > Date.now() && cached.expires >= initialExpires) { data.value = decodeHomeRead(key, structuredClone(cached.value)); return }
-    if (data.value !== null) {
-      if (initialExpires > Date.now()) {
-        recentReads.set(key, { expires: initialExpires, value: structuredClone(data.value) })
-      } else {
-        fromSnapshot = true
-        void read()
-      }
-    } else void restoreAndRead()
+    if (data.value !== null && initialExpires > Date.now()) {
+      recentReads.set(key, { expires: initialExpires, value: structuredClone(data.value) })
+      return
+    }
+    // A previous hard reload may already have refreshed this expired SSR payload.
+    fromSnapshot = data.value !== null
+    void restoreAndRead()
   }
-  watch(enabled, active => { if (active && !loading.value && (data.value === null || initialExpires <= Date.now())) loadInitial() })
+  watch(enabled, active => { if (active && !pending && (data.value === null || initialExpires <= Date.now())) loadInitial() })
   onMounted(() => { mounted = true; loadInitial() })
-  const retryPublic=()=>{void read()}
+  const retryPublic = () => {
+    if (!pending && (error.value || data.value === null)) void read()
+  }
   onMounted(()=>{if(typeof window!=='undefined')window.addEventListener('fp:retry-public',retryPublic)})
   onScopeDispose(() => { if(typeof window!=='undefined')window.removeEventListener('fp:retry-public',retryPublic); mounted = false; clear() })
   return reactive({ data, loading, error, read })

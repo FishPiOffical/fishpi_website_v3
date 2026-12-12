@@ -26,3 +26,18 @@ export function dismissInvitation(owner: string, permanently: boolean) {
     fallback.set(key, value)
   }
 }
+
+// 连续刷新只记下次自动核对时间。手动打开年报或提交预约不受限制，不缓存任何本人状态。
+const cooldown = 60_000
+export function nextInvitationCheck(owner: string) {
+  const now = Date.now()
+  const key = invitationKey(owner) + '.next'
+  try {
+    const until = Number(window.sessionStorage.getItem(key))
+    if (until > now && until <= now + cooldown) return until
+    window.sessionStorage.setItem(key, String(now + cooldown))
+  } catch {
+    // 禁用存储时仍由组件确保本页只自动核对一次。
+  }
+  return 0
+}

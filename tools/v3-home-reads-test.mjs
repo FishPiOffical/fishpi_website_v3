@@ -81,3 +81,58 @@ assert.ok(v.text().includes('最新 889'))
 v.app.unmount()
 state.dispatch = dispatch
 console.log('PASS expired SSR homepage snapshot stays visible during one browser revalidation and is replaced on success')
+
+globalThis.window = new EventTarget()
+const retryPublic = () => window.dispatchEvent(new Event('fp:retry-public'))
+failure.add('/api/v3/tags:24:')
+pending = []
+state.dispatch = path => path.includes('size=40') ? new Promise(resolve => pending.push(resolve)) : dispatch(path)
+calls = state.calls.length
+v = mount({ ...bootstrap, recent: null, tags: null })
+retryPublic() // Snapshot lookup hasn't settled yet.
+await tick()
+assert.equal(state.calls.length, calls + 2)
+assert.match(v.text(), /home503/)
+failure.clear()
+retryPublic()
+retryPublic()
+await tick()
+assert.equal(state.calls.length, calls + 3)
+assert.match(state.calls.at(-1).path, /\/tags\?/)
+assert.equal(pending.length, 1)
+pending.shift()(env(page([article(900)], 40)))
+await tick()
+assert.match(v.text(), /最新 900/)
+assert.match(v.text(), /标签 7/)
+retryPublic()
+await tick()
+assert.equal(state.calls.length, calls + 3)
+v.app.unmount()
+state.dispatch = dispatch
+console.log('PASS public recovery retries only failed homepage lists and leaves pending requests and successful SSR lists untouched')
+
+// Exercise the real snapshot reader with a single cached empty result from a previous load.
+clock += 301_000
+const stored = { savedAt: clock - 1, value: [] }
+function idbRequest(result) {
+  const request = { result }
+  queueMicrotask(() => request.onsuccess())
+  return request
+}
+globalThis.indexedDB = {
+  open: () => idbRequest({
+    transaction: () => ({ objectStore: () => ({ get: key => idbRequest(key.endsWith('|home:recent') ? stored : undefined) }) }),
+    close() {}
+  })
+}
+calls = state.calls.length
+v = mount({ ...bootstrap, recentExpires: clock - 2 }, false)
+await tick()
+assert.equal(state.calls.length, calls)
+assert.match(v.text(), /暂无可见文章/)
+retryPublic()
+assert.equal(state.calls.length, calls)
+v.app.unmount()
+delete globalThis.indexedDB
+delete globalThis.window
+console.log('PASS expired SSR homepage data uses a fresh local public snapshot without a second revalidation')

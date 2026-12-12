@@ -18,7 +18,11 @@ async function check() {
   const run = ++generation, reader = identity(), entry = route.fullPath
   stayingHome.value = false
   pending.value = false; message.value = ''
-  if (!eligible()) return
+  if (!eligible()) {
+    // 带查询参数或锚点的首页无需自动跳转，也能正常展示首页活动。
+    stayingHome.value = mounted && auth.initialized && auth.isLoggedIn && route.path === '/'
+    return
+  }
   const current = () => eligible() && run === generation && identity() === reader && route.fullPath === entry
   pending.value = true
   let navigating = false
@@ -47,7 +51,7 @@ onBeforeUnmount(() => { mounted = false; generation++; pending.value = false; me
     <span v-if="pending">正在读取首页跳转设置…</span>
     <template v-else>{{ message }} <button type="button" @click="check">重试跳转</button> <RouterLink to="/settings/function">修改首页设置</RouterLink></template>
   </div>
-  <slot v-if="stayingHome" />
+  <slot v-if="stayingHome || message" />
 </template>
 <style scoped lang="scss">
 .home-redirect { margin: 0 0 10px; font-size: 12px; &.is-loading { display: none !important; } overflow-wrap: anywhere; color: var(--fp-muted); a { display: inline-block; white-space: nowrap; } button { margin: 0 8px; border: 1px solid var(--fp-border); border-radius: 6px; padding: 3px 8px; background: transparent; color: var(--fp-text); cursor: pointer; } }
