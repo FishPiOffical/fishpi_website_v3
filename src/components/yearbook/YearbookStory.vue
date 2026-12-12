@@ -4,6 +4,7 @@ import type { ReadyYearbook } from '@/api/v3-yearbook'
 import { keywords, scheduleTime, story } from './story'
 import YearbookScene from './YearbookScene.vue'
 import YearbookShare from './YearbookShare.vue'
+import YearbookChat from './YearbookChat.vue'
 
 const props = defineProps<{ book: ReadyYearbook; name: string }>()
 const pages = computed(() => story(props.book))
@@ -14,6 +15,10 @@ const index = ref(0),
 const page = computed(() => pages.value[index.value]!)
 const keyword = computed(() => words.value[choice.value]!)
 const final = computed(() => page.value.scene === 'portrait')
+const chat = computed(() => {
+  const r = props.book.report
+  return page.value.scene === 'talk' && !!(r.chatPhrases || r.chatEmoji || r.chatLateAt)
+})
 function go(i: number) {
   index.value = Math.max(0, Math.min(pages.value.length - 1, i))
   sharing.value = false
@@ -26,11 +31,14 @@ const ordinal = (i: number) => String(i).padStart(2, '0')
     <div class="spread">
       <section class="scene" :class="page.scene">
         <YearbookScene :scene="page.scene" :detail="page.detail" />
-        <div class="copy" :key="page.scene" aria-live="polite">
+        <div class="copy" :class="{ highlights: chat }" :key="page.scene" aria-live="polite">
           <div class="mast">摸鱼派 <span>/</span> 2026 年度回顾</div>
           <div class="byline">{{ name }} · {{ final ? '年度关键词' : page.label }}</div>
-          <h1>{{ final ? keyword.term : page.title }}</h1>
-          <p>{{ final ? keyword.reason : page.line }}</p>
+          <YearbookChat v-if="chat" :report="book.report" :page="page" />
+          <template v-else>
+            <h1>{{ final ? keyword.term : page.title }}</h1>
+            <p>{{ final ? keyword.reason : page.line }}</p>
+          </template>
           <div v-if="final" class="tags" aria-label="我的年度关键词">
             <button
               v-for="(hit, i) in words"
@@ -42,7 +50,7 @@ const ordinal = (i: number) => String(i).padStart(2, '0')
               # {{ hit.term }}
             </button>
           </div>
-          <div v-if="page.facts.length" class="facts">
+          <div v-if="!chat && page.facts.length" class="facts">
             <span v-for="fact in page.facts" :key="fact">{{ fact }}</span>
           </div>
         </div>
@@ -115,7 +123,7 @@ const ordinal = (i: number) => String(i).padStart(2, '0')
   min-width: 0;
 }
 .copy > * {
-  margin: 0;
+  margin-block: 0;
 }
 .mast {
   text-align: left;
@@ -127,6 +135,12 @@ const ordinal = (i: number) => String(i).padStart(2, '0')
 .mast span {
   opacity: 0.58;
   padding: 0 6px;
+}
+.highlights .mast {
+  margin-bottom: 14px;
+}
+.highlights {
+  padding-bottom: min(250px, 42vw);
 }
 .byline {
   letter-spacing: 0.1em;

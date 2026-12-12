@@ -72,6 +72,61 @@ const full = {
   petTrips: 4,
 }
 const ready = (report, serverTime = endAt, asOf = endAt) => envelope('ready', serverTime, { report, asOf })
+const withHighlights = {
+  ...full,
+  chatPhrases: [
+    { text: '下班了吗？', count: 35 },
+    { text: '早上好~', count: 3 },
+    { text: '周末快乐', count: 3 },
+  ],
+  chatEmoji: { text: '😂', count: 2345 },
+  chatLateAt: Date.parse('2026-02-03T03:17:00+08:00'),
+}
+const decoded = decodeYearbook(ready(withHighlights))
+assert.deepEqual(decoded.report, withHighlights)
+assert.equal(scheduleTime(decoded.report.chatLateAt), '2月3日 03:17')
+assert.equal(story(decoded).length, story(decodeYearbook(ready(full))).length)
+assert.deepEqual(keywords(decoded.report, endAt), keywords(full, endAt))
+assert.deepEqual(decodeYearbook(ready(full)).report, full)
+for (const text of [':huaji:', '👨‍👩‍👧‍👦', '👍🏽', '🇨🇳', '1️⃣']) {
+  const report = { ...full, chatEmoji: { text, count: 1 } }
+  assert.deepEqual(decodeYearbook(ready(report)).report, report)
+}
+for (const fields of [
+  { chatLateAt: Date.parse('2026-01-01T06:00+08:00') },
+  { chatLateAt: endAt },
+  { chatLateAt: Date.parse('2025-12-31T23:00+08:00') },
+  { chatPhrases: [] },
+  { chatPhrases: [{ text: '只有一条', count: 1 }] },
+  {
+    chatPhrases: [
+      { text: '第一条', count: 2 },
+      { text: '第二条', count: 3 },
+    ],
+  },
+  {
+    chatPhrases: [
+      { text: '第一条', count: 2 },
+      { text: '第一条', count: 2 },
+    ],
+  },
+  {
+    chatPhrases: [
+      { text: '第一条', count: 999 },
+      { text: '第二条', count: 2 },
+    ],
+  },
+  { chatPhrases: [...withHighlights.chatPhrases, { text: '第四名', count: 2 }] },
+  ...['字'.repeat(41), '@他人', '<b>标题</b>', '句子\n下一句', '[站点](https://example.com)', '123456'].map(
+    (text) => ({ chatPhrases: [{ text, count: 3 }] }),
+  ),
+  { chatEmoji: { text: '😂😂', count: 2 } },
+  { chatEmoji: { text: ':../../url:', count: 4 } },
+  { chatEmoji: { text: '😂', count: 0 } },
+])
+  assert.throws(() => decodeYearbook(ready({ ...full, ...fields })))
+assert.throws(() => decodeYearbook(ready({ ...empty, chatEmoji: withHighlights.chatEmoji })))
+console.log('PASS 聊天口头禅、复读前三、组合表情、北京时间及旧版兼容')
 assert.equal(decodeYearbook(envelope('upcoming', bookingAt - 1)).state, 'upcoming')
 assert.equal(decodeYearbook(envelope('available', bookingAt)).state, 'available')
 assert.equal(decodeYearbook(envelope('reserved', opensAt - 1)).state, 'reserved')
@@ -208,7 +263,11 @@ try {
   assert.equal(mayInvite('2'), false)
   assert.equal(storage.get(invitationKey('2')), 'off')
   home.unmount()
-  Object.defineProperty(window, 'localStorage', { get() { throw Error('storage disabled') } })
+  Object.defineProperty(window, 'localStorage', {
+    get() {
+      throw Error('storage disabled')
+    },
+  })
   assert.equal(mayInvite('3'), true)
   dismissInvitation('3', true)
   assert.equal(mayInvite('3'), false)

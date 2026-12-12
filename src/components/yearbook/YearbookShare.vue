@@ -7,6 +7,11 @@ const props = defineProps<{ words: string[]; initial: string; report: YearbookRe
 const emit = defineEmits<{ close: [] }>()
 const publication = useV3ChatPublicationStore()
 const dialog = ref<HTMLDialogElement>()
+const includePhrase = ref(false)
+const phrase = computed(() => {
+  const first = props.report.chatPhrases?.[0]
+  return first ? '我的年度口头禅「' + first.text + '」，说了 ' + first.count.toLocaleString('zh-CN') + ' 次。' : ''
+})
 const chosen = ref([props.initial]),
   disclosed = ref<string[]>([])
 const choices = computed(() => {
@@ -22,6 +27,7 @@ const message = computed(() =>
   [
     '我的 2026 摸鱼关键词 ' + tags.value,
     disclosed.value.join(' · '),
+    includePhrase.value && phrase.value,
     '[翻开你的摸鱼年报](https://new.fishpi.cn/yearbook/2026)',
   ]
     .filter(Boolean)
@@ -59,8 +65,12 @@ onMounted(() => dialog.value?.showModal())
           ><input type="checkbox" v-model="disclosed" :value="fact" />{{ fact }}</label
         >
       </fieldset>
+      <label v-if="phrase" class="phrase">
+        <input type="checkbox" v-model="includePhrase" :disabled="locked" />附上年度口头禅（公开原话和次数）
+      </label>
       <div class="preview">
         我的 2026 摸鱼关键词 {{ tags }}<span v-if="disclosed.length">{{ disclosed.join(' · ') }}</span
+        ><span v-if="includePhrase">{{ phrase }}</span
         ><u>翻开你的摸鱼年报</u>
       </div>
       <p>别人打开链接，看到的是自己的年报。</p>
@@ -128,7 +138,11 @@ label {
 input {
   accent-color: #105557;
 }
+.phrase {
+  margin: 0 0 14px;
+}
 .preview {
+  overflow-wrap: anywhere;
   background: #14385b;
   color: #fff0d2;
   border-radius: 12px;

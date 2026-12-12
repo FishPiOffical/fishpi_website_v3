@@ -20,7 +20,7 @@ export const scheduleTime = (ms: number) =>
     minute: '2-digit',
     hour12: false,
   }).format(ms)
-type Metric = keyof YearbookReport | 'age'
+type Metric = keyof Omit<YearbookReport, 'chatPhrases' | 'chatEmoji'> | 'age'
 type Rule = [Metric, string, number[], string[], (n: string) => string]
 
 // 用各自维度的档位比较，发言几千条不会挤掉只有几十天的游园记录。
@@ -181,19 +181,20 @@ export function story(book: ReadyYearbook) {
       facts: facts([[d.checkins, '领取签到积分', '天']]),
       detail: d.activeDays || d.checkins,
     })
-  if (d.messages && d.chatHour !== undefined)
+  if (d.messages && d.chatHour !== undefined) {
+    const peak =
+      d.chatHour === 23
+        ? '23 点到午夜'
+        : String(d.chatHour).padStart(2, '0') + ' 点到 ' + String(d.chatHour + 1).padStart(2, '0') + ' 点'
+    const highlights = d.chatPhrases || d.chatEmoji || d.chatLateAt
     pages.push({
       scene: 'talk',
       label: '聊天室',
       title: num(d.messages) + ' 条消息',
-      line:
-        '你最常在北京时间 ' +
-        String(d.chatHour).padStart(2, '0') +
-        ' 点到 ' +
-        String(d.chatHour + 1).padStart(2, '0') +
-        ' 点之间发言。',
+      line: highlights ? '最常出没在 ' + peak : '你最常在北京时间 ' + peak + ' 之间发言。',
       facts: facts([[d.chatDays, '发言', '天']]),
     })
+  }
   if (d.articles || d.breezemoons || d.reads)
     pages.push({
       scene: d.articles || d.breezemoons ? 'posts' : 'read',

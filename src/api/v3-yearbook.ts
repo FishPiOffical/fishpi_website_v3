@@ -16,11 +16,18 @@ const counts = [
   'cultivationDays',
   'repliesReceived',
 ] as const
+interface ChatHit {
+  text: string
+  count: number
+}
 export type YearbookReport = Record<(typeof counts)[number], number> & {
   joinedAt?: number
   chatDays?: number
   chatHour?: number
   messages?: number
+  chatPhrases?: ChatHit[]
+  chatEmoji?: ChatHit
+  chatLateAt?: number
 }
 interface Schedule {
   year: 2026
@@ -48,6 +55,65 @@ function count(n: unknown, max = Number.MAX_SAFE_INTEGER) {
   return n
 }
 
+function isChatEmoji(text: unknown): text is string {
+  if (typeof text !== 'string' || text.length > 64) return false
+  if (/^:[a-zA-Z0-9_+-]{1,60}:$/.test(text) || /^[0-9#*]\ufe0f?\u20e3$/u.test(text)) return true
+  if (!/^[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(text)) return false
+  if (
+    !/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\u{e0020}-\u{e007f}]+$/u.test(
+      text,
+    )
+  )
+    return false
+  return !Intl.Segmenter || Array.from(new Intl.Segmenter().segment(text)).length === 1
+}
+
+// 口头禅可能被用户主动分享到 Markdown 聊天室，只接受可直接展示的纯文本。
+function chatHighlights(data: Record<string, unknown>, result: YearbookReport, asOf: number) {
+  if (data.chatPhrases === undefined && data.chatEmoji === undefined && data.chatLateAt === undefined) return
+  if (!result.messages) invalid()
+  if (data.chatPhrases !== undefined) {
+    const list = data.chatPhrases
+    if (!Array.isArray(list) || !list.length || list.length > 3) invalid()
+    const phrases: ChatHit[] = []
+    let remaining = result.messages
+    for (const item of list) {
+      const hit = row(item)
+      const text = hit.text
+      const n = count(hit.count, remaining)
+      if (
+        typeof text !== 'string' ||
+        text.length > 80 ||
+        [...text].length > 40 ||
+        text !== text.trim() ||
+        !/^[\p{L}\p{M}\p{N} ，。！？、；：…～~,.!?‘’“”「」（）()]+$/u.test(text) ||
+        !/[\p{L}\p{N}]/u.test(text) ||
+        /(?:\p{N} *){6}|[a-z0-9-]\.[a-z]{2,}|~~/iu.test(text) ||
+        n < 2 ||
+        n > (phrases.at(-1)?.count ?? remaining) ||
+        phrases.some((p) => p.text === text)
+      )
+        invalid()
+      phrases.push({ text, count: n })
+      remaining -= n
+    }
+    result.chatPhrases = phrases
+  }
+  if (data.chatEmoji !== undefined) {
+    const hit = row(data.chatEmoji)
+    const text = hit.text
+    const n = count(hit.count)
+    if (!n || !isChatEmoji(text)) invalid()
+    result.chatEmoji = { text, count: n }
+  }
+  if (data.chatLateAt !== undefined) {
+    const time = count(data.chatLateAt, asOf - 1)
+    const hour = (new Date(time).getUTCHours() + 8) % 24
+    if (time < Date.parse('2026-01-01T00:00:00+08:00') || (hour >= 6 && hour < 22)) invalid()
+    result.chatLateAt = time
+  }
+}
+
 function report(value: unknown, asOf: number) {
   const data = row(value)
   const result = {} as YearbookReport
@@ -66,6 +132,7 @@ function report(value: unknown, asOf: number) {
       result.chatHour = count(data.chatHour, 23)
     } else if (data.chatHour !== undefined) invalid()
   }
+  chatHighlights(data, result, asOf)
   return result
 }
 export function decodeYearbook(value: unknown): Yearbook {
