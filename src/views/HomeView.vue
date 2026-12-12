@@ -14,7 +14,7 @@ import ChatPublicationRecovery from '@/components/chat/ChatPublicationRecovery.v
 import { useV3ChatPublicationStore } from '@/stores/v3ChatPublication'
 import BreezemoonPanel from '@/components/breezemoons/BreezemoonPanel.vue'
 import { articleTitle, decodeEntities } from '@/utils/text'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import type { ArticleSummary, TagItem } from '@/api/fishpi'
@@ -49,6 +49,14 @@ const activeLongShelf = ref<'recent' | 'hot'>('recent')
 const recentRead = useHomeRead('recent', boot.recent, boot.expires.recent), hotRead = useHomeRead('hot', boot.hot, boot.expires.hot), tagsRead = useHomeRead('tags', boot.tags, boot.expires.tags)
 const columnsRecentRead = useHomeRead('columnsRecent', boot.columnsRecent, boot.expires.columnsRecent), columnsHotRead = useHomeRead('columnsHot', boot.columnsHot, boot.expires.columnsHot, () => activeLongShelf.value === 'hot')
 const homeReady = ref(false)
+const YearbookInvite = defineAsyncComponent(() => import('@/components/yearbook/YearbookInvite.vue'))
+// 只在活动期间按需加载邀请函。是否可预约仍由本人接口确认。
+const inviteOwner = computed(() => {
+  if (!homeReady.value || !isLoggedIn.value || !auth.account?.oId) return
+  const now = Date.now()
+  if (now >= Date.parse('2026-12-13T00:00:00+08:00') && now < Date.parse('2026-12-31T10:00:00+08:00'))
+    return auth.account.oId
+})
 const readPause = ref<ReturnType<typeof getHomeReadPause>>(null)
 const retryTip = ref('')
 function syncReadPause() { readPause.value = getHomeReadPause(); retryTip.value = '' }
@@ -141,7 +149,9 @@ function scrollShelf(id: string, dir: -1 | 1) {
   <ImageLightbox v-model="chatImagePreview" />
   <div class="home" :data-public-content="recentRead.data ? 'ready' : undefined" :class="{ editing, 'is-classic': !compactHome }">
     <h1 class="home-a11y-title">摸鱼派社区动态</h1>
-    <HomePreferenceRedirect />
+    <HomePreferenceRedirect>
+      <YearbookInvite v-if="inviteOwner" :key="inviteOwner" :owner="inviteOwner" :blocked="editing || !!readPause || !!chatImagePreview" />
+    </HomePreferenceRedirect>
     <div v-if="readPause" class="home-read-pause" role="status">
       <span>{{ readPause.message }}{{ retryTip }}</span>
       <button type="button" class="green" @click="retryHomeReads">重试首页读取</button>

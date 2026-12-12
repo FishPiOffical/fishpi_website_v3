@@ -53,6 +53,9 @@ const { account, isLoggedIn } = storeToRefs(useAuthStore())
         <span>发新内容</span>
       </RouterLink>
     </div>
+    <RouterLink to="/yearbook/2026" class="yearbook-link">
+      <span>2026 · 我的摸鱼年报</span><span aria-hidden="true">→</span>
+    </RouterLink>
   </div>
   <div v-else class="guest-card">
     <h3 class="guest-title">摸鱼派</h3>
@@ -66,6 +69,13 @@ const { account, isLoggedIn } = storeToRefs(useAuthStore())
 
 <style scoped>
 .person-card { padding: 2px 0 0; }
+.yearbook-link {
+  display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:10px;
+  padding:7px 10px; font-size:12px; font-weight:600; color:#15595b; border-radius:7px;
+  background:radial-gradient(circle at 80% 93%,#ffa64c 0 12px,transparent 13px),
+    linear-gradient(160deg,#d5f3e9,#fff0c8 78%); text-decoration:none;
+}
+.yearbook-link:hover { text-decoration:underline; }
 .person-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .person-avatar { display: block; width: 44px; height: 44px; border: 2px solid var(--fp-border); border-radius: var(--fp-avatar-radius); object-fit: cover; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .person-meta { flex: 1; min-width: 0; }

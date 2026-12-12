@@ -184,6 +184,12 @@ const routes = [
     meta: { auth: true, robots: 'noindex' },
   },
   {
+    path: '/yearbook/2026',
+    name: 'yearbook-2026',
+    component: () => import('@/views/YearbookView.vue'),
+    meta: { auth: true, robots: 'noindex' },
+  },
+  {
     path: '/points',
     name: 'points',
     component: () => import('@/views/PointsView.vue'),

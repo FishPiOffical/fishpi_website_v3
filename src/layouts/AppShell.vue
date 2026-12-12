@@ -233,6 +233,7 @@ const accountMenuTop = computed(() => {
   const name = account.value?.userName
   return [
     { to: name ? `/member/${name}` : '/login', label: '我的主页' },
+    { to: '/yearbook/2026', label: '2026 摸鱼年报' },
     { to: '/settings', label: '设置' },
   ]
 })
