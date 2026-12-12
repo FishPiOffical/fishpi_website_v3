@@ -10,11 +10,13 @@ import { homeRedirectBases, homeRedirectDestination } from '@/utils/homeRedirect
 const auth = useAuthStore(), route = useRoute(), router = useRouter()
 const functions = useFunctionPreferencesStore()
 const pending = ref(false), message = ref('')
+const stayingHome = ref(false)
 let mounted = false, generation = 0
 const identity = () => JSON.stringify([getAuthContextVersion(), !!auth.accessToken, auth.account?.oId || ''])
 const eligible = () => mounted && auth.initialized && auth.isLoggedIn && route.path === '/' && !Object.keys(route.query).length && !route.hash
 async function check() {
   const run = ++generation, reader = identity(), entry = route.fullPath
+  stayingHome.value = false
   pending.value = false; message.value = ''
   if (!eligible()) return
   const current = () => eligible() && run === generation && identity() === reader && route.fullPath === entry
@@ -25,7 +27,8 @@ async function check() {
     if (!current()) return
     const target = homeRedirectDestination(String(settings.indexRedirectURL), router,
       homeRedirectBases(SITE_ORIGIN, import.meta.env.VITE_API_TARGET, window.location.origin))
-    if (target.kind === 'unsupported') message.value = '首页跳转目标暂不支持，已保留首页。'
+    if (target.kind === 'none') stayingHome.value = true
+    else if (target.kind === 'unsupported') message.value = '首页跳转目标暂不支持，已保留首页。'
     else if (target.kind === 'target') {
       navigating = true
       const failure = await router.replace(target.path)
@@ -44,6 +47,7 @@ onBeforeUnmount(() => { mounted = false; generation++; pending.value = false; me
     <span v-if="pending">正在读取首页跳转设置…</span>
     <template v-else>{{ message }} <button type="button" @click="check">重试跳转</button> <RouterLink to="/settings/function">修改首页设置</RouterLink></template>
   </div>
+  <slot v-if="stayingHome" />
 </template>
 <style scoped lang="scss">
 .home-redirect { margin: 0 0 10px; font-size: 12px; &.is-loading { display: none !important; } overflow-wrap: anywhere; color: var(--fp-muted); a { display: inline-block; white-space: nowrap; } button { margin: 0 8px; border: 1px solid var(--fp-border); border-radius: 6px; padding: 3px 8px; background: transparent; color: var(--fp-text); cursor: pointer; } }
