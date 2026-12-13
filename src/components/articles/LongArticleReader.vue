@@ -16,7 +16,7 @@ import {
   type LongArticleChapter,
   type LongArticleColumnView,
 } from '@/api/fishpi'
-import { fetchV3ParagraphSummary, fetchV3ParagraphComments } from '@/api/v3-comments'
+import { fetchV3ParagraphSummary, fetchV3ParagraphComments, type ParagraphPage } from '@/api/v3-comments'
 import { useAuthStore } from '@/stores/auth'
 import { useV3CommentsStore } from '@/stores/v3Comments'
 import ArticleColumnNavigation from './ArticleColumnNavigation.vue'
@@ -33,6 +33,8 @@ import { articleTitle } from '@/utils/text'
 
 const props = defineProps<{
   article: ArticleDetail
+  preview?: boolean
+  firstParagraphPage?: ParagraphPage
   column: LongArticleColumnView | null
   commentTotal: number
   loggedIn: boolean
@@ -43,7 +45,7 @@ const props = defineProps<{
 }>()
 
 const displayArticleHtml = computed(() => withImageThumbnailSrcset(props.article.articleContent || '', 720, 520))
-const commentingEnabled = computed(() => props.article.articleCommentable === true)
+const commentingEnabled = computed(() => !props.preview && props.article.articleCommentable === true)
 
 const emit = defineEmits<{
   contentClick: [e: MouseEvent]
@@ -92,6 +94,7 @@ const paragraphSort = ref('')
 const readerMounted=ref(false)
 const paragraphState=ref<'active'|'orphaned'>('active'),paragraphLocationId=ref('')
 let paragraphRequest = 0, paragraphSummaryRequest=0
+let summaryRequest: AbortController | undefined
 
 const chapters = computed(() => props.column?.chapters || [])
 const currentChapterId = computed(() => props.article.oId)
@@ -274,12 +277,14 @@ function decorateParagraphs() {
   updateParagraphButtons()
 }
 
-async function loadParagraphSummary() {
-  if (props.article.articleParagraphsPending) return
+async function loadParagraphSummary(firstPage?: ParagraphPage) {
+  summaryRequest?.abort()
+  if (props.article.articleParagraphsPending || props.preview) return
   const articleId = props.article.oId, reader=getAuthContextVersion(), owner=auth.account?.oId, current=++paragraphSummaryRequest
   if (!articleId) return
   try {
-    const summary = await fetchV3ParagraphSummary(articleId)
+    summaryRequest = new AbortController()
+    const summary = await fetchV3ParagraphSummary(articleId, firstPage, summaryRequest.signal)
     if (current!==paragraphSummaryRequest || props.article.oId !== articleId || reader!==getAuthContextVersion() || owner!==auth.account?.oId) return
     paragraphSummaryError.value=''
     paragraphCounts.value = Object.fromEntries(summary.map((item) => [item.paragraphId, item.commentCount]))
@@ -495,12 +500,16 @@ function onDocClick(e: MouseEvent) {
 // A direct visit may paint the public body before paragraph anchors arrive.
 let initialParagraph = ''
 watch(
-  [() => props.article.articleContent, () => props.article.articleParagraphsPending],
+  [() => props.article.articleContent, () => props.article.articleParagraphsPending, () => props.firstParagraphPage],
   () => void nextTick(() => {
     formatParagraphs()
-    if (props.article.articleParagraphsPending) return
+    if (props.article.articleParagraphsPending) {
+      paragraphSummaryRequest++
+      summaryRequest?.abort()
+      return
+    }
     decorateParagraphs()
-    void loadParagraphSummary()
+    void loadParagraphSummary(props.firstParagraphPage)
     if (props.targetLocation?.paragraph && !paragraphLocationId.value) locateComment(props.targetLocation)
     else if (initialParagraph) openParagraph(initialParagraph)
     initialParagraph = ''
@@ -511,6 +520,7 @@ watch(
   () => props.article.oId,
   () => {
     paragraphRequest++;paragraphSummaryRequest++
+    summaryRequest?.abort()
     commentWrites.cancelConfirmation(commentOrigin);paragraphEditingId.value=''
     catalogOpen.value = false
     composerOpen.value = false
@@ -522,7 +532,7 @@ watch(
     void nextTick(() => {
       formatParagraphs()
       decorateParagraphs()
-      void loadParagraphSummary()
+      void loadParagraphSummary(props.firstParagraphPage)
     })
   },
 )
@@ -539,7 +549,7 @@ onMounted(() => {
   onScroll()
   formatParagraphs()
   decorateParagraphs()
-  void loadParagraphSummary()
+  void loadParagraphSummary(props.firstParagraphPage)
   window.addEventListener('resize', onResize)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('keydown', onKey)
@@ -554,6 +564,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  summaryRequest?.abort()
   commentWrites.cancelConfirmation(commentOrigin)
   paragraphRequest++;paragraphSummaryRequest++
   window.removeEventListener('resize', onResize)
@@ -675,7 +686,7 @@ function chapterTitle(c: LongArticleChapter) {
           <div class="la-read-stat-note">访客去重，周期上限 100 次</div>
         </section>
 
-        <div class="la-reaction">
+        <div v-if="!preview" class="la-reaction">
           <V3ReactionBar kind="article" :target-id="article.oId" :initial-state="article.interactions?.reactions" :initial-read-started="article.interactionReadStarted" />
         </div>
 
@@ -897,7 +908,7 @@ function chapterTitle(c: LongArticleChapter) {
         <span v-if="commentTotal > 0" class="la-count">{{ commentTotal > 99 ? '99+' : commentTotal }}</span>
       </button>
 
-      <div ref="moreEl" class="la-pop-wrap">
+      <div v-if="!preview" ref="moreEl" class="la-pop-wrap">
         <button
           type="button"
           class="la-btn"

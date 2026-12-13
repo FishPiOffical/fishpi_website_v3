@@ -147,14 +147,45 @@ const ALIAS_PAGE_LIMIT = 4
 const aliasCache = new Map<string, { id: string; expires: number }>()
 const aliasFlights = new Map<string, Promise<string>>()
 
+function saveAlias(key: string, target: string) {
+  aliasCache.delete(key)
+  if (aliasCache.size >= 256) aliasCache.delete(aliasCache.keys().next().value!)
+  aliasCache.set(key, { id: target, expires: Date.now() + 300_000 })
+}
+
+// 链接参数已经由路由解码。只有标签名称和服务端路径相互印证时才复用这条映射。
+function canonicalTagIds(rows: Row[]) {
+  const names = new Map<string, Set<string>>()
+  for (const { title, uri, id: tagId } of rows) {
+    if (typeof title !== 'string' || !title || typeof uri !== 'string' || !uri) continue
+    if (uri !== title) {
+      try { if (uri !== encodeURIComponent(title).toLowerCase()) continue }
+      catch { continue } // 无法编码的标签不应影响同页其他链接。
+    }
+    const targets = names.get(title) ?? new Set<string>()
+    targets.add(id(tagId))
+    names.set(title, targets)
+  }
+  for (const item of rows) {
+    if (typeof item.uri === 'string') names.get(item.uri)?.add(id(item.id))
+  }
+  for (const [name, targets] of names) {
+    if (targets.size === 1) saveAlias(JSON.stringify(['tags', name]), [...targets][0]!)
+  }
+  return names
+}
+
 async function findDirectoryId(kind: 'tags' | 'domains', value: string) {
   const titleMatches = new Set<string>()
   for (let p = 1; p <= ALIAS_PAGE_LIMIT; p++) {
     const page = decodeV3ContentPage(await get(`/api/v3/${kind}?${params(p, 50)}`, 'omit'))
     if (page.pagination.p !== p || page.pagination.size !== 50) throw invalid()
+    const verified = kind === 'tags' ? canonicalTagIds(page.list).get(value) : undefined
     const uriMatches = page.list.filter(item => item.uri === value)
     if (uriMatches.length === 1) return pathId(id(uriMatches[0]!.id))
     if (uriMatches.length > 1) throw new ApiError('目录别名不唯一，请从目录重新进入', 409)
+    if (verified?.size === 1) return [...verified][0]!
+    if (verified) throw new ApiError('目录名称不唯一，请从目录重新进入', 409)
     for (const item of page.list) if (item.title === value) titleMatches.add(pathId(id(item.id)))
     if (p >= page.pagination.pageCount) {
       if (titleMatches.size === 1) return [...titleMatches][0]!
@@ -174,9 +205,7 @@ async function resolveDirectoryId(kind: 'tags' | 'domains', value: string) {
   let flight = aliasFlights.get(key)
   if (!flight) {
     flight = findDirectoryId(kind, value).then(id => {
-      aliasCache.delete(key)
-      if (aliasCache.size >= 128) aliasCache.delete(aliasCache.keys().next().value!)
-      aliasCache.set(key, { id, expires: Date.now() + 300_000 })
+      saveAlias(key, id)
       return id
     }).finally(() => aliasFlights.delete(key))
     aliasFlights.set(key, flight)
@@ -222,7 +251,9 @@ export async function v3ArticleFeedPage(kind: ArticleFeedKind, page = 1, size = 
 export async function v3Domains(): Promise<DomainItem[]> { return (await directory('domains')).map(adaptV3Domain) }
 export async function v3Tags(page = 1, size = 50, credentials?: RequestCredentials): Promise<{ tags: TagItem[]; total: number }> {
   const data = decodeV3ContentPage(await get(`/api/v3/tags?${params(page, size)}`, credentials))
-  return { tags: data.list.map(adaptV3Tag), total: data.pagination.total }
+  const tags = data.list.map(adaptV3Tag)
+  if (credentials === 'omit' && page === 1) canonicalTagIds(data.list)
+  return { tags, total: data.pagination.total }
 }
 async function articleInteractions(detail: Row, articleId: string): Promise<ArticleDetail['interactions']> {
   if (detail.interactions === undefined) return
@@ -338,8 +369,8 @@ export function v3ArticleBody(articleId: string, includeInteractions = false) {
   return readArticleBody(articleId, includeInteractions, false)
 }
 
-export async function v3ArticleAnchors(articleId: string) {
-  return (await import('./v3-comments')).v3ParagraphContent(articleId)
+export async function v3ArticleAnchors(articleId: string, signal?: AbortSignal) {
+  return (await import('./v3-comments')).v3ParagraphContent(articleId, signal)
 }
 
 // The combined API remains available for callers that require a complete page.
@@ -350,7 +381,7 @@ export async function v3Article(articleId: string, page = 1, includeInteractions
     v3ArticleComments(articleId, page, threaded),
   ])
   if (body.articleParagraphsPending) {
-    body.articleContent = await v3ArticleAnchors(articleId)
+    body.articleContent = (await v3ArticleAnchors(articleId)).html
     delete body.articleParagraphsPending
   }
   return { ...body, ...comments }

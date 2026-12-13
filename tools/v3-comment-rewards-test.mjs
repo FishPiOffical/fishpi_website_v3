@@ -62,3 +62,63 @@ globalThis.__commentRewardComponent=component;const componentURL=url('export def
 writes=[];let thanked=false;accepted=false;state.dispatch=async(path,init)=>{const kind=path.split('/').at(-1);if(init?.method){writes.push({path,...init});if(kind==='thanks')thanked=true;else accepted=true;return env({id:'2',[kind==='thanks'?'thanked':'accepted']:true})}return env(kind==='vote'?vote():kind==='thanks'?commentThanks(thanked):accept(accepted))};const root={children:[]},app=renderer.createApp(item,{comment:{oId:'2',commentAuthorId:'3',commentAuthorName:'reader',commentContent:'<p>body</p>'},loggedIn:true,canAcceptAnswer:true});app.use(createPinia());app.mount(root);await tick();view={root,text:()=>text(root)};click(view,'感谢（20积分） · 0');await tick();click(view,'采纳（100积分）');await tick();assert.match(view.text(),/已感谢/);assert.match(view.text(),/已采纳/);assert.deepEqual(writes.map(x=>x.path),['/api/v3/comments/2/thanks','/api/v3/comments/2/accept']);app.unmount()
 for(const source of ['src/components/CommentItem.vue','src/components/articles/LongArticleReader.vue']){const s=await fs.readFile(source,'utf8');for(const kind of source.includes('LongArticleReader')?['thanks']:['thanks','accept'])assert.ok(s.includes(`resource="comments" kind="${kind}"`))}const parent=await fs.readFile('src/views/ArticleView.vue','utf8'),legacy=await fs.readFile('src/api/fishpi.ts','utf8');for(const name of ['thankComment','acceptComment'])assert.ok(!parent.includes(name)&&!legacy.includes('function '+name+'('))
 console.log('PASS comment rewards 11 actual CommentItem thanks/accept/current state, ordinary and long integration, both unused legacy wrappers removed')
+
+// The earlier cases run without IntersectionObserver. With it, activation is one-shot.
+const observed = new Set()
+let observerCount = 0, intersect
+globalThis.IntersectionObserver = class {
+  constructor(callback) { observerCount++; intersect = callback }
+  observe(element) { observed.add(element) }
+  unobserve(element) { observed.delete(element) }
+  disconnect() { assert.equal(observed.size, 0) }
+}
+const eligibleReads = []
+let failOnce = true
+accepted = false
+state.dispatch = (path, init) => {
+  const id = path.split('/')[4]
+  if (init?.method) { accepted = true; return env({ id, accepted }) }
+  eligibleReads.push(id)
+  if (failOnce) { failOnce = false; throw Error('读取中断') }
+  return env({ ...accept(accepted && id === '2', !accepted), id })
+}
+pinia = createPinia()
+const candidates = ['2', '3', '4'].map(id => mount(pinia, 'accept', id))
+await tick()
+assert.equal(observerCount, 1)
+assert.equal(observed.size, 3)
+const [near, next, far] = observed
+intersect([{ target: far, isIntersecting: false }])
+assert.deepEqual(eligibleReads, [])
+intersect([{ target: near, isIntersecting: true }])
+await tick()
+assert.match(candidates[0].text(), /读取中断/)
+click(candidates[0], '重读采纳状态')
+await tick()
+intersect([{ target: next, isIntersecting: true }])
+await tick()
+assert.equal(observed.size, 1)
+assert.match(candidates[1].text(), /采纳（100积分）/)
+auth(pinia).accessToken = 'rotated'
+click(candidates[0], '采纳（100积分）')
+await tick()
+assert.match(candidates[0].text(), /已采纳/)
+assert.doesNotMatch(candidates[1].text(), /采纳（/)
+assert.deepEqual(eligibleReads, ['2', '2', '3', '2', '3'])
+intersect([{ target: far, isIntersecting: true }])
+await tick()
+assert.equal(eligibleReads.at(-1), '4')
+assert.doesNotMatch(candidates[2].text(), /采纳（/)
+const staleIntersection = intersect
+auth(pinia).account = { oId: '8' }
+await tick()
+staleIntersection([{ target: near, isIntersecting: true }])
+assert.equal(eligibleReads.length, 6)
+assert.doesNotMatch(candidates[0].text(), /已采纳/)
+assert.equal(observed.size, 3)
+for (const candidate of candidates) candidate.app.unmount()
+assert.equal(observed.size, 0)
+intersect([{ target: near, isIntersecting: true }])
+assert.equal(eligibleReads.length, 6)
+delete globalThis.IntersectionObserver
+console.log('PASS 采纳资格接近视口才读，失败可重试，采纳后全部已激活候选重验，换号和卸载清理')

@@ -16,7 +16,7 @@ const visibilitySource=parse(await fs.readFile('src/components/comments/CommentV
 const visibilityURL=url(compileTemplate({source:visibilitySource,id:'comment-visibility-test'}).code.replaceAll('from "vue"',`from '${import.meta.resolve('vue')}'`)+ '\nexport default {render}')
 globalThis.__comments={context:1,requests:[],responses:[],dispatch:null,confirmations:[],confirmWork:async()=>true,balanceFails:false};const state=__comments
 const http=url(`export class ApiError extends Error{constructor(message,status=0,code){super(message);this.status=status;this.code=code}}export function getAuthContextVersion(){return globalThis.__comments.context}export async function request(path,init){const s=globalThis.__comments;s.requests.push({path,init});if(s.dispatch)return s.dispatch(path,init);const value=s.responses.shift();if(value instanceof Error)throw value;return value}`)
-const replace=(source,pairs)=>{for(const [from,to]of [...articlePinFixtureImports, ...pairs])source=source.replaceAll(`from '${from}'`,`from '${to}'`).replaceAll(`from "${from}"`,`from '${to}'`);return source}
+const replace=(source,pairs)=>{for(const [from,to]of [...articlePinFixtureImports, ...pairs])source=source.replaceAll(`from '${from}'`,`from '${to}'`).replaceAll(`from "${from}"`,`from '${to}'`).replaceAll(`import('${from}')`,`import('${to}')`);return source}
 const contentSource=compile(await fs.readFile('src/api/v3-content.ts','utf8')).replace("from './http'",`from '${http}'`),contentURL=url(contentSource)
 const apiURL=url(replace(compile(await fs.readFile('src/api/v3-comments.ts','utf8')),[['./http',http],['./v3-content',contentURL]])),api=await import(apiURL),{ApiError}=await import(http),env=data=>({code:0,data})
 globalThis.__commentsAPI=api
@@ -51,7 +51,13 @@ for(const [operation,method]of [['create','POST'],['update','PUT'],['delete','DE
 console.log('PASS comments 1 raw Markdown/UTF16/control validation, exact POST/PUT/DELETE and no implicit trimming')
 state.responses.push(env(comment));assert.equal(await api.readV3CommentSource('3','2'),comment.content)
 for(const bad of [{...comment,articleId:'4'},{...comment,contentVisible:false}, {...comment,id:'4'}]){state.responses.push(env(bad));await assert.rejects(api.readV3CommentSource('3','2'))}
-state.responses.push(env({...page([{id:anchor,state:'active',commentCount:2}]),contentHtml:'<p data-long-paragraph-id="'+anchor+'">body</p>'}));assert.match(await api.v3ParagraphContent('2'),/data-long-paragraph-id/)
+state.responses.push(env({...page([{id:anchor,state:'active',commentCount:2}]),contentHtml:'<p data-long-paragraph-id="'+anchor+'">body</p>'}))
+const anchored = await api.v3ParagraphContent('2')
+assert.match(anchored.html, /data-long-paragraph-id/)
+const beforeSummary = state.requests.length
+assert.deepEqual(await api.fetchV3ParagraphSummary('2', anchored.firstPage), [{ paragraphId: anchor, commentCount: 2 }])
+await assert.rejects(api.fetchV3ParagraphSummary('3', anchored.firstPage), e => e.status === 502)
+assert.equal(state.requests.length, beforeSummary)
 state.responses.push(env(page([{id:anchor,state:'active',commentCount:2}])));assert.deepEqual(await api.fetchV3ParagraphSummary('2'),[{paragraphId:anchor,commentCount:2}])
 state.responses.push(env(page([{...comment,contentVisible:false,contentHtml:'SECRET',content:'SECRET',anonymous:true,author:{...author,id:'real-hidden'}}],1,20)));const flat=await api.fetchV3ParagraphComments('2',anchor);assert.equal(flat.commentThreadParents[0].commentContent,'');assert.equal(flat.commentThreadParents[0].commentAuthorId,'');assert.equal(flat.commentThreadParents[0].commentContentVisible,false)
 state.responses.push(env(page([{...comment,articleId:'9'}],1,20)));await assert.rejects(api.fetchV3ParagraphComments('2',anchor))
@@ -129,6 +135,15 @@ writes=[];state.dispatch=async(path,init)=>{writes.push({path,init});return env(
 console.log('PASS comments 15 changing the reply/paragraph target aborts the pending confirmation and cannot post to the prior target')
 state.dispatch=null;state.responses.push(env(page([{id:anchor,state:'active',commentCount:0}],1,50,2)));await assert.rejects(api.fetchV3ParagraphSummary('2'),e=>e.status===502)
 const fifty=Array.from({length:50},(_,i)=>({id:i.toString(16).padStart(64,'0'),state:'active',commentCount:0}));state.responses.push(env(page(fifty,1,50,51)),env(page([],2,50,50)));await assert.rejects(api.fetchV3ParagraphSummary('2'),e=>e.status===503)
+state.responses.push(env({ ...page(fifty, 1, 50, 51), contentHtml: '<p>长篇</p>' }),
+  env(page([{ id: 'f'.repeat(64), state: 'active', commentCount: 6 }], 2, 50, 51)))
+const longPage = await api.v3ParagraphContent('2')
+const pageCalls = state.requests.length
+assert.equal((await api.fetchV3ParagraphSummary('2', longPage.firstPage)).length, 51)
+assert.equal(state.requests.length, pageCalls + 1)
+assert.match(state.requests.at(-1).path, /paragraphs\?p=2&size=50$/)
+await assert.rejects(api.fetchV3ParagraphSummary('2', longPage.firstPage, AbortSignal.abort()), { name: 'AbortError' })
+assert.equal(state.requests.length, pageCalls + 1)
 const itemComponent=(await import(itemURL)).default,privateSSR=createSSRApp(itemComponent,{comment:{oId:'3',commentAuthorName:'匿名用户',commentAuthorId:'',commentContent:'SECRET PRIVATE HTML',commentContentVisible:false}});const privateMarkup=await renderToString(privateSSR);assert.match(privateMarkup,/class="comment-visibility-notice" role="note" aria-label="系统提示：评论正文当前不可见"/);assert.match(privateMarkup,/>评论正文当前不可见<\/span>/);assert.ok(!privateMarkup.includes('SECRET'));assert.ok(!privateMarkup.includes('<a'))
 console.log('PASS comments 16 inconsistent/incomplete paragraph directories fail explicitly; actual anonymous/private CommentItem never emits hidden HTML or a fake member link')
 // User-facing ArticleView never exposes or fetches revision history, including after token rotation.

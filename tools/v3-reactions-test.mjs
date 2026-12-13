@@ -125,3 +125,50 @@ for (const reader of [firstReader, secondReader]) {
   reader.app.unmount()
 }
 console.log('PASS article reactions fetch state alongside the catalog, share the in-flight read and reject stale updates')
+
+// A populated catalog must not multiply hidden palettes and global listeners.
+const listeners = new Map()
+globalThis.document = globalThis.window = {
+  addEventListener(type, fn, capture) {
+    assert.ok(!listeners.has(type))
+    listeners.set(type, { fn, capture })
+  },
+  removeEventListener(type, fn, capture) {
+    assert.deepEqual(listeners.get(type), { fn, capture })
+    listeners.delete(type)
+  },
+}
+globalThis.Node = class {}
+pinia = createPinia()
+useV3ReactionsStore(pinia).options = options
+const bars = ['article', 'comment', 'chat'].map(kind => mount(pinia, kind, '2', false, { initialState: result('', kind) }))
+await tick()
+const panel = () => findTree(portalRoot, node => node.props?.['aria-label'] === '选择表情')
+assert.ok(!panel())
+assert.equal(listeners.size, 0)
+const chatBar = bars[2]
+const toggle = () => findTree(chatBar.root, node => node.props?.['aria-label'] === '添加表情').props.onClick()
+findTree(chatBar.root, node => node.tag === 'section').contains = () => false
+let originalPanel
+for (const type of ['keydown', 'pointerdown', 'scroll', 'resize']) {
+  toggle()
+  await tick()
+  assert.equal(listeners.size, 4)
+  assert.equal(listeners.get('scroll').capture, true)
+  originalPanel ??= panel()
+  assert.equal(panel(), originalPanel)
+  panel().contains = node => node === panel()
+  listeners.get(type).fn({ key: 'Escape', preventDefault() {}, target: new Node() })
+  await tick()
+  assert.equal(panel().style.display, 'none')
+  assert.equal(listeners.size, 0)
+}
+toggle()
+await tick()
+for (const bar of bars) bar.app.unmount()
+assert.equal(listeners.size, 0)
+assert.ok(!panel())
+delete globalThis.Node
+delete globalThis.document
+delete globalThis.window
+console.log('PASS reaction palettes mount on first use, retain nodes and listen only while open')

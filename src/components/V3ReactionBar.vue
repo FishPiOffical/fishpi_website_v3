@@ -10,13 +10,14 @@ const {accessToken,account,initialized}=storeToRefs(useAuthStore()),operations=u
 const mounted=ref(false),state=ref<ReactionState|null>(null),loading=ref(false),error=ref(''),open=ref(false)
 const root=ref<HTMLElement|null>(null),trigger=ref<HTMLButtonElement|null>(null)
 const palette=ref<HTMLElement|null>(null)
+const paletteMounted=ref(false)
 const paletteStyle=ref<Record<string,string>>({})
 function close(focus=false){open.value=false;if(focus)trigger.value?.focus?.()}
 function outside(event:Event){if(open.value&&event.target instanceof Node&&!root.value?.contains(event.target)&&!palette.value?.contains(event.target))close()}
 function escape(event:KeyboardEvent){if(open.value&&event.key==='Escape'){event.preventDefault();close(true)}}
 function togglePalette(){
   if(open.value){close();return}
-  if (blocked.value || !state.value) return
+  if (!writable.value || blocked.value || !state.value) return
   if (!operations.options.length && props.initialState !== undefined) {
     const reader = identity()
     void operations.loadOptions().then(() => {
@@ -26,8 +27,11 @@ function togglePalette(){
     })
     return
   }
+  // 首次展开才创建按钮，之后用 v-show 保留写入中的节点和焦点。
+  paletteMounted.value=true
   open.value=true
   void nextTick(()=>{
+    if (!open.value) return
     const rect=root.value?.getBoundingClientRect?.()
     if(!rect||typeof window==='undefined')return
     const width=Math.min(248,window.innerWidth-32)
@@ -89,7 +93,7 @@ async function restore(){
   error.value=''
   try{await operations.set(props.kind,props.targetId,command.choice)}catch(reason){if(mounted.value&&reader===identity())error.value=reason instanceof Error?reason.message:'表态恢复失败'}
 }
-watch([accessToken,()=>account.value?.oId,()=>props.kind,()=>props.targetId],()=>{const next=identity();if(next===boundary)return;boundary=next;lastReceiptAt=-1;clear();if(authenticated.value&&props.initialState===undefined)void load()},{flush:'sync'})
+watch([accessToken,()=>account.value?.oId,()=>props.kind,()=>props.targetId],()=>{const next=identity();if(next===boundary)return;boundary=next;lastReceiptAt=-1;paletteMounted.value=false;clear();if(authenticated.value&&props.initialState===undefined)void load()},{flush:'sync'})
 watch(()=>operations.lastChange,change=>{if(change.kind===props.kind&&change.id===props.targetId){if(authenticated.value){clear(true);if(change.snapshot!==undefined){lastReceiptAt=performance.now();state.value=change.snapshot;}else void load(change.confirmed)}else clear()}},{flush:'sync'})
 function applyInitial() {
   state.value = props.reactionsUnavailable ? null : props.initialState ?? null
@@ -102,8 +106,23 @@ watch([() => props.initialState, () => props.reactionsUnavailable], () => {
   clear()
   applyInitial()
 })
-onMounted(()=>{mounted.value=true;boundary=identity();applyInitial();if(typeof document!=='undefined'){document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);document.addEventListener('scroll',scrollOutside,true)}if(typeof window!=='undefined')window.addEventListener?.('resize',resize)})
-onBeforeUnmount(()=>{mounted.value=false;clear();if(typeof document!=='undefined'){document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);document.removeEventListener('scroll',scrollOutside,true)}if(typeof window!=='undefined')window.removeEventListener?.('resize',resize)})
+watch([open, writable], ([shown, allowed], _, cleanup) => {
+  if (!shown) return
+  if (!allowed) { close(); return }
+  if (typeof document === 'undefined' || typeof window === 'undefined') return
+  document.addEventListener('pointerdown', outside)
+  document.addEventListener('keydown', escape)
+  document.addEventListener('scroll', scrollOutside, true)
+  window.addEventListener('resize', resize)
+  cleanup(() => {
+    document.removeEventListener('pointerdown', outside)
+    document.removeEventListener('keydown', escape)
+    document.removeEventListener('scroll', scrollOutside, true)
+    window.removeEventListener('resize', resize)
+  })
+}, { flush: 'sync' })
+onMounted(()=>{mounted.value=true;boundary=identity();applyInitial()})
+onBeforeUnmount(()=>{mounted.value=false;clear()})
 </script>
 <template>
   <section v-if="kind!=='chat'||authenticated" ref="root" class="v3-reactions" :class="`kind-${kind}`" :aria-label="`${kind==='article'?'文章':kind==='comment'?'评论':'消息'}表态`">
@@ -118,7 +137,7 @@ onBeforeUnmount(()=>{mounted.value=false;clear();if(typeof document!=='undefined
       <button v-if="writable" ref="trigger" type="button" class="ghost" :class="{'icon-only':kind==='chat'}" :aria-disabled="blocked || !state" :aria-expanded="open" :aria-label="open?'收起表情':'添加表情'" :title="open?'收起表情':'添加表情'" @click="togglePalette"><span v-if="kind==='chat'" aria-hidden="true">😊</span><template v-else>{{ open?'收起表情':'添加表情' }}</template></button>
       <p v-if="state && !state.summary.length && !writable" class="rx-empty">暂无表态</p>
     </div>
-    <Teleport v-if="mounted&&writable&&operations.options.length" to="body"><div ref="palette" v-show="open" class="palette" :style="paletteStyle" aria-label="选择表情">
+    <Teleport v-if="mounted&&paletteMounted&&writable&&operations.options.length" to="body"><div ref="palette" v-show="open" class="palette" :style="paletteStyle" aria-label="选择表情">
       <button v-for="option in operations.options" :key="option.value" type="button" :title="option.value" :aria-pressed="state?.currentUserReaction===option.value" :aria-disabled="blocked||!state" :aria-busy="loading||!!pending?.busy" @click="choose(option.value)">{{ option.emoji }}</button>
     </div></Teleport>
     <template v-if="writable&&pending"><button type="button" :aria-disabled="pending.busy" @click="restore()">{{ pending.busy?'正在提交…':'恢复本次表态' }}</button><p v-if="!pending.busy">操作结果待确认，请恢复同一次操作；刷新页面或退出会清除本地恢复信息。</p></template>

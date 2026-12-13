@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { useCountStore } from '@/stores/count'
+import { useCountClock, useCountStore } from '@/stores/count'
 import { useChatSidebarStore } from '@/stores/chatSidebar'
 import { useSettingsDrawerStore } from '@/stores/settingsDrawer'
 
 const { loaded, view } = storeToRefs(useCountStore())
+useCountClock('clock')
 const sidebar = useChatSidebarStore()
 const drawer = useSettingsDrawerStore()
 
@@ -15,6 +16,7 @@ function openSettings() {
 
 <template>
   <button
+    ref="clock"
     type="button"
     class="income"
     :title="sidebar.isOn('income') ? '点击设置上下班时间' : '请先在聊天室侧栏设置中启用上下班时间'"

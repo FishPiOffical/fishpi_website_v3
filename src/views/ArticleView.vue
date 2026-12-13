@@ -3,7 +3,7 @@ import ArticlePinBadge from '@/components/articles/ArticlePinBadge.vue'
 import { vArticleCode } from '@/utils/articleCode'
 import { formatDisplayTime } from '@/utils/time'
 
-import RandomArticles from '@/components/discovery/RandomArticles.vue'
+import type { ParagraphPage } from '@/api/v3-comments'
 import { articleTitle } from '@/utils/text'
 import { avatarStyle, imagePreviewSource, withImageThumbnailSrcset } from '@/utils/avatar'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
@@ -45,6 +45,7 @@ const reactionEvents=useV3ReactionsStore()
 const route = useRoute(), router = useRouter()
 const routeMounted=ref(false)
 const ArticleAdminActions = defineAsyncComponent(() => import('@/components/articles/ArticleAdminActions.vue'))
+const RandomArticles = defineAsyncComponent(() => import('@/components/discovery/RandomArticles.vue'))
 const adminNeedsRefresh = ref(false)
 const loginRedirect=computed(()=>routeMounted.value?route.fullPath:route.fullPath.split('#')[0])
 function retryPublicArticle(){if(!accessToken.value&&article.value?.oId===id.value)void load(true,'public')}
@@ -55,6 +56,10 @@ const commentWrites=useV3CommentsStore(),commandOrigin=Symbol('article-comment-d
 const { accessToken, isLoggedIn, account } = storeToRefs(auth)
 
 const article = ref<ArticleDetail | null>(null)
+// 仅本次直达时下发的匿名正文可跨过首次会话恢复，不复用任何已登录详情。
+const publicPreview = ref(false)
+const startupContext = getAuthContextVersion()
+const firstParagraphPage = ref<ParagraphPage>()
 const displayArticleHtml = computed(() => withImageThumbnailSrcset(article.value?.articleContent || '', 720, 520))
 const loading = ref(true), articleReading = ref(false)
 const commentReadError = ref(''), paragraphReadError = ref('')
@@ -89,9 +94,12 @@ function readOnce<T>(requests: Map<string, Promise<T>>, key: string, fresh: bool
   return operation
 }
 
-function clearArticleReads() {
+function clearArticleReads(keepPreview = false) {
   ++readVersion
   ++anchorSequence
+  anchorRequest?.abort()
+  firstParagraphPage.value = undefined
+  publicPreview.value = keepPreview
   adminNeedsRefresh.value = false
   articleReads.clear()
   commentReads.clear()
@@ -99,7 +107,7 @@ function clearArticleReads() {
   articleReading.value = false
   editingId.value = replyId.value = paragraphIdForReply.value = zoomed.value = ''
   replyComment.value = null
-  toc.value = []
+  if (!keepPreview) toc.value = []
 }
 
 const id = computed(() => String(route.params.id || ''))
@@ -132,6 +140,20 @@ function jumpToc(anchor: string) {
 }
 
 const commentsReady = computed(() => article.value?.pagination?.paginationCurrentPageNum === commentPage.value && Array.isArray(article.value.articleComments))
+const randomPanel = ref<HTMLElement | null>(null)
+const showRandom = ref(false)
+watch(randomPanel, (panel, _, onCleanup) => {
+  showRandom.value = false
+  if (!panel) return
+  if (typeof IntersectionObserver === 'undefined') { showRandom.value = true; return }
+  const observer = new IntersectionObserver(entries => {
+    if (panel !== randomPanel.value || !entries.some(entry => entry.isIntersecting)) return
+    showRandom.value = true
+    observer.disconnect()
+  }, { rootMargin: '320px' })
+  observer.observe(panel)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 const comments = computed<ArticleComment[]>(() => commentsReady.value ? article.value!.articleComments! : [])
 const replyAuthor = computed(() => replyComment.value?.commentAuthorName || comments.value.find((c) => c.oId === replyId.value)?.commentAuthorName || replyId.value)
 const nice = computed(() => article.value?.articleNiceComments || [])
@@ -158,7 +180,7 @@ const STATEMENT_LABELS: Record<number, string> = {
   3: '虚构演绎，仅供娱乐',
 }
 const typeBadge = computed(() => TYPE_BADGES[Number(article.value?.articleType)] || '')
-const commentingEnabled = computed(() => article.value?.articleCommentable === true)
+const commentingEnabled = computed(() => !publicPreview.value && article.value?.articleCommentable === true)
 const statementLabel = computed(() => article.value?.articleStatement == null ? '状态暂不可用' : STATEMENT_LABELS[article.value.articleStatement] || '')
 
 watchPostEffect(onCleanup => {
@@ -332,7 +354,7 @@ function articleUnavailable(target:string,reader:string) {
  error.value='文章不存在或当前已无权阅读';disconnectHeat()
 }
 function connectHeat() {
- if(import.meta.env.SSR||!accessToken.value||!article.value||article.value.oId!==id.value)return
+ if(import.meta.env.SSR||publicPreview.value||!accessToken.value||!article.value||article.value.oId!==id.value)return
  const target=id.value,reader=viewerIdentity.value,key=JSON.stringify([target,reader,accessToken.value])
  if(subscriptionKey===key)return
  stopArticle?.();clearArticleRefresh();subscriptionKey=key
@@ -383,11 +405,13 @@ async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'pu
   const current = () => !disposed && reqId === id.value && requestedPage === commentPage.value && version === readVersion && viewer === viewerIdentity.value
   const preload = !force && requestedPage === 1 ? consumeArticlePayload(reqId) : null
   if (preload && (!accessToken.value || import.meta.env.SSR)) {
+    publicPreview.value = true
     article.value = preload; loading.value = false; error.value = ''; heat.value = null
     void buildToc()
   }
   // SSR and hydration share the exact same body and pending-comments placeholder.
   if (import.meta.env.SSR || !routeMounted.value) return
+  if (!accessToken.value) publicPreview.value = false
   const hasBody = article.value?.oId === reqId
   if (!hasBody) { article.value = null; loading.value = true }
   articleReading.value = true
@@ -404,7 +428,7 @@ async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'pu
   // A deep link may change the page during a forced permission check.
   // Inherit that in-flight read rather than dropping its eventual denial.
   const bodyKey = JSON.stringify([viewer, reqId])
-  const body = !hasBody || force || adminNeedsRefresh.value || articleReads.has(bodyKey)
+  const body = !hasBody || publicPreview.value || force || adminNeedsRefresh.value || articleReads.has(bodyKey)
     ? readOnce(articleReads, bodyKey, force, () => v3ArticleBody(reqId, !!accessToken.value))
     : null
   const page = readOnce(commentReads, JSON.stringify([viewer, reqId, requestedPage]), force, () => v3ArticleComments(reqId, requestedPage))
@@ -421,6 +445,7 @@ async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'pu
         if (!current()) return
         // Preserve mounted comment editors while a same-reader revalidation runs.
         const previous = article.value
+        publicPreview.value = false
         article.value = previous?.pagination?.paginationCurrentPageNum === requestedPage
           ? { ...data, articleComments: previous.articleComments, pagination: previous.pagination }
           : data
@@ -432,6 +457,10 @@ async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'pu
       } catch (e) {
         if (!current()) return
         if (denied(e)) { articleUnavailable(reqId, viewer); return }
+        if (publicPreview.value) {
+          realtimeReadError.value = '暂时无法更新登录后的文章，正在显示公开正文。'
+          return
+        }
         if (!hasBody) {
           error.value = e instanceof Error ? e.message : '帖子加载失败'
           disconnectHeat()
@@ -453,22 +482,29 @@ async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'pu
 
 // The long reader can display the public HTML while the anchored version loads.
 let anchorSequence = 0
+let anchorRequest: AbortController | undefined
 async function loadAnchors() {
   const run = ++anchorSequence, target = id.value, viewer = viewerIdentity.value
+  anchorRequest?.abort()
   paragraphReadError.value = ''
-  if (!routeMounted.value || !article.value?.articleParagraphsPending || article.value.oId !== target) return
+  if (publicPreview.value || !routeMounted.value || !article.value?.articleParagraphsPending || article.value.oId !== target) return
+  firstParagraphPage.value = undefined
+  anchorRequest = new AbortController()
   const current = () => !disposed && run === anchorSequence && target === id.value && viewer === viewerIdentity.value
     && article.value?.oId === target && article.value.articleParagraphsPending
   try {
-    const html = await v3ArticleAnchors(target)
-    if (current() && article.value) article.value = { ...article.value, articleContent: html, articleParagraphsPending: false }
+    const { html, firstPage } = await v3ArticleAnchors(target, anchorRequest.signal)
+    if (current() && article.value) {
+      firstParagraphPage.value = firstPage
+      article.value = { ...article.value, articleContent: html, articleParagraphsPending: false }
+    }
   } catch (e) {
     if (!current()) return
     if (denied(e)) { articleUnavailable(target, viewer); return }
     paragraphReadError.value = '段评位置加载失败'
   }
 }
-watch([routeMounted, id, viewerIdentity, () => article.value?.articleParagraphsPending,
+watch([routeMounted, id, viewerIdentity, publicPreview, () => article.value?.articleParagraphsPending,
   () => article.value?.articleContent, () => article.value?.interactionReadStarted], () => void loadAnchors())
 
 const layout = useLayoutStore()
@@ -510,10 +546,14 @@ watch(accessToken, (token, previousToken) => {
   }
 }, { flush: 'post' })
 
-watch(viewerIdentity, () => {
+watch([viewerIdentity, () => account.value?.oId], (_, [, previousOwner]) => {
+  const keepPreview = publicPreview.value && article.value?.oId === id.value && !!accessToken.value
+    && !previousOwner && getAuthContextVersion() === startupContext
   ownerRefreshError.value='';ownerDeletedId.value='';realtimeReadError.value=''
-  clearArticleReads()
-  article.value = null; loading.value = true
+  clearArticleReads(keepPreview)
+  if (!keepPreview) {
+    article.value = null; loading.value = true
+  }
   commentPage.value = 1
   disconnectHeat()
 }, { flush: 'sync' })
@@ -631,7 +671,7 @@ function itemHandlers(c: ArticleComment) {
 </script>
 
 <template>
-  <ArticleCommentLocation :article-id="id" :article="article" :comment-page="commentPage" @located="positionComment" @reset="locatedComment=null" />
+  <ArticleCommentLocation v-if="!publicPreview" :article-id="id" :article="article" :comment-page="commentPage" @located="positionComment" @reset="locatedComment=null" />
   <ArticleSkeleton v-if="loading" />
   <article v-else-if="error" class="card load-error">
     <p class="err">{{ error }}</p>
@@ -648,7 +688,7 @@ function itemHandlers(c: ArticleComment) {
     <button v-if="routeMounted && !isLong && commentingEnabled && replyEntryPassed" :class="{ 'quick-reply-during-dialog': quickReplyOpen }" class="quick-reply-floating" type="button" :title="quickReplyHasDraft ? '继续编辑回复' : '写回复'" :aria-label="quickReplyHasDraft ? '继续编辑回复' : '写回复'" aria-haspopup="dialog" @click="openArticleReply"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg></button>
     <DefineAdminActions>
       <ArticleAdminActions
-        v-if="routeMounted && isLoggedIn && account?.capabilities?.canAccessAdmin === true"
+        v-if="!publicPreview && routeMounted && isLoggedIn && account?.capabilities?.canAccessAdmin === true"
         :key="article.oId"
         :article="article"
         :refreshing="adminNeedsRefresh && articleReading"
@@ -662,7 +702,7 @@ function itemHandlers(c: ArticleComment) {
       <p v-if="ownerRefreshError" role="alert">{{ ownerRefreshError }} <button type="button" @click="load(true,'owner')">重读文章状态</button></p>
     </DefineOwnerActions>
     <DefineReward>
-      <ArticleInteraction kind="reward" :article-id="article.oId" :initial-price="Number(article.articleRewardPoint || 0)" :initial-state="article.interactions?.reward" :initial-html="article.articleRewardContent" :initial-read-started="article.interactionReadStarted" @content-click="onContentClick" />
+      <ArticleInteraction v-if="!publicPreview" kind="reward" :article-id="article.oId" :initial-price="Number(article.articleRewardPoint || 0)" :initial-state="article.interactions?.reward" :initial-html="article.articleRewardContent" :initial-read-started="article.interactionReadStarted" @content-click="onContentClick" />
     </DefineReward>
     <DefineComments>
       <p v-if="commentRefreshError" role="alert">{{ commentRefreshError }}<button class="fp-retry-icon" type="button" @click="load(true)" title="重读评论">重读评论</button></p>
@@ -728,11 +768,13 @@ function itemHandlers(c: ArticleComment) {
       v-if="isLong"
       ref="readerRef"
       :article="article"
+      :preview="publicPreview"
+      :first-paragraph-page="firstParagraphPage"
       :target-location="locatedComment"
       :column="column"
       :comment-total="commentTotal"
-      :logged-in="isLoggedIn"
-      :can-edit="canEdit"
+      :logged-in="!publicPreview && isLoggedIn"
+      :can-edit="!publicPreview && canEdit"
       :statement="statementLabel"
       :action-msg="actionMsg"
       @content-click="onContentClick"
@@ -829,7 +871,7 @@ function itemHandlers(c: ArticleComment) {
         <!-- 文章底部互动操作栏 -->
         <div class="article-tail-bar">
           <div class="tail-main-row">
-            <div class="actions">
+            <div v-if="!publicPreview" class="actions">
               <template v-if="isLoggedIn">
                 <ArticleInteraction kind="vote" :article-id="article.oId" :initial-state="article.interactions?.vote" :initial-read-started="article.interactionReadStarted" />
                 <ArticleInteraction kind="thanks" :article-id="article.oId" :initial-state="article.interactions?.thanks" :initial-read-started="article.interactionReadStarted" />
@@ -842,6 +884,7 @@ function itemHandlers(c: ArticleComment) {
                 <ReportDialog :data-id="article.oId" :data-type="0" />
               </template>
             </div>
+            <span v-else class="pending-actions" aria-hidden="true"></span>
             <div class="share-row">
               <span class="share-label">分享</span>
               <button type="button" class="btn-text" @click="copyShare">{{ shareCopied ? '✅ 已复制' : '🔗 复制链接' }}</button>
@@ -854,7 +897,7 @@ function itemHandlers(c: ArticleComment) {
 
         <!-- 表情回应栏 -->
         <div class="reaction-wrap">
-          <V3ReactionBar kind="article" :target-id="article.oId" :initial-state="article.interactions?.reactions" :initial-read-started="article.interactionReadStarted" />
+          <V3ReactionBar v-if="!publicPreview" kind="article" :target-id="article.oId" :initial-state="article.interactions?.reactions" :initial-read-started="article.interactionReadStarted" />
         </div>
 
         <!-- 作者信息卡片 (对齐现网 Rhythm .article__meta) -->
@@ -897,6 +940,9 @@ function itemHandlers(c: ArticleComment) {
             {{ quickReplyHasDraft ? '继续编辑' : '写回复' }}
           </button>
         </div>
+        <div v-else-if="publicPreview && article.articleCommentable" class="quick-reply-entry" aria-hidden="true">
+          <span class="pending-reply"></span>
+        </div>
         <p v-else class="quick-reply-unavailable">{{ article.articleCommentable === false ? '作者已关闭回帖。' : '评论状态暂不可用。' }}</p>
         <div v-if="nice.length" class="nice-comments-card">
           <div class="module-header"><b>✨ 优质回帖</b></div>
@@ -908,7 +954,11 @@ function itemHandlers(c: ArticleComment) {
         <ReuseComposer v-if="quickReplyStarted" />
       </section>
 
-      <section v-if="!isLong" class="card"><RandomArticles :size="10" :exclude-id="id" /></section>
+      <section v-if="!publicPreview && (article.articleComments || commentReadError)" :key="id" ref="randomPanel" class="card">
+        <template v-if="showRandom">
+          <RandomArticles :size="10" :exclude-id="id" />
+        </template>
+      </section>
     </div>
     <ImageLightbox v-model="zoomed" compact />
   </template>
@@ -918,6 +968,9 @@ function itemHandlers(c: ArticleComment) {
 .wrap {
   display: flex;
   flex-direction: column;
+  /* 短帖等回复时，页脚保持在首屏下方。 */
+  min-height: calc(100svh - var(--fp-nav-h));
+  align-content: start;
   gap: 16px;
   max-width: var(--fp-page-wide, 1200px);
   margin: 0 auto;
@@ -1202,11 +1255,18 @@ h1 {
 }
 .tail-main-row {
   display: flex;
+  min-height: 28px;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
 }
+.pending-actions, .pending-reply {
+  border-radius: 8px;
+  background: var(--fp-bg);
+}
+.pending-actions { width: min(320px, 100%); height: 28px; }
+.pending-reply { flex: 1; height: 44px; }
 .actions {
   display: flex;
   flex-wrap: wrap;

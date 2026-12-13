@@ -1,74 +1,167 @@
-import { onMounted, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { onMounted, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { getAuthContextVersion } from '@/api/http'
 import { decodeArticleListing, fetchArticleListing, type ArticleListing, type ColumnOrder } from '@/api/v3-article-list'
 import type { ArticleFeedKind } from '@/api/fishpi'
 import { PUBLIC_LIST_TTL, readPublicSnapshot, removePublicSnapshot, savePublicSnapshot, shouldInvalidatePublicSnapshot } from '@/utils/publicSnapshots'
+
+type Page = { value: ArticleListing; expires: number }
+
+function canPrefetch() {
+  if (typeof navigator === 'undefined' || navigator.onLine === false || (typeof document !== 'undefined' && document.hidden)) return false
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  return !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType ?? '')
+}
+
 export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>, order: Ref<ColumnOrder>, initial: unknown = null, active = ref(true)) {
-  const auth = useAuthStore(), value = ref<ArticleListing | null>(null), p = ref(1), loading = ref(false), error = ref('')
-  if (initial) { try { value.value = decodeArticleListing(initial, kind.value, extra.value, order.value) } catch { /* Read a current page after mount. */ } }
-  let mounted = false, seq = 0, fromSnapshot = !!value.value, readerContext = getAuthContextVersion()
+  const auth = useAuthStore(), value = shallowRef<ArticleListing | null>(null)
+  // p 始终对应屏幕上已经确认的内容。目标页失败时仍可用原页码和位置重试。
+  const p = ref(1), requested = ref(1), loading = ref(false), error = ref('')
+  let mounted = false, seq = 0, readerContext = getAuthContextVersion()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let preview: { page: number; result: Promise<Page | null> } | undefined
+  const pages = new Map<number, Page>()
   const initialExpiry = (initial as { expires?: number } | null)?.expires
   let expires = Math.min(Date.now() + PUBLIC_LIST_TTL, initialExpiry ?? Infinity)
-  function clear() { fromSnapshot = false; seq++; value.value = null; loading.value = false; error.value = '' }
-  async function read(next = p.value, restore = false) {
-    if (!active.value) return
-    const previous = value.value && value.value.kind===kind.value && value.value.extra===extra.value && value.value.order===order.value && value.value.p===next ? value.value : null
-    const previousFromSnapshot = fromSnapshot
-    clear(); value.value=previous; fromSnapshot = !!previous && previousFromSnapshot; p.value = next
-    if (!mounted || import.meta.env.SSR) return
-    const run = seq, context = getAuthContextVersion(), token = auth.accessToken, actor = auth.account?.oId, currentKind = kind.value, target = extra.value, sort = order.value
-    const valid = () => mounted && active.value && run === seq && context === getAuthContextVersion()
-      && (currentKind !== 'search' || (token === auth.accessToken && actor === auth.account?.oId))
-      && currentKind === kind.value && target === extra.value && sort === order.value
-    const cacheKey = currentKind === 'search' ? null : JSON.stringify(['listing', currentKind, target, sort, next])
-    if (cacheKey && restore && !value.value) {
-      const snapshot = await readPublicSnapshot(cacheKey, PUBLIC_LIST_TTL, raw => decodeArticleListing(raw, currentKind, target, sort, next))
-      if (!valid()) return
-      if (snapshot) { value.value = snapshot.value; fromSnapshot = true; expires = snapshot.expires; if (snapshot.fresh) return }
+  if (initial) {
+    try {
+      value.value = decodeArticleListing(initial, kind.value, extra.value, order.value)
+      if (kind.value !== 'search') pages.set(1, { value: value.value, expires })
+    } catch { /* Read a current page after mount. */ }
+  }
+  function key(page: number) { return JSON.stringify(['listing', kind.value, extra.value, order.value, page]) }
+  function remember(page: Page) {
+    pages.delete(page.value.p)
+    pages.set(page.value.p, page)
+    // SSR 首页未写入 IndexedDB，保留它原来的到期时间，再留最近访问的三页。
+    if (pages.size > 4) {
+      for (const number of pages.keys()) {
+        if (number === 1 && Date.now() < pages.get(1)!.expires) continue
+        pages.delete(number)
+        break
+      }
     }
-    loading.value = !fromSnapshot
+    return page
+  }
+  function cancelPrefetch() {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  function invalidate() {
+    cancelPrefetch()
+    preview = undefined
+    seq++
+    loading.value = false
+  }
+  function clear() {
+    invalidate()
+    pages.clear()
+    p.value = requested.value = 1
+    value.value = null
+    error.value = ''
+  }
+  function show(page: Page) {
+    error.value = ''
+    value.value = page.value
+    p.value = page.value.p
+    expires = page.expires
+  }
+  async function load(next: number, restore: boolean, valid: () => boolean): Promise<Page | null> {
+    const currentKind = kind.value, target = extra.value, sort = order.value
+    const cacheKey = currentKind === 'search' ? null : key(next)
+    if (cacheKey && restore) {
+      const cached = pages.get(next)
+      if (cached && Date.now() < cached.expires) return remember(cached)
+      const snapshot = await readPublicSnapshot(cacheKey, PUBLIC_LIST_TTL, raw => decodeArticleListing(raw, currentKind, target, sort, next))
+      if (!valid()) return null
+      if (snapshot?.fresh) return remember(snapshot)
+      if (snapshot && !value.value && loading.value && requested.value === next) show(snapshot)
+    }
     try {
       const result = await fetchArticleListing(currentKind, target, sort, next, cacheKey ? 'omit' : undefined)
-      if (valid()) {
-        value.value = result
-        fromSnapshot = false
-        expires = Date.now() + PUBLIC_LIST_TTL
-        if (cacheKey) savePublicSnapshot(cacheKey, result)
-      }
+      if (!valid()) return null
+      const page = { value: result, expires: Date.now() + PUBLIC_LIST_TTL }
+      if (!cacheKey) return page
+      savePublicSnapshot(cacheKey, result)
+      return remember(page)
     } catch (e) {
-      if (valid()) {
-        const invalid = shouldInvalidatePublicSnapshot(e)
-        if (cacheKey && invalid) removePublicSnapshot(cacheKey)
-        if (invalid || !fromSnapshot && (e as {code?:string})?.code !== 'offline') value.value = null
-        error.value = e instanceof Error ? e.message : '列表读取失败'
+      if (valid() && cacheKey && shouldInvalidatePublicSnapshot(e)) {
+        pages.delete(next)
+        removePublicSnapshot(cacheKey)
       }
+      throw e
     }
-    finally { if (valid()) loading.value = false }
   }
-  const stopTarget = watch([kind, extra, order], () => void read(1, true), { flush: 'sync' })
-  const stopIdentity = watch([() => auth.accessToken, () => auth.account?.oId], (_, old) => {
+  function prefetch(next: number) {
+    cancelPrefetch()
+    if (!mounted || !active.value || loading.value || preview || error.value || kind.value === 'search' || !canPrefetch()) return
+    if (!value.value || Math.abs(p.value - next) !== 1 || next < 1 || next > value.value.pageCount || (pages.get(next)?.expires ?? 0) > Date.now()) return
+    const run = seq, context = getAuthContextVersion()
+    const valid = () => run === seq && mounted && active.value && context === getAuthContextVersion()
+    timer = setTimeout(() => {
+      if (!valid() || !canPrefetch()) return
+      const result = load(next, true, valid)
+      preview = { page: next, result }
+      void result.catch(() => { /* Only report errors when navigation is requested. */ }).finally(() => {
+        if (preview?.result === result) preview = undefined
+      })
+    }, 140)
+  }
+  async function read(next = requested.value, restore = false) {
+    if (!active.value || !mounted || import.meta.env.SSR) return
+    cancelPrefetch()
+    const pending = restore && preview?.page === next ? preview.result : null
+    preview = undefined
+    if (!pending) seq++
+    const run = seq, context = getAuthContextVersion()
+    const valid = () => mounted && active.value && run === seq && context === getAuthContextVersion()
+    requested.value = next
+    loading.value = true
+    // 页底重试时保留提示与按钮的高度，避免文档缩短导致浏览器强制上滚。
+    if (!value.value) error.value = ''
+    try {
+      const page = await (pending ?? load(next, restore, valid))
+      if (page && valid()) show(page)
+    } catch (e) {
+      if (!valid()) return
+      if (shouldInvalidatePublicSnapshot(e)) {
+        if (kind.value !== 'search') for (const page of pages.keys()) removePublicSnapshot(key(page))
+        pages.clear()
+        value.value = null
+      }
+      error.value = e instanceof Error ? e.message : '列表读取失败'
+    } finally {
+      if (valid()) loading.value = false
+    }
+  }
+  watch([kind, extra, order], () => { clear(); void read(1, true) }, { flush: 'sync' })
+  watch([() => auth.accessToken, () => auth.account?.oId], (_, old) => {
     // 公开列表始终 omit。恢复 token、得到本人资料、同账号换令牌都不改变其可见范围。
     const stable = readerContext === getAuthContextVersion()
     const sameActor = stable && auth.account?.oId === old[1] && !!auth.accessToken === !!old[0]
     if (kind.value !== 'search' && stable && (!old[0] || auth.accessToken) && (!old[1] || old[1] === auth.account?.oId)) return
-    readerContext=getAuthContextVersion()
-    if(!sameActor)clear()
+    readerContext = getAuthContextVersion()
+    if (!sameActor) clear()
     if (active.value) void read(sameActor ? p.value : 1, true)
   }, { flush: 'sync' })
   watch(active, visible => {
     if (!visible) {
-      // 保留已显示的列表，离页前发出的请求不能改写缓存。
-      seq++
-      loading.value = false
+      invalidate()
+      if (!error.value) requested.value = p.value
     } else if (mounted && !error.value && (!value.value || (kind.value !== 'search' && Date.now() >= expires))) {
-      fromSnapshot = !!value.value
       void read(p.value, true)
     }
   }, { flush: 'sync' })
-  onMounted(() => { mounted = true; if (!value.value || Date.now() >= expires || kind.value === 'search' && auth.accessToken) void read(1, true) })
-  const retryPublic=()=>{void read()}
-  onMounted(()=>{if(typeof window!=='undefined')window.addEventListener('fp:retry-public',retryPublic)})
-  onScopeDispose(() => { if(typeof window!=='undefined')window.removeEventListener('fp:retry-public',retryPublic); mounted = false; stopTarget(); stopIdentity(); clear() })
-  return { value, p, loading, error, read }
+  const retryPublic = () => { if (kind.value !== 'search' && !loading.value) void read() }
+  onMounted(() => {
+    mounted = true
+    if (!value.value || Date.now() >= expires || kind.value === 'search' && auth.accessToken) void read(1, true)
+    if (typeof window !== 'undefined') window.addEventListener('fp:retry-public', retryPublic)
+  })
+  onScopeDispose(() => {
+    if (typeof window !== 'undefined') window.removeEventListener('fp:retry-public', retryPublic)
+    mounted = false
+    invalidate()
+  })
+  return { value, p, requested, loading, error, read, prefetch, cancelPrefetch }
 }

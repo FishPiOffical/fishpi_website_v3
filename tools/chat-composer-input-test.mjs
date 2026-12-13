@@ -24,6 +24,7 @@ async function component(path) {
   const { descriptor } = parse(await fs.readFile(path, 'utf8'))
   let source = compileScript(descriptor, { id: path, inlineTemplate: true }).content
   for (const [from, to] of Object.entries(imports)) source = source.replaceAll(`from '${from}'`, `from '${to}'`).replaceAll(`from "${from}"`, `from '${to}'`)
+  source = source.replace("import('@/components/ChatComposer.vue')", 'globalThis.loadCommentEditor()')
   return url(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText)
 }
 let instance
@@ -116,5 +117,68 @@ assert.equal(document.querySelector('textarea'), null)
 assert.equal(instance.getValue(), '起始：中文')
 button().click(); await tick()
 assert.deepEqual(replies, ['起始：中文'])
-reply.unmount(); dom.window.close()
+reply.unmount()
 console.log('PASS 回复可提前输入，选字期间不接管或提交，Vditor 接管最后确认的正文')
+
+// 同时延迟组件和 Vditor 资源，验证两次接管都不会丢字或抢焦点。
+const { createPinia, defineStore } = await import('pinia')
+const { createSSRApp } = await import('vue')
+const { renderToString } = await import('@vue/server-renderer')
+imports.pinia = import.meta.resolve('pinia')
+imports['@/api/v3-comments'] = url('export async function readV3CommentSource(){return "原文"}')
+imports['@/stores/auth'] = url('export const useAuthStore=globalThis.commentAuth')
+imports['@/stores/v3Comments'] = url('export function useV3CommentsStore(){return {cancelConfirmation(){}}}')
+globalThis.commentAuth = defineStore('auth', { state: () => ({ accessToken: null, account: null }) })
+let loadCalls = 0
+let loaded
+globalThis.loadCommentEditor = () => {
+  loadCalls++
+  return new Promise(resolve => { loaded = () => resolve({ default: Composer }) })
+}
+const CommentComposer = (await import(await component('src/components/articles/CommentComposer.vue'))).default
+const ssr = createSSRApp(CommentComposer, { articleId: '1' })
+ssr.use(createPinia())
+assert.match(await renderToString(ssr), /正在准备评论/)
+const pinia = createPinia()
+const auth = globalThis.commentAuth(pinia)
+const writable = ref(false)
+const composerRef = ref(null)
+const comments = createApp({ render: () => h(CommentComposer, { articleId: '1', writable: writable.value, ref: composerRef }) })
+comments.use(pinia)
+comments.mount('#app')
+await tick()
+auth.accessToken = 'A'
+auth.account = { oId: '1' }
+await tick()
+assert.equal(loadCalls, 0, '游客、SSR 和只读状态不加载编辑器')
+writable.value = true
+await tick()
+assert.equal(loadCalls, 1)
+const initial = document.querySelector('textarea')
+let revealed = false
+initial.scrollIntoView = () => { revealed = true }
+await composerRef.value.reveal()
+assert.equal(document.activeElement, initial)
+assert.ok(revealed)
+initial.dispatchEvent(new Event('compositionstart'))
+loaded()
+await tick()
+assert.equal(document.querySelector('textarea'), initial, '下载完成时仍等待选字')
+initial.dispatchEvent(new Event('compositionend'))
+initial.value = '  中文  '
+initial.dispatchEvent(new Event('input'))
+initial.setSelectionRange(2, 4)
+nextFrame()
+await tick()
+const warm = document.querySelector('textarea')
+assert.notEqual(warm, initial)
+assert.equal(document.activeElement, warm)
+assert.equal(warm.value, '  中文  ')
+assert.deepEqual([warm.selectionStart, warm.selectionEnd], [2, 4])
+warm.blur()
+instance.options.after()
+await tick()
+assert.equal(instance.getValue(), '  中文  ')
+comments.unmount()
+dom.window.close()
+console.log('PASS 评论按需加载，首字、选区、定位和选字跨组件及 Vditor 加载完整保留')

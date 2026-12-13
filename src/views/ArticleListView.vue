@@ -29,7 +29,9 @@ const keyword = computed(() => typeof route.value.query.q === 'string' ? route.v
 // Vue Router already decoded path parameters. API resolution performs its own single encoding.
 const extra = computed(() => kind.value === 'domain' ? String(route.value.params.uri || '') : kind.value === 'tag' ? String(route.value.params.tag || '') : kind.value === 'search' ? keyword.value : '')
 const columnShelf = ref<ColumnOrder>('recent')
-const { value, p, loading, error, read } = useArticleListing(kind, extra, columnShelf, consumeArticleListingPayload(kind.value, extra.value, columnShelf.value), active)
+const { value, p, requested, loading, error, read, prefetch, cancelPrefetch } = useArticleListing(
+  kind, extra, columnShelf, consumeArticleListingPayload(kind.value, extra.value, columnShelf.value), active,
+)
 const items = computed(() => value.value?.resource === 'articles' ? value.value.list : [])
 const columns = computed(() => value.value?.resource === 'columns' ? value.value.list : [])
 const isColumnPage = computed(() => kind.value === 'long')
@@ -37,14 +39,12 @@ const heading = computed(() => kind.value === 'tag' ? `#${extra.value}` : title.
 const RECENT_TABS = [{ to: '/recent', label: '默认' }, { to: '/recent/hot', label: '热议' }, { to: '/recent/good', label: '👍 好评' }, { to: '/recent/reply', label: '最近回帖' }]
 const showRecentTabs = computed(() => RECENT_TABS.some(tab => tab.to === route.value.path))
 const failedCovers = ref(new Set<string>()), panel = ref<HTMLElement | null>(null)
-let lastPage = 1
-watch(value, data => {
+watch(value, (data, previous) => {
   failedCovers.value = new Set()
-  if (!data) return
-  const moved = lastPage !== data.p; lastPage = data.p
-  if (moved) void nextTick(() => { if (active.value && value.value === data) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) })
+  if (data && previous && previous.p !== data.p) void nextTick(() => {
+    if (active.value && value.value === data) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  })
 })
-watch(error, message => { if (message) void nextTick(() => { if (active.value && error.value === message) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) }) })
 usePageSeo(() => ({ title: heading.value, description: kind.value === 'search' && keyword.value ? `搜索「${keyword.value}」相关帖子` : `${heading.value} · ${SITE_DEFAULT_DESC}`, path: route.value.path, robots: String(route.value.meta.robots || 'index,follow') }), active)
 </script>
 
@@ -72,12 +72,6 @@ usePageSeo(() => ({ title: heading.value, description: kind.value === 'search' &
     </div>
     <button type="button" class="btn refresh-list fp-control" :disabled="loading" @click="read()">刷新列表</button>
     <FpLoading v-if="loading && !value" :rows="8" />
-    <FpListState v-if="error" kind="error" :message="error">
-      <template #actions>
-        <button class="fp-control" type="button" :disabled="loading" @click="read()">重试当前页</button>
-        <button v-if="p > 1" class="fp-control" type="button" @click="read(1)">返回第一页</button>
-      </template>
-    </FpListState>
     <template v-if="value">
       <div v-if="value.resource === 'columns'" class="column-grid">
         <article v-for="column in columns" :key="column.id" class="column-card">
@@ -105,13 +99,20 @@ usePageSeo(() => ({ title: heading.value, description: kind.value === 'search' &
           </template>
         </FpListState>
       </template>
-      <FpPagination label="列表分页" :page="p" :page-count="value.pageCount" :busy="loading" @change="read($event, true)">
+      <FpPagination label="列表分页" :page="p" :page-count="value.pageCount" :busy="loading"
+        :busy-label="`正在加载第 ${requested} 页…`" @change="read($event, true)" @intent="prefetch" @cancel-intent="cancelPrefetch">
         <template v-if="p > value.pageCount && p > 1" #actions>
-          <button class="fp-control" type="button" @click="read(1)">返回第一页</button>
+          <button class="fp-control" type="button" :disabled="loading" @click="read(1)">返回第一页</button>
         </template>
       </FpPagination>
     </template>
     <FpListState v-else-if="!loading && !error" kind="loading" message="列表尚未读取。" />
+    <FpListState v-if="error" kind="error" :message="error" :aria-busy="loading">
+      <template #actions>
+        <button class="fp-control" type="button" :disabled="loading" @click="read()">{{ requested === p ? '重试当前页' : `重试第 ${requested} 页` }}</button>
+        <button v-if="!value && requested > 1" class="fp-control" type="button" @click="read(1)">返回第一页</button>
+      </template>
+    </FpListState>
   </div>
 </template>
 

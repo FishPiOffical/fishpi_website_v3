@@ -35,12 +35,24 @@ export async function writeV3Comment(command:CommentCommand):Promise<{id:string;
 }
 export async function readV3CommentSource(commentId:string,articleId:string){const value=row(await data(`/api/v3/comments/${id(commentId)}`,{cache:'no-store'}));if(value.id!==commentId||value.articleId!==articleId||value.contentVisible!==true||typeof value.content!=='string')throw new ApiError('评论原文不可读或归属不一致',404);return commentContent(value.content)}
 function paging(p:number,size:number){if(!Number.isInteger(p)||p<1||p>42949672||!Number.isInteger(size)||size<1||size>50)throw new ApiError('段评分页不合法',422);return `p=${p}&size=${size}`}
-export async function v3ParagraphContent(articleId:string){const value=row(await data(`/api/v3/articles/${id(articleId)}/paragraphs?${paging(1,50)}&includeContent=true`,{cache:'no-store'}));const decoded=decodeV3ContentPage(value);if(decoded.pagination.p!==1||decoded.pagination.size!==50)throw new ApiError('段落页码响应不一致',502);if(typeof value.contentHtml!=='string')throw new ApiError('段落正文响应不正确',502);return value.contentHtml}
-export async function fetchV3ParagraphSummary(articleId:string){
+export type ParagraphPage = ReturnType<typeof decodeV3ContentPage> & { articleId: string }
+export async function v3ParagraphContent(articleId: string, signal?: AbortSignal) {
+  const value = row(await data(`/api/v3/articles/${id(articleId)}/paragraphs?${paging(1, 50)}&includeContent=true`, { cache: 'no-store', signal }))
+  const decoded = decodeV3ContentPage(value)
+  if (decoded.pagination.p !== 1 || decoded.pagination.size !== 50) throw new ApiError('段落页码响应不一致', 502)
+  if (typeof value.contentHtml !== 'string') throw new ApiError('段落正文响应不正确', 502)
+  const list = decoded.list.map(({ id, state, commentCount }) => ({ id, state, commentCount }))
+  return { html: value.contentHtml, firstPage: { articleId, list, pagination: decoded.pagination } }
+}
+export async function fetchV3ParagraphSummary(articleId: string, firstPage?: ParagraphPage, signal?: AbortSignal) {
+  if (firstPage && firstPage.articleId !== articleId) throw new ApiError('段落目录与文章不一致', 502)
   const result:Array<{paragraphId:string;commentCount:number}>=[],seen=new Set<string>();let expectedTotal:number|undefined
   for(let p=1;;p++){
     if(p>1000)throw new ApiError('段落目录过大，请稍后重试',503)
-    const value=decodeV3ContentPage(await data(`/api/v3/articles/${id(articleId)}/paragraphs?${paging(p,50)}`,{cache:'no-store'}));if(value.pagination.p!==p||value.pagination.size!==50)throw new ApiError('段落页码响应不一致',502)
+    signal?.throwIfAborted()
+    const value = p === 1 && firstPage ? firstPage
+      : decodeV3ContentPage(await data(`/api/v3/articles/${id(articleId)}/paragraphs?${paging(p, 50)}`, { cache: 'no-store', signal }))
+    if (value.pagination.p !== p || value.pagination.size !== 50) throw new ApiError('段落页码响应不一致', 502)
     if(expectedTotal===undefined)expectedTotal=value.pagination.total
     else if(expectedTotal!==value.pagination.total)throw new ApiError('段落目录发生变化，请重新读取',503)
     for(const item of value.list){if(typeof item.id!=='string'||!/^[a-f0-9]{64}$/.test(item.id)||seen.has(item.id)||item.state!=='active'||typeof item.commentCount!=='number'||!Number.isSafeInteger(item.commentCount)||item.commentCount<0)throw new ApiError('段落统计响应不正确',502);seen.add(item.id);result.push({paragraphId:item.id,commentCount:item.commentCount})}

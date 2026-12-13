@@ -1,7 +1,6 @@
-import type { Component } from 'vue'
+import { defineAsyncComponent, type Component } from 'vue'
 import AdModule from './modules/AdModule.vue'
 import ActivityModule from './modules/ActivityModule.vue'
-import AppearanceModule from './modules/AppearanceModule.vue'
 import BreezemoonsModule from './modules/BreezemoonsModule.vue'
 import IncomeModule from './modules/IncomeModule.vue'
 import MutesModule from './modules/MutesModule.vue'
@@ -21,7 +20,7 @@ const COMPONENTS: Record<ChatSidebarModuleId, Component> = {
   topic: TopicModule,
   online: OnlineModule,
   activity: ActivityModule,
-  appearance: AppearanceModule,
+  appearance: defineAsyncComponent(() => import('./modules/AppearanceModule.vue')),
   ad: AdModule,
   mutes: MutesModule,
 }

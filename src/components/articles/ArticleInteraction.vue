@@ -1,5 +1,33 @@
+<script lang="ts">
+// 一页问答共用一个观察器，只等到候选首次接近视口。
+const waitingCandidates = new Map<Element, () => void>()
+let candidateObserver: IntersectionObserver | undefined
+function observeCandidate(element: Element, activate: () => void) {
+  if (!candidateObserver) {
+    const observer = new IntersectionObserver(entries => {
+      if (candidateObserver !== observer) return
+      for (const entry of entries) {
+        if (entry.isIntersecting) waitingCandidates.get(entry.target)?.()
+      }
+    }, { rootMargin: '200px 0px' })
+    candidateObserver = observer
+  }
+  function stop() {
+    candidateObserver?.unobserve(element)
+    waitingCandidates.delete(element)
+    if (!waitingCandidates.size) {
+      candidateObserver?.disconnect()
+      candidateObserver = undefined
+    }
+  }
+  waitingCandidates.set(element, () => { stop(); activate() })
+  candidateObserver.observe(element)
+  return stop
+}
+</script>
+
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { getAuthContextVersion } from '@/api/http'
@@ -23,18 +51,41 @@ const label=computed(()=>props.kind === 'vote' ? '投票' : props.kind === 'than
 let sequence=0,boundary=''
 let lastReceiptAt = -1
 let confirmation:AbortController|null=null
+const root = ref<HTMLElement | null>(null)
+let stopWaiting: (() => void) | undefined
+let acceptanceActive = false
 function identity(){ return `${getAuthContextVersion()}:${!!accessToken.value}:${account.value?.oId || ''}:${props.resource}:${props.kind}:${props.articleId}` }
+function readInitial() {
+  if (!loggedIn.value) return
+  if (props.kind !== 'accept' || pending.value || typeof IntersectionObserver === 'undefined') {
+    void load()
+    return
+  }
+  // 登录态区块在挂载后才渲染。未读取前资格按钮为空，观察有尺寸的操作行。
+  const run = sequence
+  void nextTick(() => {
+    if (!root.value || !loggedIn.value || run !== sequence) return
+    stopWaiting = observeCandidate(root.value.closest?.('.cmt-ops') ?? root.value, () => {
+      stopWaiting = undefined
+      void load()
+    })
+  })
+}
 function applyInitial() {
   if (props.initialState === undefined) {
-    void load()
+    readInitial()
     return
   }
   state.value = loggedIn.value ? props.initialState : null
   html.value = state.value?.kind === 'reward' && state.value.rewarded ? props.initialHtml ?? '' : ''
 }
-function clear(keepState=false){ confirmation?.abort(); confirmation=null; sequence++; if(!keepState)state.value=null; html.value=''; error.value=''; loading.value=false; confirming.value=false }
+function clear(keepState=false){
+  stopWaiting?.(); stopWaiting = undefined
+  confirmation?.abort(); confirmation=null; sequence++; if(!keepState)state.value=null; html.value=''; error.value=''; loading.value=false; confirming.value=false
+}
 async function load(afterWrite=false){
   if (!loggedIn.value || loading.value || props.kind === 'reward' && props.initialPrice < 1) return
+  if (props.kind === 'accept') acceptanceActive = true
   const current=++sequence,reader=identity(),kind=props.kind,id=props.articleId
   const valid=()=>mounted.value && loggedIn.value && current === sequence && reader === identity()
   loading.value=true; error.value=''; if(!afterWrite)state.value=null; html.value=''
@@ -72,8 +123,27 @@ async function submit(choice:VoteChoice=null,recover=false){
   } catch(reason){ if(valid()) error.value=reason instanceof Error ? reason.message : '互动失败' }
   finally { if(valid()) confirming.value=false }
 }
-watch([accessToken,()=>account.value?.oId,()=>props.kind,()=>props.articleId,()=>props.resource],()=>{ const next=identity(); if(next === boundary)return; boundary=next; lastReceiptAt=-1; clear(); if (props.initialState === undefined) void load() },{flush:'sync'})
-watch(()=>operations.lastChange,change=>{if(change.resource === props.resource && change.kind === props.kind && (change.targetId === props.articleId || change.kind === 'accept' && change.resource === 'comments')){clear(true);if(change.snapshot!==undefined){lastReceiptAt=performance.now();state.value=change.snapshot;}else void load(true);if(change.kind === 'accept' && change.targetId === props.articleId)emit('accepted')}},{flush:'sync'})
+watch([accessToken,()=>account.value?.oId,()=>props.kind,()=>props.articleId,()=>props.resource],()=>{
+  const next=identity()
+  if(next === boundary)return
+  boundary=next; lastReceiptAt=-1; acceptanceActive=false
+  clear()
+  if (props.initialState === undefined) readInitial()
+},{flush:'sync'})
+watch(() => operations.lastChange, change => {
+  if (change.resource !== props.resource || change.kind !== props.kind) return
+  const target = change.targetId === props.articleId
+  // 已读过的候选（包括滚出屏幕的）全部重验。未激活的候选尚无旧状态。
+  if (!target && !(change.kind === 'accept' && change.resource === 'comments' && acceptanceActive)) return
+  clear(true)
+  if (change.kind === 'accept') {
+    void load(true)
+    if (target) emit('accepted')
+  } else if (change.snapshot !== undefined) {
+    lastReceiptAt = performance.now()
+    state.value = change.snapshot
+  } else void load(true)
+}, { flush: 'sync' })
 watch(() => props.initialState, () => {
   if (props.initialState && (props.initialReadStarted ?? Infinity) <= lastReceiptAt) return
   clear()
@@ -83,7 +153,7 @@ onMounted(()=>{mounted.value=true;boundary=identity();applyInitial()})
 onBeforeUnmount(()=>{mounted.value=false;clear()})
 </script>
 <template>
-  <section v-if="kind === 'reward' ? initialPrice > 0 : loggedIn" class="article-interaction" :class="{ 'reward-panel': kind === 'reward', 'is-comment': resource === 'comments' }" :aria-label="`${resource === 'comments' ? '评论' : '文章'}${label}`">
+  <section v-if="kind === 'reward' ? initialPrice > 0 : loggedIn" ref="root" class="article-interaction" :class="{ 'reward-panel': kind === 'reward', 'is-comment': resource === 'comments' }" :aria-label="`${resource === 'comments' ? '评论' : '文章'}${label}`">
     <template v-if="kind === 'reward'"><h3>🎁 打赏区</h3><p>当前 {{ price }} 积分，正文以当前阅读权限为准。</p></template>
     <template v-if="loggedIn">
       <p v-if="loading" class="loading-status" role="status">正在读取{{ label }}状态…</p>

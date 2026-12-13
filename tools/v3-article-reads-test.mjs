@@ -29,14 +29,14 @@ function deferred() {
 function harness() {
   const refs = Object.fromEntries(['error', 'heat', 'ownerRefreshError', 'realtimeReadError', 'commentRefreshError',
     'commentReadError', 'paragraphReadError', 'toc', 'zoomed', 'editingId', 'replyId', 'replyComment',
-    'paragraphIdForReply'].map(k => [k, cell('')]))
+    'paragraphIdForReply', 'publicPreview', 'firstParagraphPage'].map(k => [k, cell('')]))
   Object.assign(refs, {
     article: cell(null), loading: cell(true), commentPage: cell(1), viewerIdentity: cell('1:true:9'),
     id: cell('7'), accessToken: cell('A'), articleReading: cell(false), routeMounted: cell(true), adminNeedsRefresh: cell(false),
   })
   const env = {
     ssr: false, refs, bodies: [], pages: [], preload: null, disconnects: 0, tocs: 0, heats: 0, connects: 0,
-    body: async () => article(), comments: async (_, p) => comments(p), anchors: async () => 'ANCHORED',
+    body: async () => article(), comments: async (_, p) => comments(p), anchors: async () => ({ html: 'ANCHORED' }),
   }
   const run = new Function('env', 'ApiError', `
     const {${Object.keys(refs).join(',')}}=env.refs
@@ -155,6 +155,33 @@ h.preload = article()
 await h.load()
 assert.deepEqual(h.bodies, [['7', true]])
 console.log('PASS article reads 6 guest hydration reuses body and only loads comments, authenticated reader gets current representation')
+
+for (const status of [200, 403, 503]) {
+  h = harness()
+  h.preload = { ...article(), articleContent: 'PUBLIC' }
+  h.refs.accessToken.value = null
+  h.refs.routeMounted.value = false
+  await h.load()
+  h.refs.routeMounted.value = true
+  h.refs.accessToken.value = 'restored'
+  const replacement = deferred()
+  h.body = () => replacement.promise
+  const upgrading = h.load()
+  assert.deepEqual(h.bodies, [['7', true]])
+  assert.equal(h.refs.loading.value, false)
+  assert.equal(h.refs.article.value.articleContent, 'PUBLIC')
+  assert.equal(h.refs.publicPreview.value, true)
+  if (status === 200) replacement.resolve(article())
+  else replacement.reject(new ApiError('read failed', status))
+  await upgrading
+  if (status === 403) assert.equal(h.refs.article.value, null)
+  else assert.equal(h.refs.article.value.articleContent, status === 200 ? 'CURRENT_BODY' : 'PUBLIC')
+  assert.equal(h.refs.publicPreview.value, status === 503)
+  if (status === 503) {
+    assert.ok(h.refs.realtimeReadError.value)
+    assert.equal(h.refs.article.value.articleComments, undefined)
+  }
+}
 
 h = harness()
 h.ssr = true
@@ -275,8 +302,9 @@ h.anchors = async () => { throw new ApiError('offline', 503) }
 await h.loadAnchors()
 assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
 assert.ok(h.refs.paragraphReadError.value)
-h.anchors = async () => 'ANCHORED'
+h.anchors = async () => ({ html: 'ANCHORED', firstPage: { articleId: '7' } })
 await h.loadAnchors()
+assert.equal(h.refs.firstParagraphPage.value.articleId, '7')
 assert.equal(h.refs.article.value.articleContent, 'ANCHORED')
 assert.equal(h.refs.paragraphReadError.value, '')
 h.refs.article.value = { ...article(), articleParagraphsPending: true }

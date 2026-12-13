@@ -42,7 +42,30 @@ console.log('PASS article listing legacy aliases avoid a catalogue scan for anno
 state.dispatch=async()=>env(page(1,1,30));await assert.rejects(api.fetchArticleListing('recent'),e=>e.status===502);state.dispatch=async()=>env({...page(),list:[article(1),article(1)]});await assert.rejects(api.fetchArticleListing('recent'),e=>e.status===502);state.dispatch=dispatch;await assert.rejects(api.fetchArticleListing('unsupported'),e=>e.status===422);await assert.rejects(api.fetchArticleListing('recent','','recent',42949673),e=>e.status===422);console.log('PASS article listing 4 wrong requested pagination duplicate IDs and invalid targets fail explicitly')
 const calls=state.calls.length;result=await api.fetchArticleListing('long');assert.equal(state.calls.length,calls+1);assert.ok(state.calls.at(-1).path.startsWith('/api/v3/columns?'));assert.equal(result.size,12);assert.equal(result.total,13);assert.equal(result.list[0].articleCount,8);assert.equal(result.list[0].chapters[0].chapterNo,8);await api.fetchArticleListing('long','','hot',2);assert.ok(state.calls.at(-1).path.startsWith('/api/v3/columns/hot?p=2&size=12'));console.log('PASS article listing 5 column catalog reads only actual selected 12-item resource and preserves visible chapter counts/numbers')
 let v=mount();await tick();assert.match(v.text(),/共 21 篇/);assert.equal(all(v.root,n=>n.tag==='li').length,20);await click(v,'下一页');assert.equal(all(v.root,n=>n.tag==='li').length,1);assert.match(v.text(),/第 2 页 \/ 共 2 页/);assert.ok(find(v.root,n=>n.tag==='button'&&text(n).trim()==='下一页').props.disabled);v.app.unmount();console.log('PASS article listing 6 actual page uses server total and short last page instead of item-count guessing')
-v=mount();await tick();state.scrolls=0;fail=true;await click(v,'下一页');assert.ok(state.scrolls>0);assert.match(v.text(),/listing503/);assert.ok(!v.text().includes('文章 100')&&!v.text().includes('共 21 篇'));fail=false;await click(v,'重试当前页');assert.ok(state.calls.at(-1).path.includes('p=2'));assert.match(v.text(),/文章 120/);v.app.unmount();console.log('PASS article listing 7 failed page clears old content/metadata and retry keeps the exact failed page')
+v=mount();await tick();state.scrolls=0;fail=true;await click(v,'下一页')
+assert.equal(state.scrolls,0);assert.match(v.text(),/listing503/)
+assert.match(v.text(),/文章 100/);assert.match(v.text(),/共 21 篇/);assert.match(v.text(),/第 1 页 \/ 共 2 页/)
+fail=false
+const retryButton=()=>find(v.root,n=>n.tag==='button'&&text(n).trim()==='重试第 2 页')
+const beforeRetry=retryButton()
+const retryResponse=Promise.withResolvers()
+state.dispatch=()=>retryResponse.promise
+const retrying=click(v,'重试第 2 页')
+await tick()
+assert.ok(state.calls.at(-1).path.includes('p=2'))
+assert.equal(retryButton(),beforeRetry)
+assert.equal(beforeRetry.props.disabled,true)
+assert.match(v.text(),/listing503/)
+assert.match(v.text(),/正在加载第 2 页/)
+assert.equal(all(v.root,n=>n.tag==='li').length,20)
+assert.equal(state.scrolls,0)
+retryResponse.resolve(env(page(2)))
+await retrying;await tick()
+state.dispatch=dispatch
+assert.doesNotMatch(v.text(),/listing503/)
+assert.equal(retryButton(),undefined)
+assert.match(v.text(),/文章 120/);assert.equal(state.scrolls,1);v.app.unmount()
+console.log('PASS article listing 7 failed page keeps old content, metadata and position until exact page retry succeeds')
 v=mount();await tick();await click(v,'下一页');shrink=true;await click(v,'刷新列表');assert.match(v.text(),/共 1 篇/);assert.ok(find(v.root,n=>n.tag==='button'&&text(n).trim()==='返回第一页'));await click(v,'返回第一页');assert.equal(all(v.root,n=>n.tag==='li').length,1);v.app.unmount();shrink=false;console.log('PASS article listing 8 shrinking visibility produces an explicit return to page one without fabricated results')
 let release;v=mount();await tick();state.dispatch=()=>new Promise(r=>release=r);const refreshing=click(v,'刷新列表');await tick();const old=release;state.dispatch=dispatch;route.meta.list='qna';await tick();const stale=page();stale.list[0].title='STALE PRIOR KIND';old(env(stale));await refreshing;assert.ok(!v.text().includes('STALE PRIOR KIND'));assert.ok(state.calls.at(-1).path.endsWith('type=qna'));v.app.unmount();route.meta.list='recent';console.log('PASS article listing 9 switching categories rejects delayed responses from the previous list')
 v=mount();await tick();v.user.accessToken='A';v.user.account={oId:'1'};await tick();await click(v,'下一页');v.user.accessToken='B';await tick();assert.ok(state.calls.at(-1).path.includes('p=2'));state.dispatch=()=>new Promise(r=>release=r);const reading=click(v,'刷新列表');await tick();const late=release;state.dispatch=dispatch;state.context++;v.user.accessToken=null;v.user.account=null;await tick();const staleReader=page(2);staleReader.list[0].title='STALE PRIOR READER';late(env(staleReader));await reading;assert.ok(!v.text().includes('STALE PRIOR READER'));assert.ok(state.calls.at(-1).path.includes('p=1'));v.app.unmount();console.log('PASS article listing 10 token rotation retains page, logout resets and old-reader completions cannot refill it')
@@ -65,3 +88,120 @@ const source=await fs.readFile('src/views/ArticleListView.vue','utf8'),entry=awa
 
 route.meta.list='recent';route.meta.title='最新';route.path='/recent';route.query={};route.params={};fail=false;shrink=false;state.dispatch=dispatch;v=mount();await tick();assert.ok(v.text().includes('文章 100'));state.dispatch=()=>{throw Object.assign(new ApiError('network unavailable',0),{code:'offline'})};await click(v,'刷新列表');assert.match(v.text(),/network unavailable/);assert.ok(v.text().includes('文章 100'));assert.equal(find(v.root,n=>n.props?.['data-public-content']==='ready')!==undefined,true);state.dispatch=()=>{throw new ApiError('permission revoked',403)};await click(v,'重试当前页');assert.ok(!v.text().includes('文章 100'));assert.ok(!find(v.root,n=>n.props?.['data-public-content']==='ready'));v.app.unmount();state.dispatch=dispatch
 console.log('PASS article listing network refresh retains mounted public data but current403 clears content and public marker')
+
+const nextButton = v => find(v.root, n => n.tag === 'button' && text(n).trim() === '下一页')
+const waitIntent = () => new Promise(resolve => setTimeout(resolve, 180))
+v = mount(initial)
+await tick()
+state.scrolls = 0
+count = state.calls.length
+state.dispatch = () => new Promise(resolve => { release = resolve })
+nextButton(v).props.onPointerenter({pointerType:'mouse'})
+await waitIntent()
+assert.equal(state.calls.length, count+1)
+assert.equal(state.calls.at(-1).init.credentials, 'omit')
+assert.match(state.calls.at(-1).path, /p=2/)
+assert.equal(state.scrolls, 0)
+assert.match(v.text(), /第 1 页 \/ 共 2 页/)
+const waiting = click(v, '下一页')
+await tick()
+assert.equal(state.calls.length, count+1)
+assert.equal(state.scrolls, 0)
+assert.match(v.text(), /文章 100/)
+assert.match(v.text(), /正在加载第 2 页/)
+assert.ok(nextButton(v).props.disabled)
+release(env(page(2)))
+await waiting
+await tick()
+assert.match(v.text(), /文章 120/)
+assert.equal(state.scrolls, 1)
+state.dispatch = dispatch
+await click(v, '上一页')
+assert.match(v.text(), /文章 100/)
+await click(v, '下一页')
+assert.match(v.text(), /文章 120/)
+assert.equal(state.calls.length, count+1)
+v.app.unmount()
+console.log('PASS article listing 17 hover and navigation share one public request, with SSR and subsequent pages retained in memory')
+
+v=mount(initial);await tick()
+count=state.calls.length
+nextButton(v).props.onFocus()
+nextButton(v).props.onBlur()
+await waitIntent()
+assert.equal(state.calls.length,count)
+const priorConnection=Object.getOwnPropertyDescriptor(navigator,'connection')
+Object.defineProperty(navigator,'connection',{configurable:true,value:{saveData:true}})
+nextButton(v).props.onFocus()
+await waitIntent()
+assert.equal(state.calls.length,count)
+if(priorConnection) Object.defineProperty(navigator,'connection',priorConnection)
+else delete navigator.connection
+v.app.unmount()
+route.meta.list='search';route.query={q:'test'}
+v=mount();await tick();count=state.calls.length
+nextButton(v).props.onFocus()
+await waitIntent()
+assert.equal(state.calls.length,count)
+await click(v,'下一页')
+assert.equal(state.calls.length,count+1)
+assert.notEqual(state.calls.at(-1).init.credentials,'omit')
+v.app.unmount();route.meta.list='recent';route.query={}
+console.log('PASS article listing 18 transient focus, data saver and search never trigger speculative requests')
+
+const { KeepAlive }=await import('vue')
+const visible=ref(true)
+const root={children:[]}
+const kept=renderer.createApp({setup(){return ()=>h(KeepAlive,null,{default:()=>visible.value?h(Page):null})}})
+state.initial=initial
+kept.use(createPinia());kept.mount(root);await tick()
+v={root,text:()=>text(root)}
+state.scrolls=0
+state.dispatch=()=>new Promise(resolve=>{release=resolve})
+const pendingPage=click(v,'下一页')
+await tick()
+visible.value=false;await tick()
+release(env(page(2)));await pendingPage;await tick()
+count=state.calls.length
+visible.value=true;await tick()
+assert.equal(state.calls.length,count)
+assert.equal(state.scrolls,0)
+assert.match(v.text(),/文章 100/)
+assert.ok(!nextButton(v).props.disabled)
+state.dispatch=()=>{throw new ApiError('denied',403)}
+await click(v,'下一页')
+assert.equal(state.calls.length,count+1)
+assert.match(v.text(),/denied/)
+assert.doesNotMatch(v.text(),/文章 100/)
+state.dispatch=dispatch
+await click(v,'返回第一页')
+assert.equal(state.calls.length,count+2)
+assert.match(v.text(),/文章 100/)
+kept.unmount()
+console.log('PASS article listing 19 back restores confirmed page without scroll or late writes, permission changes clear all pages')
+
+const originalNow = Date.now
+let now = originalNow()
+Date.now = () => now
+try {
+  v = mount({...initial, expires:now+100})
+  await tick()
+  state.dispatch = async () => env(page(1))
+  await click(v, '下一页')
+  assert.match(v.text(), /响应格式不正确/)
+  assert.match(v.text(), /文章 100/)
+  assert.match(v.text(), /第 1 页 \/ 共 2 页/)
+  state.dispatch = dispatch
+  await click(v, '重试第 2 页')
+  count = state.calls.length
+  now += 101
+  await click(v, '上一页')
+  assert.equal(state.calls.length, count+1)
+  assert.match(state.calls.at(-1).path, /p=1/)
+  assert.match(v.text(), /文章 100/)
+  v.app.unmount()
+} finally {
+  Date.now = originalNow
+  state.dispatch = dispatch
+}
+console.log('PASS article listing 20 mismatched response cannot replace visible page, SSR expiry is never extended')

@@ -5,7 +5,7 @@ import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
 import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
 import { useAppearanceStore } from '@/stores/appearance'
-import { useCountStore } from '@/stores/count'
+import { useCountClock, useCountStore } from '@/stores/count'
 import { useV3ChatOnlineStore } from '@/stores/v3ChatOnline'
 import { useV3ChatMutesStore } from '@/stores/v3ChatMutes'
 import { findPack } from '@/packs'
@@ -23,6 +23,7 @@ const props = withDefaults(defineProps<{
 }>(), { heading: 'h3' })
 const emit = defineEmits<{ toggle: [] }>()
 const { isLoggedIn, account } = storeToRefs(useAuthStore())
+if (props.moduleId === 'income') useCountClock('clock')
 const { view: schedule } = storeToRefs(useCountStore())
 const online = props.moduleId === 'online' ? useV3ChatOnlineStore() : null
 const mutes = props.moduleId === 'mutes' ? useV3ChatMutesStore() : null
@@ -69,7 +70,7 @@ const summaryText = computed(() => {
       <SidebarIcon class="module-icon" :name="moduleId" />
       <span class="module-title">{{ title }}</span>
       <template v-if="!expanded">
-        <span v-if="moduleId === 'income' && schedule" class="summary summary-accent">
+        <span v-if="moduleId === 'income' && schedule" ref="clock" class="summary summary-accent">
           <SidebarIcon class="summary-icon" name="income" />
           <span class="summary-value">
             <template v-if="schedule.kind === 'done'">已下班</template>
