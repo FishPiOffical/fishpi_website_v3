@@ -65,10 +65,21 @@ for (const [type, scores, expected, title] of [
   const badges = all(v.root, n => n.props?.class === 'ranking-score')
   assert.deepEqual(badges.map(n => text(n).trim()), expected)
   assert.equal(badges[0].props.title, title)
+  assert.match(find(v.root, n => n.tag === 'ol').props.class, /\bpodium\b/)
+  assert.deepEqual(all(v.root, n => n.tag === 'a').map(n => n.props.href), scores.map((_, i) => '/member/rank_' + (i + 1)))
   assert.deepEqual(all(v.root, n => n.props?.class?.split(' ').includes('medal')).map(n => text(n).trim()), ['1','2','3'])
   v.app.unmount()
 }
 console.log('PASS compact rankings show duration units, exact totals and medals only for the first three ranks')
+for (const total of [1, 2]) {
+  const initial = api.decodeRanking(data('checkin', '', 1, 8, total), 'checkin', '', 1, 8)
+  v = mount('checkin', { compact: true, initial, initialExpires: Date.now() + 60_000 })
+  await tick()
+  assert.doesNotMatch(find(v.root, n => n.tag === 'ol').props.class, /\bpodium\b/)
+  assert.equal(all(v.root, n => n.tag === 'li').length, total)
+  v.app.unmount()
+}
+console.log('PASS podium preserves ranking and profile link order, shorter boards keep only the available rows')
 const compactInitial=api.decodeRanking(data('online','',1,8),'online', '',1,8)
 let compactReads=state.calls.length
 v=mount('online',{compact:true,initial:compactInitial,initialExpires:Date.now()+60_000})

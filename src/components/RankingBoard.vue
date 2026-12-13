@@ -18,6 +18,12 @@ watch(value, data => {
   if (moved && !props.compact) void nextTick(() => { if (value.value === data) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) })
 })
 const choices = computed(() => props.type === 'evolve' ? rankingSubTypes.evolve : props.type === 'xiaoice' ? rankingSubTypes.xiaoice : [])
+const podium = computed(() => props.compact && (props.type === 'checkin' || props.type === 'online') && (value.value?.list.length ?? 0) >= 3)
+function avatarSize(rank: number) {
+  if (!props.compact) return 40
+  if (!podium.value || rank > 3) return 24
+  return rank === 1 ? 52 : 42
+}
 function previewScore(score: number) {
   const online = props.type === 'online'
   if (!online && props.type !== 'checkin') return score.toLocaleString('zh-CN')
@@ -66,9 +72,9 @@ function metricName(key: string) { if (key === 'points') return ['balance', 'con
           💰 赞助总金额 {{ value.summary.amount.toLocaleString('zh-CN') }} 元 · 支持运营 {{ value.summary.supportedDays.toLocaleString('zh-CN') }} 天
         </p>
       </div>
-      <ol class="ranking-rows">
+      <ol class="ranking-rows" :class="{ podium }">
         <li v-for="entry in value.list" :key="entry.rank" :value="entry.rank" :data-rank="entry.rank">
-          <span class="ranking-number" :class="{ medal: entry.rank <= 3 }" :data-rank="entry.rank">{{ entry.rank }}</span>
+          <span class="ranking-number" :class="{ medal: entry.rank <= 3 }">{{ entry.rank }}</span>
           <RouterLink v-if="entry.pet" :to="{ name: 'ranked-pet-profile', params: { petId: entry.pet.id } }" class="ranking-user ranking-pet">
             <img :src="petPortrait(entry.pet.speciesId)" alt="" loading="lazy" />
             <span class="ranking-user-info">
@@ -77,7 +83,7 @@ function metricName(key: string) { if (key === 'points') return ['balance', 'con
             </span>
           </RouterLink>
           <RouterLink v-else-if="entry.user" :to="`/member/${encodeURIComponent(entry.user.userName)}`" class="ranking-user" :data-user-card="entry.user.userName">
-            <img :src="avatarThumbnail(entry.user.userAvatarURL, compact ? 20 : 40)" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackAvatar" />
+            <img :src="avatarThumbnail(entry.user.userAvatarURL, avatarSize(entry.rank))" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackAvatar" />
             <span class="ranking-user-info">
               <VipNickname :user-id="entry.user.id" :text="entry.user.userNickname || entry.user.userName" :home-preview="compact" />
               <small v-if="!compact && entry.user.userNickname && entry.user.userNickname !== entry.user.userName" class="ranking-handle">@{{ entry.user.userName }}</small>
@@ -200,27 +206,13 @@ select {
     border: 1px solid var(--fp-divider);
     border-radius: 10px;
     padding: 10px 14px;
-    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+    transition: background-color 0.16s ease;
 
-    &:hover {
-      background: var(--fp-hover);
-      border-color: var(--fp-border);
-    }
+    &[data-rank='1'] { --metal: #ffbc35; --ink: #713800; }
+    &[data-rank='2'] { --metal: #afc5dd; --ink: #2d435e; }
+    &[data-rank='3'] { --metal: #efa479; --ink: #682e12; }
 
-    &[data-rank='1'] {
-      background: linear-gradient(90deg, rgba(241, 196, 15, 0.09), var(--fp-surface-subtle) 55%);
-      border-color: rgba(241, 196, 15, 0.32);
-    }
-
-    &[data-rank='2'] {
-      background: linear-gradient(90deg, rgba(149, 165, 166, 0.09), var(--fp-surface-subtle) 55%);
-      border-color: rgba(149, 165, 166, 0.3);
-    }
-
-    &[data-rank='3'] {
-      background: linear-gradient(90deg, rgba(230, 126, 34, 0.09), var(--fp-surface-subtle) 55%);
-      border-color: rgba(230, 126, 34, 0.3);
-    }
+    &:hover, &:focus-within { background-color: var(--fp-hover); }
   }
 
   a {
@@ -231,69 +223,22 @@ select {
 }
 
 .ranking-number {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  background: var(--fp-card);
-  border: 1px solid var(--fp-divider);
-  color: var(--fp-muted);
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
   flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--fp-muted);
 
   &.medal {
-    --shine: #fff5bb;
-    --metal: #ffc444;
-    --rim: #d88a09;
-    --ribbon: #e45d40;
-    color: #754000;
-    position: relative;
-    isolation: isolate;
-    border: 0;
-    background: transparent;
-    font-weight: 800;
-    line-height: 1;
-    transform: translateY(-2px);
-
-    &[data-rank='2'] {
-      --shine: #f6faff;
-      --metal: #bbcde4;
-      --rim: #849ab8;
-      --ribbon: #6085c0;
-      color: #314563;
-    }
-
-    &[data-rank='3'] {
-      --shine: #ffe7c8;
-      --metal: #f4a16c;
-      --rim: #c36d41;
-      --ribbon: #b55137;
-      color: #712f12;
-    }
-
-    &::before, &::after {
-      content: '';
-      position: absolute;
-      z-index: -1;
-    }
-
-    &::before {
-      inset: 69% 6% -20%;
-      background: var(--ribbon);
-      clip-path: polygon(18% 0, 82% 0, 100% 93%, 77% 78%, 64% 100%, 50% 42%, 36% 100%, 23% 78%, 0 93%);
-    }
-
-    &::after {
-      inset: 0;
-      border: 1px solid var(--rim);
-      border-radius: 50%;
-      background: linear-gradient(145deg, var(--shine) 12%, var(--metal) 78%);
-      box-shadow: inset 0 0 0 1px var(--shine), 0 1px 2px #0002;
-    }
+    color: var(--ink);
+    background: var(--metal);
+    font-weight: 700;
+    border-radius: 50%;
   }
 }
 
@@ -417,78 +362,146 @@ select {
 }
 
 .compact {
+  container: leaderboard / inline-size;
+
   .ranking-controls,
   .ranking-meta-bar {
     display: none;
   }
 
   .ranking-rows {
-    gap: 2px;
+    gap: 0;
 
     li {
       flex-wrap: nowrap;
       gap: 8px;
       padding: 5px 6px;
-      min-height: 30px;
       font-size: 13px;
-      background: transparent;
+      background-color: transparent;
       border: 0;
       border-radius: 6px;
 
-      &:hover {
-        background-color: var(--fp-hover);
-      }
+      &:hover, &:focus-within { background-color: var(--fp-hover); }
     }
   }
 
   .ranking-number {
-    width: 20px;
-    height: 20px;
-    min-width: 20px;
-    border-radius: 5px;
-    font-size: 11.5px;
-    box-shadow: none;
+    min-width: 18px;
+    height: 18px;
+    font-size: 12px;
   }
 
   .ranking-user {
-    flex: 1 1 80px;
-    gap: 7px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 1 1 auto;
+    gap: 8px;
     white-space: nowrap;
 
     img {
-      width: 20px;
-      height: 20px;
-      border-radius: var(--fp-avatar-radius);
-      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
     }
 
-    .ranking-user-info {
-      flex-direction: row;
-      align-items: center;
+    .ranking-user-info > span {
       overflow: hidden;
-
-      > span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+      text-overflow: ellipsis;
     }
   }
 
   .ranking-score {
-    margin-left: auto;
-    min-width: 7.5em;
-    text-align: center;
-    white-space: nowrap;
-    color: var(--fp-text);
+    flex-shrink: 0;
+    color: var(--fp-muted);
     font-size: 12px;
     font-weight: 500;
-    background: var(--fp-hover);
-    padding: 1px 6px;
-    border-radius: 9px;
-    flex-shrink: 0;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
+}
+
+/* 按可拖动的首页模块实际宽度切换。保留列表的名次顺序和同一组用户链接。 */
+@container leaderboard (min-width: 280px) {
+  .compact .podium {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-top: 6px;
+
+    li { grid-column: 1 / -1; }
+
+    li:nth-child(-n+3) {
+      --portrait: 42px;
+      --step: 32px;
+      position: relative;
+      grid-row: 1;
+      grid-column: 1;
+      flex-direction: column;
+      gap: 1px;
+      padding: var(--step) 3px 8px;
+      margin-bottom: 3px;
+      border-radius: 0;
+      isolation: isolate;
+      background: transparent;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: calc(var(--step) + var(--portrait) / 2) 0 0;
+        border-radius: 10px 10px 0 0;
+        background: linear-gradient(color-mix(in srgb, var(--metal) 22%, transparent), transparent);
+        z-index: -1;
+      }
+
+      .ranking-number {
+        position: absolute;
+        z-index: 1;
+        top: calc(var(--step) + var(--portrait) - 9px);
+        left: 50%;
+        transform: translateX(-50%);
+        box-shadow: 0 0 0 2px var(--fp-card);
+        pointer-events: none;
+      }
+
+      .ranking-user {
+        flex: none;
+        flex-direction: column;
+        width: 100%;
+        gap: 13px;
+        border-radius: 6px;
+
+        img {
+          width: var(--portrait);
+          height: var(--portrait);
+          border-radius: 50%;
+          background: var(--fp-card);
+          border: 2px solid var(--fp-card);
+          box-shadow: 0 0 0 2px var(--metal);
+        }
+
+        .ranking-user-info { max-width: 100%; line-height: 20px; }
+      }
+    }
+
+    li[data-rank='1'] {
+      --portrait: 52px;
+      --step: 14px;
+      grid-column: 2;
+
+      &::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        width: 22px;
+        height: 12px;
+        background: linear-gradient(#ffcc53, #ef960e);
+        clip-path: polygon(0 15%, 28% 50%, 50% 0, 72% 50%, 100% 15%, 87% 100%, 13% 100%);
+        pointer-events: none;
+      }
+    }
+
+    li[data-rank='3'] { grid-column: 3; }
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .compact .ranking-user img { transition: transform 0.16s ease; }
+  .compact .ranking-user:hover img { transform: scale(1.03); }
 }
 </style>
