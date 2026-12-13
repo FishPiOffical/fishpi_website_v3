@@ -106,6 +106,46 @@ async function fixture(persisted = true) {
 const paused = error => error.code === 'home_reads_paused'
 let current
 try {
+  const styles = '/api/v3/membership/styles'
+  const conditional = styles + '?version=' + 'a'.repeat(64)
+  current = await fixture(false)
+  const restore = current.auth.restore()
+  const background = current.api.request('/api/v3/fixture/public')
+  let nickname
+  const stop = current.api.onAccessTokenChange(token => {
+    if (token) nickname = current.api.request(styles)
+  })
+  await restore
+  stop()
+  // restore() also queues a background membership check. Drain it before resetting the fixture.
+  await Promise.all([nickname, background, current.api.request('/api/v3/fixture/end')])
+  assert.deepEqual(requests, ['/api/v3/auth/refresh', '/api/v3/me', styles, '/api/v3/fixture/public',
+    '/api/v3/me/membership', '/api/v3/fixture/end'])
+  current.auth.$dispose()
+
+  current = await fixture(false)
+  current.api.setAccessToken('fixture-user')
+  const normal = current.api.request('/api/v3/fixture/public')
+  await Promise.all([normal, current.api.request(conditional)])
+  assert.deepEqual(requests, [conditional, '/api/v3/fixture/public'])
+  const sharedRead = current.api.request(styles)
+  current.api.setHomeReadsActive(false)
+  await sharedRead
+  assert.equal(requests.at(-1), styles)
+  current.api.setHomeReadsActive(true)
+  const stale = current.api.request(styles)
+  current.api.setAccessToken(null)
+  await assert.rejects(stale, error => error.code === 'aborted')
+  assert.equal(requests.length, 3)
+  current.auth.$dispose()
+
+  current = await fixture()
+  current.api.setAccessToken('fixture-user')
+  await assert.rejects(current.api.request(styles), paused)
+  assert.deepEqual(requests, [])
+  current.auth.$dispose()
+  console.log('PASS visible nickname styles follow session restore before background reads, survive navigation and respect account changes and pauses')
+
   for (const path of ['/api/v3/fixture/private', '/api/v3/me']) {
     current = await fixture(false)
     requireRotatedToken = true

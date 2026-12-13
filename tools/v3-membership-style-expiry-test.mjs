@@ -10,10 +10,18 @@ try {
   const descriptor = parse(await fs.readFile('src/components/user/VipNickname.vue', 'utf8')).descriptor
   const Component = (await import(url(compile(compileScript(descriptor, { id: 'snapshot-expiry', inlineTemplate: true }).content).replace(/from ['"]vue['"]/g, `from '${import.meta.resolve('vue')}'`).replace("from '@/composables/useVipNickname'", `from '${helperURL}'`)))).default
   const nodes = [], renderer = createRenderer({ patchProp(n, k, o, v) { n.props[k] = v }, insert() {}, remove() {}, createElement(tag) { const n = { tag, props: {} }; nodes.push(n); return n }, createText() { return {} }, createComment() { return {} }, setText() {}, setElementText() {}, parentNode() { return null }, nextSibling() { return null } })
-  token('A')
   app = renderer.createApp({ setup: () => () => h(Component, { userId: '1', text: 'visible', lazy: false }) }); app.mount({}); await tick(); await nextTick()
   const span = nodes.find(n => n.tag === 'span')
+  // Public SSR nicknames are mounted before the browser restores the session.
+  assert.doesNotMatch(span.props.class, /vip-nickname/)
+  assert.deepEqual(state.calls, [])
+  token('A'); await tick(); await nextTick()
   assert.match(span.props.class, /rainbow/); assert.deepEqual(state.calls, [undefined])
+  token(null); await nextTick()
+  assert.doesNotMatch(span.props.class, /vip-nickname/)
+  token('B'); await tick(); await nextTick()
+  assert.match(span.props.class, /rainbow/); assert.deepEqual(state.calls, [undefined, undefined])
+  console.log('PASS mounted public nicknames react to late session restore, logout and a new login without remounting')
   let release
   state.dispatch = () => new Promise(resolve => { release = resolve })
   await advance(29_999); assert.match(span.props.class, /rainbow/)

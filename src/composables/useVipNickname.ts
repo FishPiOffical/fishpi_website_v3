@@ -144,7 +144,8 @@ export function parseVipNameConfig(isVip: boolean, configJson?: string | Record<
 }
 
 export function cachedVipName(userId?: string | number, userName?: string) {
-  if (!valid(generation) || freshUntil.value <= Date.now()) return undefined
+  // 首屏昵称在恢复登录前就会渲染，必须先订阅有效期，才能在首份快照到达时更新。
+  if (freshUntil.value <= Date.now() || !valid(generation)) return undefined
   const explicit = membershipUserId(userId), key = nameKey(userName), alias = !explicit && key ? aliases.get(key) : undefined
   const id = explicit || (alias && Date.now() - alias.at < ALIAS_TTL ? alias.id : '')
   if (!id) return undefined
