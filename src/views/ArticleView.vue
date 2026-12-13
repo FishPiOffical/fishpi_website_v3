@@ -6,7 +6,7 @@ import { formatDisplayTime } from '@/utils/time'
 import RandomArticles from '@/components/discovery/RandomArticles.vue'
 import { articleTitle } from '@/utils/text'
 import { avatarStyle, imagePreviewSource, withImageThumbnailSrcset } from '@/utils/avatar'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import type { ArticleComment, ArticleDetail } from '@/api/fishpi'
@@ -44,6 +44,8 @@ import { preloadMarkdownEditor } from '@/utils/markdownEditorAssets'
 const reactionEvents=useV3ReactionsStore()
 const route = useRoute(), router = useRouter()
 const routeMounted=ref(false)
+const ArticleAdminActions = defineAsyncComponent(() => import('@/components/articles/ArticleAdminActions.vue'))
+const adminNeedsRefresh = ref(false)
 const loginRedirect=computed(()=>routeMounted.value?route.fullPath:route.fullPath.split('#')[0])
 function retryPublicArticle(){if(!accessToken.value&&article.value?.oId===id.value)void load(true,'public')}
 onMounted(()=>{routeMounted.value=true;if(typeof window!=='undefined')window.addEventListener('fp:retry-public',retryPublicArticle)})
@@ -90,6 +92,7 @@ function readOnce<T>(requests: Map<string, Promise<T>>, key: string, fresh: bool
 function clearArticleReads() {
   ++readVersion
   ++anchorSequence
+  adminNeedsRefresh.value = false
   articleReads.clear()
   commentReads.clear()
   commentReadError.value = paragraphReadError.value = commentRefreshError.value = ''
@@ -219,6 +222,7 @@ watch([id, viewerIdentity], () => {
 const composerRef = ref<InstanceType<typeof CommentComposer> | null>(null)
 const readerRef = ref<InstanceType<typeof LongArticleReader> | null>(null)
 const [DefineOwnerActions, ReuseOwnerActions] = createReusableTemplate()
+const [DefineAdminActions, ReuseAdminActions] = createReusableTemplate()
 const [DefineReward, ReuseReward] = createReusableTemplate()
 const [DefineComments, ReuseComments] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
@@ -349,6 +353,10 @@ function connectHeat() {
  },()=>articleUnavailable(target,reader))
 }
 async function ownerChanged(target:string){if(target===id.value)await load(true,'owner')}
+function adminChanged(target: string) {
+  if (target !== id.value || article.value?.oId !== target || !isLoggedIn.value) return
+  void load(true, 'admin')
+}
 async function ownerDeleted(target:string){
  if(target!==id.value)return
  clearArticleReads();disconnectHeat();article.value=null;loading.value=false;ownerDeletedId.value=target;error.value='文章已删除'
@@ -369,7 +377,7 @@ function denied(e: unknown) {
   return e instanceof ApiError && [401, 403, 404, 410].includes(e.status)
 }
 
-async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='comments') {
+async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'public'='comments') {
   if (!id.value) return
   const version = ++readVersion, viewer = viewerIdentity.value, reqId = id.value, requestedPage = commentPage.value
   const current = () => !disposed && reqId === id.value && requestedPage === commentPage.value && version === readVersion && viewer === viewerIdentity.value
@@ -385,7 +393,8 @@ async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='c
   articleReading.value = true
   error.value = commentReadError.value = ''
   if(force) {
-    if (reason === 'owner') ownerRefreshError.value = ''
+    if (reason === 'admin') adminNeedsRefresh.value = true
+    else if (reason === 'owner') ownerRefreshError.value = ''
     else if (reason === 'realtime' || reason === 'public') realtimeReadError.value = ''
     else commentRefreshError.value = ''
   }
@@ -395,7 +404,7 @@ async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='c
   // A deep link may change the page during a forced permission check.
   // Inherit that in-flight read rather than dropping its eventual denial.
   const bodyKey = JSON.stringify([viewer, reqId])
-  const body = !hasBody || force || articleReads.has(bodyKey)
+  const body = !hasBody || force || adminNeedsRefresh.value || articleReads.has(bodyKey)
     ? readOnce(articleReads, bodyKey, force, () => v3ArticleBody(reqId, !!accessToken.value))
     : null
   const page = readOnce(commentReads, JSON.stringify([viewer, reqId, requestedPage]), force, () => v3ArticleComments(reqId, requestedPage))
@@ -415,6 +424,7 @@ async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='c
         article.value = previous?.pagination?.paginationCurrentPageNum === requestedPage
           ? { ...data, articleComments: previous.articleComments, pagination: previous.pagination }
           : data
+        adminNeedsRefresh.value = false
         loading.value = false
         void buildToc()
         heatRead = refreshHeat()
@@ -430,7 +440,7 @@ async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='c
         if (reason === 'owner') ownerRefreshError.value = '置顶已确认，文章状态重新读取失败，请重试读取。'
         else if (reason === 'public') realtimeReadError.value = '网络暂不可用，正在显示已加载的公开内容。'
         else if (reason === 'realtime') realtimeReadError.value = '登录状态更新后，文章读取失败，请刷新重试。'
-        else commentRefreshError.value = '操作已确认，评论重新读取失败：' + (e instanceof Error ? e.message : '请重试')
+        else if (reason === 'comments') commentRefreshError.value = '操作已确认，评论重新读取失败：' + (e instanceof Error ? e.message : '请重试')
       }
     }
     const result = await page
@@ -636,6 +646,16 @@ function itemHandlers(c: ArticleComment) {
     <p v-if="realtimeReadError" role="alert">{{ realtimeReadError }} <button type="button" @click="load(true, accessToken ? 'realtime' : 'public')">重读文章</button></p>
     <p v-if="paragraphReadError" role="alert">{{ paragraphReadError }} <button type="button" @click="loadAnchors()">重读段评位置</button></p>
     <button v-if="routeMounted && !isLong && commentingEnabled && replyEntryPassed" :class="{ 'quick-reply-during-dialog': quickReplyOpen }" class="quick-reply-floating" type="button" :title="quickReplyHasDraft ? '继续编辑回复' : '写回复'" :aria-label="quickReplyHasDraft ? '继续编辑回复' : '写回复'" aria-haspopup="dialog" @click="openArticleReply"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg></button>
+    <DefineAdminActions>
+      <ArticleAdminActions
+        v-if="routeMounted && isLoggedIn && account?.capabilities?.canAccessAdmin === true"
+        :key="article.oId"
+        :article="article"
+        :refreshing="adminNeedsRefresh && articleReading"
+        :refresh-failed="adminNeedsRefresh && !articleReading"
+        @changed="adminChanged"
+      />
+    </DefineAdminActions>
     <DefineOwnerActions>
       <ArticleOwnerActions :article-id="article.oId" :author-id="article.articleAuthorId||''" :anonymous="Number(article.articleAnonymous)===1" :permanent="article.stick?.permanent||false" @changed="ownerChanged" @deleted="ownerDeleted" />
       <RevisionHistory kind="article" :target-id="article.oId" />
@@ -719,6 +739,7 @@ function itemHandlers(c: ArticleComment) {
       @reply="clearReplyTarget"
       @paragraph-reply="onParagraphReply"
     >
+      <template #admin-actions><ReuseAdminActions /></template>
       <template #owner-actions><ReuseOwnerActions /></template>
       <template #reward><ReuseReward /></template>
       <template #comments><ReuseComments /></template>
@@ -773,6 +794,7 @@ function itemHandlers(c: ArticleComment) {
           <span>{{ commentTotal }} 评论</span>
           <span v-if="heat!==null">（本节点约 {{ heat }} 个连接）</span>
           <span v-if="heatError">{{ heatError }} <button type="button" @click="refreshHeat">重读热度</button></span>
+          <ReuseAdminActions />
         </div>
 
         <div v-if="tagList.length" class="tags">

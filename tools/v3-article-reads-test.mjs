@@ -32,7 +32,7 @@ function harness() {
     'paragraphIdForReply'].map(k => [k, cell('')]))
   Object.assign(refs, {
     article: cell(null), loading: cell(true), commentPage: cell(1), viewerIdentity: cell('1:true:9'),
-    id: cell('7'), accessToken: cell('A'), articleReading: cell(false), routeMounted: cell(true),
+    id: cell('7'), accessToken: cell('A'), articleReading: cell(false), routeMounted: cell(true), adminNeedsRefresh: cell(false),
   })
   const env = {
     ssr: false, refs, bodies: [], pages: [], preload: null, disconnects: 0, tocs: 0, heats: 0, connects: 0,
@@ -84,7 +84,7 @@ assert.equal(h.heats, 1)
 assert.equal(h.refs.article.value.pagination.paginationCurrentPageNum, 2)
 console.log('PASS article reads 2 paging reads only comments and keeps article and heat mounted')
 
-for (const reason of ['comments', 'owner', 'realtime']) for (const status of [401, 403, 404, 410]) for (const endpoint of ['body', 'comments']) {
+for (const reason of ['comments', 'owner', 'admin', 'realtime']) for (const status of [401, 403, 404, 410]) for (const endpoint of ['body', 'comments']) {
   h = harness()
   h.refs.article.value = article()
   h.refs.zoomed.value = 'PRIVATE_IMAGE'
@@ -109,6 +109,21 @@ for (const reason of ['comments', 'owner', 'realtime']) {
   assert.equal(h.refs.error.value, '')
 }
 console.log('PASS article reads 4 transient refresh failures preserve mounted content with origin-specific GET retry state')
+
+h = harness()
+h.refs.article.value = { ...article(), articlePerfect: 0 }
+h.body = async () => { throw new ApiError('unavailable', 503) }
+await h.load(true, 'admin')
+assert.equal(h.refs.adminNeedsRefresh.value, true)
+assert.equal(h.refs.article.value.articlePerfect, 0)
+assert.equal(h.refs.commentRefreshError.value, '')
+assert.equal(h.refs.ownerRefreshError.value, '')
+h.body = async () => ({ ...article(), articlePerfect: 1 })
+await h.load(true, 'admin')
+assert.equal(h.refs.adminNeedsRefresh.value, false)
+assert.equal(h.refs.article.value.articlePerfect, 1)
+assert.equal(h.bodies.length, 2)
+console.log('PASS 管理回执后读取失败保留原文，单独重读当前状态再更新优选标记')
 
 h = harness()
 h.refs.commentPage.value = 2

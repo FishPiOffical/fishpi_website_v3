@@ -606,6 +606,7 @@ function chapterTitle(c: LongArticleChapter) {
               《{{ column.column.columnTitle }}》第 {{ column.chapterNo }} 章
             </RouterLink>
           </template>
+          <slot name="admin-actions" />
         </div>
 
         <ArticleColumnNavigation :key="article.oId" :article-id="article.oId" />
