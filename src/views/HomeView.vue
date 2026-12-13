@@ -57,21 +57,56 @@ const inviteOwner = computed(() => {
 })
 const readPause = ref<ReturnType<typeof getHomeReadPause>>(null)
 const retryTip = ref('')
-function syncReadPause() { readPause.value = getHomeReadPause(); retryTip.value = '' }
-function retryHomeReads() {
-  if (!readPause.value) return
-  if (!resumeHomeReads()) {
-    retryTip.value = '请在 ' + new Date(readPause.value.until).toLocaleTimeString('zh-CN') + ' 后重试。'
+const retryReady = ref(false)
+let resumeTimer: ReturnType<typeof setTimeout> | undefined
+let automaticRetry = true
+function retryHomeReads(reconnected = false) {
+  if (!readPause.value || !resumeHomeReads(reconnected)) return
+  window.dispatchEvent(new Event('fp:retry-public'))
+}
+function syncReadPause() {
+  clearTimeout(resumeTimer)
+  const pause = getHomeReadPause()
+  readPause.value = pause
+  retryReady.value = false
+  retryTip.value = ''
+  if (!pause) return
+  const remaining = pause.until - Date.now()
+  const offline = window.navigator?.onLine === false
+  if (offline) { retryTip.value = '等待网络恢复。'; return }
+  if (remaining > 0) {
+    const time = new Date(pause.until).toLocaleTimeString('zh-CN', { hour12: false })
+    retryTip.value = time + (automaticRetry ? ' 后自动重试。' : ' 后可重试。')
+    if (!document.hidden) resumeTimer = setTimeout(syncReadPause, Math.min(remaining, 2_147_483_647))
     return
   }
-  window.dispatchEvent(new Event('fp:retry-public'))
+  if (!automaticRetry) { retryReady.value = true; return }
+  if (document.hidden) return
+  // 每次进首页只自动恢复一次。持续限流时等待用户重试，避免不断唤醒所有模块。
+  automaticRetry = false
+  retryHomeReads()
+}
+function networkRestored() {
+  if (readPause.value && !readPause.value.rateLimited && automaticRetry && !document.hidden) {
+    automaticRetry = false
+    retryHomeReads(true)
+  } else syncReadPause()
 }
 onMounted(() => {
   homeReady.value = true
+  if (typeof window === 'undefined') return
+  window.addEventListener('fp:home-reads-paused', syncReadPause)
+  window.addEventListener('online', networkRestored)
+  document.addEventListener?.('visibilitychange', syncReadPause)
   syncReadPause()
-  if (typeof window !== 'undefined') window.addEventListener('fp:home-reads-paused', syncReadPause)
 })
-onUnmounted(() => { if (typeof window !== 'undefined') window.removeEventListener('fp:home-reads-paused', syncReadPause) })
+onUnmounted(() => {
+  clearTimeout(resumeTimer)
+  if (typeof window === 'undefined') return
+  window.removeEventListener('fp:home-reads-paused', syncReadPause)
+  window.removeEventListener('online', networkRestored)
+  document.removeEventListener?.('visibilitychange', syncReadPause)
+})
 const compactHome = computed(() => layout.mode !== 'classic')
 const left = computed(() => (recentRead.data || []).slice(0, 20))
 const right = computed(() => (recentRead.data || []).slice(20, 40))
@@ -180,7 +215,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
     </HomePreferenceRedirect>
     <div v-if="readPause" class="home-read-pause" role="status">
       <span>{{ readPause.message }}{{ retryTip }}</span>
-      <button type="button" class="green" @click="retryHomeReads">重试首页读取</button>
+      <button v-if="retryReady" type="button" class="green" @click="retryHomeReads()">重试首页读取</button>
     </div>
     <div v-if="editing" class="edit-bar" role="toolbar" aria-label="首页布局编辑">
       <div class="edit-bar-copy"><strong>调整首页布局</strong><span>紧凑编辑 · 拖至屏幕边缘自动滚动 · 自动保存</span></div>

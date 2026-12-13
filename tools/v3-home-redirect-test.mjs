@@ -17,7 +17,7 @@ const authURL=url('export const useAuthStore=globalThis.__homeRedirectAuth')
 let functionSource=compile(await fs.readFile('src/stores/functionPreferences.ts','utf8'))
 for(const [name,target] of [['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['./auth',authURL],['@/api/http',http],['@/api/v3-preferences',apiURL]]) functionSource=functionSource.replaceAll(`from '${name}'`,`from '${target}'`)
 const functionURL=url(functionSource)
-globalThis.window={location:{origin:'http://127.0.0.1:5173'}}
+globalThis.window=Object.assign(new EventTarget(), {location:{origin:'http://127.0.0.1:5173'}})
 const descriptor=parse(await fs.readFile('src/components/home/HomePreferenceRedirect.vue','utf8')).descriptor
 let code=compile(compileScript(descriptor,{id:'home-redirect',inlineTemplate:true}).content.replaceAll('import.meta.env.VITE_API_TARGET',"'http://[::1]:8081'"))
 for(const[a,b]of [['vue',import.meta.resolve('vue')],['vue-router',import.meta.resolve('vue-router')],['@/stores/functionPreferences',functionURL],['@/stores/auth',authURL],['@/api/http',http],['@/api/v3-preferences',apiURL],['@/utils/homeRedirect',helperURL],['@/seo/site',url("export const SITE_ORIGIN='https://fishpi.cn'")]])code=code.replaceAll(`from '${a}'`,`from '${b}'`).replaceAll(`from "${a}"`,`from '${b}'`)
@@ -64,3 +64,53 @@ state.dispatch=async()=>payload('https://fishpi.cn/cr');v=await mount('/?skip=1'
 console.log('PASS home redirect 11 aborted router navigation remains on home with current retry instead of a false success')
 const pinia=createPinia(),user=auth(pinia);user.initialized=true;user.accessToken='A';user.account={oId:'1'};const sr=router();await sr.push('/');const app=createSSRApp(Component);app.use(pinia);app.use(sr);n=state.calls.length;const html=await renderToString(app);assert.equal(state.calls.length,n);assert.ok(!html.includes('跳转'));const home=await fs.readFile('src/views/HomeView.vue','utf8');assert.ok(home.includes('<HomePreferenceRedirect>'));const source=await fs.readFile('src/components/home/HomePreferenceRedirect.vue','utf8');assert.ok(!/localStorage|sessionStorage|location\.(?:href|assign|replace)/.test(source))
 console.log('PASS home redirect 12 SSR never reads owner settings; Home wires actual component without persistent private data or full-page classic navigation')
+
+const pause = async () => { throw Object.assign(new Error('paused'), { code: 'home_reads_paused' }) }
+const resume = () => window.dispatchEvent(new Event('fp:home-reads-resumed'))
+state.dispatch = async () => { throw Object.assign(new Error('offline'), { code: 'offline' }) }
+v = await mount()
+assert.match(v.text(), /读取失败/)
+window.dispatchEvent(new Event('fp:home-reads-paused'))
+await tick()
+assert.equal(v.text(), '', '连续断线后交由首页统一显示提示')
+state.dispatch = async () => payload()
+n = state.calls.length
+resume()
+await tick()
+assert.equal(state.calls.length, n + 1)
+assert.equal(v.text(), '')
+v.app.unmount()
+for (const target of ['', 'https://fishpi.cn/cr']) {
+  state.dispatch = pause
+  v = await mount()
+  n = state.calls.length
+  assert.equal(v.text(), '', '首页已有暂停提示，不应同时显示偏好读取失败')
+  state.dispatch = async () => payload(target)
+  window.dispatchEvent(new Event('fp:retry-public'))
+  assert.equal(state.calls.length, n)
+  resume()
+  resume()
+  await tick()
+  assert.equal(state.calls.length, n + 1)
+  assert.equal(v.router.currentRoute.value.fullPath, '/')
+  if (target) {
+    await click(v, '前往默认页面')
+    assert.equal(v.router.currentRoute.value.fullPath, '/cr')
+    assert.equal(state.calls.length, n + 1)
+  } else assert.equal(v.text(), '')
+  v.app.unmount()
+}
+for (const situation of ['leave', 'logout', 'unmount', 'query', 'ordinary-error']) {
+  state.dispatch = situation === 'ordinary-error' ? async () => { throw Error('503') } : pause
+  v = await mount()
+  if (situation === 'leave') await v.router.push('/recent')
+  if (situation === 'query') await v.router.push('/?stay=true')
+  if (situation === 'logout') { v.user.account=null; v.user.accessToken=null }
+  if (situation === 'unmount') v.app.unmount()
+  n = state.calls.length
+  resume()
+  await tick()
+  assert.equal(state.calls.length, n, situation)
+  if (situation !== 'unmount') v.app.unmount()
+}
+console.log('PASS only paused preferences recover once, never navigate late, and leave ordinary failures to explicit retry')

@@ -48,6 +48,7 @@ const limitedReadResources = new Map<string, number>()
 
 function publishToken(token: string | null) {
   if (import.meta.env.SSR) return
+  if (Boolean(accessToken) !== Boolean(token)) lastHomeNetworkFailure = 0
   accessToken = token
   captchaDiagnostic('auth.changed', { authVersion, hasAccessToken: Boolean(token) })
   publicListFlights.clear()
@@ -58,6 +59,7 @@ function publishToken(token: string | null) {
 export function setAccessToken(token: string | null) {
   if (import.meta.env.SSR) return
   authVersion++
+  lastHomeNetworkFailure = 0
   refreshRejected = false
   limitedReadResources.clear()
   publishToken(token)
@@ -100,21 +102,33 @@ let homeSessionPending = false
 let scheduled = false
 let homeReadTimer: ReturnType<typeof setTimeout> | undefined
 let homeSessionRestore: Promise<unknown> | null = null
-let homeReadPause: { until: number; message: string; rateLimited?: boolean } | null = null
+let homeReadPause: ReturnType<typeof homePause> | null = null
 const HOME_READ_PAUSE_KEY = 'fp.home-read-pause-until'
+const HOME_NETWORK_WAIT = 15_000
+let lastHomeNetworkFailure = 0
+
+function homePause(until: number, rateLimited: boolean) {
+  return {
+    until, rateLimited,
+    message: rateLimited ? '请求过于频繁（429），首页已暂停更新。' : '连接暂时中断，首页已暂停更新。',
+  }
+}
 
 export function setHomeReadsActive(active: boolean) {
   if (homeReadsActive === active) return
   homeReadsActive = active
   homeReadGeneration++
+  lastHomeNetworkFailure = 0
+  // 离开首页期间冷却已结束，先释放旧状态，再让新页面的组件排队。
+  if (active && homeReadPause && Date.now() >= homeReadPause.until) resumeHomeReads()
   if (active && !homeReadPause) {
     try {
       const saved = window.sessionStorage.getItem(HOME_READ_PAUSE_KEY) ?? ''
       const [deadline, reason] = saved.split(':')
       const until = Number(deadline)
-      if (Number.isFinite(until) && until > Date.now()) {
-        homeReadPause = { until, message: '首页读取仍在暂停中。', rateLimited: reason === '429' }
-      }
+      if (Number.isSafeInteger(until) && until > Date.now() && until <= 8.64e15) {
+        homeReadPause = homePause(until, reason === '429')
+      } else if (saved) window.sessionStorage.removeItem(HOME_READ_PAUSE_KEY)
     } catch { /* Storage may be disabled. */ }
   }
 }
@@ -132,9 +146,10 @@ export function withHomeSessionPriority<T>(restore: () => Promise<T>): Promise<T
   return flight
 }
 
-export function resumeHomeReads() {
-  if (!homeReadPause || Date.now() < homeReadPause.until) return false
+export function resumeHomeReads(reconnected = false) {
+  if (!homeReadPause || (Date.now() < homeReadPause.until && (!reconnected || homeReadPause.rateLimited))) return false
   homeReadPause = null
+  lastHomeNetworkFailure = 0
   homeReadGeneration++
   try { window.sessionStorage.removeItem(HOME_READ_PAUSE_KEY) } catch { /* Storage may be disabled. */ }
   window.dispatchEvent(new Event('fp:home-reads-paused'))
@@ -211,25 +226,34 @@ function queueHomeRead<T>(
   const execute = async () => {
     homeReadCount++
     if (session) homeSessionPending = true
+    const authenticated = !!accessToken
+    const current = () => generation === homeReadGeneration && version === authVersion &&
+      authenticated === !!accessToken && !init.signal?.aborted
     try {
-      return await run()
+      const result = await run()
+      if (current()) lastHomeNetworkFailure = 0
+      return result
     } catch (error) {
-      if (!session && generation === homeReadGeneration && version === authVersion && error instanceof ApiError &&
+      if (!session && current() && error instanceof ApiError &&
         (error.code === 'offline' || error.status === 429 && !isResourceLimit(path, init, error.code))) {
         const now = Date.now()
-        // 多个在途响应可能同时触发暂停。较短期限或网络错误不能覆盖较长的 Retry-After。
-        const rateLimited = error.status === 429 || !!homeReadPause?.rateLimited
-        homeReadPause = {
-          until: Math.max(homeReadPause?.until ?? 0, error.status === 429 ? retryAfterAt(error.retryAfter, now) : now + 15_000),
-          rateLimited,
-          message: rateLimited ? '请求过于频繁，首页已暂停读取。'
-            : '连接暂不可用，首页已暂停读取。',
+        if (error.status === 429) {
+          // 只持久化服务端限流，同批较短的等待时间不能覆盖较长的 Retry-After。
+          const until = Math.max(homeReadPause?.until ?? 0, retryAfterAt(error.retryAfter, now))
+          homeReadPause = homePause(until, true)
+          try { window.sessionStorage.setItem(HOME_READ_PAUSE_KEY, until + ':429') } catch { /* Storage may be disabled. */ }
+        } else if (!homeReadPause) {
+          // 单个模块连接失败由它自己处理。浏览器明确离线或连续失败才暂停队列。
+          const repeated = lastHomeNetworkFailure > 0 && now - lastHomeNetworkFailure < HOME_NETWORK_WAIT
+          lastHomeNetworkFailure = now
+          if (!repeated && window.navigator?.onLine !== false) throw error
+          homeReadPause = homePause(now + HOME_NETWORK_WAIT, false)
         }
-        try { window.sessionStorage.setItem(HOME_READ_PAUSE_KEY, String(homeReadPause.until) + (homeReadPause.rateLimited ? ':429' : '')) } catch { /* Storage may be disabled. */ }
         const paused = pauseError(homeReadPause)
         window.dispatchEvent(new Event('fp:home-reads-paused'))
         throw paused
       }
+      if (current() && error instanceof ApiError && error.status > 0) lastHomeNetworkFailure = 0
       throw error
     } finally {
       homeReadCount--
@@ -356,17 +380,23 @@ export function isOfflineError(e: unknown) {
   return e instanceof ApiError && (e.code === 'offline' || (e.status === 0 && e.code !== 'aborted'))
 }
 
-type RequestIdentity = { version: number; authenticated: boolean }
+type RequestIdentity = { version: number; authenticated: boolean; homeGeneration?: number }
 function requestIdentity(): RequestIdentity {
   return { version: getAuthContextVersion(), authenticated: Boolean(getAccessToken()) }
 }
 function notifyOffline(identity: RequestIdentity) {
   if (import.meta.env.SSR || typeof window === 'undefined' || identity.version !== authVersion ||
     identity.authenticated !== Boolean(accessToken)) return
-  window.dispatchEvent(new CustomEvent('fp:api-offline'))
+  if (identity.homeGeneration !== undefined && identity.homeGeneration !== homeReadGeneration) return
+  window.dispatchEvent(new CustomEvent('fp:api-offline', { detail: { homeRead: identity.homeGeneration !== undefined } }))
+}
+
+function cancelledHomeRead(error: unknown, identity: RequestIdentity) {
+  return identity.homeGeneration !== undefined && (error as { name?: string } | null)?.name === 'AbortError'
 }
 
 function asNetworkError(e: unknown, identity: RequestIdentity): never {
+  if (cancelledHomeRead(e, identity)) throw new ApiError('请求已取消', 0, 'aborted')
   const msg = e instanceof Error ? e.message : String(e)
   if (/Failed to fetch|NetworkError|Load failed|network|ECONNREFUSED|ETIMEDOUT|fetch|aborted/i.test(msg)) {
     notifyOffline(identity)
@@ -460,8 +490,8 @@ function resolveUrl(path: string) {
 async function readNetworkBody<T>(read: () => Promise<T>, signal: AbortSignal | null | undefined, identity: RequestIdentity): Promise<T> {
   try {
     return await read()
-  } catch {
-    if (signal?.aborted) throw new ApiError('请求已取消', 0, 'aborted')
+  } catch (error) {
+    if (signal?.aborted || cancelledHomeRead(error, identity)) throw new ApiError('请求已取消', 0, 'aborted')
     notifyOffline(identity)
     throw new ApiError('连接中断，请检查网络或稍后重试', 0, 'offline')
   }
@@ -743,6 +773,7 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       const refresh = path === '/api/v3/auth/refresh'
       if (method === 'GET' || refresh || isRealtimeTicket(path, method)) {
         const kind = homeReadKind(path, method)
+        if (kind !== 'session') identity.homeGeneration = homeReadGeneration
         // 公开昵称快照与本人会员状态均跨页面使用，离开首页不取消。
         if (kind !== 'session' && kind !== 'nickname' && path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
         // Leave the homepage queue before refreshing an expired token. Refresh itself needs the queue.

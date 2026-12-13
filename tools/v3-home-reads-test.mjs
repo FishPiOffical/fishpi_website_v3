@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom'
+import { mock } from 'node:test'
 import { articlePinFixtureImports } from './helpers/article-pin-fixture.mjs'
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import ts from 'typescript';import{parse,compileScript}from'@vue/compiler-sfc';
 const compile=s=>ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64'),replace=(s,pairs)=>{for(const[a,b]of [...articlePinFixtureImports, ...pairs])s=s.replaceAll(`from '${a}'`,`from '${b}'`).replaceAll(`from "${a}"`,`from '${b}'`);return s}
@@ -8,7 +9,15 @@ globalThis.Document=class{};globalThis.ShadowRoot=class{}
 const previewDocument = new JSDOM('<!doctype html><html><body></body></html>').window.document
 globalThis.document={getElementById(){return null},createElement(tag){return previewDocument.createElement(tag)},activeElement:null,visibilityState:'hidden'}
 const{createRenderer,createSSRApp,h,ref,reactive,computed,nextTick}=await import('vue'),{createPinia,defineStore}=await import('pinia'),{renderToString}=await import('@vue/server-renderer')
-const http=url(`export class ApiError extends Error{constructor(m,status=0){super(m);this.status=status}}export function getHomeReadPause(){return null} export function resumeHomeReads(){return false} export function getAuthContextVersion(){return globalThis.__homeReads.context}export async function request(path,init){globalThis.__homeReads.calls.push({path,init});return globalThis.__homeReads.dispatch(path,init)}`),{ApiError}=await import(http),content=url(replace(compile(await fs.readFile('src/api/v3-content.ts','utf8')),[['./http',http]])),columnsURL=url(replace(compile(await fs.readFile('src/api/v3-public-columns.ts','utf8')),[['./http',http],['./v3-content',content]])),listingURL=url(replace(compile(await fs.readFile('src/api/v3-article-list.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL]])),apiURL=url(replace(compile(await fs.readFile('src/api/v3-home-reads.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL],['./v3-article-list',listingURL]])),api=await import(apiURL)
+const http=url(`export class ApiError extends Error{constructor(m,status=0){super(m);this.status=status}}export function getHomeReadPause(){return globalThis.__homeReads.pause ?? null}
+export function resumeHomeReads(online){
+  const state = globalThis.__homeReads
+  if (!state.pause || (Date.now() < state.pause.until && (!online || state.pause.rateLimited))) return false
+  state.pause = null
+  window.dispatchEvent(new Event('fp:home-reads-paused'))
+  window.dispatchEvent(new Event('fp:home-reads-resumed'))
+  return true
+} export function getAuthContextVersion(){return globalThis.__homeReads.context}export async function request(path,init){globalThis.__homeReads.calls.push({path,init});return globalThis.__homeReads.dispatch(path,init)}`),{ApiError}=await import(http),content=url(replace(compile(await fs.readFile('src/api/v3-content.ts','utf8')),[['./http',http]])),columnsURL=url(replace(compile(await fs.readFile('src/api/v3-public-columns.ts','utf8')),[['./http',http],['./v3-content',content]])),listingURL=url(replace(compile(await fs.readFile('src/api/v3-article-list.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL]])),apiURL=url(replace(compile(await fs.readFile('src/api/v3-home-reads.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL],['./v3-article-list',listingURL]])),api=await import(apiURL)
 const auth=defineStore('home-resource-auth',()=>{const accessToken=ref(null),account=ref(null);return{accessToken,account,isLoggedIn:computed(()=>!!accessToken.value&&!!account.value)}});globalThis.__homeReadsAuth=auth
 const chat=defineStore('home-resource-chat',()=>({previewMessages:ref([]),onlineTotal:ref(null),discuss:ref(''),error:ref(''),loading:ref(false),floatingChatroomOpen:ref(false),connect:async()=>state.chatConnects++,disconnect(){},acquire(owner,eventsOnly=false){state.chatOwners.push([owner,eventsOnly])},release(owner){state.chatOwners.push([owner,'released'])},refreshMessages:async()=>{},send:async(content)=>{state.sends.push(content);return true}})),publication=defineStore('home-resource-publication',()=>({pending:ref(null)})),layout=defineStore('home-resource-layout',()=>({editing:ref(false),resetPositions(){},visibleRows:ref([{key:'top',columns:'1fr 1fr 1fr',cells:[{key:'a',modules:[{id:'recentA'}]},{key:'b',modules:[{id:'recentB'}]},{key:'r',modules:[{id:'rank'}]}]},{key:'long',columns:'1fr',cells:[{key:'l',modules:[{id:'long'}]}]},{key:'bottom',columns:'1fr 1fr 1fr',cells:[{key:'c',modules:[{id:'chat'}]},{key:'h',modules:[{id:'hotQna'}]},{key:'community',modules:[{id:'community'}]}]}])}));globalThis.__homeReadsChat=chat;globalThis.__homeReadsPublication=publication;globalThis.__homeReadsLayout=layout
 const authURL=url('export const useAuthStore=globalThis.__homeReadsAuth'),feedURL=url(replace(compile((await fs.readFile('src/composables/useHomeRead.ts','utf8')).replaceAll('import.meta.env.SSR','globalThis.__homeReads.ssr')),[['vue',import.meta.resolve('vue')],['@/api/http',http],['@/api/v3-home-reads',apiURL],['@/utils/publicSnapshots',url(compile(await fs.readFile('src/utils/publicSnapshots.ts','utf8')))],['@/stores/auth',authURL]])),routerURL=url(`import{h}from '${import.meta.resolve('vue')}';export function useRouter(){return{push(){}}};export const RouterLink={props:['to'],setup(p,{slots}){return()=>h('a',{href:p.to},slots.default?.())}}`),textURL=url(compile(await fs.readFile('src/utils/text.ts','utf8'))),avatarURL=url(compile(await fs.readFile('src/utils/avatar.ts','utf8'))),payloadURL=url(`import{decodeHomeBootstrap}from '${apiURL}';export function consumeHomeReadsPayload(){const v=globalThis.__homeReads.initial;globalThis.__homeReads.initial=null;return {...decodeHomeBootstrap(v),expires:Object.fromEntries(Object.keys(v||{}).map(k=>[k,k==='recent'&&v.recentExpires?v.recentExpires:Date.now()+300000]))}}export function consumeRepeaterPayload(){return null}export function consumeHomeRankingPayload(){return{checkin:null,online:null}}`),stub=url('export default{render(){return null}}')
@@ -188,3 +197,67 @@ v.app.unmount()
 delete globalThis.indexedDB
 delete globalThis.window
 console.log('PASS expired SSR homepage data uses a fresh local public snapshot without a second revalidation')
+
+globalThis.window = new EventTarget()
+const visibility = new EventTarget()
+document.addEventListener = visibility.addEventListener.bind(visibility)
+document.removeEventListener = visibility.removeEventListener.bind(visibility)
+const setHidden = hidden => {
+  document.hidden = hidden
+  visibility.dispatchEvent(new Event('visibilitychange'))
+}
+let recoveries = 0, publicRetries = 0
+window.addEventListener('fp:home-reads-resumed', () => recoveries++)
+window.addEventListener('fp:retry-public', () => publicRetries++)
+const pause = (rateLimited = true) => {
+  state.pause = { rateLimited, message: rateLimited ? '请求过于频繁' : '连接暂时中断', until: clock + 2000 }
+  window.dispatchEvent(new Event('fp:home-reads-paused'))
+}
+const advance = async ms => { clock += ms; mock.timers.tick(ms); await tick() }
+mock.timers.enable({ apis: ['setTimeout'] })
+try {
+  setHidden(false)
+  pause()
+  v = mount(bootstrap, false)
+  await tick()
+  assert.match(v.text(), /自动重试/)
+  window.dispatchEvent(new Event('online'))
+  await advance(1999)
+  assert.equal(recoveries, 0)
+  setHidden(true)
+  await advance(5000)
+  assert.equal(recoveries, 0)
+  setHidden(false)
+  await tick()
+  assert.equal(recoveries, 1)
+  assert.equal(publicRetries, 1)
+  assert.doesNotMatch(v.text(), /请求过于频繁/)
+  pause()
+  await advance(5000)
+  assert.equal(recoveries, 1, '再次限流不应循环补读')
+  await click(v, '重试首页读取')
+  assert.equal(recoveries, 2)
+  assert.equal(publicRetries, 2)
+  v.app.unmount()
+
+  pause(false)
+  v = mount(bootstrap, false)
+  await tick()
+  window.dispatchEvent(new Event('online'))
+  await tick()
+  assert.equal(recoveries, 3, '网络恢复可解除断线暂停')
+  assert.equal(publicRetries, 3)
+  v.app.unmount()
+  pause()
+  v = mount(bootstrap, false)
+  await tick()
+  v.app.unmount()
+  await advance(3000)
+  setHidden(false)
+  assert.equal(recoveries, 3, '已离开首页不能继续触发补读')
+  assert.equal(publicRetries, 3)
+} finally {
+  mock.timers.reset()
+  delete globalThis.window
+}
+console.log('PASS homepage defers recovery while hidden, honours 429, resumes once, offers manual retry and cleans up on leave')

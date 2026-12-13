@@ -22,6 +22,13 @@ export const useAuthStore = defineStore('auth', () => {
   let restoreFlight: Promise<void> | null = null
   let loginFlight: Promise<void> | null = null
   let membershipRun = 0
+  let pausedMembership: (() => void) | undefined
+  function resumeMembership() {
+    const resume = pausedMembership
+    pausedMembership = undefined
+    resume?.()
+  }
+  if (typeof window !== 'undefined') window.addEventListener?.('fp:home-reads-resumed', resumeMembership)
 
   const isLoggedIn = computed(() => Boolean(accessToken.value && account.value))
   const unsubscribe = onAccessTokenChange((token) => {
@@ -29,6 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken.value = token
     if (!token) {
       membershipRun++
+      pausedMembership = undefined
       membershipPending.value = false
       membershipChecked.value = false
       account.value = null
@@ -37,6 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
   })
   onScopeDispose(() => {
     unsubscribe()
+    if (typeof window !== 'undefined') window.removeEventListener?.('fp:home-reads-resumed', resumeMembership)
     if (sessionTimer !== null) clearTimeout(sessionTimer)
   })
 
@@ -90,6 +99,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function refreshMembership() {
+    pausedMembership = undefined
     const expected = version
     const id = account.value?.oId
     if (!id) {
@@ -106,8 +116,11 @@ export const useAuthStore = defineStore('auth', () => {
         isVip.value = m.data.active
         membershipChecked.value = true
       }
-    } catch {
+    } catch (error) {
       // A failed background read doesn't determine entitlement.
+      if (current() && error instanceof ApiError && error.code === 'home_reads_paused') {
+        pausedMembership = () => { if (current()) void refreshMembership() }
+      }
     } finally {
       if (current()) membershipPending.value = false
     }

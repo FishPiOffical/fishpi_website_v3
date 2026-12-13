@@ -94,3 +94,65 @@ let automaticAttempts=0;state.dispatch=async(path,init)=>{if(path.endsWith('/2/r
 const autoFailDispatch=state.dispatch;state.dispatch=(path,init)=>path.includes('/conversations?')?env(page([{...conversation(),unreadCount:2}])):autoFailDispatch(path,init)
 view=mount();await tick();const autoPending=useV3MessagesStore(view.pinia).pending;assert.equal(autoPending?.kind,'read');assert.equal(autoPending.target,'2');assert.equal(automaticAttempts,1);await tick();assert.equal(automaticAttempts,1);assert.match(view.text(),/恢复本次私信操作/);view.app.unmount();state.dispatch=goodDispatch
 console.log('PASS messages 23 unknown automatic read retains original key and recovery without repeated writes')
+
+globalThis.window = new EventTarget()
+const resume = () => window.dispatchEvent(new Event('fp:home-reads-resumed'))
+const paused = () => Object.assign(new ApiError('暂停'), { code: 'home_reads_paused' })
+const recoverPinia = createPinia()
+const initialCalls = state.calls.length
+let answer = () => { throw paused() }
+state.dispatch = () => answer()
+const recovering = usePrivateInboxStore(recoverPinia)
+const subscriptions = state.subscriptions.length
+await tick()
+assert.equal(recovering.unreadTotal, null)
+assert.ok(recovering.error)
+const pendingCount = Promise.withResolvers()
+answer = () => pendingCount.promise
+resume()
+resume()
+await tick()
+assert.equal(recovering.loading, true)
+pendingCount.resolve(env({ count: 7 }))
+await tick()
+resume()
+await tick()
+assert.equal(recovering.unreadTotal, 7)
+assert.equal(recovering.error, '')
+assert.equal(recovering.revision, 0)
+assert.equal(state.subscriptions.length, subscriptions)
+assert.equal(state.calls.length, initialCalls + 2)
+
+const latePause = Promise.withResolvers()
+answer = () => latePause.promise
+const checking = recovering.refreshUnread()
+resume()
+answer = () => env({ count: 8 })
+latePause.reject(paused())
+await checking
+await tick()
+assert.equal(recovering.unreadTotal, 8)
+answer = () => { throw new ApiError('失败', 503) }
+await recovering.refreshUnread()
+resume()
+await tick()
+assert.equal(state.calls.length, initialCalls + 5)
+
+answer = () => { throw paused() }
+await recovering.refreshUnread()
+auth(recoverPinia).account = { oId: '10' }
+answer = () => env({ count: 3 })
+resume()
+await tick()
+assert.equal(recovering.unreadTotal, 3)
+assert.equal(state.calls.length, initialCalls + 7)
+answer = () => { throw paused() }
+await recovering.refreshUnread()
+recovering.$dispose()
+resume()
+await tick()
+assert.equal(state.calls.length, initialCalls + 8)
+assert.ok(state.subscriptions.at(-1).closed)
+assert.ok(state.calls.slice(initialCalls).every(({path, init}) =>
+  path === '/api/v3/me/messages/unread-count' && !init.method))
+console.log('PASS 私信未读数在恢复后只补读一次，不打开会话、不重发写入，切换身份或卸载清理')

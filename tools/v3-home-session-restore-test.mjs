@@ -51,6 +51,7 @@ const server = http.createServer(async (request, response) => {
     if (accountStatus !== 200) return reply(accountStatus, { code: accountStatus === 401 ? 'unauthorized' : 'rate_limited' })
     return reply(200, { code: 0, data: { id: 'fixture-user' } })
   }
+  if (request.url === '/api/v3/me/membership') return reply(200, { code: 0, data: { active: true } })
   if (request.url === '/api/v3/fixture/rate') {
     return reply(429, { code: 'rate_limited' }, retryAfter === undefined ? {} : { 'Retry-After': retryAfter })
   }
@@ -351,12 +352,81 @@ try {
   console.log('PASS gateway cooldown uses valid delta/date and falls back for missing, malformed or overflowing Retry-After')
 
   current = await fixture(false)
+  current.browser.navigator = { onLine: false }
   await assert.rejects(current.api.request('/api/v3/fixture/offline'), paused)
   await assert.rejects(current.api.request('/api/v3/fixture/public'), paused)
   assert.deepEqual(requests, ['/api/v3/fixture/offline'])
   assert.equal(captchaCalls, 0)
+  assert.equal(current.storage.has(pauseKey), false)
+  current.browser.navigator.onLine = true
+  assert.equal(current.api.resumeHomeReads(true), true)
   current.auth.$dispose()
-  console.log('PASS offline homepage requests still pause the queue')
+  console.log('PASS explicit offline pauses the queue, does not persist across reloads and releases on reconnect')
+
+  current = await fixture(false)
+  const disconnected = error => error.code === 'offline'
+  const outage = () => current.api.request('/api/v3/fixture/offline')
+  await assert.rejects(outage(), disconnected)
+  assert.equal(current.api.getHomeReadPause(), null)
+  await current.api.request(settings)
+  await assert.rejects(outage(), disconnected)
+  await assert.rejects(outage(), paused)
+  await assert.rejects(current.api.request(settings), paused)
+  assert.equal(current.storage.has(pauseKey), false)
+  assert.equal(current.api.getHomeReadPause().rateLimited, false)
+  assert.equal(requests.filter(x => x === settings).length, 1)
+  current.auth.$dispose()
+  console.log('PASS a transient failure stays local, a successful read resets the streak and repeated outages pause only in memory')
+
+  current = await fixture(false)
+  let offlineEvents = 0
+  current.browser.addEventListener('fp:api-offline', () => { offlineEvents++ })
+  try {
+    const abort = async () => { throw new DOMException('aborted', 'AbortError') }
+    for (const transport of [abort, async () => Object.assign(Response.json({ code: 0 }), { text: abort })]) {
+      globalThis.fetch = transport
+      await assert.rejects(current.api.request(settings), error => error.code === 'aborted')
+    }
+    const began = Promise.withResolvers(), failed = Promise.withResolvers()
+    globalThis.fetch = () => { began.resolve(); return failed.promise }
+    const late = assert.rejects(current.api.request(settings), disconnected)
+    await began.promise
+    current.api.setHomeReadsActive(false)
+    failed.reject(new TypeError('Failed to fetch'))
+    await late
+    assert.equal(offlineEvents, 0)
+    assert.equal(current.storage.has(pauseKey), false)
+    assert.equal(current.api.getHomeReadPause(), null)
+  } finally {
+    globalThis.fetch = localFetch
+    current.auth.$dispose()
+  }
+  console.log('PASS browser cancellation before headers or while reading, and late failures after navigation do not mark the new page offline')
+
+  current = await fixture(false)
+  await assert.rejects(current.api.request('/api/v3/fixture/rate'), paused)
+  const deadline = current.api.getHomeReadPause().until
+  const saved = current.storage.get(pauseKey)
+  assert.equal(saved, deadline + ':429')
+  current.auth.$dispose()
+  current = await fixture(false)
+  current.api.setHomeReadsActive(false)
+  current.storage.set(pauseKey, saved)
+  current.api.setHomeReadsActive(true)
+  assert.match(current.api.getHomeReadPause().message, /请求过于频繁/)
+  assert.equal(current.api.resumeHomeReads(true), false, '网络恢复不能提前解除服务端限流')
+  await assert.rejects(current.api.request(settings), paused)
+  assert.deepEqual(requests, [])
+  current.api.setHomeReadsActive(false)
+  try {
+    Date.now = () => deadline
+    current.api.setHomeReadsActive(true)
+    assert.equal(current.api.getHomeReadPause(), null)
+    assert.equal(current.storage.has(pauseKey), false)
+    await current.api.request(settings)
+    assert.deepEqual(requests, [settings])
+  } finally { Date.now = clock; current.auth.$dispose() }
+  console.log('PASS reload keeps the original 429 reason and deadline, returning after the deadline starts with a usable queue')
 
   current = await fixture()
   const initialPause = current.api.getHomeReadPause()
@@ -376,10 +446,14 @@ try {
   assert.equal(current.api.getHomeReadPause(), initialPause)
   const originalNow = Date.now
   try {
-    Date.now = () => initialPause.until + 1
+    const advance = initialPause.until + 1 - originalNow()
+    Date.now = () => originalNow() + advance
     assert.equal(current.api.resumeHomeReads(), true)
     assert.equal(current.storage.has(pauseKey), false)
     assert.equal((await current.api.request('/api/v3/fixture/public')).code, 0)
+    assert.equal(current.auth.membershipChecked, true)
+    assert.equal(current.auth.isVip, true)
+    assert.equal(requests.filter(path => path === '/api/v3/me/membership').length, 1)
   } finally { Date.now = originalNow }
   current.auth.$dispose()
   console.log('PASS persisted homepage pause permits one shared auth restore, keeps public/membership reads paused and preserves explicit resume')

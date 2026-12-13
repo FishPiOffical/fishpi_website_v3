@@ -320,10 +320,13 @@ watch([() => auth.accessToken, () => auth.account?.oId], () => {
 
 let offlineNavigation = false
 function retryPublicContent(){apiOffline.value=false;window.dispatchEvent(new CustomEvent('fp:retry-public'))}
-function onApiOffline() {
+function onApiOffline(event?: Event) {
   if (route.name === 'offline' || offlineNavigation) return
   // 洞府自己显示读错和待核对的命令，留在原弹窗才能用原键恢复。
   if (route.name === 'cultivation' && routeView.value?.canRecoverOffline) return
+  // 已有公开首页时，单个模块自己显示错误，连续断线由首页统一提示和恢复。
+  if (route.name === 'home' && (event as CustomEvent | undefined)?.detail?.homeRead &&
+      pageHost.value?.querySelector('[data-public-content="ready"]')) return
   apiOffline.value = true
   // Only already-rendered public content can stay; authentication/permission cleanup remains local.
   if (pageHost.value?.querySelector('[data-public-content="ready"]')) return
