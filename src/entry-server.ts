@@ -4,6 +4,7 @@ import { createSsrUpstreamGate } from './seo/ssrUpstreamGate'
 import { fetchDirectoryPage } from './api/v3-directory'
 import { fetchHomeBootstrap, fetchHomeRead, type HomeRead } from './api/v3-home-reads'
 import { createPublicHomeCache, PUBLIC_HOME_CACHE_TTL_MS } from './seo/publicHomeCache'
+import { createNicknamePage, createPublicNicknameCache } from './seo/publicNicknameStyles'
 import { fetchArticleListing } from './api/v3-article-list'
 import { fetchRecentMembers } from './api/v3-discovery-extras'
 import { fetchPublicUser } from './api/v3-public-user'
@@ -22,7 +23,7 @@ import { fetchV3Breezemoons } from './api/v3-breezemoons'
 import { listMilestones } from './api/v3-milestones'
 import { shouldPrefetchSsr } from './seo/ssrRoutes'
 
-// Only the public homepage loaders may queue. Concurrent page renders keep the regular gate.
+// 首页公开模块与跨页面共享的昵称快照使用同一受限队列。
 const homePriority = new AsyncLocalStorage<number>()
 const upstream = createSsrUpstreamGate()
 setSsrReadGate(load => upstream(load, homePriority.getStore()))
@@ -30,9 +31,11 @@ const readPublicHome = createPublicHomeCache(PUBLIC_HOME_CACHE_TTL_MS, 16, 30_00
 const readPublicDirectory = createPublicHomeCache(1_800_000, 8)
 const readPublicListing = createPublicHomeCache(300_000, 64)
 const readPublicOverview = createPublicHomeCache(300_000, 24)
+const readNicknameStyles = createPublicNicknameCache()
 const firstScreen = ['recent', 'ranking:checkin:8', 'ranking:online:8'] as const
 const homeOrder = [
   ...firstScreen,
+  'nickname-styles',
   'hot', 'columnsRecent', 'tags', 'recent-members',
   'columnsHot', 'breezemoons:8', 'repeater:joke',
 ] as const
@@ -185,8 +188,23 @@ async function prefetchPage(path: string): Promise<SsrPayload> {
   return {}
 }
 
+async function prefetchNicknameStyles(url: string) {
+  const path = url.split('?')[0] || '/'
+  if (!shouldPrefetchSsr(path) || !/^\/(?:$|(?:article|member|top|recent|domain|tag)\/|recent$|hot$|column$|good$|perfect$|qna$|breezemoons$)/.test(path)) return
+  // 冷启动时和页面数据并行。慢请求继续填充缓存，不能拖住整页。
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      homePriority.run(homeOrder.indexOf('nickname-styles'), () => readNicknameStyles(upstreamOrigin())),
+      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 350) }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function render(url: string) {
-  const payload = await prefetch(url)
+  const [payload, snapshot] = await Promise.all([prefetch(url), prefetchNicknameStyles(url)])
   // Clone before render — views consume the live payload during SSR.
   const clientPayload = JSON.parse(JSON.stringify(payload)) as typeof payload
 
@@ -195,8 +213,10 @@ export async function render(url: string) {
   await router.push(url)
   await router.isReady()
 
-  const ctx: { modules?: Set<string> } = {}
+  const names = snapshot && snapshot.expiresAt > Date.now() ? createNicknamePage(snapshot) : undefined
+  const ctx = { modules: new Set<string>(), nickname: names?.lookup }
   const appHtml = await renderToString(app, ctx)
+  if (names && Object.keys(names.page.styles).length) clientPayload.nicknamePage = names.page
   const headPayload = await renderSSRHead(head)
 
   return {

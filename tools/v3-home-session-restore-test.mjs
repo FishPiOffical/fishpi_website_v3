@@ -106,7 +106,7 @@ async function fixture(persisted = true) {
 const paused = error => error.code === 'home_reads_paused'
 let current
 try {
-  const styles = '/api/v3/membership/styles'
+  const styles = '/api/v3/membership/nickname-styles'
   const conditional = styles + '?version=' + 'a'.repeat(64)
   current = await fixture(false)
   const restore = current.auth.restore()

@@ -1,6 +1,6 @@
 const START_INTERVAL_MS = 500
 const HOME_INTERVAL_MS = 100
-const HOME_QUEUE_LIMIT = 10
+const HOME_QUEUE_LIMIT = 11 // 十个首页资源和一次共享的昵称快照读取
 const HOME_QUEUE_TIMEOUT_MS = 8_000
 const MAX_IN_FLIGHT = 2
 const INITIAL_COOLDOWN_MS = 30_000

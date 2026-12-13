@@ -1,6 +1,9 @@
-import { reactive, ref } from 'vue'
+import { getCurrentInstance, reactive, ref, shallowRef, useSSRContext } from 'vue'
 import { getAccessToken, onAccessTokenChange } from '@/api/http'
-import { fetchV3MembershipStyles, membershipUserId, resolveV3NicknameUser } from '@/api/v3-membership-styles'
+import {
+  decodeNicknameStyle, fetchV3MembershipStyles, membershipUserId, NICKNAME_MAX_AGE_MS,
+  resolveV3NicknameUser, type MembershipStyle,
+} from '@/api/v3-membership-styles'
 
 export const VIP_NAME_EFFECTS = [
   'rainbow',
@@ -33,12 +36,23 @@ const EMPTY_CONFIG: VipNameConfig = {
 
 // Legacy isVip only enables rendering; a missing/empty style is never membership-status evidence.
 const ALIAS_TTL = 60_000, MAX_ALIASES = 2000, MAX_PENDING = 1000, FAILURE_COOLDOWN = 30_000
-const cache = reactive(new Map<string, VipNameConfig | undefined>())
+export interface NicknamePage {
+  version: string
+  maxAgeMs: number
+  styles: Record<string, MembershipStyle | null>
+}
+interface Snapshot {
+  version: string
+  partial: boolean
+  styles: Map<string, VipNameConfig | undefined>
+}
+
+const cache = shallowRef<Snapshot>()
 const aliases = reactive(new Map<string, { id: string; at: number }>())
 const freshUntil = ref(0)
 export const vipNameRevision = ref(0)
-let identity = getAccessToken(), generation = 0, version: string | undefined
-let snapshot: Map<string, VipNameConfig | undefined> | undefined
+let identity = getAccessToken(), generation = 0, disposed = false
+let snapshot: Snapshot | undefined
 let expiryTimer: ReturnType<typeof setTimeout> | undefined, retryTimer: ReturnType<typeof setTimeout> | undefined
 let blockedUntil = 0, failures = 0
 interface SnapshotJob { generation: number; promise: Promise<boolean>; resolve: (value: boolean) => void }
@@ -46,7 +60,7 @@ let flight: SnapshotJob | undefined
 interface NameJob { generation: number; cancelled: boolean; promise: Promise<VipNameConfig> }
 const names = new Map<string, NameJob>()
 function nameKey(value?: string) { return value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value.toLowerCase() : '' }
-function valid(current: number) { return !import.meta.env.SSR && !!identity && current === generation && identity === getAccessToken() }
+function valid(current: number) { return !import.meta.env.SSR && !disposed && current === generation }
 function boundedAlias(key: string, id: string) {
   if (!aliases.has(key) && aliases.size >= MAX_ALIASES) aliases.delete(aliases.keys().next().value!)
   aliases.set(key, { id, at: Date.now() })
@@ -55,38 +69,92 @@ function expire() {
   if (expiryTimer !== undefined) clearTimeout(expiryTimer)
   expiryTimer = undefined
   if (!valid(generation)) return
-  expiryTimer = setTimeout(() => {
-    expiryTimer = undefined; freshUntil.value = 0; cache.clear()
+  const clear = () => {
+    expiryTimer = undefined
+    freshUntil.value = 0
+    cache.value = undefined
     for (const [name, alias] of aliases) if (Date.now() - alias.at >= ALIAS_TTL) aliases.delete(name)
-    // The retained version is only a conditional-read validator, never permission to show stale CSS.
+    // 保留版本仅用于条件读取。过期样式立即移除，由可见昵称重新校验。
     vipNameRevision.value++
-  }, Math.max(1, freshUntil.value - Date.now()))
+  }
+  const remaining = freshUntil.value - Date.now()
+  if (remaining <= 0) clear()
+  else expiryTimer = setTimeout(clear, remaining)
 }
-function reset() {
-  generation++; flight?.resolve(false); flight = undefined
-  freshUntil.value = 0; cache.clear(); snapshot = undefined; version = undefined; aliases.clear()
+
+function clearNames() {
+  aliases.clear()
   for (const job of names.values()) job.cancelled = true
   names.clear()
+}
+
+function reset() {
+  generation++
+  flight?.resolve(false)
+  flight = undefined
+  freshUntil.value = 0
+  cache.value = snapshot = undefined
+  clearNames()
   if (expiryTimer !== undefined) clearTimeout(expiryTimer)
   if (retryTimer !== undefined) clearTimeout(retryTimer)
-  expiryTimer = undefined; retryTimer = undefined; blockedUntil = 0; failures = 0
+  expiryTimer = retryTimer = undefined
+  blockedUntil = failures = 0
   vipNameRevision.value++
 }
-const unsubscribe = onAccessTokenChange(token => { if (identity !== token) { identity = token; reset() } })
-if (import.meta.hot) import.meta.hot.dispose(() => { unsubscribe(); identity = null; reset() })
-function readSnapshot(): Promise<boolean> {
+
+// 公开样式与登录无关。仅用户名解析可能带有账号身份，换号时取消旧解析。
+const unsubscribe = onAccessTokenChange(token => {
+  if (identity === token) return
+  identity = token
+  clearNames()
+  vipNameRevision.value++
+})
+if (import.meta.hot) import.meta.hot.dispose(() => { unsubscribe(); disposed = true; reset() })
+
+/** 挂载时使用和 SSR 相同的首帧。若传输中已过期，挂载完成就触发可见性校验。 */
+export function hydrateVipNames(page?: NicknamePage) {
+  if (!page || !valid(generation) || typeof page.version !== 'string' || !/^[0-9a-f]{64}$/.test(page.version) ||
+      !Number.isSafeInteger(page.maxAgeMs) || page.maxAgeMs < 0 || page.maxAgeMs > NICKNAME_MAX_AGE_MS ||
+      !page.styles || typeof page.styles !== 'object' || Array.isArray(page.styles)) return
+  const rows = Object.entries(page.styles)
+  if (!rows.length || rows.length > 10_000) return
+  const styles: Snapshot['styles'] = new Map()
+  try {
+    for (const [id, style] of rows) {
+      if (!membershipUserId(id)) return
+      styles.set(id, style === null ? EMPTY_CONFIG : parseVipNameConfig(Object.keys(style).length > 0, decodeNicknameStyle(style)))
+    }
+  } catch { return }
+  const seed = { version: page.version, partial: true, styles }
+  snapshot = cache.value = seed
+  freshUntil.value = Infinity
+  return (elapsedMs: number) => {
+    if (snapshot !== seed) return
+    // 使用剩余时长并扣除页面启动耗时，避免浏览器和服务器的时钟差延长样式有效期。
+    freshUntil.value = Date.now() + page.maxAgeMs - Math.ceil(elapsedMs)
+    expire()
+  }
+}
+
+function covers(id: string) {
+  return snapshot && (!snapshot.partial || snapshot.styles.has(id))
+}
+
+function readSnapshot(id: string): Promise<boolean> {
   if (!valid(generation)) return Promise.resolve(false)
-  if (freshUntil.value > Date.now()) return Promise.resolve(true)
-  if (flight) return flight.promise
+  if (freshUntil.value > Date.now() && covers(id)) return Promise.resolve(true)
+  if (flight) {
+    // 首屏子集校验期间可能出现新的昵称。未变化的确认只覆盖原子集。
+    const pending = flight
+    return pending.promise.then(ok => ok && valid(pending.generation) && !covers(id) ? readSnapshot(id) : ok)
+  }
   if (Date.now() < blockedUntil) return Promise.resolve(false)
   let resolve!: SnapshotJob['resolve']
   const job: SnapshotJob = { generation, promise: new Promise(done => { resolve = done }), resolve }
   flight = job
-  const requestedVersion = version
+  const requestedVersion = covers(id) ? snapshot?.version : undefined
   void (async () => {
     try {
-      // A shared server lease can expire in transit. One fresh read crosses that
-      // boundary; never turn a near-expiry response into a repeated tight loop.
       let started = Date.now()
       let result = await fetchV3MembershipStyles(requestedVersion)
       if (valid(job.generation) && flight === job && started + result.maxAgeMs <= Date.now()) {
@@ -96,23 +164,34 @@ function readSnapshot(): Promise<boolean> {
       if (!valid(job.generation) || flight !== job) return
       const deadline = started + result.maxAgeMs
       if (deadline <= Date.now()) throw new Error('昵称快照在传输期间已过期')
-      let next = snapshot
-      if (!result.unchanged) next = new Map(result.list.map(row => [row.userId, row.style === null ? undefined : parseVipNameConfig(Object.keys(row.style).length > 0, row.style)]))
-      if (!next) throw new Error('缺少昵称快照')
-      snapshot = next; version = result.version; failures = 0; blockedUntil = 0
-      cache.clear()
-      for (const [id, config] of next) cache.set(id, config)
-      freshUntil.value = deadline
-      expire(); job.resolve(true)
-    } catch {
-      if (valid(job.generation) && flight === job) {
-        freshUntil.value = 0; cache.clear()
-        const delay = Math.min(300_000, FAILURE_COOLDOWN * 2 ** Math.min(failures++, 4))
-        blockedUntil = Date.now() + delay
-        if (retryTimer !== undefined) clearTimeout(retryTimer)
-        retryTimer = setTimeout(() => { retryTimer = undefined; if (valid(job.generation)) vipNameRevision.value++ }, delay)
+      if (!result.unchanged) {
+        const styles: Snapshot['styles'] = new Map()
+        for (const { userId, style } of result.list) {
+          styles.set(userId, style === null ? undefined : parseVipNameConfig(Object.keys(style).length > 0, style))
+        }
+        snapshot = { version: result.version, partial: false, styles }
       }
-    } finally { job.resolve(false); if (flight === job) flight = undefined }
+      if (!snapshot) throw new Error('缺少昵称快照')
+      failures = blockedUntil = 0
+      cache.value = snapshot
+      freshUntil.value = deadline
+      expire()
+      job.resolve(true)
+    } catch (error) {
+      if (!valid(job.generation) || flight !== job) return
+      // 补读失败时，首屏已确认的昵称仍然可以用到原到期时间。
+      const aborted = (error as { code?: string })?.code === 'aborted'
+      const delay = aborted ? 0 : Math.min(300_000, FAILURE_COOLDOWN * 2 ** Math.min(failures++, 4))
+      blockedUntil = Date.now() + delay
+      if (retryTimer !== undefined) clearTimeout(retryTimer)
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined
+        if (valid(job.generation)) vipNameRevision.value++
+      }, delay)
+    } finally {
+      job.resolve(false)
+      if (flight === job) flight = undefined
+    }
   })()
   return job.promise
 }
@@ -144,13 +223,18 @@ export function parseVipNameConfig(isVip: boolean, configJson?: string | Record<
 }
 
 export function cachedVipName(userId?: string | number, userName?: string) {
-  // 首屏昵称在恢复登录前就会渲染，必须先订阅有效期，才能在首份快照到达时更新。
-  if (freshUntil.value <= Date.now() || !valid(generation)) return undefined
-  const explicit = membershipUserId(userId), key = nameKey(userName), alias = !explicit && key ? aliases.get(key) : undefined
+  const explicit = membershipUserId(userId)
+  if (import.meta.env.SSR) {
+    if (!explicit || !getCurrentInstance()) return undefined
+    return useSSRContext<{ nickname?: (id: string) => VipNameConfig | undefined }>()?.nickname?.(explicit)
+  }
+  const live = cache.value
+  if (!live || freshUntil.value <= Date.now() || !valid(generation)) return undefined
+  const key = nameKey(userName), alias = !explicit && key ? aliases.get(key) : undefined
   const id = explicit || (alias && Date.now() - alias.at < ALIAS_TTL ? alias.id : '')
   if (!id) return undefined
-  // IDs absent from a confirmed full snapshot have no nickname style; do not request them individually.
-  return cache.has(id) ? cache.get(id) : EMPTY_CONFIG
+  if (live.styles.has(id)) return live.styles.get(id)
+  return live.partial ? undefined : EMPTY_CONFIG
 }
 
 export async function loadVipName(userId?: string | number, userName?: string): Promise<VipNameConfig> {
@@ -158,11 +242,11 @@ export async function loadVipName(userId?: string | number, userName?: string): 
   const cached = cachedVipName(userId, userName)
   if (cached) return cached
   const id = membershipUserId(userId), current = generation
-  if (id) { await readSnapshot(); return valid(current) ? cachedVipName(id) || { ...EMPTY_CONFIG } : { ...EMPTY_CONFIG } }
+  if (id) { await readSnapshot(id); return valid(current) ? cachedVipName(id) || { ...EMPTY_CONFIG } : { ...EMPTY_CONFIG } }
   const key = nameKey(userName)
-  if (!key || Date.now() < blockedUntil) return { ...EMPTY_CONFIG }
+  if (!identity || !key || Date.now() < blockedUntil) return { ...EMPTY_CONFIG }
   const alias = aliases.get(key)
-  if (alias && Date.now() - alias.at < ALIAS_TTL) { await readSnapshot(); return valid(current) ? cachedVipName(alias.id) || { ...EMPTY_CONFIG } : { ...EMPTY_CONFIG } }
+  if (alias && Date.now() - alias.at < ALIAS_TTL) { await readSnapshot(alias.id); return valid(current) ? cachedVipName(alias.id) || { ...EMPTY_CONFIG } : { ...EMPTY_CONFIG } }
   const existing = names.get(key)
   if (existing) return existing.promise
   if (names.size >= MAX_PENDING) return { ...EMPTY_CONFIG }
@@ -171,8 +255,8 @@ export async function loadVipName(userId?: string | number, userName?: string): 
     try {
       const resolved = await resolveV3NicknameUser(userName!)
       if (!valid(job.generation) || job.cancelled || names.get(key) !== job) return { ...EMPTY_CONFIG }
-      await readSnapshot()
-      if (valid(job.generation) && !job.cancelled && names.get(key) === job && freshUntil.value > Date.now()) {
+      await readSnapshot(resolved.id)
+      if (valid(job.generation) && !job.cancelled && names.get(key) === job && covers(resolved.id) && freshUntil.value > Date.now()) {
         boundedAlias(key, resolved.id)
         return cachedVipName(resolved.id) || { ...EMPTY_CONFIG }
       }

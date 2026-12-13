@@ -701,8 +701,8 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       const refresh = path === '/api/v3/auth/refresh'
       if (method === 'GET' || refresh || isRealtimeTicket(path, method)) {
         const kind: HomeReadKind = refresh || path === '/api/v3/me' ? 'session'
-          : method === 'GET' && /^\/api\/v3\/membership\/styles(?:\?|$)/.test(path) ? 'nickname' : 'normal'
-        // 昵称快照和本人会员状态跨页面共用，离开首页时仍由原登录身份约束。
+          : method === 'GET' && /^\/api\/v3\/membership\/nickname-styles(?:\?|$)/.test(path) ? 'nickname' : 'normal'
+        // 公开昵称快照与本人会员状态均跨页面使用，离开首页不取消。
         if (kind === 'normal' && path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
         // Leave the homepage queue before refreshing an expired token. Refresh itself needs the queue.
         return await queueHomeRead(path, init, run, kind, queuedHomeGeneration)

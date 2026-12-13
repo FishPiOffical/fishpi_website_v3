@@ -6,6 +6,7 @@ import { useAdsStore } from './stores/ads'
 import { useClientStartupStore } from './stores/clientStartup'
 import { useHomeLayoutStore } from './stores/homeLayout'
 import { takeClientPayload } from './seo/payload'
+import { hydrateVipNames } from './composables/useVipNickname'
 
 const initialPayload = takeClientPayload()
 
@@ -13,7 +14,10 @@ const { app, router, pinia } = createFishpiApp()
 
 void router.isReady().then(() => {
   watch(() => router.currentRoute.value.name === 'home', setHomeReadsActive, { immediate: true, flush: 'sync' })
+  const finishNames = hydrateVipNames(initialPayload.nicknamePage)
+  delete initialPayload.nicknamePage
   app.mount('#app', true)
+  finishNames?.(performance.now())
   if (initialPayload.upstreamCaptcha === true) {
     // 浏览器用自己的来源核实，不因 SSR 服务器受限直接要求用户验证。
     void request('/api/v3/auth/captcha-options').then(() => {

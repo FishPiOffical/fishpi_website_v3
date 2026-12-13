@@ -179,6 +179,7 @@ try {
   const payloadUrl = url('export const takeClientPayload=()=>globalThis.__captchaStartup.payload')
   const clientSource = compile(await fs.readFile('src/entry-client.ts', 'utf8'))
     .replace("from 'vue'", `from '${import.meta.resolve('vue')}'`)
+    .replace("from './composables/useVipNickname'", `from '${url('export function hydrateVipNames() {}')}'`)
     .replace("from './api/http'", `from '${httpUrl}'`).replace("from './app'", `from '${appUrl}'`)
     .replace(/from '\.\/stores\/[^']+'/g, `from '${storesUrl}'`)
     .replace("from './seo/payload'", `from '${payloadUrl}'`)

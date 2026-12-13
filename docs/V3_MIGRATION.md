@@ -1,6 +1,8 @@
 # v3 客户端迁移（2026-10-25）
 
-2026-11-06：按用户最新要求，会员昵称styles改为全量ID/configJson展示快照和内容版本条件校验，替代此前userIds批量协议；两端缓存/失效/自然到期、坏配置隔离及部署验收见[快照记录](api-v3-membership-snapshot-work.md)。后端需IDEA重编/重启后再运行联调。
+2026-12-13 起用户站昵称改用公开 `/api/v3/membership/nickname-styles`，支持游客首屏和 SSR 共享缓存。登录版 `/api/v3/membership/styles` 保留给已有客户端。部署顺序和验收见[公开昵称样式](api-v3-membership-snapshot-work.md)。
+
+2026-11-06：会员昵称styles改为全量ID/configJson展示快照和内容版本条件校验，替代此前userIds批量协议；两端缓存/失效/自然到期、坏配置隔离及部署验收见[快照记录](api-v3-membership-snapshot-work.md)。后端需IDEA重编/重启后再运行联调。
 
 ## 当前实际状态
 

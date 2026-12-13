@@ -19,12 +19,15 @@ try {
   let fresh
   const { watch } = await import('vue')
   const stop = watch(helper.vipNameRevision, () => { fresh = helper.loadVipName('1') }, { flush: 'sync' })
-  token('B'); await fresh; stop()
+  token('B'); await fresh
+  assert.equal(attempts, 3)
+  assert.equal(helper.cachedVipName('1'), undefined)
+  helper.invalidateVipName('1'); await fresh; stop()
   assert.equal(helper.cachedVipName('1').color, '#123456')
   helper.invalidateVipName('1'); assert.equal(helper.cachedVipName('1'), undefined)
   await helper.loadVipName('1'); assert.equal(state.calls.at(-1), undefined)
-  console.log('PASS snapshot throttle 2 credential changes clear cooldown before mounted consumers reload; local configuration invalidation discards the whole version and reads a fresh directory')
-  token('C'); let release
+  console.log('PASS snapshot throttle 2 public cooldown survives a credential change; local configuration invalidation discards the whole version and reads a fresh directory')
+  helper.invalidateVipName('1'); let release
   state.dispatch = () => new Promise(resolve => { release = resolve })
   const pending = helper.loadVipName('1'); await tick(); helper.invalidateVipName('1'); await pending
   assert.equal(helper.cachedVipName('1'), undefined)
@@ -33,10 +36,10 @@ try {
   token('D'); let nearExpiry = 0
   state.dispatch = async () => ({ code: 0, data: { version: 'd'.repeat(64), unchanged: false, maxAgeMs: ++nearExpiry === 1 ? 0 : 30000, list: [] } })
   await helper.loadVipName('1'); assert.equal(nearExpiry, 2); assert.equal(helper.cachedVipName('1').isVip, false)
-  token('E'); nearExpiry = 0
+  helper.invalidateVipName('1'); nearExpiry = 0
   state.dispatch = async () => { nearExpiry++; return { code: 0, data: { version: 'e'.repeat(64), unchanged: false, maxAgeMs: 0, list: [] } } }
   await helper.loadVipName('1'); await helper.loadVipName('2'); assert.equal(nearExpiry, 2)
   console.log('PASS snapshot throttle 4 near-expiry server leases permit one fresh read; repeated expired leases enter cooldown instead of looping')
-  token(null); assert.equal(f.timers.size, 0)
-  console.log('PASS snapshot throttle 3 invalidation settles old waiters and rejects late old directory responses; logout cancels timers')
+  state.dispose(); assert.equal(f.timers.size, 0)
+  console.log('PASS snapshot throttle 3 invalidation settles old waiters and rejects late old directory responses; disposal cancels timers')
 } finally { f.cleanup() }

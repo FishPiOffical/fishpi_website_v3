@@ -10,6 +10,7 @@ import type { CommunityStatistics } from '@/api/v3-statistics'
 import { getCurrentInstance, inject, type InjectionKey } from 'vue'
 import type { MilestonePage } from '@/api/v3-milestones'
 import type { BreezemoonPage } from '@/api/v3-breezemoons'
+import type { NicknamePage } from '@/composables/useVipNickname'
 import type {
   ArticleDetail,
   ArticleSummary,
@@ -20,6 +21,7 @@ import type {
 } from '@/api/fishpi'
 
 export interface SsrPayload {
+  nicknamePage?: NicknamePage
   /** 仅表示 SSR 上游受限，不代表当前浏览器来源也受限。 */
   upstreamCaptcha?: boolean
   directoryPage?: unknown

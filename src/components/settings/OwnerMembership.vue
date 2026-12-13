@@ -78,10 +78,11 @@ async function execute(intent: Intent) {
       if (valid()) message.value = `开通结果已确认，实际扣除 ${result.paidPoints} 积分（${result.levelCode}）`
     } else {
       await saveV3MembershipDisplay(intent.changes, intent.key)
-      if (valid()) { message.value = '会员展示设置已保存'; invalidateVipName(account.value?.oId, account.value?.userName) }
+      if (valid()) message.value = '会员展示设置已保存'
     }
     if (valid()) {
       pending.value = null
+      invalidateVipName(account.value?.oId, account.value?.userName)
       void auth.reloadAccount().catch(() => {})
       await loadState()
     }
