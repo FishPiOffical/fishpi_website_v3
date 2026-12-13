@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import './yearbook.css'
 import FpDialog from '@/components/FpDialog.vue'
 import { siteDialogCountKey } from '@/composables/useDialog'
 import { useSettingsDrawerStore } from '@/stores/settingsDrawer'
 import { dismissInvitation, invitationKey, mayInvite, nextInvitationCheck } from './invitation'
 import { scheduleTime } from './story'
 import { useYearbook } from './useYearbook'
+import YearbookReservationShare from './YearbookReservationShare.vue'
 import YearbookScene from './YearbookScene.vue'
 
 const props = defineProps<{ owner: string; blocked: boolean }>()
@@ -33,7 +35,11 @@ function wakeAt(time: number) {
 
 function eligible() {
   if (props.blocked || settings.open || dialogs?.value || document.hidden) return false
-  if (document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
+  if (
+    document.activeElement?.matches(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+    )
+  )
     return false
   // 原生弹窗和非 FpDialog 浮层没有共享计数。只在实际被遮挡期间等待它关闭。
   const other = Array.from(document.querySelectorAll('dialog[open], [role="dialog"]:not([hidden])')).find(
@@ -166,7 +172,7 @@ onBeforeUnmount(() => {
 
 <template>
   <FpDialog :open="open" title="2026 摸鱼年报预约" :width="438" flush hide-header @close="dismiss()">
-    <section ref="ticket" class="ticket" tabindex="-1" @keydown.tab="cycleFocus">
+    <section ref="ticket" class="ticket yearbook-edition" tabindex="-1" @keydown.tab="cycleFocus">
       <div class="harbor">
         <YearbookScene scene="welcome" decorative />
         <div class="letter">
@@ -215,10 +221,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
-        <button class="primary" type="button" :aria-disabled="busy" @click="act">
-          {{
-            preview ? '知道了' : busy ? '请稍候…' : error ? '核对预约结果' : reserved ? '收好船票' : '预约我的年报'
-          }}
+        <YearbookReservationShare v-if="reserved && !error && !busy" />
+        <button v-else class="yb-action" type="button" :aria-disabled="busy" @click="act">
+          {{ preview ? '知道了' : busy ? '请稍候…' : error ? '核对预约结果' : '预约我的年报' }}
           <svg
             v-if="!reserved && !preview"
             width="21"
@@ -235,7 +240,7 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <div class="options">
-          <span v-if="reserved">届时从头像菜单打开「2026 摸鱼年报」</span>
+          <button v-if="reserved" type="button" @click="dismiss()">收好船票</button>
           <template v-else>
             <span v-if="preview">开放后可从头像菜单预约</span>
             <button v-else type="button" @click="dismiss()">稍后再说</button>
@@ -251,15 +256,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ticket {
-  --ink: #10464c;
-  --paper: #fffaf0;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--yb-paper);
+  color: var(--yb-ink);
   outline: none;
 }
 .harbor {
   position: relative;
-  background: #d8f2ed;
+  background: #ffebc5;
   height: clamp(258px, 70vw, 308px);
 }
 .letter {
@@ -276,17 +279,18 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 .mast svg {
-  color: #b64a2c;
+  color: var(--yb-red);
 }
 h2,
 strong,
 .stamp {
-  font-family: 'Songti SC', STSong, 'Noto Serif SC', serif;
+  font-family: var(--yb-display);
   font-weight: 700;
-  color: var(--ink);
+  color: var(--yb-ink);
 }
 h2 {
   margin: 18px 0 6px;
+  color: var(--yb-red);
   font-size: clamp(26px, 8.2vw, 38px);
   line-height: 1.25;
   letter-spacing: 0.035em;
@@ -328,6 +332,7 @@ button:focus-visible {
 }
 .stub {
   padding: 0 clamp(20px, 6vw, 30px) 8px;
+  border-top: 3px double var(--yb-rule);
 }
 .boarding {
   display: flex;
@@ -335,9 +340,9 @@ button:focus-visible {
   align-items: center;
   padding: 18px 0;
   margin-bottom: 18px;
-  border-bottom: 1px dashed #a8b7ab;
+  border-bottom: 1px dashed var(--yb-rule);
   font-size: 12px;
-  color: #4d6868;
+  color: var(--yb-rust);
   letter-spacing: 0.08em;
 }
 strong {
@@ -353,15 +358,15 @@ strong {
   height: 37px;
   background: repeating-linear-gradient(
     90deg,
-    #255758 0 2px,
+    var(--yb-ink) 0 2px,
     transparent 2px 4px,
-    #255758 4px 5px,
+    var(--yb-ink) 4px 5px,
     transparent 5px 7px,
-    #255758 7px 11px,
+    var(--yb-ink) 7px 11px,
     transparent 11px 14px,
-    #255758 14px 15px,
+    var(--yb-ink) 14px 15px,
     transparent 15px 18px,
-    #255758 18px 21px,
+    var(--yb-ink) 18px 21px,
     transparent 21px 23px
   );
 }
@@ -369,43 +374,18 @@ strong {
   display: block;
   transform: rotate(-8deg);
   border: 3px double;
+  font-family: var(--yb-display);
+  font-weight: 700;
   border-radius: 5px;
   padding: 2px 6px;
   font-size: clamp(15px, 4vw, 20px);
-  color: #b0442d;
+  color: var(--yb-red);
   white-space: nowrap;
 }
 .stub p {
   margin-bottom: 12px;
   color: #983820;
   overflow-wrap: anywhere;
-}
-.primary {
-  width: 100%;
-  position: relative;
-  border-radius: 30px;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  height: 48px;
-  background: #0d655c;
-  color: white;
-}
-.primary svg {
-  position: absolute;
-  right: 20px;
-  top: 14px;
-}
-.primary:hover {
-  background: #08554f;
-  transform: translateY(-1px);
-}
-.primary:active {
-  transform: translateY(1px);
-}
-.primary[aria-disabled='true'] {
-  cursor: wait;
-  opacity: 0.8;
 }
 .options {
   min-height: 44px;
@@ -415,7 +395,7 @@ strong {
   justify-content: center;
   font-size: 13px;
   text-align: center;
-  color: #526865;
+  color: var(--yb-rust);
 }
 .options button {
   min-height: 44px;
@@ -428,18 +408,15 @@ strong {
   left: 0;
   top: 15px;
   height: 14px;
-  border-left: 1px solid #bbc4b9;
+  border-left: 1px solid var(--yb-rule);
 }
 .options button:hover {
-  color: var(--ink);
+  color: var(--yb-ink);
   text-decoration: underline;
 }
 @media (prefers-reduced-motion: reduce) {
   button {
     transition: none;
-  }
-  .primary:is(:hover, :active) {
-    transform: none;
   }
 }
 </style>

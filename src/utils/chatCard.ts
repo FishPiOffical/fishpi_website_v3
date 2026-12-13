@@ -1,3 +1,5 @@
+import type { ChatShareCard } from './chatShare'
+
 export interface MusicCard {
   msgType: 'music'
   title?: string
@@ -16,7 +18,7 @@ export interface WeatherCard {
   min?: string | number[] | string[]
 }
 
-export type ChatCardData = MusicCard | WeatherCard
+export type ChatCardData = MusicCard | WeatherCard | ChatShareCard
 
 const CARD_TYPES = new Set(['music', 'weather'])
 

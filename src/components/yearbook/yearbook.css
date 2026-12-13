@@ -1,0 +1,78 @@
+/* 首页邀请函通过 Teleport 打开，和独立阅读页分别挂载相同的年报色板。 */
+.yearbook-edition {
+  --yb-paper: #fff6e4;
+  --yb-ink: #5c251e;
+  --yb-rust: #895441;
+  --yb-red: #ac241e;
+  --yb-wine: #751729;
+  --yb-gold: #fdd58f;
+  --yb-rule: #deba87;
+  --yb-display: 'Songti SC', STSong, 'Noto Serif SC', serif;
+  color: var(--yb-ink);
+}
+.yearbook-edition button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.yearbook-edition button.yb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #9f2018;
+  border-radius: 12px;
+  color: #fff7de;
+  background: linear-gradient(#c93a25, var(--yb-red));
+  box-shadow:
+    inset 0 1px #ffffff35,
+    0 3px 0 #851913;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    filter 160ms,
+    transform 160ms;
+}
+.yearbook-edition button.yb-action:hover {
+  filter: brightness(1.08);
+}
+.yearbook-edition button.yb-action:active {
+  transform: translateY(2px);
+}
+.yearbook-edition button.yb-action:focus-visible {
+  outline-color: var(--yb-red);
+}
+.yearbook-edition button.yb-action:is(:disabled, [aria-disabled='true']) {
+  opacity: 0.65;
+  cursor: wait;
+}
+@keyframes yearbook-stamp {
+  from {
+    opacity: 0;
+    scale: 1.45;
+  }
+  70% {
+    opacity: 1;
+    scale: 0.92;
+  }
+  to {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yearbook-edition :is(.stamped, .stamp) {
+    animation: yearbook-stamp 320ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yearbook-edition button.yb-action {
+    transition: none;
+  }
+  .yearbook-edition button.yb-action:active {
+    transform: none;
+  }
+}

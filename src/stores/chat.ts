@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { createChatConnectionOwners } from '@/utils/chatConnectionOwners'
 import { computed,ref,watch,onScopeDispose } from 'vue'
 import type { RedPacketContent } from '@/api/fishpi'
+import { parseChatShare } from '@/utils/chatShare'
 import { type ChatCardData } from '@/utils/chatCard'
 import {useV3ChatPublicationStore} from './v3ChatPublication'
 import {useV3ChatOnlineStore} from './v3ChatOnline'
@@ -47,7 +48,7 @@ export function asV3Line(message:ChatMessage):ChatLine{
   msg:String(card.message),senderId:message.author.id,redPacketSkinId:typeof card.redPacketSkinId==='string'?card.redPacketSkinId:undefined,
  }:undefined
  const publicCard:ChatCardData|undefined=message.type==='music'?{msgType:'music',title:String(card.title),source:String(card.source),coverURL:String(card.coverURL),from:String(card.from)}:message.type==='weather'?{msgType:'weather',date:String(card.date),weatherCode:String(card.weatherCode),max:String(card.max),min:String(card.min),t:String(card.t),st:String(card.st)}:undefined
- return{content:message.type==='text'?message.content:undefined,petStatus:message.petStatus,sysMetal:message.medals,tail:message.tail,appearance:message.appearance,reactions:message.reactions,reactionsUnavailable:message.reactionsUnavailable,reactionReadStarted:message.reactionReadStarted,oId:message.id,userOId:message.author.id,userName:message.author.userName,userNickname:message.author.userNickname,userAvatarURL:message.author.userAvatarURL,html:message.type==='text'?message.contentHtml:message.type==='unavailable'?'<p>当前消息不可读取</p>':undefined,time:Number.isFinite(new Date(message.createdAt).getTime())?new Date(message.createdAt).toISOString():'',client:message.client,redPacket,card:publicCard}
+ return{content:message.type==='text'?message.content:undefined,petStatus:message.petStatus,sysMetal:message.medals,tail:message.tail,appearance:message.appearance,reactions:message.reactions,reactionsUnavailable:message.reactionsUnavailable,reactionReadStarted:message.reactionReadStarted,oId:message.id,userOId:message.author.id,userName:message.author.userName,userNickname:message.author.userNickname,userAvatarURL:message.author.userAvatarURL,html:message.type==='text'?message.contentHtml:message.type==='unavailable'?'<p>当前消息不可读取</p>':undefined,time:Number.isFinite(new Date(message.createdAt).getTime())?new Date(message.createdAt).toISOString():'',client:message.client,redPacket,card:message.type === 'text' ? parseChatShare(message.content) : publicCard}
 }
 
 export const useChatStore = defineStore('chat', () => {

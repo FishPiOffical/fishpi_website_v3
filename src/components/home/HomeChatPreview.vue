@@ -12,6 +12,7 @@ onMounted(() => { mounted.value = true })
 const preview = computed(() => {
   const message = props.message
   if (message.redPacket) return { text: '[红包]', image: '' }
+  if (message.card?.msgType === 'share') return { text: `[分享] ${message.card.title}`, image: '' }
   if (message.card) return { text: message.card.msgType === 'music' ? `[音乐] ${message.card.title || '音乐分享'}` : '[天气]', image: '' }
   if (!mounted.value) return { text: '', image: '' }
   // 只从已清洗正文提取摘要，不挂载富文本，避免大图、引用和代码块撑高首页。

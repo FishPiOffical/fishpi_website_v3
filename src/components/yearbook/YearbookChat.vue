@@ -99,7 +99,7 @@ const asset = computed(() => {
   border-radius: 22px;
   padding: 13px 24px;
   box-sizing: border-box;
-  box-shadow: 0 4px 0 #16796524;
+  box-shadow: 0 4px 0 #a9382321;
 }
 .bubble::before {
   content: '';
@@ -116,7 +116,7 @@ header {
   justify-content: space-between;
   gap: 10px;
   font-size: 13px;
-  color: #176b63;
+  color: var(--yb-rust);
 }
 header b {
   color: #af421e;
@@ -137,7 +137,7 @@ summary {
   cursor: pointer;
   width: fit-content;
   margin: auto;
-  color: #167064;
+  color: var(--yb-red);
   padding: 4px 8px;
 }
 ol {
@@ -151,7 +151,7 @@ li {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 10px;
   padding: 7px 0;
-  border-top: 1px dashed #c8d9cc;
+  border-top: 1px dashed var(--yb-rule);
 }
 li span:last-child {
   color: #a34022;

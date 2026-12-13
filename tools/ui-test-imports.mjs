@@ -6,6 +6,7 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === '@/utils/captchaDiagnostics') return { url: new URL('../src/utils/captchaDiagnostics.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/publicSnapshots') return { url: new URL('../src/utils/publicSnapshots.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/readingProgress') return { url: new URL('../src/utils/readingProgress.ts', import.meta.url).href, shortCircuit: true }
+  if (specifier === '@/utils/chatShare') return { url: new URL('../src/utils/chatShare.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/chatAppearance') return { url: new URL('../src/utils/chatAppearance.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/bubbleStyle') return { url: new URL('../src/utils/bubbleStyle.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/composables/useScrollPagination') return { url: new URL('../src/composables/useScrollPagination.ts', import.meta.url).href, shortCircuit: true }

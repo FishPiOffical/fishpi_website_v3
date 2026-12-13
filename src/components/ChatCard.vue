@@ -34,6 +34,7 @@ import { imageThumbnail } from '@/utils/avatar'
 import { computed } from 'vue'
 import {musicDestination} from '@/api/v3-chat-music'
 import { SITE_ORIGIN } from '@/seo/site'
+import ChatShareCard from './chat/ChatShareCard.vue'
 import type { ChatCardData } from '@/utils/chatCard'
 
 const props = defineProps<{ card: ChatCardData }>()
@@ -91,7 +92,8 @@ const weather = computed(() => {
 </script>
 
 <template>
-  <div v-if="music" class="card music">
+  <ChatShareCard v-if="card.msgType === 'share'" :card="card" />
+  <div v-else-if="music" class="card music">
     <img class="cover" :src="imageThumbnail(music.coverURL || '', 56, 56) || `${SITE_ORIGIN}/images/music/cat.gif`" alt="" />
     <div class="info">
       <div class="title" :title="music.title">{{ music.title || '未知歌曲' }}</div>

@@ -81,6 +81,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
 function preview(line: (typeof messages.value)[number]) {
   if (line.redPacket) return '[红包]'
+  if (line.card?.msgType === 'share') return `[分享] ${line.card.title}`
   if (line.card) return line.card.msgType === 'music' ? '[音乐分享]' : '[天气信息]'
   return (line.html || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '[消息]'
 }

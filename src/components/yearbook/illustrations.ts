@@ -38,7 +38,7 @@ function texture() {
   grain.width = grain.height = 184
   const dust = grain.getContext('2d')!
   for (let i = 0; i < 1800; i++) {
-    dust.fillStyle = i % 2 ? '#173e460e' : '#fff3d70e'
+    dust.fillStyle = i % 2 ? '#6520190e' : '#fff3d70e'
     dust.fillRect(Math.random() * 184, Math.random() * 184, 1.1, 0.9)
   }
 
@@ -47,11 +47,11 @@ function texture() {
 let grain: HTMLCanvasElement | undefined
 function drawPaper(a: Artwork) {
   const { c, key, p, ellipse, rect, path, line, at, label } = a
-  const ink = '#264b4b',
+  const ink = '#60261f',
     paper = '#fff9e4',
     rose = '#cc4b38',
     gold = '#eaa542',
-    mint = '#85b5a0'
+    amber = '#fcad5c'
   const rise = 1 - Math.pow(1 - p, 4)
   const fish = () => {
     path('M-16 -8L-7 -3Q5 -16 19 0Q7 14 -7 3L-16 8L-13 0Z', gold)
@@ -79,9 +79,9 @@ function drawPaper(a: Artwork) {
       for (let i = 0; i < 7; i++) {
         at(0, 8, 0.88 + 0.08 * (i % 3), -1.36 + i * 0.445 + 0.06 * Math.sin(p * 6 + i), () => {
           line(ink, 2, 0, -2, 0, -53)
-          path('M0 -24Q-35 -52 0 -85Q28 -54 0 -24', i % 3 === 0 ? '#367061' : i % 3 === 1 ? '#529673' : '#89ad68')
-          line('#cee092', 1.3, 0, -28, -2, -67)
-          line('#cee092', 1, -1, -41, 8, -52)
+          path('M0 -24Q-35 -52 0 -85Q28 -54 0 -24', i % 3 === 0 ? '#8d3830' : i % 3 === 1 ? '#d35531' : '#f68c32')
+          line('#ffdb8c', 1.3, 0, -28, -2, -67)
+          line('#ffdb8c', 1, -1, -41, 8, -52)
         })
       }
       path('M-30 4L-23 54Q0 61 23 54L30 4Z', '#a44b33')
@@ -111,9 +111,9 @@ function drawPaper(a: Artwork) {
         at(-88, -10, 1, -0.09, () => {
           rect(-42, -37, 92, 81, '#80583433', 2)
           rect(-45, -40, 92, 81, '#fffef7', 2)
-          rect(-40, -35, 82, 59, '#98cfca')
+          rect(-40, -35, 82, 59, '#ffbd85')
           ellipse(22, -21, 8, 8, '#ffdf88')
-          path('M-40 10L-13 -21L10 7L24 -5L42 16V24H-40Z', '#519383')
+          path('M-40 10L-13 -21L10 7L24 -5L42 16V24H-40Z', '#cb5434')
           path('M-40 24V17L-14 4L-3 9L21 3L42 14V24Z', ink)
           rect(-19, -44, 39, 10, '#f9be63d0')
           line(rose, 1.4, -15, 32, 16, 32)
@@ -153,7 +153,7 @@ function drawPaper(a: Artwork) {
           path('M0 0L-5 -13L0 -24L5 -13Z', gold, ink, 1)
           line(ink, 1, 0, -10, 0, 0)
           rect(-6, -114, 12, 96, ink, 5)
-          rect(-5, -108, 3, 81, mint, 1.5)
+          rect(-5, -108, 3, 81, amber, 1.5)
           rect(-6, -83, 12, 5, gold)
           rect(-6, -23, 12, 5, gold)
         })
@@ -181,18 +181,18 @@ function drawPaper(a: Artwork) {
     high = '#f77346',
     shade = '#942f31'
   ellipse(482, 91, 54, 54, '#ffb57e')
-  path('M0 124Q98 23 220 126Q308 83 390 126Q499 69 600 90V220H0Z', '#bdada2')
-  path('M0 141Q86 102 193 156Q345 193 441 138Q556 91 600 130V220H0Z', '#759184')
+  path('M0 124Q98 23 220 126Q308 83 390 126Q499 69 600 90V220H0Z', '#fac090')
+  path('M0 141Q86 102 193 156Q345 193 441 138Q556 91 600 130V220H0Z', '#e29a6b')
   for (let i = 0; i < 18; i++) {
     const x = (i * 97) % 600
     const y = 179 - 28 * Math.cos(x * 0.012)
-    ellipse(x, y, 42, 28, i % 2 ? '#356759' : '#497960')
+    ellipse(x, y, 42, 28, i % 2 ? '#9b4237' : '#bd5031')
   }
-  path('M0 185Q200 162 394 184T600 165V220H0Z', '#255556')
+  path('M0 185Q200 162 394 184T600 165V220H0Z', '#68252b')
   for (let j = 0; j < 24; j++) {
     const x = (j * 63) % 599,
       y = 213 - (j % 3) * 13
-    ellipse(x, y, 4, 10, j % 2 ? '#87a964' : '#62946e', j * 2)
+    ellipse(x, y, 4, 10, j % 2 ? '#fc9e4e' : '#d4663b', j * 2)
     if (j % 3 === 0) ellipse(x + 3, y - 9, 3, 3, gold)
   }
   at(155, 113, 1, 0, () => {
@@ -217,8 +217,8 @@ function drawPaper(a: Artwork) {
   at(418, 141, 0.93, 0.15, () => {
     rect(-83, -50, 166, 100, '#e5c291', 3)
     rect(-79, -46, 158, 92, '#fff1ce')
-    rect(-72, -41, 144, 74, '#96bebe')
-    path('M-72 30V7L-49 -28L-6 15L22 -21L72 18V33H-72Z', '#438075')
+    rect(-72, -41, 144, 74, '#ffca93')
+    path('M-72 30V7L-49 -28L-6 15L22 -21L72 18V33H-72Z', '#c15b3b')
     for (let i = 0; i < 3; i++) line(ink, 1, 49, -26 + i * 5, 96, -24 + i * 5)
   })
   const travel = rise
@@ -238,7 +238,7 @@ function drawPaper(a: Artwork) {
       ellipse(0, 3, 16, 16, '#e46642')
       at(0, 4, 0.72, -0.3, fish)
       rect(51, -53, 35, 39, '#f8e8c2')
-      rect(54, -50, 29, 33, '#357f78')
+      rect(54, -50, 29, 33, '#a83925')
       at(68, -34, 0.64, -0.35, fish)
       for (let i = 0; i < 6; i++) ellipse(51 + 7 * i, -53, 2, 2, paper)
     },
@@ -264,9 +264,9 @@ function drawPaper(a: Artwork) {
 }
 function drawSocial(a: Artwork) {
   const { c, key, p, detail, ellipse, rect, path, line, at, label } = a
-  const ink = '#164453',
+  const ink = '#58202a',
     cream = '#fff4d3',
-    teal = '#2a8e8c',
+    cinnabar = '#b52c28',
     red = '#e95538',
     gold = '#ffc34c',
     ivory = '#fffbde'
@@ -395,14 +395,14 @@ function drawSocial(a: Artwork) {
     ])
       star(x, y, k, gold)
   } else {
-    const mint = '#7cd6c6',
-      blue = '#185963'
-    ellipse(300, 209, 255, 9, '#3e938c40')
+    const amber = '#ffad5a',
+      claret = '#873031'
+    ellipse(300, 209, 255, 9, '#91373540')
     for (let i = 0; i < 49; i++) {
       const x = 12 + 12 * i,
         t = (Math.sin(i * 0.65) + 1) * 9 + 11
       const h = t * (1.13 + 0.46 * Math.sin(i + p * 18) * wave) + 5
-      rect(x - 3, 164 - h, 6, h * 2, '#9edecb', 4)
+      rect(x - 3, 164 - h, 6, h * 2, '#f8c797', 4)
     }
     const bubble = (x: number, y: number, side: number, k: number, col: string, t: number, heart = false) =>
       at(x, y, k * pop(t), side * (0.08 + 0.055 * sway), () => {
@@ -415,9 +415,9 @@ function drawSocial(a: Artwork) {
           for (let j = -1; j < 2; j++) ellipse(16 * j, -2 - 5 * wave * Math.cos(p * 18 + j * 2), 5, 5, cream)
         }
       })
-    bubble(115, 78, 1, 1.12, teal, 0.03, key === 'react')
+    bubble(115, 78, 1, 1.12, cinnabar, 0.03, key === 'react')
     bubble(482, 64, -1, 1.19, red, 0.16, true)
-    bubble(550, 114, -1, 0.61, blue, 0.26)
+    bubble(550, 114, -1, 0.61, claret, 0.26)
     bubble(49, 127, 1, 0.59, red, 0.21, true)
     for (const [x, y, k] of [
       [58, 39, 0.81],
@@ -432,7 +432,7 @@ function drawSocial(a: Artwork) {
     ellipse(153, 25, 5, 5, ink)
     at(300, 77 + 3 * sway, 1, 0.04 * sway, () => {
       path('M-73 10 C-81 -93 82 -93 73 10', null, ink, 15)
-      path('M-73 10 C-81 -93 82 -93 73 10', null, teal, 7)
+      path('M-73 10 C-81 -93 82 -93 73 10', null, cinnabar, 7)
       path(
         'M-58 -20 L-59 -54 Q-57 -62 -48 -57 L-25 -39 Q0 -46 25 -39 L48 -57 Q57 -62 59 -54 L58 -20 Q80 47 8 49 L-8 49 Q-80 47 -58 -20Z',
         '#ffa339',
@@ -445,8 +445,8 @@ function drawSocial(a: Artwork) {
       for (const s of [-1, 1]) {
         ellipse(s * 40, 10, 9, 5, '#ff9f76')
         ellipse(s * 66, -1, 15, 25, ink)
-        rect(s * 72 - 9, -18, 18, 35, teal, 8)
-        line(mint, 2, s * 76, -11, s * 76, 8)
+        rect(s * 72 - 9, -18, 18, 35, cinnabar, 8)
+        line(amber, 2, s * 76, -11, s * 76, 8)
         path('M' + (s * 23 - 7) + ' 0 q7 -10 14 0', null, ink, 3.5)
       }
       ellipse(0, 6, 5, 3, ink)
@@ -458,12 +458,12 @@ function drawSocial(a: Artwork) {
     rect(186, 190, 43, 20, ink, 7)
     rect(371, 190, 43, 20, ink, 7)
     rect(163, 113, 274, 92, ink, 20)
-    rect(167, 116, 266, 84, teal, 17)
-    rect(167, 116, 266, 74, mint, 17)
+    rect(167, 116, 266, 84, cinnabar, 17)
+    rect(167, 116, 266, 74, amber, 17)
     rect(173, 121, 254, 67, cream, 14)
-    rect(182, 128, 110, 53, blue, 9)
+    rect(182, 128, 110, 53, claret, 9)
     for (let j = 0; j < 6; j++)
-      for (let i = 0; i < 13; i++) ellipse(190 + i * 7.7 + (j % 2) * 2.3, 135 + j * 7.7, 1.9, 1.9, mint)
+      for (let i = 0; i < 13; i++) ellipse(190 + i * 7.7 + (j % 2) * 2.3, 135 + j * 7.7, 1.9, 1.9, amber)
     rect(301, 128, 117, 24, ink, 6)
     for (let i = 0; i < 22; i++) line('#ffdf8d', 1.5, 307 + i * 5, 134, 307 + i * 5, 138 + (i % 4 === 0 ? 5 : 0))
     line('#ff724a', 3, 362 + 14 * sway, 132, 362 + 14 * sway, 148)
@@ -485,8 +485,8 @@ function drawSocial(a: Artwork) {
 function drawPark(a: Artwork) {
   const { c, p, detail, ellipse: E, rect: R, path: P, line: L, at: A } = a
   c.save()
-  const jade = '#1a6053',
-    ink = '#123e40',
+  const umber = '#903d32',
+    ink = '#582226',
     gold = '#f5cb72',
     rice = '#fef2cb'
   const grad = (y: number, b: number, s: string, t: string) => {
@@ -523,7 +523,7 @@ function drawPark(a: Artwork) {
     [557, 8, 1.2],
     [596, 42, 1],
   ])
-    peak(x, y, k, '#97caba', '#c2debd')
+    peak(x, y, k, '#eba87b', '#ffd79e')
   const mist = '#fff9daae'
   for (const [x, y, w] of [
     [132, 61, 102],
@@ -533,13 +533,13 @@ function drawPark(a: Artwork) {
     [88, 83, 120],
   ])
     E(x - 26 + 26 * drift, y, w, 3.4, mist, -0.055)
-  R(0, 73, 600, 79, grad(73, 152, '#cce4d000', '#e7edce'))
-  peak(177, 81, 0.88, '#509586', '#86baa1')
-  peak(75, 49, 1.14, '#377f75', '#72a98a')
-  peak(533, 72, 1.1, '#31786e', '#60a381')
+  R(0, 73, 600, 79, grad(73, 152, '#ffd5aa00', '#ffe4b7'))
+  peak(177, 81, 0.88, '#c45a3d', '#ee9a61')
+  peak(75, 49, 1.14, '#a63a2d', '#dd744c')
+  peak(533, 72, 1.1, '#b74630', '#d65b3a')
   for (let i = 0; i < 4; i++)
     A(264 + i * 16 - 23 * (1 - drift), 34 + Math.sin(i * 3.9) * 8, 0.6 + i * 0.11, 0, () =>
-      P('M-7 -2Q-2 -3 0 2Q2 -3 6 -4', null, jade, 1.5),
+      P('M-7 -2Q-2 -3 0 2Q2 -3 6 -4', null, umber, 1.5),
     )
   A(435, 103, 0.99, 0, () => {
     L(ink, 1.6, 0, -93, 0, -79)
@@ -558,9 +558,9 @@ function drawPark(a: Artwork) {
         L(gold, 1, -28, -4, 28, -4)
       })
   })
-  P('M322 171L341 140L375 129L391 109L418 104L428 98L472 101L495 114L545 62L551 83L600 54V220H320Z', jade)
-  P('M331 161L351 138L377 129L392 109L438 100L419 113L423 114L390 138Z', '#76a565')
-  P('M401 116L409 119L405 128L410 130L395 157L370 161L389 140Z', '#c6f0d8')
+  P('M322 171L341 140L375 129L391 109L418 104L428 98L472 101L495 114L545 62L551 83L600 54V220H320Z', umber)
+  P('M331 161L351 138L377 129L392 109L438 100L419 113L423 114L390 138Z', '#de7c40')
+  P('M401 116L409 119L405 128L410 130L395 157L370 161L389 140Z', '#ffe5b8')
   for (let i = 0; i < 5; i++) L(rice, 0.95, 401 + i, 118, 395 + i, 131, 385 + i, 148)
   const tree = (x: number, y: number, k: number, col: string) =>
     A(x, y, k, 0, () => {
@@ -569,7 +569,7 @@ function drawPark(a: Artwork) {
       E(-8, -22, 12, 4, col)
       E(7, -18, 12, 4, col)
       E(2, -31, 10, 4, col)
-      E(-1, -33, 7, 1.7, '#aacc6c')
+      E(-1, -33, 7, 1.7, '#ffd577')
     })
   for (const [x, y, k] of [
     [462, 106, 0.78],
@@ -580,15 +580,15 @@ function drawPark(a: Artwork) {
     [115, 135, 0.78],
     [153, 141, 0.95],
   ])
-    tree(x, y, k, jade)
-  P('M0 140L168 130Q244 115 322 129L397 157L600 179V220H0Z', grad(130, 220, '#9bd7bd', '#2d978d'))
-  P('M0 92Q80 111 160 129Q188 141 265 144Q296 150 224 161L161 194L0 212Z', '#407e5c')
-  P('M600 114Q483 108 417 144Q383 151 330 153Q291 156 363 168L600 204Z', '#9fb56b')
-  P('M600 137Q468 137 393 164L600 213Z', '#286f5d')
+    tree(x, y, k, umber)
+  P('M0 140L168 130Q244 115 322 129L397 157L600 179V220H0Z', grad(130, 220, '#ffd88b', '#e46d49'))
+  P('M0 92Q80 111 160 129Q188 141 265 144Q296 150 224 161L161 194L0 212Z', '#b33828')
+  P('M600 114Q483 108 417 144Q383 151 330 153Q291 156 363 168L600 204Z', '#e78335')
+  P('M600 137Q468 137 393 164L600 213Z', '#ac312a')
   for (let i = 0; i < 23; i++) {
     const x = 228 + ((i * 53) % 129),
       y = 159 + i * 2.75
-    L('#f3f7cb8a', 1, x + 6 * drift, y, x + 10 + 6 * drift + (i % 16), y)
+    L('#fff3c48a', 1, x + 6 * drift, y, x + 10 + 6 * drift + (i % 16), y)
   }
   P('M174 158Q270 87 360 157L363 167L337 164Q268 104 201 165L174 171Z', '#a67544')
   P('M174 158Q270 87 360 157', null, '#fee0a3', 4)
@@ -599,19 +599,19 @@ function drawPark(a: Artwork) {
     L('#88411f', 2, x, y, x, y - 15)
     E(x, y - 15, 2, 2, gold)
   }
-  P('M0 137Q53 119 128 173Q165 186 221 184L299 221H0Z', '#225e50')
-  P('M380 221Q466 183 494 160L556 151L600 166V221Z', '#174d4a')
+  P('M0 137Q53 119 128 173Q165 186 221 184L299 221H0Z', '#942836')
+  P('M380 221Q466 183 494 160L556 151L600 166V221Z', '#6e2030')
   function leaf(x: number, y: number, k: number) {
     A(x, y, k, 0, () => {
-      P('M0 0L35 9C-9 26 -81 -2 -36 -15C-11 -28 67 -17 46 4Z', '#76a749', '#c1d875', 1.1)
-      for (let j = 0; j < 5; j++) L('#bfd07d', 0.95, 0, 0, -38 + j * 19, -14 + Math.abs(2 - j) * 4)
+      P('M0 0L35 9C-9 26 -81 -2 -36 -15C-11 -28 67 -17 46 4Z', '#c97431', '#ffce77', 1.1)
+      for (let j = 0; j < 5; j++) L('#ffc071', 0.95, 0, 0, -38 + j * 19, -14 + Math.abs(2 - j) * 4)
     })
   }
   leaf(194, 196, 0.84)
   leaf(399, 197, 0.74)
   if (detail < 2) {
     A(287, 183 + (1 - drift) * 16 + Math.sin(p * Math.PI * 3) * 2, detail === 1 ? 1.15 : 1, 0, () => {
-      E(0, 13, 48, 5, '#1f716777')
+      E(0, 13, 48, 5, '#a5311877')
       R(-32, -27, 65, 39, '#be7135', 17)
       E(0, -19, 34, 30, '#f0af59')
       E(-24, -40, 7, 8, '#a8602b')
@@ -626,19 +626,19 @@ function drawPark(a: Artwork) {
         E(x * 1.35, -14, 4, 2, '#df7948')
       }
       leaf(0, -46, 0.82)
-      P('M-3 -46Q-7 -56 2 -60', null, jade, 2)
+      P('M-3 -46Q-7 -56 2 -60', null, umber, 2)
       for (let x of [-17, 17]) E(x, 5, 7, 5, '#be7135')
-      E(0, 12, 45, 2, '#c4e7cb')
+      E(0, 12, 45, 2, '#ffdb8a')
     })
   } else if (detail === 2)
     A(251 + 44 * drift, 120, 1, 0.13, () => {
-      P('M-46 -2L-42 -13L-21 -19L-12 -30H10L27 -18L42 -14L47 -4Z', '#17364d', '#79c9ca', 2)
-      P('M-16 -18L-9 -28H9L22 -18Z', '#9cbacc')
-      L('#68e5eb', 3, -32, -10, 36, -10)
+      P('M-46 -2L-42 -13L-21 -19L-12 -30H10L27 -18L42 -14L47 -4Z', '#67262c', '#ffd674', 2)
+      P('M-16 -18L-9 -28H9L22 -18Z', '#f5b469')
+      L('#ffe582', 3, -32, -10, 36, -10)
       L(gold, 3, 36, -14, 42, -12)
       for (const x of [-28, 28]) {
         E(x, -3, 8, 8, ink)
-        E(x, -3, 4, 4, '#b5d9d4')
+        E(x, -3, 4, 4, '#ffdf97')
       }
     })
   else
@@ -670,14 +670,14 @@ function drawPark(a: Artwork) {
     for (let i = 0; i < 5; i++) {
       const y = -i * 45
       L(ink, 9, -0.11 * y, y, 5 - 0.11 * y, y - 45)
-      L('#85a85a', 2, 2 - 0.11 * y, y, 7 - 0.11 * y, y - 45)
-      L('#c5cb86', 2, -4 - 0.11 * y, y, 5 - 0.11 * y, y)
+      L('#d58b47', 2, 2 - 0.11 * y, y, 7 - 0.11 * y, y - 45)
+      L('#eeb06b', 2, -4 - 0.11 * y, y, 5 - 0.11 * y, y)
       if (!i) continue
       A(-0.11 * y, y, 1, -0.19 + 0.05 * Math.sin(p * 5 + i), () => {
         L(ink, 1.5, 0, 0, 32, -21, 79, -31)
         for (let j = 0; j < 6; j++) {
           A(16 + j * 10, -12 - j * 3, 1, (j % 2 ? -0.9 : 0.45) + j * 0.06, () =>
-            P('M0 0 Q15 -10 40 4 Q29 3 21 4 Q8 7 0 0Z', j % 3 ? jade : '#549147'),
+            P('M0 0 Q15 -10 40 4 Q29 3 21 4 Q8 7 0 0Z', j % 3 ? umber : '#a64423'),
           )
         }
       })
@@ -692,7 +692,7 @@ function drawPark(a: Artwork) {
       15 + b * 173,
       5.4,
       1.7,
-      i % 2 ? gold : '#6c9d48',
+      i % 2 ? gold : '#db8130',
       b * 5 + i,
     )
   }
@@ -702,7 +702,7 @@ function drawDays({ c, detail, p, ellipse: E, rect: R, path: P, line: L, at: A, 
   const ink = '#633725',
     red = '#cf4627',
     gold = '#efa942',
-    leaf = '#426445'
+    leaf = '#973635'
   const jump = Math.sin(Math.PI * p),
     sway = Math.sin(2 * Math.PI * p)
   E(466, 109, 84, 84, '#ffc15a99')
@@ -715,7 +715,7 @@ function drawDays({ c, detail, p, ellipse: E, rect: R, path: P, line: L, at: A, 
       for (let j = 0; j < 5; j++) {
         let s = j % 2 ? 1 : -1
         A(-10 + (j - 2) ** 2 * 1.25, -18 - j * 20, 1 - j * 0.06, s * 0.85, () => {
-          P('M0 0 Q-26 -26 0 -53 Q26 -17 0 0', j % 2 ? '#658343' : '#385f43')
+          P('M0 0 Q-26 -26 0 -53 Q26 -17 0 0', j % 2 ? '#e99437' : '#b7422d')
           L('#dfc966', 1, 0, 0, 0, -36)
         })
       }
@@ -771,14 +771,14 @@ function drawStars({ c, p, ellipse: E, path: P, line: L, at: A }: Artwork) {
   const gold = '#ffd789',
     ivory = '#fff2be',
     s = Math.sin(p * Math.PI)
-  const fin = '#ffa653'
+  const fin = '#ff9033'
   const star = (x: number, y: number, v: number, col: string) =>
     A(x, y, v, 0, () => P('M0 -1 Q0 0 .85 0 Q0 0 0 1 Q0 0 -.85 0 Q0 0 0 -1', col))
   for (let i = 0; i < 86; i++) {
     const x = (i * 173 + 21) % 600,
       y = (i * 83 + 14) % 210
     const b = 0.6 + 0.4 * Math.sin(i + 9 * p)
-    if (i % 6) E(x, y, 0.7 + b, 0.7 + b, i % 3 ? '#c8dfeb99' : gold)
+    if (i % 6) E(x, y, 0.7 + b, 0.7 + b, i % 3 ? '#ffdf9d99' : gold)
     else star(x, y, 3 + b * 7, ivory)
   }
   for (let j = 0; j < 3; j++) {
@@ -790,16 +790,24 @@ function drawStars({ c, p, ellipse: E, path: P, line: L, at: A }: Artwork) {
         star(0, 0, 12, ivory)
       })
   }
-  P('M0 178Q56 143 98 178Q140 168 180 204Q320 227 460 188Q508 167 548 169Q570 142 600 137V220H0Z', '#266589')
-  P('M0 186Q65 171 148 201T328 210Q500 200 600 165V220H0Z', '#143958')
+  P('M0 178Q56 143 98 178Q140 168 180 204Q320 227 460 188Q508 167 548 169Q570 142 600 137V220H0Z', '#c64629')
+  P('M0 186Q65 171 148 201T328 210Q500 200 600 165V220H0Z', '#831c27')
   for (let j = 0; j < 2; j++) {
     A(j ? 489 : 89, j ? 72 : 112, j ? 0.93 : 0.7, -0.4, () => {
+      const glow = c.createRadialGradient(0, 0, 1, 0, 0, 85)
+      glow.addColorStop(0, '#ffcf6c8c')
+      glow.addColorStop(1, '#ff712900')
+      E(0, 0, 85, 85, glow)
       for (let i = 0; i < 18; i++) {
         const theta = (Math.PI * i) / 9,
           t = 46 + 12 * s
         A(0, 0, 1, theta, () => {
           L(i % 3 ? gold : ivory, 1.45, 0, t * 0.47, 0, t * (i % 2 ? 0.85 : 1))
           E(0, t + 7, 1.8, 1.8, i % 3 ? fin : gold)
+          A(0, 0, 1, Math.PI / 18, () => {
+            L('#ffa646', 1.1, 0, t * 0.25, 0, t * 0.5)
+            star(0, t * (i % 2 ? 1.24 : 1.54), 2 + (i % 3), gold)
+          })
         })
       }
       star(0, 0, 9, gold)
@@ -834,7 +842,7 @@ function drawStars({ c, p, ellipse: E, path: P, line: L, at: A }: Artwork) {
         P('M' + x + ' ' + y + ' q7 10 14 1', null, '#fdf6c4', 2)
       }
     E(-79, -10, 10, 10, ivory)
-    E(-81, -10, 6.8, 6.8, '#153850')
+    E(-81, -10, 6.8, 6.8, '#562023')
     E(-83, -12, 2.2, 2.2, '#fffde4')
     P('M-48 7Q-20 4 1 38Q-40 40 -48 7', fin, ivory, 2)
     P('M-112 -6Q-103 0 -96 -5', null, '#8e4727', 2)
@@ -843,23 +851,23 @@ function drawStars({ c, p, ellipse: E, path: P, line: L, at: A }: Artwork) {
 }
 const scenes = {
   days: [drawDays, '#fff2cc'],
-  talk: [drawSocial, '#d6f4ed'],
-  react: [drawSocial, '#d6f4ed'],
+  talk: [drawSocial, '#ffe4c4'],
+  react: [drawSocial, '#ffe4c4'],
   posts: [drawPaper, '#fff2db'],
   read: [drawPaper, '#fff2db'],
   echoes: [drawPaper, '#ffe5de'],
   luck: [drawSocial, '#ffe7bd'],
-  park: [drawPark, '#e0f1d9'],
-  portrait: [drawStars, '#112748'],
+  park: [drawPark, '#ffe9c9'],
+  portrait: [drawStars, '#9a1b2c'],
 } as const
 
 function sceneArt(c: Context, w: number, h: number, key: Exclude<Scene, 'welcome'>, p: number, detail: number) {
   const [paint, sky] = scenes[key]
   const night = key === 'portrait'
   const skyPaint = c.createLinearGradient(0, 0, 0, h)
-  skyPaint.addColorStop(0, night ? '#111c42' : '#fffcf3')
-  skyPaint.addColorStop(0.73, night ? '#174574' : sky)
-  skyPaint.addColorStop(1, night ? '#133653' : sky)
+  skyPaint.addColorStop(0, night ? '#550e22' : '#fff8ea')
+  skyPaint.addColorStop(0.73, sky)
+  skyPaint.addColorStop(1, night ? '#631324' : sky)
   c.fillStyle = skyPaint
   c.fillRect(0, 0, w, h)
   c.save()
@@ -1008,21 +1016,27 @@ function drawHarbor(c: Context, w: number, h: number, p: number) {
   const scale = Math.min(w / 565, 1.15),
     sw = Math.max(0.65, scale)
   const water = h - 118 * sw
-  const ink = '#173e46',
-    red = '#db5636',
+  const ink = '#53232a',
+    red = '#f34825',
     yellow = '#ffbd4a',
     cream = '#fff3d7'
-  const horizon = '#fce3b0'
-  const sky = '#d8f2ed'
-  const mid = '#fff9e5'
-  rect(0, 0, w, water, g(sky, 0, mid, water * 0.8))
-  rect(0, water - 85 * sw, w, 100 * sw, g(mid, water - 85 * sw, horizon, water))
+  const horizon = '#ffc278'
+  const sky = c.createLinearGradient(0, 0, 0, water)
+  sky.addColorStop(0, '#ffebcb')
+  sky.addColorStop(0.38, '#fff7e0')
+  sky.addColorStop(0.68, '#ffe8ba')
+  sky.addColorStop(1, horizon)
+  rect(0, 0, w, water, sky)
   c.lineJoin = 'round'
   c.lineCap = 'round'
   const sunX = w * 0.845 - 7 * enter,
     sunY = water - 111 * sw + 16 * enter * sw
   const rad = 49 * sw
-  circle(sunX, sunY, rad, rad, '#ffad4d')
+  const halo = c.createRadialGradient(sunX, sunY, rad, sunX, sunY, rad * 2.2)
+  halo.addColorStop(0, '#ffab4480')
+  halo.addColorStop(1, '#ffab4400')
+  circle(sunX, sunY, rad * 2.2, rad * 2.2, halo)
+  circle(sunX, sunY, rad, rad, g('#ff492a', sunY - rad, '#ffab34', sunY + rad))
   for (let j = 1; j < 12; j++) {
     const length = rad * Math.sqrt(1 - Math.pow(j / 12, 2))
     line('#ffdfa2', 0.4 + j * 0.115, sunX - length, sunY + (rad * j) / 12, sunX + length, sunY + (rad * j) / 12)
@@ -1034,12 +1048,40 @@ function drawHarbor(c: Context, w: number, h: number, p: number) {
     circle(x, y, (17 + r() * 62) * sw, (0.7 + r() * 1.8) * sw, '#fffbdf', -0.04)
   }
   c.globalAlpha = 1
+  // 灯笼沿右侧悬挂，给标题、船票抬头和右上角按钮留白。
+  function lantern(x: number, y: number, k: number) {
+    line('#a13923', 1.25, x, 0, x, y)
+    drawAt(x, y, k, () => {
+      c.rotate(0.075 * tilt)
+      line('#cc2f1e', 2, 0, 13, 0, 29)
+      shape('#e43c1c', 'M-2 23L2 23L4 42L-4 42Z')
+      line('#ffc753', 1, 0, 26, 0, 42)
+      circle(0, 23, 3.4, 3.4, yellow)
+      circle(0, 0, 22, 17, '#bb1f1c')
+      circle(0, 0, 16, 17, '#ed3820')
+      circle(0, 0, 8, 17, '#ff632a')
+      for (const dir of [-1, 1]) {
+        drawAt(0, 0, 1, () => {
+          c.scale(dir, 1)
+          shape(null, 'M7 -16C20 -11 20 11 7 16M3 -16C9 -10 9 10 3 16', '#ffb64a', 1)
+        })
+        rect(-9, dir * 17 - 2, 18, 4, '#962221')
+        rect(-8, dir * 16 - 1, 16, 2, yellow)
+      }
+    })
+  }
+  if (h >= 245 && w >= 270) {
+    const tall = h >= 400
+    const x = w - Math.max(71, 95 * sw)
+    lantern(x, tall ? 56 : 28, (tall ? 1 : 0.78) * sw)
+    if (w >= 380) lantern(x - 49 * sw, tall ? 33 : 16, 0.56 * sw)
+  }
   for (let j = 0; j < 5; j++) {
     const x = w * (0.72 + j * 0.042) + (1 - p) * 43 * sw,
-      y = Math.max(50, sunY - (72 + Math.sin(j * 1.6) * 14 + 6 * swell) * sw)
+      y = sunY - (35 + Math.sin(j * 1.6) * 14 + 6 * swell) * sw
     const wings = 4 + 3.6 * Math.sin(p * 22 + j * 0.6)
     drawAt(x, y, (j % 2 ? 0.48 : 0.72) * sw, () =>
-      shape(null, 'M-9 -' + wings + ' Q-4 -4 0 1 Q3 -5 8 -' + (wings + 2), '#466e73', 1.8),
+      shape(null, 'M-9 -' + wings + ' Q-4 -4 0 1 Q3 -5 8 -' + (wings + 2), '#8f3731', 1.8),
     )
   }
   for (let layer = 0; layer < 3; layer++) {
@@ -1057,12 +1099,12 @@ function drawHarbor(c: Context, w: number, h: number, p: number) {
       c.lineTo(x, water - sw * (height + 13 - 6 * layer))
     }
     c.lineTo(w, water)
-    c.fillStyle = ['#a9c8b2', '#6ca69d', '#377f7f'][layer]
+    c.fillStyle = ['#f8ad6b', '#e57949', '#b84535'][layer]
     c.fill()
   }
-  const wave = '#268c92'
-  rect(0, water, w, h - water, g('#65bbc0', water, wave, water + 34 * sw))
-  rect(0, water + 33 * sw, w, h - water - 33 * sw, g(wave, water + 33 * sw, '#0e505e', h - 24))
+  const wave = '#e66239'
+  rect(0, water, w, h - water, g('#ffc059', water, wave, water + 34 * sw))
+  rect(0, water + 33 * sw, w, h - water - 33 * sw, g(wave, water + 33 * sw, '#86182b', h - 24))
   for (let j = 0; j < 235; j++) {
     let x = r() * w + sw * Math.sin(p * 8 + j) * 5,
       y = water + r() * 91 * sw + sw * Math.cos(p * 9 + j)
@@ -1078,19 +1120,19 @@ function drawHarbor(c: Context, w: number, h: number, p: number) {
   }
   const isleX = w - 65 * sw + enter * 12
   drawAt(isleX, water - 14 * sw, sw, () => {
-    shape('#225760', 'M-109 22 L-99 14 -82 12 -72 6 -50 4 -38 -9 -22 -14 4 -21 55 -13 71 -6 90 27Z')
-    shape('#537a50', 'M-78 10 L-49 -6 -27 -16 41 -21 78 -9 78 0 30 -4 9 0 -11 -7 -30 -3Z')
+    shape('#842635', 'M-109 22 L-99 14 -82 12 -72 6 -50 4 -38 -9 -22 -14 4 -21 55 -13 71 -6 90 27Z')
+    shape('#c4452e', 'M-78 10 L-49 -6 -27 -16 41 -21 78 -9 78 0 30 -4 9 0 -11 -7 -30 -3Z')
     for (const x of [-42, -32, 31, 43, 54, 60]) {
       const y = x < 0 ? -7 : -16
       drawAt(x, y, 0.65 + r() * 0.7, () =>
-        shape('#28534c', 'M0 0 L-7 0 -3 -6 -6 -6 -2 -14 -5 -13 0 -28 5 -13 3 -14 7 -6 4 -6 9 0Z'),
+        shape('#702037', 'M0 0 L-7 0 -3 -6 -6 -6 -2 -14 -5 -13 0 -28 5 -13 3 -14 7 -6 4 -6 9 0Z'),
       )
     }
 
     shape(cream, 'M-13 -12 L-8 -70 8 -70 13 -12Z')
     shape('#df613e', 'M-10 -56 L9 -56 11 -43 -11 -43Z')
     shape('#cc5938', 'M-12 -30 L12 -30 13 -17 -13 -17Z')
-    shape('#264f5f38', 'M3 -70 L8 -70 13 -12 7 -12Z')
+    shape('#7f172838', 'M3 -70 L8 -70 13 -12 7 -12Z')
     rect(-12, -72, 24, 4, ink)
     rect(-7, -85, 14, 14, ink)
     rect(-5, -82, 10, 9, yellow)
@@ -1103,16 +1145,16 @@ function drawHarbor(c: Context, w: number, h: number, p: number) {
     rect(-29, -22, 18, 11, cream)
     rect(-24, -19, 5, 8, ink)
     shape(red, 'M-33 -21 L-21 -31 -7 -21Z')
-    shape('#113f47', 'M-50 15 L-30 8 -13 10 7 1 22 9 49 7 57 18 83 13 83 33Z')
+    shape('#561729', 'M-50 15 L-30 8 -13 10 7 1 22 9 49 7 57 18 83 13 83 33Z')
   })
   const boatX = Math.max(187 * sw, w * 0.53 + enter * 17 * sw)
   drawAt(boatX, water + (46 + 4.3 * swell) * sw, sw, () => {
-    circle(0, 17, 88, 4, '#11465680')
+    circle(0, 17, 88, 4, '#69213280')
     for (let k = 0; k < 5; k++) line(cream, 0.8, -72 + k * 18, 18 + k * 2, -41 + k * 16, 18 + k * 2)
     c.rotate(0.038 * tilt)
     shape('#e89744', 'M16 -23 Q48 -9 47 -40 Q46 -49 54 -47 Q66 -44 58 -27 Q50 -9 19 -10Z', ink, 1.7)
     line('#a6532d', 3, 50, -30, 55, -26)
-    shape('#2b8381', 'M-21 -15 Q-20 -49 4 -46 Q25 -43 24 -13Z', ink, 2)
+    shape('#b5332c', 'M-21 -15 Q-20 -49 4 -46 Q25 -43 24 -13Z', ink, 2)
     shape(
       cream,
       'M-27 -56 L-27 -79 -14 -68 Q-5 -71 4 -68 L20 -81 20 -57 Q29 -33 -6 -34 Q-32 -34 -27 -56Z',
@@ -1172,7 +1214,10 @@ function drawHarbor(c: Context, w: number, h: number, p: number) {
         y + Math.sin(x / 41 + i * 1.4 + p * 3.6) * 5 * sw + Math.cos(x / 19 + i * 1.2 - p * 6.2) * 1.6 * sw,
       )
     c.lineTo(w, h)
-    c.fillStyle = ['#176775', '#0e5563', '#104959', '#103f4c'][i]
+    c.strokeStyle = i % 2 ? '#f59147' : '#ffcf7c'
+    c.lineWidth = 1.1 * sw
+    c.stroke()
+    c.fillStyle = ['#b1352b', '#981d28', '#7c0e26', '#580f21'][i]
     c.fill()
   }
 }
