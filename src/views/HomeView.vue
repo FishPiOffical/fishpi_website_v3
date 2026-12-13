@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useChatFilterStore } from '@/stores/chatFilter'
+import { useLoginLink } from '@/composables/useLoginLink'
 import ArticlePinBadge from '@/components/articles/ArticlePinBadge.vue'
 import { articlePinKind } from '@/utils/articlePin'
 import { useFunctionPreferencesStore } from '@/stores/functionPreferences'
@@ -9,7 +11,7 @@ import RankingBoard from '@/components/RankingBoard.vue'
 import HomeReadStatus from '@/components/home/HomeReadStatus.vue'
 import { consumeHomeRankingPayload, consumeHomeReadsPayload, consumeRepeaterPayload } from '@/seo/payload'
 import { getAuthContextVersion, getHomeReadPause, resumeHomeReads } from '@/api/http'
-import { useHomeRead } from '@/composables/useHomeRead'
+import { useHomeRead, useHomeRecent } from '@/composables/useHomeRead'
 import ChatPublicationRecovery from '@/components/chat/ChatPublicationRecovery.vue'
 import { useV3ChatPublicationStore } from '@/stores/v3ChatPublication'
 import BreezemoonPanel from '@/components/breezemoons/BreezemoonPanel.vue'
@@ -34,6 +36,7 @@ import { SITE_DEFAULT_DESC, SITE_NAME } from '@/seo/site'
 import HomeChatPreview from '@/components/home/HomeChatPreview.vue'
 import { avatarStyle, imageThumbnail } from '@/utils/avatar'
 
+const loginLink = useLoginLink()
 const functionPreferences = useFunctionPreferencesStore()
 const chatImagePreview = ref('')
 const imagePreferencesMounted = ref(false)
@@ -46,7 +49,17 @@ watch(() => JSON.stringify([getAuthContextVersion(), !!auth.accessToken, auth.ac
 }, { flush: 'sync' })
 const boot = consumeHomeReadsPayload()
 const activeLongShelf = ref<'recent' | 'hot'>('recent')
-const recentRead = useHomeRead('recent', boot.recent, boot.expires.recent), hotRead = useHomeRead('hot', boot.hot, boot.expires.hot), tagsRead = useHomeRead('tags', boot.tags, boot.expires.tags)
+const readPause = ref<ReturnType<typeof getHomeReadPause>>(null)
+const recentModule = computed(() => {
+  const names = layout.visibleRows.flatMap(row => row.cells).flatMap(cell => cell.modules.map(mod => mod.id))
+  if (names.includes('recentA')) return 'recentA'
+  if (names.includes('recentB')) return 'recentB'
+  return null
+})
+const { source: recentRead, count: newRecentCount, apply: showRecent } = useHomeRecent(
+  boot.recent, boot.expires.recent, () => !!recentModule.value && !layout.editing && !readPause.value,
+)
+const hotRead = useHomeRead('hot', boot.hot, boot.expires.hot), tagsRead = useHomeRead('tags', boot.tags, boot.expires.tags)
 const columnsRecentRead = useHomeRead('columnsRecent', boot.columnsRecent, boot.expires.columnsRecent), columnsHotRead = useHomeRead('columnsHot', boot.columnsHot, boot.expires.columnsHot, () => activeLongShelf.value === 'hot')
 const homeReady = ref(false)
 const YearbookInvite = defineAsyncComponent(() => import('@/components/yearbook/YearbookInvite.vue'))
@@ -55,7 +68,6 @@ const inviteOwner = computed(() => {
   if (!homeReady.value || !isLoggedIn.value || !auth.account?.oId) return
   if (Date.now() < Date.parse('2026-12-31T10:00:00+08:00')) return auth.account.oId
 })
-const readPause = ref<ReturnType<typeof getHomeReadPause>>(null)
 const retryTip = ref('')
 const retryReady = ref(false)
 let resumeTimer: ReturnType<typeof setTimeout> | undefined
@@ -109,7 +121,7 @@ onUnmounted(() => {
 })
 const compactHome = computed(() => layout.mode !== 'classic')
 const left = computed(() => (recentRead.data || []).slice(0, 20))
-const right = computed(() => (recentRead.data || []).slice(20, 40))
+const right = computed(() => recentModule.value === 'recentB' ? left.value : (recentRead.data || []).slice(20, 40))
 const hot = computed(() => hotRead.data || []), tags = computed(() => tagsRead.data || [])
 const repeaterItems = ref(consumeRepeaterPayload() || undefined)
 const homeRanks = ref(consumeHomeRankingPayload())
@@ -137,7 +149,8 @@ const { editing } = storeToRefs(layout)
 const { dragging, onDragStart, onDragEnd, onModuleOver, onGapOver, onDrop, edgeOf, gapActive, dropLabel, onHandleKeydown } = useHomeDrag()
 let longShelfTimer: ReturnType<typeof setInterval> | undefined
 const chatPreviewActive = ref(false)
-const chatLines = computed(() => chatPreviewActive.value ? chat.previewMessages : [])
+const chatFilter = useChatFilterStore()
+const chatLines = computed(() => chatPreviewActive.value ? chat.previewMessages.filter(line => chatFilter.modeFor(line) === 'show') : [])
 let chatObserver: IntersectionObserver | undefined
 function activateChatPreview() {
   if (chatPreviewActive.value) return
@@ -253,6 +266,9 @@ function scrollShelf(id: string, dir: -1 | 1) {
             <section v-if="mod.id === 'recentA'" class="mod-body">
               <div class="index-head">
                 <b>最新</b>
+                <span v-if="recentModule === 'recentA'" aria-live="polite">
+                  <button v-if="newRecentCount && !editing" type="button" class="recent-update" @click="showRecent">有 {{ newRecentCount }} 条新内容</button>
+                </span>
                 <RouterLink to="/recent">全部帖子</RouterLink>
               </div>
               <HomeReadStatus label="最新文章" :loading="recentRead.loading" :error="recentRead.error" :ready="recentRead.data !== null" :empty="!left.length" empty-text="暂无可见文章。" @retry="recentRead.read" />
@@ -276,7 +292,11 @@ function scrollShelf(id: string, dir: -1 | 1) {
 
             <section v-else-if="mod.id === 'recentB'" class="mod-body">
               <div class="index-head">
-                <b class="recent-continuation">{{ compactHome ? '更多最新' : '最新 · 续' }}</b>
+                <b class="recent-continuation">{{ recentModule === 'recentB' ? '最新' : compactHome ? '更多最新' : '最新 · 续' }}</b>
+                <span v-if="recentModule === 'recentB'" aria-live="polite">
+                  <button v-if="newRecentCount && !editing" type="button" class="recent-update" @click="showRecent">有 {{ newRecentCount }} 条新内容</button>
+                </span>
+                <RouterLink v-if="recentModule === 'recentB'" to="/recent">全部帖子</RouterLink>
               </div>
               <HomeReadStatus label="最新文章（续）" :loading="recentRead.loading" :error="recentRead.error" :ready="recentRead.data !== null" :empty="!right.length" :empty-text="left.length ? '本列暂无文章。' : '暂无可见文章。'" @retry="recentRead.read" />
               <ol class="module-list">
@@ -396,7 +416,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
                 <button v-if="isLoggedIn" type="button" class="green" :disabled="chatBusy || !!publication.pending || !chatDraft.trim()" @click="postChat">
                   发送
                 </button>
-                <RouterLink v-else class="green-link" to="/login">登录</RouterLink>
+                <RouterLink v-else class="green-link" :to="loginLink">登录</RouterLink>
               </div>
               <ChatPublicationRecovery @confirmed="acceptHomeChat" />
               <p v-if="chatPreviewActive && isLoggedIn && chat.error" role="alert">{{ chat.error }} <button type="button" :disabled="chat.loading" @click="chat.refreshMessages">重读聊天室消息</button></p>
@@ -744,6 +764,17 @@ function scrollShelf(id: string, dir: -1 | 1) {
 }
 .index-head.spaced {
   margin-top: 12px;
+}
+.recent-update {
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fp-link);
+  background: var(--fp-hover);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  &:hover { text-decoration: underline; }
 }
 .index-head.spaced-sm {
   margin-top: 10px;

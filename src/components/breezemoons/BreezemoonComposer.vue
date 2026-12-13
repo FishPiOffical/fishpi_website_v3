@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLoginLink } from '@/composables/useLoginLink'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -7,6 +8,7 @@ import { trimBreezemoonInput } from '@/api/v3-breezemoons'
 import { useAuthStore } from '@/stores/auth'
 import { useV3BreezemoonStore } from '@/stores/v3Breezemoons'
 import { useSidebarDraftState } from '@/composables/sidebarDrafts'
+const loginLink = useLoginLink()
 const props=defineProps<{target?:{id:string;content:string}|null}>(),emit=defineEmits<{cancel:[];saved:[]}>()
 function createDraftState() {
   const state = { draft: ref(props.target?.content || ''), localError: ref(''), submitted: ref<{ key: string; draft: string } | null>(null) }
@@ -29,7 +31,7 @@ onMounted(()=>{mounted.value=true});onBeforeUnmount(()=>{mounted.value=false;if(
 <template>
   <div class="moon-composer">
     <p v-if="!mounted">正在准备发布…</p>
-    <RouterLink v-else-if="!ready" to="/login">登录后发布清风明月</RouterLink>
+    <RouterLink v-else-if="!ready" :to="loginLink">登录后发布清风明月</RouterLink>
     <template v-else>
       <template v-if="operations.pending"><p>上次{{ operations.pending.operation==='delete'?'删除':operations.pending.operation==='update'?'修改':'发布' }}结果待确认，请恢复同一次操作。</p><p v-if="operations.pending.content" class="pending-content">{{ operations.pending.content }}</p><button type="button" :disabled="operations.busy" @click="operations.retry()">{{ operations.busy?'正在确认…':recovery }}</button></template>
       <form v-else @submit.prevent="submit"><label>{{ target?'修改动态':'写一条动态' }}<textarea v-model="draft" :disabled="locked" rows="2" placeholder="与清风明月为伴，记录当下…" @keydown.ctrl.enter.prevent="submit" @keydown.meta.enter.prevent="submit" /></label><span>{{ trimBreezemoonInput(draft).length }} / 512</span><button type="submit" :disabled="locked||!trimBreezemoonInput(draft)">{{ operations.busy?'提交中…':target?'保存修改':'发布' }}</button><button v-if="target" type="button" :disabled="locked" @click="emit('cancel')">取消编辑</button></form>

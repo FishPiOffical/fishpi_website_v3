@@ -21,6 +21,7 @@ export const RouterLink={props:{to:{},custom:Boolean},setup(p,{slots}){return()=
   ? slots.default?.({href:p.to,navigate(event){if(event?.ctrlKey||event?.metaKey)return;event?.preventDefault();window.avatarNavigations.push(p.to)}})
   : h('a',{href:p.to},slots.default?.())}};`)
 const modules = { vue, 'vue-router': mocks }
+modules['@/router/communityLinks'] = data(transpile(fs.readFileSync('src/router/communityLinks.ts', 'utf8')))
 for (const path of ['@/stores/auth', '@/stores/chatPreferences', '@/stores/functionPreferences', '@/chat/mention', '@/api/v3-chat-messages', '@/utils/time']) modules[path] = mocks
 modules['@/chat/messageShortcuts'] = data(transpile(fs.readFileSync('src/chat/messageShortcuts.ts', 'utf8')))
 for (const name of ['avatar', 'bubbleStyle', 'chatAppearance', 'chatMessage', 'chatQuote']) {

@@ -340,3 +340,78 @@ assert.equal(view.store.loading, false)
 assert.equal(delayed.closed, false)
 view.store.$dispose()
 console.log('PASS 订阅就绪前展示预览只读一次，隐藏后忽略仍在途中的旧历史')
+
+state.dispatch = dispatch
+latest = [msg('11'), msg('12')]
+view = setup()
+count = state.calls.length
+const cold = view.store.connect()
+const roomSocket = state.subscriptions.at(-1)
+view.store.primeRoom()
+view.store.primeRoom()
+await tick()
+assert.deepEqual(state.calls.slice(count).map(c => c.path), ['/api/v3/chat/messages?size=20'])
+assert.equal(view.store.connected, false)
+assert.deepEqual(view.store.messages.map(m => m.id), ['11', '12'])
+// 建连间隙 11 被撤回，12 被编辑，13 新增。ready 后须核对整窗，不能只读 after=12。
+latest = [msg('12', 'edited'), msg('13')]
+roomSocket.state('ready')
+roomSocket.event({ type: 'deleted', id: '13' })
+roomSocket.event({ type: 'message', id: '14', message: msg('14') })
+await cold
+assert.deepEqual(view.store.messages.map(m => m.id), ['12', '14'])
+assert.equal(view.store.messages[0].content, 'edited')
+assert.deepEqual(state.calls.slice(count).map(c => c.path), ['/api/v3/chat/messages?size=20','/api/v3/chat/messages?size=20','/api/v3/chat/topic'])
+view.store.readingAnchor = '12'
+view.store.disconnect()
+count = state.calls.length
+const returning = view.store.connect()
+view.store.primeRoom()
+assert.equal(state.calls.length, count, '同账号已有内存窗口，不增加首屏读')
+state.subscriptions.at(-1).state('ready')
+await returning
+assert.equal(view.store.readingAnchor, '12')
+view.user.accessToken = null
+assert.equal(view.store.readingAnchor, '')
+view.store.$dispose()
+console.log('PASS 冷进房与建连并行，就绪后补齐间隙撤回/编辑/新增，更新期间事件不丢，热返回不重复预读，退出清锚点')
+
+for (const action of ['ready', 'clear', 'logout']) {
+  const early = Promise.withResolvers()
+  view = setup()
+  count = state.calls.length
+  let first = true
+  state.dispatch = path => {
+    if (first && path.includes('/messages?')) { first = false; return early.promise }
+    return dispatch(path)
+  }
+  const pending = view.store.connect()
+  const socket = state.subscriptions.at(-1)
+  view.store.primeRoom()
+  if (action === 'clear') view.store.clearVisible()
+  if (action === 'logout') view.user.accessToken = null
+  socket.state('ready')
+  await pending
+  assert.ok(state.calls[count].init.signal.aborted)
+  early.resolve(env(page([msg('70', 'stale')])))
+  await tick()
+  assert.deepEqual(view.store.messages.map(m => m.id), action === 'ready' ? ['12', '13'] : [])
+  view.store.$dispose()
+}
+console.log('PASS 首屏迟到不能覆盖就绪后读取、清屏或退出状态')
+
+state.autoReady = true
+state.dispatch = dispatch
+latest = ['10','11','12','13'].map(id => msg(id))
+view = setup()
+await view.store.connect()
+view.store.clearVisible(2)
+latest = ['10','11','13','14'].map(id => msg(id))
+state.subscriptions.at(-1).event({ type: 'sync' })
+await tick()
+assert.deepEqual(view.store.messages.map(m => m.id), ['13', '14'])
+assert.equal(view.store.hasMore, false)
+await view.store.readLatest()
+assert.deepEqual(view.store.messages.map(m => m.id), ['10','11','13','14'])
+view.store.$dispose()
+console.log('PASS 清屏后重连核对保留区间，移除漏掉的撤回、接收新消息，不自动补回已清屏历史')

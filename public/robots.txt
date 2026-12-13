@@ -12,4 +12,4 @@ Disallow: /logs
 Disallow: /post
 Disallow: /search
 
-Sitemap: https://fishpi.cn/sitemap.xml
+Sitemap: https://new.fishpi.cn/sitemap.xml

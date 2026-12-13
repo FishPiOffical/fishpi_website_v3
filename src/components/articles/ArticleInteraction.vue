@@ -27,6 +27,7 @@ function observeCandidate(element: Element, activate: () => void) {
 </script>
 
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -182,7 +183,7 @@ onBeforeUnmount(()=>{mounted.value=false;clear()})
         <button v-else type="button" class="act-btn act-thanks" disabled>感谢 · —</button>
       </template>
       <button v-else-if="!loading && !pending" type="button" class="reread-btn" :class="{ 'is-hidden': !error }" :disabled="busy" @click="load()">重读{{ label }}状态</button>
-      <template v-if="reward?.rewarded && !loading && !error"><div v-if="html" class="reward-content" v-html="html" @click="emit('contentClick',$event)" /><p v-else>打赏区暂无内容</p></template>
+      <template v-if="reward?.rewarded && !loading && !error"><div v-if="html" class="reward-content" v-community-links v-html="html" @click="emit('contentClick',$event)" /><p v-else>打赏区暂无内容</p></template>
       <p v-if="error || pending?.error" role="alert">{{ error || pending?.error }}</p>
       <p v-if="kind !== 'vote' && operations.balanceError" role="status">{{ operations.balanceError }}</p>
     </template>

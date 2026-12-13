@@ -1,0 +1,61 @@
+/* 保留头像链接的点击区域和可访问名称。不要干扰上传预览、验证码和游戏操作。 */
+html[data-work-mode] :is(.preview-avatar, .profile-cover, .global-user-card .card-profile--background,
+  .avatar-small, .avatar-img, .summary-avatar, .avatar-link .avatar,
+  .person-avatar, .fp-avatar, .msg-avatar, .conversation-avatar img, img[data-user-card],
+  a[href^="/member/"] > img, .ranking-avatar, .rank-avatar) {
+  background-image: none !important;
+  background-color: var(--fp-border) !important;
+  border-color: transparent !important;
+}
+html[data-work-mode] :is(.avatar-stack, .hidden-panel .conversation, .game-settings .message) > img,
+html[data-work-mode] img:is(.sender-avatar, .record-avatar, .member-avatar, .repeat-avatar, .avatar-img, .person-avatar, .fp-avatar, .msg-avatar, .summary-avatar,
+  .avatar-small, .ranking-avatar, .rank-avatar, [data-user-card]),
+html[data-work-mode] :is(.conversation-avatar, .avatar-link, a[href^="/member/"]) > img {
+  opacity: 0 !important;
+}
+html[data-work-mode] :is(.fp-avatar-frame, .person-avatar-link, .avatar-link, .author-avatar, .conversation-avatar) {
+  background: var(--fp-border) !important;
+  border-radius: 50%;
+}
+html[data-work-mode] .vip-nickname {
+  background: none !important;
+  animation: none !important;
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-decoration: none;
+}
+html[data-work-mode] :is(.fp-bubble, .msg-bubble) {
+  color: var(--fp-title) !important;
+  background: var(--fp-card) !important;
+  border: 1px solid var(--fp-border) !important;
+  box-shadow: none !important;
+}
+html[data-work-mode] [data-community-content] :is(img, video, iframe, picture, canvas),
+html[data-work-mode] :is(.home-chat-preview .preview-image, .chat-quote-image, .share-card > .cover,
+  .share-card .credit img, .card.music > img.cover, .repeat-preview img, .recent-members img,
+  .online-list.avatars-only img, .fp-chat-tail, .long-cover, .column-cover-link img, .managed-bubble-mark) {
+  display: none !important;
+}
+html[data-work-mode] [data-community-content]:has(img, video, iframe, picture, canvas)::after {
+  content: "〔媒体已隐藏〕";
+  line-height: 1.5;
+  font-size: .85em;
+  color: var(--fp-muted);
+}
+
+/* 只有头像的列表改用现成的昵称，保留可见、可操作的主页入口。 */
+html[data-work-mode] .recent-members ul {
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+}
+html[data-work-mode] .online-list.avatars-only a::after { content: attr(aria-label); }
+html[data-work-mode] .recent-members li a span,
+html[data-work-mode] .online-list.avatars-only a::after {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.8;
+  font-size: 12px;
+}
+html[data-work-mode] .online-list.avatars-only li { max-width: 100%; }

@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
-const origin = (process.env.VITE_SITE_ORIGIN || 'https://fishpi.cn').replace(/\/$/, '')
-const api = (process.env.VITE_API_TARGET || origin).replace(/\/$/, '')
+const origin = (process.env.VITE_SITE_ORIGIN || 'https://new.fishpi.cn').replace(/\/$/, '')
+const api = (process.env.VITE_API_TARGET || 'https://fishpi.cn').replace(/\/$/, '')
 
 const staticPaths = [
   '/',

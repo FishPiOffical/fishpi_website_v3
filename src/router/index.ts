@@ -467,7 +467,22 @@ export function createAppRouter(history?: RouterHistory) {
     scrollBehavior(to, from, savedPosition) {
       // 引用由聊天室按 ID 读取小窗口后定位，不能先滚到旧列表里同名的节点。
       if (to.path === '/cr' && /^#chatroom\d{1,32}$/.test(to.hash)) return false
-      if (savedPosition) return savedPosition
+      if (savedPosition) {
+        // 缓存未命中时占位列表比原页短，等真实内容渲染完再恢复路由保存的位置。
+        if (!to.meta?.list || savedPosition.top <= 0) return savedPosition
+        const panel = document.querySelector('.list-content[data-list-pending]')
+        if (!panel) return savedPosition
+        return new Promise<typeof savedPosition | false>(resolve => {
+          const finish = () => {
+            observer.disconnect()
+            clearTimeout(timeout)
+            resolve(panel.isConnected && panel.hasAttribute('data-public-content') ? savedPosition : false)
+          }
+          const observer = new MutationObserver(finish)
+          const timeout = setTimeout(finish, 10_000)
+          observer.observe(panel, { attributes: true, attributeFilter: ['data-list-pending'] })
+        })
+      }
       if (to.hash) {
         const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fp-nav-h')) || 58
         let anchor = ''

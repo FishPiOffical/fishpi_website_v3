@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -66,7 +67,7 @@ function refresh() { void loadRecords(); void loadBalance() }
             <div v-if="!items.length" class="empty-list">{{ total ? '本页暂无记录，请返回已有页码' : '暂无记录' }}</div>
             <div v-for="(row, index) in items" :key="`${page}-${index}`" class="record-item" :class="direction(row)">
               <span class="record-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path v-if="direction(row) === 'income'" d="M7 7l10 10M7 17h10V7" /><path v-else-if="direction(row) === 'expense'" d="M7 17L17 7H7m10 0v10" /><path v-else d="M6 12h12" /></svg></span>
-              <div class="record-main"><div class="record-desc" v-html="row.descriptionHtml" /><div class="record-meta"><span v-if="row.displayType" class="record-type">{{ row.displayType }}</span><time>{{ pointTime(row.time) }}</time></div></div>
+              <div class="record-main"><div class="record-desc" v-community-links v-html="row.descriptionHtml" /><div class="record-meta"><span v-if="row.displayType" class="record-type">{{ row.displayType }}</span><time>{{ pointTime(row.time) }}</time></div></div>
               <div class="record-value"><div class="record-change"><span class="direction-label">{{ direction(row) === 'income' ? '收入' : direction(row) === 'expense' ? '支出' : '无变动' }}</span><strong>{{ pointChange(row) }}</strong></div><span class="record-balance">交易后余额：{{ row.balance.toLocaleString() }}</span></div>
             </div>
           </div>

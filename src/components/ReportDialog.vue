@@ -6,8 +6,21 @@ import {reportInput,reportTarget} from '@/api/v3-reports'
 import {useAuthStore} from '@/stores/auth'
 import {useV3ReportsStore} from '@/stores/v3Reports'
 import FpDialog from '@/components/FpDialog.vue'
-const props=defineProps<{dataId:string;dataType:number}>(),auth=useAuthStore(),store=useV3ReportsStore(),formId=useId(),open=ref(false),reason=ref<number|null>(null),memo=ref(''),error=ref(''),submitted=ref('')
+const props=defineProps<{dataId:string;dataType:number;compact?:boolean}>(),auth=useAuthStore(),store=useV3ReportsStore(),formId=useId(),open=ref(false),reason=ref<number|null>(null),memo=ref(''),error=ref(''),submitted=ref('')
 const target=computed(()=>store.options?.find(t=>t.targetType===props.dataType)),frozen=computed(()=>store.busy||!!store.pending),canSubmit=computed(()=>!!auth.accessToken&&!!auth.account?.oId&&!frozen.value&&!!target.value?.reasons.some(r=>r.reason===reason.value))
+const more = ref<HTMLDetailsElement | null>(null)
+function closeMore(restoreFocus = false) {
+  if (!more.value?.open) return
+  more.value.open = false
+  if (restoreFocus) more.value.querySelector('summary')?.focus({ preventScroll: true })
+}
+function leaveMore(event: FocusEvent) {
+  if (!more.value?.contains(event.relatedTarget as Node | null)) closeMore()
+}
+function showFromMore() {
+  closeMore(true)
+  void show()
+}
 function clear(){open.value=false;reason.value=null;memo.value='';error.value='';submitted.value=''}
 function close(){open.value=false;error.value=''}
 async function show(){if(!auth.accessToken||!auth.account?.oId)return;error.value='';try{reportTarget(props.dataType,props.dataId);open.value=true;if(!store.options&&!store.optionsLoading)await store.loadOptions()}catch(e){error.value=e instanceof Error?e.message:'举报目标不合法'}}
@@ -16,7 +29,13 @@ watch(()=>store.completed,command=>{if(!command||JSON.stringify(command.input)!=
 watch(()=>JSON.stringify([getAuthContextVersion(),!!auth.accessToken,auth.account?.oId||'',props.dataType,props.dataId]),clear,{flush:'sync'})
 </script>
 <template>
- <button v-if="auth.accessToken&&auth.account?.oId" type="button" class="report-trigger fp-btn fp-btn--ghost fp-btn--sm" @click="show">举报</button>
+ <template v-if="auth.accessToken&&auth.account?.oId">
+  <details v-if="compact" ref="more" class="report-more" @keydown.esc.stop="closeMore(true)" @focusout="leaveMore">
+   <summary aria-label="更多消息操作" title="更多消息操作">···</summary>
+   <button type="button" @click="showFromMore">举报</button>
+  </details>
+  <button v-else type="button" class="report-trigger fp-btn fp-btn--ghost fp-btn--sm" @click="show">举报</button>
+ </template>
  <p v-if="error&&!open" role="alert">{{ error }}</p>
  <FpDialog :open="open" :title="target?`举报${target.label}`:'举报内容'" @close="close">
   <p v-if="store.optionsLoading" role="status">正在读取举报分类…</p>
@@ -31,6 +50,28 @@ watch(()=>JSON.stringify([getAuthContextVersion(),!!auth.accessToken,auth.accoun
  </FpDialog>
 </template>
 <style scoped lang="scss">
+.report-more {
+  display: inline-flex;
+  align-items: center;
+  summary, button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    min-height: 24px;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 5px;
+    color: var(--fp-muted);
+    background: transparent;
+    font-size: 12px;
+    cursor: pointer;
+    &:hover { color: var(--fp-title); background: var(--fp-hover); }
+  }
+  summary { list-style: none; font-weight: 700; }
+  summary::-webkit-details-marker { display: none; }
+  &[open] summary { background: var(--fp-hover); }
+}
 .report-trigger {
   display: inline-flex;
   align-items: center;

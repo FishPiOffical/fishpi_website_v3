@@ -191,10 +191,10 @@ export function consumeHomeRankingPayload() {
 export function consumeRecentMembersPayload(): RelationUser[] | null { const value = takeField('recentMembers'); if (value == null) return null; try { return decodeRecentMembers(value) } catch { return null } }
 export function consumeRecentMembersExpiry() { return takeField('recentMembersExpires') ?? 0 }
 
-export function consumeArticleListingPayload(kind: ArticleFeedKind, extra: string, order: ColumnOrder) {
+export function consumeArticleListingPayload(kind: ArticleFeedKind, extra: string, order: ColumnOrder, p = 1) {
   const value = takeField('articleListing')
   try {
-    const page = decodeArticleListing(value, kind, extra, order)
+    const page = decodeArticleListing(value, kind, extra, order, p)
     const expires = (value as { expires?: number }).expires
     return Number.isSafeInteger(expires) ? { ...page, expires } : page
   } catch { return null }

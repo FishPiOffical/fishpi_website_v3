@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import { vArticleCode } from '@/utils/articleCode'
 import { withImageThumbnailSrcset } from '@/utils/avatar'
 import ArticlePinBadge from '@/components/articles/ArticlePinBadge.vue'
@@ -630,7 +631,7 @@ function chapterTitle(c: LongArticleChapter) {
           class="la-content fp-article-prose"
           v-article-code="[displayArticleHtml, article.articleOriginalContent]"
           @click="handleContentClick"
-          v-html="displayArticleHtml"
+          v-community-links v-html="displayArticleHtml"
         />
 
         <ArticleReadRegistration v-if="article.articleContent" :key="article.oId" :article-id="article.oId" :author-id="article.articleAuthorId || ''" />
@@ -733,7 +734,7 @@ function chapterTitle(c: LongArticleChapter) {
               </div>
               <p v-if="comment.commentOriginalCommentId">回复评论 {{ comment.commentOriginalCommentId }}</p>
               <CommentVisibilityNotice v-if="comment.commentContentVisible===false" />
-              <div v-else class="la-paragraph-comment-body" v-html="comment.commentContent || ''" />
+              <div v-else class="la-paragraph-comment-body" v-community-links v-html="comment.commentContent || ''" />
               <div class="la-paragraph-ops">
               <V3ReactionBar kind="comment" :target-id="comment.oId" :initial-read-started="comment.interactionReadStarted" :initial-state="comment.interactions === null ? null : comment.interactions?.reactions" />
               <ArticleInteraction v-if="loggedIn" resource="comments" kind="vote" :article-id="comment.oId" :initial-read-started="comment.interactionReadStarted" :initial-state="comment.interactions === null ? null : comment.interactions?.vote" />
@@ -750,7 +751,7 @@ function chapterTitle(c: LongArticleChapter) {
                 <RouterLink v-if="reply.commentAuthorId" :to="`/member/${reply.commentAuthorName}`"><VipNickname :user-id="reply.commentAuthorId" :user-name="reply.commentAuthorName" :text="reply.commentAuthorNickname || reply.commentAuthorName" /></RouterLink>
                 <span v-else>匿名用户</span><span class="reply-colon">：</span>
                 <CommentVisibilityNotice v-if="reply.commentContentVisible===false" />
-                <span v-else class="reply-content" v-html="reply.commentContent || ''" />
+                <span v-else class="reply-content" v-community-links v-html="reply.commentContent || ''" />
                 <RevisionHistory v-if="loggedIn" kind="comment" :target-id="reply.oId" />
                 <button v-if="loggedIn && commentingEnabled && paragraphState==='active'" type="button" class="la-paragraph-reply" @click="replyToParagraphComment(comment)">回复</button>
               <template v-if="ownParagraphComment(comment)">

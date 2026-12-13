@@ -16,6 +16,7 @@ export const useV3ChatPublicationStore=()=>publication;
 export const chatPetStatusLabels={idle:'空闲'},formatDisplayTime=()=> '12:30';
 export const chatMessageDetail=async()=>{window.reads=(window.reads||0)+1;await new Promise(r=>setTimeout(r,80));return {type:'text',content:'一起摸鱼'}};`)
 const modules = {vue, '@/utils/chatRepeatGroups':data(transpile(fs.readFileSync('src/utils/chatRepeatGroups.ts','utf8'))), '@/utils/avatar':data(transpile(fs.readFileSync('src/utils/avatar.ts','utf8')))}
+modules['@/router/communityLinks'] = data(transpile(fs.readFileSync('src/router/communityLinks.ts', 'utf8')))
 for (const name of ['@/stores/chatPreferences','@/stores/functionPreferences','@/stores/auth','@/stores/v3ChatPublication','@/api/http','@/api/v3-chat-messages','@/utils/time']) modules[name]=mocks
 for (const name of ['bubbleStyle','chatAppearance','chatMessage','chatQuote']) {
   const source = transpile(fs.readFileSync('src/utils/' + name + '.ts', 'utf8'))

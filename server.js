@@ -220,6 +220,7 @@ async function createServer() {
     res.set('Cache-Control', 'no-store').vary('Accept')
     try {
       const { readHomePayload } = await serverEntry()
+      if (req.query.only === 'recent') return res.json(await readHomePayload(undefined, 'recent'))
       if (req.get('accept') !== 'application/x-ndjson') return res.json(await readHomePayload())
       res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' })
       await readHomePayload((key, part) => {
@@ -244,7 +245,7 @@ async function createServer() {
       url.startsWith('/@') ||
       url.startsWith('/node_modules/') ||
       url.startsWith('/assets/') ||
-      url.includes('.')
+      url.split('?', 1)[0].includes('.')
     ) {
       return next()
     }

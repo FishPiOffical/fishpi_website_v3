@@ -3,6 +3,9 @@
 import { registerHooks } from 'node:module'
 const time = new URL('../src/utils/time.ts', import.meta.url).href
 registerHooks({ resolve(specifier, context, next) {
+  if (['@/stores/workMode', '@/stores/chatFilter', '@/composables/useLoginLink', '@/router/communityLinks'].includes(specifier)) {
+    return { url: new URL('../src/' + specifier.slice(2) + '.ts', import.meta.url).href, shortCircuit: true }
+  }
   if (specifier === '@/seo/homePublic') return { url: new URL('../src/seo/homePublic.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/captchaDiagnostics') return { url: new URL('../src/utils/captchaDiagnostics.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/publicSnapshots') return { url: new URL('../src/utils/publicSnapshots.ts', import.meta.url).href, shortCircuit: true }

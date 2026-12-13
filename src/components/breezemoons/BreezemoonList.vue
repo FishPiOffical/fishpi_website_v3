@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import { computed, inject, onMounted, onUnmounted, ref, useId, useTemplateRef, watch, type Ref } from 'vue'
 import { timeISO } from '@/utils/time'
 
@@ -133,7 +134,7 @@ function share(item: FollowingMoon, event: MouseEvent | DragEvent) {
         @load.capture="measureOverflow"
         @focusin="collapsible && revealFocusedLink(item.id, $event)"
         @click="previewImage"
-        v-html="previewHtml.get(item.id) ?? item.contentHtml"
+        v-community-links v-html="previewHtml.get(item.id) ?? item.contentHtml"
       />
       <button v-if="collapsible && clipped.has(item.id)" class="moon-expand" type="button"
         :aria-expanded="expanded.has(item.id)" :aria-controls="`${bodyPrefix}-${item.id}`" @click="toggle(item.id)">

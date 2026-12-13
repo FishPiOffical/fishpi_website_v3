@@ -9,8 +9,12 @@ const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:t
 const avatarCode=ts.transpileModule(await fs.readFile('src/utils/avatar.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
 const {avatarThumbnail,rhyPicThumbnail,avatarStyle,coverStyle,imageThumbnail,withImageThumbnailSrcset}=await import('data:text/javascript;base64,'+Buffer.from(avatarCode).toString('base64'))
 const scope=effectScope(),account=ref({oId:'1',userAvatarURL:"https://example.test/a'b.png?sig=a%2Bb+c&x=1&x=2#literal"})
-const model=scope.run(()=>new Function('account','computed','ref','watch','avatarThumbnail',`${code};return {avatarUrl,visibleAvatarUrl,onAvatarError}`)(account,computed,ref,watch,avatarThumbnail))
+const work=ref({active:false}).value
+const model=scope.run(()=>new Function('work','account','computed','ref','watch','avatarThumbnail',`${code};return {avatarUrl,visibleAvatarUrl,onAvatarError}`)(work,account,computed,ref,watch,avatarThumbnail))
 const original=account.value.userAvatarURL
+work.active=true
+assert.equal(model.visibleAvatarUrl.value,'')
+work.active=false
 assert.equal(model.visibleAvatarUrl.value,original)
 console.log('PASS shell avatar 1 actual AppShell setup preserves complete signed URL without encoding or trimming')
 const error=url=>({currentTarget:{getAttribute:name=>name==='src'?url:null}})

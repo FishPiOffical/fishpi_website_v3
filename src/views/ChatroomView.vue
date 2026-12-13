@@ -2,13 +2,14 @@
 import { useChatScrollFollow } from '@/composables/useChatScrollFollow'
 import { useScrollPagination } from '@/composables/useScrollPagination'
 import { useSakuraArrivals } from '@/composables/useSakuraArrivals'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { RouterLink,useRoute,useRouter } from 'vue-router'
 import { CHAT_MENTION, chatMentionText } from '@/chat/mention'
 import { CHAT_QUICK_QUOTE } from '@/chat/messageShortcuts'
 import ChatToolDialog from '@/components/chat/ChatToolDialog.vue'
 import ChatContextPanel from '@/components/chat/ChatContextPanel.vue'
 import { useChatQuoteNavigation } from '@/composables/useChatQuoteNavigation'
+import { useLoginLink } from '@/composables/useLoginLink'
 import ChatQuotePreview from '@/components/chat/ChatQuotePreview.vue'
 import { breezemoonQuoteMarkdown, chatMessageQuotePreview, createBreezemoonQuote, type ChatQuote, type BreezemoonQuoteSource } from '@/utils/chatQuote'
 import ChatRoomNotice from '@/components/chat/ChatRoomNotice.vue'
@@ -35,15 +36,19 @@ import ChatComposer from '@/components/ChatComposer.vue'
 import V3ReactionBar from '@/components/V3ReactionBar.vue'
 import ReportDialog from '@/components/ReportDialog.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useClientStartupStore } from '@/stores/clientStartup'
 import { useChatStore } from '@/stores/chat'
 import { useChatPreferencesStore } from '@/stores/chatPreferences'
 import { useChatFilterStore } from '@/stores/chatFilter'
 import FpLoading from '@/components/FpLoading.vue'
 
 const auth = useAuthStore()
+const startup = useClientStartupStore()
+const loginLink = useLoginLink()
 const chat = useChatStore(),publication=useV3ChatPublicationStore()
 const chatFilter = useChatFilterStore()
-const { notices } = storeToRefs(useV3ChatTimelineStore())
+const timeline = useV3ChatTimelineStore()
+const { notices } = storeToRefs(timeline)
 const chatPreferences = useChatPreferencesStore()
 const { simpleMode } = storeToRefs(chatPreferences)
 const { account, isLoggedIn, accessToken } = storeToRefs(auth)
@@ -84,6 +89,7 @@ const {
 const visibleMessages = computed(() => messages.value.filter((line) => chatFilter.modeFor(line) === 'show'))
 
 const route=useRoute(),router=useRouter(),contextId=ref('')
+const room = ref<HTMLElement | null>(null)
 const contextPanel = ref<InstanceType<typeof ChatContextPanel> | null>(null)
 useChatQuoteNavigation((id, duplicated) => {
   // 编辑器预览、历史列表或浮窗点击同一引用时，路由不变也能再次定位。
@@ -158,7 +164,57 @@ async function latestFromContext(){
 
 onMounted(() => {
   composerReady.value = true
+  if (isLoggedIn.value && !route.hash) contextId.value = timeline.readingAnchor
+  timeline.readingAnchor = ''
   chat.acquire('room')
+})
+
+watch([composerReady, isLoggedIn, () => chat.connecting], ([mounted, loggedIn, connecting]) => {
+  if (mounted && loggedIn && connecting) timeline.primeRoom()
+})
+
+// 必须在旧 DOM 被替换前取位置。只记录可见消息的 ID，不缓存历史正文或把滚动像素套到新列表。
+function readingPosition() {
+  if (!isLoggedIn.value || !room.value) return ''
+  const modern = chatStyle.value === 'modern'
+  const area = room.value.querySelector<HTMLElement>('.chat-context, .chat-messages-scroll, .cr-classic-list')
+  if (!area) return ''
+  const bounds = area.getBoundingClientRect()
+  if (!contextId.value && (modern
+    ? followingLatest.value || area.scrollHeight - area.scrollTop - area.clientHeight <= 80
+    : bounds.top > -80)) return ''
+  const top = Math.max(bounds.top, 0), bottom = Math.min(bounds.bottom, window.innerHeight)
+  if (bottom <= top) return ''
+  const middle = (top + bottom) / 2
+  let id = '', distance = Infinity
+  for (const row of area.querySelectorAll<HTMLElement>('.fp-msg[id^="chatroom"], li[data-anchor]')) {
+    const rect = row.getBoundingClientRect()
+    if (rect.bottom <= top || rect.top >= bottom || !/^chatroom\d{1,32}$/.test(row.id)) continue
+    const delta = Math.max(middle - rect.bottom, rect.top - middle, 0)
+    if (delta < distance) {
+      id = row.id.slice('chatroom'.length)
+      distance = delta
+      if (!distance) break
+    }
+  }
+  return id
+}
+
+onBeforeUnmount(() => {
+  timeline.readingAnchor = readingPosition()
+})
+
+// 同步最新 20 条时，正在读历史的用户继续看原消息；上下文独立重读，避免复活已撤回的内容。
+watch(() => timeline.latestRevision, () => {
+  if (contextId.value || route.hash || route.path !== '/cr') return
+  const anchor = readingPosition()
+  if (anchor && !visibleMessages.value.some(message => message.oId === anchor)) contextId.value = anchor
+})
+watch(() => timeline.syncRevision, () => {
+  if (!contextId.value || !isLoggedIn.value || route.path !== '/cr') return
+  const anchor = route.hash ? contextId.value : readingPosition()
+  if (anchor && anchor !== contextId.value) contextId.value = anchor
+  else contextPanel.value?.reveal()
 })
 
 onUnmounted(() => {
@@ -342,12 +398,19 @@ function clearScreen() {
 </script>
 
 <template>
-  <div class="cr-page" :class="`theme-${chatStyle}`">
-    <p v-if="isLoggedIn" class="timeline-controls"><button type="button" :disabled="loading" @click="chat.refreshMessages">重读当前消息</button><span v-if="chat.topicError" role="alert">{{ chat.topicError }}</span></p>
-    <p v-else class="chat-login-hint">登录后可读取聊天室消息。</p>
+  <div ref="room" class="cr-page" :class="`theme-${chatStyle}`">
+    <p v-if="isLoggedIn && chat.topicError" role="alert">{{ chat.topicError }} <button type="button" @click="timeline.readTopic">重试话题</button></p>
     <p v-if="quoteErr" role="alert">{{ quoteErr }}</p>
+    <div v-if="!isLoggedIn" class="chat-login-hint" role="status">
+      <template v-if="startup.error">
+        {{ startup.error }}
+        <button type="button" :disabled="startup.pending" @click="startup.start(router)">重试恢复登录</button>
+      </template>
+      <span v-else-if="!composerReady || !auth.initialized">正在恢复登录状态…</span>
+      <RouterLink v-else :to="loginLink" class="login-link">登录后查看消息并参与聊天</RouterLink>
+    </div>
     <!-- ==================== 版本 A: 经典版本 (Classic，对齐现网 chat-room.ftl) ==================== -->
-    <div v-if="chatStyle === 'classic'" class="cr-classic-layout fp-sidebar-layout">
+    <div v-else-if="chatStyle === 'classic'" class="cr-classic-layout fp-sidebar-layout">
       <main class="cr-classic-main">
         <!-- 整合在一个白色大卡片内，输入框在上，消息在下 -->
         <div class="cr-classic-card">
@@ -393,11 +456,6 @@ function clearScreen() {
                 <button type="button" class="classic-btn toolbar-icon" title="清屏，保留最近 10 条消息" aria-label="清屏，保留最近 10 条消息" @click="clearScreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 3 7 7-10 10H5l-3-3L14 3ZM8 9l7 7M11 20h11"/></svg></button>
               </template>
             </ChatComposer>
-            <div v-else-if="composerReady" class="comment-login-hint">
-              <RouterLink to="/login" class="login-link">登录</RouterLink>后参与讨论与收发消息
-              <button type="button" class="classic-btn style-toggle" @click="toggleChatStyle">简约模式</button>
-              <ChatConnectionStatus />
-            </div>
 
             <!-- 话题编辑展开表单 -->
             <ChatTopicEditor v-if="editingTopic" @close="editingTopic=false" />
@@ -407,7 +465,7 @@ function clearScreen() {
             <div v-if="isLoggedIn" class="classic-online-bar" aria-label="在线成员" role="region">
               <ChatOnlineList avatars-only />
             </div>
-            <span v-if="error" class="top-error-tip">{{ error }}</span>
+            <span v-if="error" class="top-error-tip" role="alert">{{ error }} <button v-if="!messages.length" type="button" :disabled="loading" @click="chat.refreshMessages">重试</button></span>
           </section>
 
           <!-- 2. 下方消息列表：与输入区在同一个卡片中，自上而下阅读，最新在最上方 -->
@@ -415,7 +473,7 @@ function clearScreen() {
           <section v-else class="cr-classic-list">
             <FpLoading v-if="(loading || chat.connecting) && !messages.length" />
             <p v-else-if="messages.length && !timelineEntries.length" class="empty-hint">当前消息已被屏蔽或移入隐藏会话</p>
-            <p v-else-if="!timelineEntries.length" class="empty-hint">暂无消息，打破宁静发一条吧！</p>
+            <p v-else-if="!error && !timelineEntries.length" class="empty-hint">暂无消息，打破宁静发一条吧！</p>
 
             <ChatRepeatList :entries="timelineEntries" :own-name="me" reverse v-slot="{ entry, alignSelf }">
             <ChatMessageEntry :key="entry.key" :animate="animatedEntryKeys.has(entry.key)">
@@ -456,7 +514,7 @@ function clearScreen() {
                       {{ quoteBusy === entry.message.oId ? '…' : '引用' }}
                     </button>
                   </template>
-                  <ReportDialog v-if="entry.message.userOId !== auth.account?.oId && auth.accessToken" :data-id="entry.message.oId" :data-type="3" />
+                  <ReportDialog compact v-if="entry.message.userOId !== auth.account?.oId && auth.accessToken" :data-id="entry.message.oId" :data-type="3" />
                 </template>
               </ChatBubble>
             </ChatMessageEntry>
@@ -494,7 +552,7 @@ function clearScreen() {
           <ChatConnectionStatus />
 
           <div class="cr-header-right">
-            <span v-if="error" class="top-error-tip">{{ error }}</span>
+            <span v-if="error" class="top-error-tip" role="alert">{{ error }} <button v-if="!messages.length" class="cr-top-btn" type="button" :disabled="loading" @click="chat.refreshMessages">重试</button></span>
             <button
               type="button"
               class="cr-top-btn style-toggle"
@@ -525,7 +583,7 @@ function clearScreen() {
 
           <FpLoading v-if="(loading || chat.connecting) && !messages.length" />
           <p v-else-if="messages.length && !timelineEntries.length" class="empty-hint">当前消息已被屏蔽或移入隐藏会话</p>
-          <p v-else-if="!timelineEntries.length" class="empty-hint">暂无新消息，快来打破宁静吧！</p>
+          <p v-else-if="!error && !timelineEntries.length" class="empty-hint">暂无新消息，快来打破宁静吧！</p>
 
           <div class="messages-container">
             <ChatRepeatList :entries="timelineEntries" :own-name="me" v-slot="{ entry, alignSelf }">
@@ -567,21 +625,18 @@ function clearScreen() {
                       {{ quoteBusy === entry.message.oId ? '…' : '引用' }}
                     </button>
                   </template>
-                  <ReportDialog v-if="entry.message.userOId !== auth.account?.oId && auth.accessToken" :data-id="entry.message.oId" :data-type="3" />
+                  <ReportDialog compact v-if="entry.message.userOId !== auth.account?.oId && auth.accessToken" :data-id="entry.message.oId" :data-type="3" />
                 </template>
               </ChatBubble>
             </ChatMessageEntry>
             </ChatRepeatList>
           </div>
 
-          <p v-if="!isLoggedIn && visibleMessages.length" class="guest-tip-bottom">
-            登录摸鱼派后可实时收发消息、发弹幕抢红包。
-          </p>
         </div>
 
         <!-- 底部吸底输入与工具区 -->
         <div class="cr-composer-panel" @dragover.capture="onBreezemoonDragOver" @drop.capture="onBreezemoonDrop">
-          <button v-if="hasNewMessages && !contextId" type="button" class="cr-top-btn jump-latest" @click="scrollBottom">↓ 查看新消息</button>
+          <button v-if="!followingLatest && !contextId" type="button" class="cr-top-btn jump-latest" @click="scrollBottom">{{ hasNewMessages ? '↓ 查看新消息' : '↓ 回到最新消息' }}</button>
           <div v-if="composerReady && isLoggedIn" class="composer-inner">
             <ChatPublicationRecovery @confirmed="acceptConfirmed" />
             <ChatRevokeRecovery />
@@ -623,10 +678,6 @@ function clearScreen() {
 
           </div>
 
-          <div v-else-if="composerReady" class="guest-bottom-bar">
-            <span>登录后即可参与发言、抢红包与互动。</span>
-            <RouterLink to="/login" class="login-link">立即登录</RouterLink>
-          </div>
         </div>
       </section>
 
@@ -636,6 +687,7 @@ function clearScreen() {
       </aside>
     </div>
 
+    <button v-if="isLoggedIn && chatStyle === 'classic' && classicComposerAboveView && !contextId" type="button" class="cr-top-btn classic-jump-latest" @click="latestFromContext">↑ 回到最新消息</button>
     <button
       v-if="composerReady && isLoggedIn && (chatStyle === 'modern' || classicComposerAboveView)"
       type="button"
@@ -652,16 +704,13 @@ function clearScreen() {
 </template>
 
 <style scoped lang="scss">
-.timeline-controls {
-  margin: 0;
-}
-
 .chat-login-hint {
-  margin: 0 0 var(--fp-page-gap);
-}
-
-.timeline-controls > button {
-  display: none !important;
+  padding: 36px 16px;
+  border: 1px solid var(--fp-border);
+  border-radius: var(--fp-panel-radius);
+  background: var(--fp-card);
+  text-align: center;
+  color: var(--fp-muted);
 }
 
 :deep(video),
@@ -715,15 +764,6 @@ function clearScreen() {
 .cr-composer-panel :deep(.composer) {
   scroll-margin-top: calc(var(--fp-nav-h, 58px) + 12px);
   scroll-margin-bottom: max(12px, env(safe-area-inset-bottom));
-}
-
-.comment-login-hint {
-  text-align: center;
-  padding: 20px 0;
-  color: var(--fp-muted);
-  font-size: 13px;
-  background: var(--fp-bg);
-  border-radius: 6px;
 }
 
 .login-link {
@@ -1001,13 +1041,6 @@ function clearScreen() {
   }
 }
 
-.guest-tip-bottom {
-  text-align: center;
-  color: var(--fp-muted);
-  font-size: 12px;
-  margin-top: 16px;
-}
-
 .composer-return {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
@@ -1028,6 +1061,14 @@ function clearScreen() {
 .composer-return:hover { background: var(--fp-hover); }
 .composer-return svg { width: 18px; height: 18px; }
 .jump-latest { position: absolute; right: 16px; bottom: calc(100% + 8px); }
+.classic-jump-latest {
+  position: fixed;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: calc(max(16px, env(safe-area-inset-right)) + 52px);
+  z-index: 20;
+  background: var(--fp-card);
+  box-shadow: var(--fp-card-shadow);
+}
 /* 让工具栏菜单可以超出编辑器，同时避免内部背景盖住聚焦描边的圆角。 */
 .cr-classic-reply :deep(.vditor:not(.vditor--fullscreen)),
 .cr-composer-panel :deep(.vditor:not(.vditor--fullscreen)) {
@@ -1056,13 +1097,6 @@ function clearScreen() {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.guest-bottom-bar {
-  text-align: center;
-  padding: 12px 0;
-  font-size: 13px;
-  color: var(--fp-muted);
 }
 
 /* 辅助表单与画板 */
@@ -1150,16 +1184,12 @@ function clearScreen() {
     height: auto;
   }
 
-  .cr-page.theme-modern:has(> .chat-login-hint) {
-    --cr-guest-hint-space: calc(1lh + var(--fp-page-gap));
-  }
-
   .cr-modern-layout {
     grid-template-rows: none;
   }
 
   .cr-modern-main {
-    height: calc(var(--cr-viewport-space) - var(--cr-guest-hint-space, 0px) - 12px);
+    height: calc(var(--cr-viewport-space) - 12px);
   }
 
   .cr-composer-panel :deep(.bar) {

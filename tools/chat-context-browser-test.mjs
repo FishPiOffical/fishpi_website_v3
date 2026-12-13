@@ -21,9 +21,10 @@ modules.set('vue', vue)
 const router = publish('router', fs.readFileSync('node_modules/vue-router/dist/vue-router.esm-browser.prod.js', 'utf8').replace(/from\s*["']vue["']/g, `from '${vue}'`))
 modules.set('vue-router', router)
 const mocks = publish('mocks', `import { reactive, ref, toRefs, h } from '${vue}';
-export const auth=reactive({accessToken:'fixture-token',isLoggedIn:true,account:{oId:'1',userName:'本人'}});
+export const auth=reactive({accessToken:'fixture-token',isLoggedIn:true,initialized:true,account:{oId:'1',userName:'本人'}});
+export const useClientStartupStore=()=>({error:'',pending:false});
 export const prefs=reactive({simpleMode:false,blurChatImages:false,sendShortcut:'enter'});
-export const timeline=reactive({changeHint:null,notices:[]});
+export const timeline=reactive({changeHint:null,notices:[],latestRevision:0,syncRevision:0,readingAnchor:'',primeRoom(){window.primed=true}});
 export const publication=reactive({pending:null,receipt:null,async send(content,origin){window.fixtureRepeats.push({content,origin})}});
 const privateInbox=reactive({inboxPeer:'',inboxPeerId:''});
 export const usePrivateInboxStore=()=>privateInbox;
@@ -33,7 +34,10 @@ export const chat=reactive({messages:[],sending:false,loading:false,loadingMore:
  acquire(){window.acquired=(window.acquired||0)+1},release(){},loadMore(){window.mainLoads++},refreshMessages(){window.mainReads++},async send(content,replyToMessageId){window.fixtureSends.push({content,replyToMessageId});return true},clearScreen(){},toggleChatStyle(){this.chatStyle=this.chatStyle==='classic'?'modern':'classic'}});
 window.auth=auth;window.timeline=timeline;window.chat=chat;window.mainLoads=0;window.mainReads=0;window.fixtureSends=[];window.fixtureRepeats=[];window.apiRequests=[];window.resolvedRequests=[];
 export const storeToRefs=toRefs,useAuthStore=()=>auth,useChatPreferencesStore=()=>prefs,useFunctionPreferencesStore=()=>prefs,useChatStore=()=>chat,useV3ChatTimelineStore=()=>timeline,useV3ChatPublicationStore=()=>publication;
-export const useChatFilterStore=()=>({modeFor:()=> 'show'});
+export function defineStore(name, setup) {
+  let instance
+  return () => instance ||= reactive(setup())
+}
 export const getAuthContextVersion=()=>1,formatDisplayTime=()=> '2026-11-14 13:07';
 export class ApiError extends Error {constructor(message,status){super(message);this.status=status}}
 export async function request(url,options={}){
@@ -44,7 +48,8 @@ export async function request(url,options={}){
 }
 export default {props:['open'],setup(p,{slots}){return()=>p.open===false?null:slots.default?.()||null}};
 `)
-for (const name of ['pinia', '@/stores/auth', '@/stores/chatPreferences', '@/stores/functionPreferences', '@/stores/v3ChatTimeline', '@/stores/v3ChatPublication', '@/stores/chatFilter', '@/stores/privateInbox', '@/stores/notices', '@/api/http', '@/utils/time']) modules.set(name, mocks)
+for (const name of ['pinia', '@/stores/auth', '@/stores/chatPreferences', '@/stores/functionPreferences', '@/stores/v3ChatTimeline', '@/stores/v3ChatPublication', '@/stores/privateInbox', '@/stores/notices', '@/api/http', '@/utils/time']) modules.set(name, mocks)
+modules.set('@/stores/clientStartup', mocks)
 modules.set('@/components/ChatComposer.vue', publish('composer', `import {h} from '${vue}';export default {props:['modelValue','height'],emits:['update:modelValue','submit'],setup(p,{slots,expose,emit}){expose({flush:()=>p.modelValue,reveal(){document.querySelector('[data-editor]')?.focus()},insert(text){emit('update:modelValue',p.modelValue+text)}});return()=>h('div',{class:'fixture-composer'},[slots.top?.(),h('textarea',{'data-editor':'true','aria-label':'聊天输入框',value:p.modelValue,style:{height:(p.height||100)+'px'}}),h('div',{class:'bar'},[slots.tools?.(),slots['inline-context']?.(),slots.actions?.(),h('button',{type:'button','data-fixture-send':'true',onClick:()=>emit('submit')},'夹具发送')])])}}`))
 const noop = publish('noop', 'export default {setup(){return()=>null}}')
 for (const name of ['ChatGameStatus', 'ChatToolDialog', 'ChatRoomNotice', 'ChatRevokeAction', 'ChatRevokeRecovery', 'ChatPublicationRecovery', 'ChatTopicEditor', 'ChatTopicRecovery', 'ChatOnlineList', 'ChatRedPacketCard', 'CollectChatEmoji']) modules.set(`@/components/chat/${name}.vue`, noop)
@@ -94,7 +99,10 @@ compileTs('src/chat/messageShortcuts.ts')
 compileTs('src/api/v3-reactions.ts')
 compileTs('src/api/v3-chat-messages.ts')
 compileTs('src/api/v3-notifications.ts')
+compileTs('src/stores/chatFilter.ts')
 compileTs('src/composables/useChatContext.ts')
+compileTs('src/composables/useLoginLink.ts')
+compileTs('src/router/communityLinks.ts')
 compileTs('src/composables/useChatQuoteNavigation.ts')
 compileTs('src/composables/useChatScrollFollow.ts')
 compileTs('src/composables/useScrollPagination.ts')
@@ -145,7 +153,7 @@ const quoteLayoutMessages = [
   { ...longQuote('9204', true), author: { ...message('9204').author, id: '1', userName: '本人' } },
 ]
 // 复用生产路由的滚动行为，防止夹具默认行为掩盖 hash 抢滚动问题。
-const routerSource = ts.createSourceFile('router.ts', fs.readFileSync('src/router/index.ts', 'utf8'), ts.ScriptTarget.Latest, true)
+const routerSource = ts.createSourceFile('router.js', transpile(fs.readFileSync('src/router/index.ts', 'utf8')), ts.ScriptTarget.Latest, true)
 let scrollBehavior = ''
 function findScrollBehavior(node) {
   if (ts.isMethodDeclaration(node) && node.name.getText(routerSource) === 'scrollBehavior') scrollBehavior = node.getText(routerSource)
@@ -159,9 +167,13 @@ ${fs.readFileSync('src/styles/inner-pages.css', 'utf8')}
 header.fixture-nav{height:58px;position:fixed;top:0;inset-inline:0;background:#fff;border-bottom:1px solid #ddd;z-index:50;padding:16px}#app{max-width:1200px;margin:70px auto 0;padding:0 12px}.fixture-composer textarea{display:block;width:100%;resize:none;border:1px solid #ddd;border-radius:7px;padding:10px;font:inherit}.fixture-composer .bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:40px}.fixture-composer button{cursor:pointer}a{color:inherit}${css}
 </style><header class="fixture-nav">聊天室引用定位 · 只读本地夹具</header><div id="app"></div><script type="module">
 import {createApp,h} from '${vue}';import {createRouter,createWebHistory,RouterView} from '${router}';import View from '${view}';import NotificationsView from '${notificationsView}';import FloatingView from '${floatingView}';import {chat} from '${mocks}';import {asV3Line} from '${modules.get('@/stores/chat')}';
+import {useChatFilterStore} from '${modules.get('@/stores/chatFilter')}'
+window.chatFilter=useChatFilterStore()
 import NotificationLauncher from '${notificationLauncher}';
 const params=new URLSearchParams(location.search),mode=params.get('mode')||'classic';
 chat.messages=(params.has('quoteLayout')?${JSON.stringify(quoteLayoutMessages)}:${JSON.stringify(initial)}).map(asV3Line);chat.chatStyle=mode;
+if(params.has('guest')) Object.assign(window.auth,{accessToken:null,isLoggedIn:false,account:null,initialized:false})
+if(params.has('history')) chat.messages=${JSON.stringify(Array.from({length:40},(_,i)=>message(i+1000)))}.map(asV3Line)
 const router=createRouter({history:createWebHistory(),routes:[{path:'/cr',component:View},{path:'/notifications',component:NotificationsView},{path:'/member/:name',component:{render:()=>h('p','资料页')}}],${scrollBehavior}});window.fixtureRouter=router;
 window.addRealtime=()=>chat.messages.push(asV3Line(${JSON.stringify(message('9999'))}));
 createApp({render:()=>mode==='floating'?h(FloatingView,{modelValue:true}):[params.has('noticeWindow')&&h(NotificationLauncher),h(RouterView)]}).use(router).mount('#app');window.fixtureReady=true;
@@ -219,6 +231,23 @@ try {
     unexpected.push(url.href); await route.abort()
   })
   const calls = () => page.evaluate(() => [...window.apiRequests])
+  for (const mode of ['classic', 'modern']) {
+    await page.setViewportSize({ width: 390, height: 820 })
+    const path = '/cr?guest&mode=' + mode + '#chatroom123'
+    await page.goto(origin + path)
+    await page.getByText('正在恢复登录状态…').waitFor()
+    assert.equal(await page.locator('.cr-page a, .empty-hint').count(), 0)
+    await page.evaluate(() => { window.auth.initialized = true })
+    const link = page.locator('.cr-page .login-link')
+    await link.waitFor()
+    assert.equal(await page.locator('.cr-page a').count(), 1)
+    assert.equal(await page.locator('.empty-hint, .top-error-tip').count(), 0)
+    const href = new URL(await link.getAttribute('href'), origin)
+    assert.equal(href.pathname, '/login')
+    assert.equal(href.searchParams.get('redirect'), path)
+    assert.deepEqual(await calls(), [])
+  }
+  console.log('PASS 登录恢复期间无游客闪烁，游客只显示一个登录入口，保留消息 ID 和查询参数，不误报空房。')
   for (const [mode, width] of [['classic', 1200], ['modern', 390], ['floating', 390], ['floating', 320]]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`${origin}/cr?mode=${mode}&quoteLayout`)
@@ -316,7 +345,8 @@ try {
     await page.goto(`${origin}/cr?mode=${mode}`)
     const message = page.locator('#chatroom9001')
     if (withText) {
-      await message.locator('.fp-avatar-frame').dblclick()
+      await message.hover()
+      await message.locator('.mention-action').click()
       await page.waitForFunction(() => document.querySelector('[data-editor]').value === ' @测试用户 ')
     }
     await message.locator('.fp-bubble').dblclick({ position: { x: 3, y: 3 } })
@@ -349,6 +379,86 @@ try {
     assert.equal(await page.locator('.chat-context li').count(), 11, '首次只显示目标及前后各五条')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '历史窗口不横向溢出')
   }
+  for (const [mode, width] of [['classic', 1200], ['modern', 390]]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(origin + '/cr?history&mode=' + mode)
+    await page.locator('#chatroom1009').waitFor()
+    await page.evaluate(() => { window.chat.connecting = true })
+    await page.waitForFunction(() => window.primed)
+    // 简约版滚轮向上退出跟随，经典版直接翻到原页面中部。
+    const position = async () => {
+      if (mode === 'modern') {
+        await page.locator('.chat-messages-scroll').hover()
+        await page.mouse.wheel(0, -140)
+        await page.getByRole('button', { name: /回到最新消息/ }).waitFor()
+      }
+      await page.locator('#chatroom1009').evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await page.waitForFunction(() => {
+        const box = document.getElementById('chatroom1009').getBoundingClientRect()
+        return box.top >= 58 && box.bottom <= innerHeight
+      })
+    }
+    await position()
+    await page.evaluate(() => window.fixtureRouter.push('/member/other'))
+    await page.getByText('资料页', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.timeline.readingAnchor), '1009')
+    await page.evaluate(() => {
+      window.chatFilter.enabled = true
+      window.chatFilter.addRule('keyword', '消息 1008', 'hide')
+      window.chatFilter.addRule('keyword', '消息 1010', 'block')
+    })
+    await page.goBack()
+    await page.locator('#chatroom1009[data-anchor=true]').waitFor()
+    assert.equal(await page.locator('.chat-context li').count(), 9)
+    assert.equal(await page.locator('#chatroom1008, #chatroom1010').count(), 0)
+    await page.evaluate(() => { window.chatFilter.enabled = false })
+    await anchorVisible('1009', mode === 'modern')
+    await page.getByRole('button', { name: /回到最新消息/ }).click()
+    await page.locator('#chatroom1039').waitFor()
+    await position()
+    await page.evaluate(() => {
+      window.chat.messages = window.chat.messages.slice(-20)
+      window.timeline.latestRevision++
+    })
+    await anchorVisible('1009', mode === 'modern')
+    await page.evaluate(() => {
+      window.timeline.changeHint = { id: '', version: 8 }
+      window.timeline.syncRevision++
+    })
+    await page.waitForFunction(() => window.resolvedRequests.length === 3)
+    await anchorVisible('1009', mode === 'modern')
+    await page.evaluate(() => {
+      window.chatFilter.addRule('keyword', '消息 1009', 'hide')
+      window.chatFilter.enabled = true
+      window.auth.accessToken = 'rotated-token'
+    })
+    await page.getByText('目标消息已被屏蔽或移入隐藏会话。').waitFor()
+    assert.equal(await page.locator('.chat-context li, .chat-context .context-page').count(), 0)
+    assert.doesNotMatch(await page.locator('.chat-context').innerText(), /消息 1009|测试昵称/)
+    await page.getByRole('button', { name: /回到最新消息/ }).click()
+    await page.waitForFunction(() => {
+      const row = document.getElementById('chatroom1039')?.getBoundingClientRect()
+      return row && row.top >= 58 && row.bottom <= innerHeight
+    })
+    assert.equal(await page.evaluate(() => window.timeline.readingAnchor), '')
+    assert.equal(await page.evaluate(() => window.mainReads), 0)
+    assert.deepEqual(await calls(), Array(3).fill('/api/v3/chat/messages/1009/context?radius=5'))
+    await page.evaluate(() => { localStorage.removeItem('fp.chatFilter') })
+  }
+  await page.goto(origin + '/cr?mode=modern#chatroom100')
+  await anchorVisible('100', true)
+  await page.evaluate(() => {
+    window.chatFilter.addRule('uid', '2', 'block')
+    window.chatFilter.enabled = true
+  })
+  await page.getByText('目标消息已被屏蔽或移入隐藏会话。').waitFor()
+  assert.equal(await page.locator('.chat-context li, .chat-context .context-page').count(), 0)
+  await page.evaluate(() => { window.auth.account = { oId: '3', userName: '另一账号' } })
+  await page.waitForFunction(() => !location.hash && !document.querySelector('.chat-context'))
+  assert.deepEqual(await calls(), ['/api/v3/chat/messages/100/context?radius=5'])
+  await page.evaluate(() => { localStorage.removeItem('fp.chatFilter') })
+  console.log('PASS 自动恢复与显式上下文均过滤屏蔽和隐藏消息，锚点隐藏不展示正文或周边，换号不重读。')
+  console.log('PASS 桌面经典和手机简约从第 31 条历史切出、返回、最新窗口重置与同步仍定位原消息，一键回到最新不重复读主历史。')
   for (const [mode, width, id, title] of [['classic', 1200, '100', '聊天室提到你'], ['modern', 390, '200', '收到红包']]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`${origin}/notifications?mode=${mode}`)

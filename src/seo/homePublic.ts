@@ -8,10 +8,10 @@ const streamType = 'application/x-ndjson'
 const unavailable = () => new Error('首页公开数据暂不可用，请稍后重试')
 
 // 每行是一个完整、独立的公开模块。网络断流时已交付的行仍可用，残行绝不当作成功。
-async function load(receive: Receive) {
-  const response = await fetch('/__fp/home', {
+async function load(receive: Receive, recentOnly: boolean) {
+  const response = await fetch(recentOnly ? '/__fp/home?only=recent' : '/__fp/home', {
     credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000),
-    headers: { Accept: streamType },
+    headers: { Accept: recentOnly ? 'application/json' : streamType },
   })
   const type = response.headers.get('content-type')?.split(';')[0]
   if (!response.ok) throw unavailable()
@@ -19,7 +19,7 @@ async function load(receive: Receive) {
     // 滚动发布时，旧节点仍返回一次性 JSON。
     const payload = await response.json()
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw unavailable()
-    receive('*', payload)
+    receive(recentOnly ? 'recent' : '*', payload)
     return
   }
   if (type !== streamType || !response.body) throw unavailable()
@@ -46,7 +46,7 @@ async function load(receive: Receive) {
 }
 
 // 同一应用内共享在途读取，按模块结算。显式重试可以绕过已失败的一行。
-function startBatch(receive: Receive, finish: () => void) {
+function startBatch(receive: Receive, finish: () => void, recentOnly: boolean) {
   const parts = new Map<string, PublicPayload>()
   const waiting = new Map<string, (value?: PublicPayload) => void>()
   const requests = new Map<string, Promise<PublicPayload>>()
@@ -56,7 +56,7 @@ function startBatch(receive: Receive, finish: () => void) {
     receive(key, part)
     if (key === '*') waiting.forEach(resolve => resolve(part))
     else waiting.get(key)?.(part)
-  }).catch(() => { /* 只拒绝还没有收到完整行的模块。 */ }).finally(() => {
+  }, recentOnly).catch(() => { /* 只拒绝还没有收到完整行的模块。 */ }).finally(() => {
     finish()
     waiting.forEach(resolve => resolve())
   })
@@ -79,6 +79,7 @@ export interface HomePublic {
   active: () => boolean
   cached: (key: string) => PublicPayload | undefined
   read: (key: string, restore?: boolean) => Promise<PublicPayload>
+  readRecent: (restore?: boolean) => Promise<PublicPayload>
   names: () => Promise<SsrPayload['nicknamePage']>
 }
 export const HOME_PUBLIC: InjectionKey<HomePublic> = Symbol('home-public')
@@ -87,7 +88,7 @@ export function useHomePublic() {
 }
 
 export function createHomePublic(active: () => boolean, initial?: SsrPayload): HomePublic {
-  let pending: ReturnType<typeof startBatch> | undefined
+  const pending: Partial<Record<'all' | 'recent', ReturnType<typeof startBatch>>> = {}
   let names: SsrPayload['nicknamePage']
   let namesUntil = 0
   // 固定的公开首页资源按原到期时间复用，不引用整份 SSR 载荷或任何登录结果。
@@ -119,17 +120,18 @@ export function createHomePublic(active: () => boolean, initial?: SsrPayload): H
     if (entry && entry.expires > Date.now()) return structuredClone(entry.part)
     saved.delete(key)
   }
-  async function read(key: string, restore = false) {
+  async function read(key: string, restore = false, requested: 'all' | 'recent' = 'all') {
     const restored = restore && cached(key)
     if (restored) return restored
-    if (!pending || pending.failed(key)) {
+    const scope = key === 'recent' && pending.recent ? 'recent' : requested
+    if (!pending[scope] || pending[scope].failed(key)) {
       const started = Date.now()
       const batch = startBatch((id, part) => {
-        if (pending === batch) accept(id, part, started)
-      }, () => { if (pending === batch) pending = undefined })
-      pending = batch
+        if (pending[scope] === batch) accept(id, part, started)
+      }, () => { if (pending[scope] === batch) delete pending[scope] }, scope === 'recent')
+      pending[scope] = batch
     }
-    const payload = await pending.get(key)
+    const payload = await pending[scope].get(key)
     const failure = payload.homeFailures?.[key]
     if (failure) {
       const message = failure === 'gone' ? '该首页内容已不可用' : '暂时无法获取此项内容，请稍后重试'
@@ -137,10 +139,16 @@ export function createHomePublic(active: () => boolean, initial?: SsrPayload): H
     }
     return payload
   }
+  async function readRecent(restore = true) {
+    // 先让同一轮挂载的其他缺项发起整批读取，只有最新内容单独到期才单独取。
+    await Promise.resolve()
+    const share = pending.all && !pending.all.failed('recent')
+    return read('recent', restore, share ? 'all' : 'recent')
+  }
   async function readNames() {
     if (namesUntil <= Date.now()) await read('nickname-styles')
     const maxAgeMs = namesUntil - Date.now()
     return names && maxAgeMs > 0 ? { ...names, maxAgeMs } : undefined
   }
-  return { active, cached, read, names: readNames }
+  return { active, cached, read, readRecent, names: readNames }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import ManagedBubbleShape from '@/components/packs/ManagedBubbleShape.vue'
 import type { ChatPetStatus, ChatTail } from '@/api/v3-chat-messages'
 import { useAuthStore } from '@/stores/auth'
@@ -307,7 +308,7 @@ function openBodyImage(img: HTMLImageElement) {
             <MedalList :items="medals" variant="chat" />
           </div>
           <slot>
-            <div v-if="display.html" class="vditor-reset body" v-html="display.html" />
+            <div v-if="display.html" class="vditor-reset body" v-community-links v-html="display.html" />
           </slot>
           <p v-if="chatroom && tail && !simpleMode && !isStandalone" class="fp-chat-tail" data-chat-tail><svg class="tail-label" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="小尾巴"><title>小尾巴</title><path fill="currentColor" stroke="none" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg><span class="tail-content">{{ tail.text }}</span></p>
           <template v-if="!chatroom">
@@ -335,7 +336,11 @@ function openBodyImage(img: HTMLImageElement) {
         </span>
         <CollectChatEmoji v-if="/<img\b/i.test(html)" :html="html" />
         <div v-if="$slots.reactions" class="message-reactions"><slot name="reactions" /></div>
-        <span v-if="$slots.actions" class="actions"><slot name="actions" /></span>
+        <div v-if="$slots.actions || canMention" class="actions">
+          <button v-if="canMention" type="button" class="mention-action" :aria-label="'提及 ' + (nickname || userName)"
+            title="提及这位鱼友" @click="mention?.insert(userName)">@</button>
+          <slot name="actions" />
+        </div>
       </div>
     </div>
     <ImageLightbox v-model="zoomed" :original-src="originalImage" />
@@ -732,6 +737,7 @@ function openBodyImage(img: HTMLImageElement) {
   line-height: 16px;
   border-radius: 5px;
 }
+.is-room .actions > .mention-action { min-width: 24px; min-height: 24px; font-size: 13px; }
 .is-room .actions > :deep(button:hover) {
   color: var(--fp-text);
   background: var(--fp-hover);

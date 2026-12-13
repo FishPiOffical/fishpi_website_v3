@@ -13,10 +13,14 @@ function canPrefetch() {
   return !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType ?? '')
 }
 
-export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>, order: Ref<ColumnOrder>, initial: unknown = null, active = ref(true)) {
+export function useArticleListing(
+  kind: Ref<ArticleFeedKind>, extra: Ref<string>, order: Ref<ColumnOrder>, initial: unknown, active: Ref<boolean>,
+  routePage: Ref<number>, pushPage: (page: number) => Promise<void>,
+) {
   const auth = useAuthStore(), value = shallowRef<ArticleListing | null>(null)
   // p 始终对应屏幕上已经确认的内容。目标页失败时仍可用原页码和位置重试。
-  const p = ref(1), requested = ref(1), loading = ref(false), error = ref('')
+  const initialPage = routePage.value
+  const p = ref(initialPage), requested = ref(initialPage), loading = ref(false), error = ref('')
   let mounted = false, seq = 0, readerContext = getAuthContextVersion()
   let timer: ReturnType<typeof setTimeout> | undefined
   let preview: { page: number; result: Promise<Page | null> } | undefined
@@ -25,18 +29,18 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
   let expires = Math.min(Date.now() + PUBLIC_LIST_TTL, initialExpiry ?? Infinity)
   if (initial) {
     try {
-      value.value = decodeArticleListing(initial, kind.value, extra.value, order.value)
-      if (kind.value !== 'search') pages.set(1, { value: value.value, expires })
+      value.value = decodeArticleListing(initial, kind.value, extra.value, order.value, initialPage)
+      if (kind.value !== 'search') pages.set(initialPage, { value: value.value, expires })
     } catch { /* Read a current page after mount. */ }
   }
   function key(page: number) { return JSON.stringify(['listing', kind.value, extra.value, order.value, page]) }
   function remember(page: Page) {
     pages.delete(page.value.p)
     pages.set(page.value.p, page)
-    // SSR 首页未写入 IndexedDB，保留它原来的到期时间，再留最近访问的三页。
+    // SSR 直达页未写入 IndexedDB，保留它原来的到期时间，再留最近访问的三页。
     if (pages.size > 4) {
       for (const number of pages.keys()) {
-        if (number === 1 && Date.now() < pages.get(1)!.expires) continue
+        if (number === initialPage && Date.now() < pages.get(number)!.expires) continue
         pages.delete(number)
         break
       }
@@ -53,10 +57,10 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
     seq++
     loading.value = false
   }
-  function clear() {
+  function clear(keepPages = false) {
     invalidate()
-    pages.clear()
-    p.value = requested.value = 1
+    if (!keepPages) pages.clear()
+    p.value = requested.value = routePage.value
     value.value = null
     error.value = ''
   }
@@ -75,7 +79,7 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
       const snapshot = await readPublicSnapshot(cacheKey, PUBLIC_LIST_TTL, raw => decodeArticleListing(raw, currentKind, target, sort, next))
       if (!valid()) return null
       if (snapshot?.fresh) return remember(snapshot)
-      if (snapshot && !value.value && loading.value && requested.value === next) show(snapshot)
+      if (snapshot && !value.value && loading.value && requested.value === next && routePage.value === next) show(snapshot)
     }
     try {
       const result = await fetchArticleListing(currentKind, target, sort, next, cacheKey ? 'omit' : undefined)
@@ -121,6 +125,8 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
     if (!value.value) error.value = ''
     try {
       const page = await (pending ?? load(next, restore, valid))
+      // 等目标页成功才写历史记录。让路由先保存原页滚动位置，再替换可能更短的列表。
+      if (page && valid() && next !== routePage.value) await pushPage(next)
       if (page && valid()) show(page)
     } catch (e) {
       if (!valid()) return
@@ -134,7 +140,13 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
       if (valid()) loading.value = false
     }
   }
-  watch([kind, extra, order], () => { clear(); void read(1, true) }, { flush: 'sync' })
+  watch([kind, extra, order, routePage], ([k, target, sort, next], [oldKind, oldTarget, oldSort]) => {
+    const sameList = k === oldKind && target === oldTarget && sort === oldSort
+    if (sameList && loading.value && requested.value === next) return
+    // 浏览器前进、后退或直接导航，不产生新的历史记录。
+    clear(sameList)
+    void read(next, true)
+  })
   watch([() => auth.accessToken, () => auth.account?.oId], (_, old) => {
     // 公开列表始终 omit。恢复 token、得到本人资料、同账号换令牌都不改变其可见范围。
     const stable = readerContext === getAuthContextVersion()
@@ -142,7 +154,7 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
     if (kind.value !== 'search' && stable && (!old[0] || auth.accessToken) && (!old[1] || old[1] === auth.account?.oId)) return
     readerContext = getAuthContextVersion()
     if (!sameActor) clear()
-    if (active.value) void read(sameActor ? p.value : 1, true)
+    if (active.value) void read(routePage.value, true)
   }, { flush: 'sync' })
   watch(active, visible => {
     if (!visible) {
@@ -155,7 +167,7 @@ export function useArticleListing(kind: Ref<ArticleFeedKind>, extra: Ref<string>
   const retryPublic = () => { if (kind.value !== 'search' && !loading.value) void read() }
   onMounted(() => {
     mounted = true
-    if (!value.value || Date.now() >= expires || kind.value === 'search' && auth.accessToken) void read(1, true)
+    if (!value.value || Date.now() >= expires || kind.value === 'search' && auth.accessToken) void read(routePage.value, true)
     if (typeof window !== 'undefined') window.addEventListener('fp:retry-public', retryPublic)
   })
   onScopeDispose(() => {

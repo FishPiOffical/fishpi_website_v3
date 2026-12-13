@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLoginLink } from '@/composables/useLoginLink'
 import { onMounted, onBeforeUnmount } from 'vue'
 import { usePersonSummaryStore } from '@/stores/personSummary'
 import { storeToRefs } from 'pinia'
@@ -9,6 +10,7 @@ import { avatarUrl, avatarThumbnail, fallbackAvatar } from '@/utils/avatar'
 
 withDefaults(defineProps<{ avatarSize?: number }>(), { avatarSize: 44 })
 
+const loginLink = useLoginLink()
 const summary = usePersonSummaryStore()
 let detach: (() => void) | undefined
 onMounted(() => { detach = summary.attach() })
@@ -58,7 +60,7 @@ const { account, isLoggedIn } = storeToRefs(useAuthStore())
     <h3 class="guest-title">摸鱼派</h3>
     <p class="guest-slogan">鱼油专属摸鱼社区，畅聊生活与技术</p>
     <div class="guest-actions">
-      <RouterLink to="/login" class="guest-button primary">登录</RouterLink>
+      <RouterLink :to="loginLink" class="guest-button primary">登录</RouterLink>
       <RouterLink to="/register" class="guest-button">注册</RouterLink>
     </div>
   </div>

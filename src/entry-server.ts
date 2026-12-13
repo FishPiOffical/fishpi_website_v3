@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { setSsrReadGate } from './api/http'
 import { createSsrUpstreamGate } from './seo/ssrUpstreamGate'
 import { fetchDirectoryPage } from './api/v3-directory'
-import { decodeHomeBootstrap, fetchHomeRead, homeReadKeys } from './api/v3-home-reads'
+import { decodeHomeBootstrap, fetchHomeRead, HOME_RECENT_TTL_MS, homeReadKeys } from './api/v3-home-reads'
 import { createPublicHomeCache, PUBLIC_HOME_CACHE_TTL_MS } from './seo/publicHomeCache'
 import { createNicknamePage, createPublicNicknameCache } from './seo/publicNicknameStyles'
 import { fetchArticleListing } from './api/v3-article-list'
+import { parseQuery, type LocationQuery } from 'vue-router'
+import { listingOrder, listingPage } from './seo/listingQuery'
 import { v3PublicArticleBody } from './api/v3-content'
 import { fetchRecentMembers } from './api/v3-discovery-extras'
 import { fetchPublicUser } from './api/v3-public-user'
@@ -29,6 +31,7 @@ const homePriority = new AsyncLocalStorage<number>()
 const upstream = createSsrUpstreamGate()
 setSsrReadGate(load => upstream(load, homePriority.getStore()))
 const readPublicHome = createPublicHomeCache(PUBLIC_HOME_CACHE_TTL_MS, 16, 30_000)
+const readPublicRecent = createPublicHomeCache(HOME_RECENT_TTL_MS, 4)
 const readPublicDirectory = createPublicHomeCache(1_800_000, 8)
 const readPublicListing = createPublicHomeCache(300_000, 64)
 const readPublicOverview = createPublicHomeCache(300_000, 24)
@@ -49,15 +52,17 @@ const HOME_PREVIEW_MS = 350
 const HOME_COMPLETION_BUDGET_MS = 8_000
 type WithinBudget = <T>(task: Promise<T>) => Promise<T>
 type HomePart = (key: HomeKey, part: SsrPayload) => void
+type HomeMode = 'preview' | 'all' | 'recent'
 
-async function prefetchHome(withinBudget: WithinBudget, completion: boolean, emit?: HomePart): Promise<SsrPayload> {
+async function prefetchHome(withinBudget: WithinBudget, mode: HomeMode, emit?: HomePart): Promise<SsrPayload> {
   const payload: SsrPayload = { homeReads: decodeHomeBootstrap(null), homeReadExpires: {}, homeRankingExpires: {} }
   const failures: NonNullable<SsrPayload['homeFailures']> = {}
   async function homeRead<T>(key: HomeKey, load: () => Promise<T>, project: (data: T, expires: number) => SsrPayload) {
     const priority = homeOrder.indexOf(key)
-    const stale = !completion && key !== 'breezemoons:8' && key !== 'repeater:joke'
+    const stale = mode === 'preview' && key !== 'breezemoons:8' && key !== 'repeater:joke'
     let expires = 0
-    const read = readPublicHome(`${upstreamOrigin()}:${key}`, () => homePriority.run(priority, load), stale, expiry => { expires = expiry })
+    const cache = key === 'recent' ? readPublicRecent : readPublicHome
+    const read = cache(`${upstreamOrigin()}:${key}`, () => homePriority.run(priority, load), stale, expiry => { expires = expiry })
     let part: SsrPayload
     try {
       part = project(await withinBudget(read), expires)
@@ -73,11 +78,14 @@ async function prefetchHome(withinBudget: WithinBudget, completion: boolean, emi
     Object.assign(payload.homeRankingExpires!, homeRankingExpires)
     Object.assign(payload, other)
     emit?.(key, part)
+    return part
   }
+  const readFeed = (key: typeof homeReadKeys[number]) => homeRead(key, () => fetchHomeRead(key), (value, expires) => ({
+    homeReads: { [key]: value }, homeReadExpires: { [key]: expires },
+  }))
+  if (mode === 'recent') return await readFeed('recent') ?? { homeFailures: failures }
   await Promise.all([
-    ...homeReadKeys.map(key => homeRead(key, () => fetchHomeRead(key), (value, expires) => ({
-      homeReads: { [key]: value }, homeReadExpires: { [key]: expires },
-    }))),
+    ...homeReadKeys.map(readFeed),
     homeRead('ranking:checkin:8', () => fetchRanking('checkin', 1, undefined, 8, 'omit'),
       (homeCheckinRanking, checkin) => ({ homeCheckinRanking, homeRankingExpires: { checkin } })),
     homeRead('ranking:online:8', () => fetchRanking('online', 1, undefined, 8, 'omit'),
@@ -91,11 +99,11 @@ async function prefetchHome(withinBudget: WithinBudget, completion: boolean, emi
   return { homeCheckinRanking: null, homeOnlineRanking: null, recentMembers: null, homeBreezemoonPage: null, ...payload }
 }
 
-async function prefetch(url: string, completion = false, emit?: HomePart): Promise<SsrPayload> {
+async function prefetch(url: string, mode: HomeMode = 'preview', emit?: HomePart): Promise<SsrPayload> {
   const path = url.split('?')[0] || '/'
   if (!shouldPrefetchSsr(path)) return {}
 
-  const budget = completion ? HOME_COMPLETION_BUDGET_MS : SSR_PREFETCH_BUDGET_MS
+  const budget = mode === 'preview' ? SSR_PREFETCH_BUDGET_MS : HOME_COMPLETION_BUDGET_MS
   let timer: ReturnType<typeof setTimeout> | undefined
   let previewTimer: ReturnType<typeof setTimeout> | undefined
   let finishPreview: (() => void) | undefined
@@ -103,7 +111,7 @@ async function prefetch(url: string, completion = false, emit?: HomePart): Promi
   const deadline = new Promise<never>((_, reject) => {
     const stop = () => reject(new Error('SSR prefetch deadline'))
     timer = setTimeout(stop, budget)
-    if (!completion && path === '/') {
+    if (mode === 'preview' && path === '/') {
       finishPreview = () => { if (latestReady && previewElapsed) stop() }
       previewTimer = setTimeout(() => { previewElapsed = true; finishPreview?.() }, HOME_PREVIEW_MS)
     }
@@ -114,10 +122,10 @@ async function prefetch(url: string, completion = false, emit?: HomePart): Promi
     throw error
   })
   try {
-    const payload = path === '/' ? await prefetchHome(observed, completion, (key, part) => {
+    const payload = path === '/' ? await prefetchHome(observed, mode, (key, part) => {
       if (key === 'recent') { latestReady = true; finishPreview?.() }
       emit?.(key, part)
-    }) : await observed(prefetchPage(path))
+    }) : await observed(prefetchPage(path, parseQuery(url.slice(path.length))))
     return { ...payload, ...(upstreamCaptcha ? { upstreamCaptcha: true } : {}) }
   } catch {
     return upstreamCaptcha ? { upstreamCaptcha: true } : {}
@@ -127,14 +135,15 @@ async function prefetch(url: string, completion = false, emit?: HomePart): Promi
   }
 }
 
-async function publicListing(kind: ArticleFeedKind, extra = '') {
+async function publicListing(kind: ArticleFeedKind, query: LocationQuery, extra = '') {
+  const p = listingPage(query.p), order = listingOrder(kind, query.order)
   let expires = 0
-  const page = await readPublicListing(JSON.stringify([upstreamOrigin(), kind, extra]),
-    () => fetchArticleListing(kind, extra, 'recent', 1, 'omit'), true, expiry => { expires = expiry })
+  const page = await readPublicListing(JSON.stringify([upstreamOrigin(), kind, extra, order, p]),
+    () => fetchArticleListing(kind, extra, order, p, 'omit'), true, expiry => { expires = expiry })
   return { ...page, expires }
 }
 
-async function prefetchPage(path: string): Promise<SsrPayload> {
+async function prefetchPage(path: string, query: LocationQuery): Promise<SsrPayload> {
   if (path === '/statistic') return { statistics: await fetchStatistics() }
   if (path === '/milestones') return { milestonePage: await readPublicOverview(`${upstreamOrigin()}:milestones`, () => listMilestones(), true) }
   const articleMatch = path.match(/^\/article\/([^/]+)$/)
@@ -179,20 +188,20 @@ async function prefetchPage(path: string): Promise<SsrPayload> {
   }
   if (listMap[path]) {
     const kind = listMap[path]
-    return { articleListing: await publicListing(kind) }
+    return { articleListing: await publicListing(kind, query) }
   }
 
   const domainMatch = path.match(/^\/domain\/([^/]+)$/)
   if (domainMatch) {
     return {
-      articleListing: await publicListing('domain', decodeURIComponent(domainMatch[1])),
+      articleListing: await publicListing('domain', query, decodeURIComponent(domainMatch[1])),
     }
   }
 
   const tagMatch = path.match(/^\/tag\/([^/]+)$/)
   if (tagMatch) {
     return {
-      articleListing: await publicListing('tag', decodeURIComponent(tagMatch[1])),
+      articleListing: await publicListing('tag', query, decodeURIComponent(tagMatch[1])),
     }
   }
   return {}
@@ -217,12 +226,13 @@ async function prefetchNicknameStyles(url: string, completion = false) {
 }
 
 /** 站内导航、缺项和重试只读取固定的公开首页，不接受调用方传入的 URL 或身份。 */
-export async function readHomePayload(emit?: HomePart): Promise<SsrPayload> {
+export async function readHomePayload(emit?: HomePart, only?: 'recent'): Promise<SsrPayload> {
+  if (only === 'recent') return prefetch('/', 'recent', emit)
   const boards: SsrPayload = {}
   let names: Promise<SsrPayload> | undefined
   let remaining = 2
   // 昵称只投影榜单中的 ID。不要为它们等待标签、专栏等无关资源。
-  const full = prefetch('/', true, (key, part) => {
+  const full = prefetch('/', 'all', (key, part) => {
     emit?.(key, part)
     if (key !== 'ranking:checkin:8' && key !== 'ranking:online:8') return
     Object.assign(boards, part)

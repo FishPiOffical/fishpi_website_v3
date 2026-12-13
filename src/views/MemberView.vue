@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import CommentVisibilityNotice from '@/components/comments/CommentVisibilityNotice.vue'
 import { formatDisplayTime } from '@/utils/time'
 
@@ -51,7 +52,7 @@ usePageSeo(() => ({ title: `${profile.value?.userNickname || userName.value} 的
                 <RouterLink :to="commentLink(item.articleId,item.id)" class="comment-article-link">{{ item.article.articleTitle }}</RouterLink>
                 <time :datetime="item.comment.commentCreateTimeStr">{{ formatDisplayTime(item.comment.commentCreateTimeStr) }}</time>
               </div>
-              <div v-if="item.comment.commentContentVisible" class="comment-body" v-html="item.comment.commentContent" />
+              <div v-if="item.comment.commentContentVisible" class="comment-body" v-community-links v-html="item.comment.commentContent" />
               <CommentVisibilityNotice v-else />
             </li>
           </ul>

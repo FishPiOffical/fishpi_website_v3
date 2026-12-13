@@ -4,6 +4,7 @@ import ts from 'typescript'
 import { createPinia, setActivePinia } from 'pinia'
 const source = await fs.readFile('src/stores/chatPreferences.ts', 'utf8')
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+  .replace('@/stores/workMode', new URL('../src/stores/workMode.ts', import.meta.url).href)
   .replace("from 'vue'", `from '${import.meta.resolve('vue')}'`).replace("from 'pinia'", `from '${import.meta.resolve('pinia')}'`)
 const { useChatPreferencesStore } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
 const storage = new Map()

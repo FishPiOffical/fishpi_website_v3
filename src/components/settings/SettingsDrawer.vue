@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DragGrip from '@/components/home/DragGrip.vue'
+import { siteShortcuts, useWorkModeStore } from '@/stores/workMode'
 import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
 import type { ChatSidebarModuleId } from '@/chat/sidebar/meta'
 import SidebarModuleSettingsList from './SidebarModuleSettingsList.vue'
@@ -27,6 +28,7 @@ import ChatTailSettingsDialog from '@/components/chat/ChatTailSettingsDialog.vue
 const ChatGameDisplaySettings = defineAsyncComponent(() => import('./ChatGameDisplaySettings.vue'))
 
 const drawer = useSettingsDrawerStore()
+const work = useWorkModeStore()
 const appearanceShop = useAppearanceShopStore()
 const feedbackPanel = useFeedbackPanelStore()
 const { open, section } = storeToRefs(drawer)
@@ -61,6 +63,7 @@ const SECTIONS: { id: SettingsSection; label: string; description: string; icon:
   { id: 'chatGameDisplay', label: '昵称旁的游戏展示', description: '选一种玩法，让鱼友在新旧聊天室都能看见。', icon: 'appearance', group: 'chat' },
   { id: 'emoji', label: '表情包', description: '选择喜欢的表情包和收藏顺序。', icon: 'appearance', group: 'chat' },
   { id: 'chatBlock', label: '聊天室屏蔽', description: '按昵称、UID 或关键词管理你想看到的消息。', icon: 'mutes', group: 'chat' },
+  { id: 'work', label: '工作模式与快捷键', description: '仅在此浏览器生效，关闭后恢复原来的显示设置。', icon: 'settings', group: 'personal' },
   { id: 'branding', label: '站点外观', description: '自定义本机的站点名称、Logo 和标签页图标。', icon: 'appearance', group: 'personal' },
   { id: 'income', label: '上下班时间', description: '设置工作时间，让倒计时和收入展示更贴合你。', icon: 'income', group: 'personal' },
   ...(feedbackEnabled ? [{ id: 'feedback' as const, label: '需求反馈', description: '分享建议、反馈问题，一起完善摸鱼派。', icon: 'topic' as const, group: 'help' as const }] : []),
@@ -172,6 +175,19 @@ onMounted(() => { mounted.value = true })
             <button class="drag-entry" @click="drawer.hide(); feedbackPanel.show('/feedback')"><b>查看需求列表</b><span>查看处理进展，为感兴趣的需求投票</span></button>
           </div>
           <div v-else-if="section === 'branding'" class="content"><LocalBrandingSettings /><button type="button" class="shop-entry" @click="openAppearanceShop"><SidebarIcon name="appearance" /><span><b>外观商城</b><small>挑选座驾、气泡和头像框</small></span><span aria-hidden="true">↗</span></button></div>
+          <div v-else-if="section === 'work'" class="content">
+            <label class="setting-toggle" :class="{ selected: work.active }">
+              <input type="checkbox" switch :checked="work.active" @change="work.setActive(($event.target as HTMLInputElement).checked)">
+              <span><b>工作模式</b><small>隐藏社区头像和正文图片，简化聊天气泡、昵称和动效。顶部公文包按钮也能随时切换。</small></span>
+            </label>
+            <label class="setting-toggle" :class="{ selected: work.shortcuts }">
+              <input type="checkbox" switch :checked="work.shortcuts" @change="work.setShortcuts(($event.target as HTMLInputElement).checked)">
+              <span><b>启用站点快捷键</b><small>输入文字或打开对话框时暂停。Mac 键盘使用 Option 键。</small></span>
+            </label>
+            <dl class="shortcut-list">
+              <div v-for="item in siteShortcuts" :key="item.code"><dt>{{ item.label }}</dt><dd><kbd>Alt</kbd> + <kbd>{{ item.key }}</kbd></dd></div>
+            </dl>
+          </div>
           <div v-else-if="section === 'home'" class="content">
             <fieldset class="setting-options"><legend>首页版本</legend><label :class="{ selected: home.mode === 'compact' }"><input type="radio" name="home-variant" value="compact" :checked="home.mode === 'compact'" @change="home.setMode('compact')" /><span><b>紧凑版</b><small>最新、长篇和聊天优先进入首屏</small></span></label><label :class="{ selected: home.mode === 'classic' }"><input type="radio" name="home-variant" value="classic" :checked="home.mode === 'classic'" @change="home.setMode('classic')" /><span><b>经典版</b><small>保留原来的双列最新与分行布局</small></span></label><p>两个版本分别保存模块位置与显隐，仅在此浏览器生效。</p></fieldset>
             <button type="button" class="drag-entry" @click="startHomeEdit">
@@ -228,6 +244,7 @@ onMounted(() => { mounted.value = true })
             <p v-else>登录后可设置昵称旁的游戏展示。</p>
           </div>
           <div v-else-if="section === 'chatInput'" class="content">
+            <button v-if="work.active" class="drag-entry" type="button" @click="section = 'work'">工作模式已临时开启极简聊天，前往设置</button>
             <button type="button" class="chat-tail-entry" :disabled="!isLoggedIn" @click="openChatTail">
               <span class="chat-tail-entry-icon"><SidebarIcon name="pencil" /></span>
               <span class="chat-tail-entry-copy">
@@ -236,7 +253,7 @@ onMounted(() => { mounted.value = true })
               </span>
               <SidebarIcon v-if="isLoggedIn" class="chat-tail-entry-arrow" name="chevron" />
             </button>
-            <label class="setting-toggle" :class="{ selected: chatPreferences.simpleMode }"><input type="checkbox" :checked="chatPreferences.simpleMode" @change="chatPreferences.setSimpleMode(($event.target as HTMLInputElement).checked)"><span><b>精简模式</b><small>隐藏头像框、气泡、小尾巴和进出场效果</small></span></label>
+            <label class="setting-toggle" :class="{ selected: chatPreferences.simpleMode }"><input type="checkbox" :disabled="work.active" :checked="chatPreferences.simpleMode" @change="chatPreferences.setSimpleMode(($event.target as HTMLInputElement).checked)"><span><b>精简模式</b><small>隐藏头像框、气泡、小尾巴和进出场效果</small></span></label>
             <label class="setting-toggle" :class="{ selected: chatPreferences.mountEffects, 'is-disabled': chatPreferences.simpleMode }"><input type="checkbox" :disabled="chatPreferences.simpleMode" :checked="chatPreferences.mountEffects" @change="chatPreferences.setMountEffects(($event.target as HTMLInputElement).checked)"><span><b>显示座驾进场特效</b></span></label>
             <label class="setting-toggle" :class="{ selected: chatPreferences.sakuraEffects, 'is-disabled': chatPreferences.simpleMode }"><input type="checkbox" :disabled="chatPreferences.simpleMode" :checked="chatPreferences.sakuraEffects" @change="chatPreferences.setSakuraEffects(($event.target as HTMLInputElement).checked)"><span><b>播放樱花外观动效</b></span></label>
             <fieldset class="setting-options">
@@ -417,6 +434,10 @@ onMounted(() => { mounted.value = true })
 .setting-options label.selected, .setting-toggle.selected { border-color:var(--fp-primary); background:color-mix(in srgb,var(--fp-primary) 6%,var(--fp-card)); }
 .setting-options span { display:flex; flex-direction:column; gap:4px; }.setting-options b { font-size:13px; color:var(--fp-title); }.setting-options small,.setting-options p { margin:0; font-size:11px; color:var(--fp-muted); line-height:1.6; }
 .setting-options input { accent-color:var(--fp-primary); }
+.shortcut-list { margin: 18px 0; font-size: 13px; color: var(--fp-title); }
+.shortcut-list div { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--fp-border); }
+.shortcut-list dd { margin: 0; color: var(--fp-muted); }
+.shortcut-list kbd { display: inline-block; min-width: 24px; padding: 3px 6px; text-align: center; color: var(--fp-title); border: 1px solid var(--fp-border); border-radius: 5px; }
 .setting-toggle { margin-bottom:12px; }
 .setting-toggle input { flex:none; width:15px; height:15px; margin:0; accent-color:var(--fp-primary); }
 .setting-toggle span { display:grid; gap:4px; min-width:0; }

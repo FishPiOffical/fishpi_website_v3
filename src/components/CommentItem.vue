@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import CommentVisibilityNotice from '@/components/comments/CommentVisibilityNotice.vue'
 import { formatDisplayTime } from '@/utils/time'
 
@@ -88,7 +89,7 @@ function onBodyClick(e: MouseEvent) {
 
         <slot v-if="editing" name="editor" />
         <CommentVisibilityNotice v-else-if="comment.commentContentVisible===false" />
-        <div v-else class="cmt-body" @click="onBodyClick" v-html="comment.commentContent || ''" />
+        <div v-else class="cmt-body" @click="onBodyClick" v-community-links v-html="comment.commentContent || ''" />
 
         <footer class="cmt-ops">
           <V3ReactionBar kind="comment" :target-id="comment.oId" :initial-read-started="comment.interactionReadStarted" :initial-state="comment.interactions === null ? null : comment.interactions?.reactions" :readonly="readonly" />

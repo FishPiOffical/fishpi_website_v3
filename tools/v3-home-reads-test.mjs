@@ -57,7 +57,8 @@ const home=await fs.readFile('src/views/HomeView.vue','utf8'),entry=await fs.rea
 v=mount();await tick();v.user.accessToken='A';v.user.account={oId:'1'};await tick();let input=find(v.root,n=>n.tag==='input');assert.ok(input.props['onUpdate:modelValue']);input.props['onUpdate:modelValue']('UNSENT_DRAFT');await tick();assert.equal(find(v.root,n=>n.tag==='button'&&text(n).trim()==='发送').props.disabled,false);v.user.accessToken='B';await tick();await click(v,'发送');assert.equal(state.sends.at(-1),'UNSENT_DRAFT');input.props['onUpdate:modelValue']('ANOTHER_UNSENT_DRAFT');await tick();state.context++;v.user.accessToken=null;v.user.account=null;await tick();v.user.accessToken='C';v.user.account={oId:'2'};await tick();assert.equal(find(v.root,n=>n.tag==='button'&&text(n).trim()==='发送').props.disabled,true);v.app.unmount();console.log('PASS home reads 18 actual chat command preserves draft across ordinary token rotation and clears at logout/account change (fake chat send only)')
 
 // Fresh route returns reuse only current-reader successful data; manual refresh bypasses it.
-v=mount();await tick();v.app.unmount();calls=state.calls.length;clock+=60_000;v=mount(null,false);await tick();assert.equal(state.calls.length,calls);assert.ok(v.text().includes('最新 115'));v.app.unmount();
+v=mount();await tick();v.app.unmount();calls=state.calls.length;clock+=59_999;v=mount(null,false);await tick();assert.equal(state.calls.length,calls);assert.ok(v.text().includes('最新 115'));v.app.unmount();
+clock+=1;v=mount(null,false);await tick();assert.equal(state.calls.length,calls+1);assert.match(state.calls.at(-1).path,/size=40&sort=latest/);v.app.unmount();calls=state.calls.length
 clock+=300_001;v=mount(null,false);await tick();assert.equal(state.calls.length,calls+4);calls=state.calls.length;
 state.dispatch=()=>new Promise(r=>pending.push(r));pending=[];const refresh=click(v,'刷新最新文章');await tick();assert.ok(v.text().includes('最新 115'));assert.ok(!v.text().includes('正在读取最新文章'));pending.shift()(env(page([article(888)],40)));await refresh;await tick();assert.ok(v.text().includes('最新 888'));state.dispatch=dispatch;
 v.user.accessToken='reader';v.user.account={oId:'new-reader'};await tick();assert.equal(state.calls.length,calls+1);v.app.unmount();console.log('PASS home reads 19 fresh public memory cache, TTL and manual revalidation without blanking or an identity-driven reread')
@@ -256,6 +257,74 @@ try {
   setHidden(false)
   assert.equal(recoveries, 3, '已离开首页不能继续触发补读')
   assert.equal(publicRetries, 3)
+
+  state.pause = null
+  clock += 301_000
+  window.navigator = { onLine: true }
+  calls = state.calls.length
+  state.dispatch = path => {
+    assert.match(path, /size=40&sort=latest/)
+    return new Promise(resolve => { release = resolve })
+  }
+  v = mount({ ...bootstrap, recentExpires: clock + 60_000 }, false)
+  await advance(59_999)
+  assert.equal(state.calls.length, calls)
+  setHidden(true)
+  await advance(60_000)
+  assert.equal(state.calls.length, calls, '隐藏时不检查')
+  window.navigator.onLine = false
+  setHidden(false)
+  await advance(1)
+  assert.equal(state.calls.length, calls, '离线时不检查')
+  pause()
+  window.navigator.onLine = true
+  window.dispatchEvent(new Event('online'))
+  await advance(1999)
+  assert.equal(state.calls.length, calls, '限流时不检查')
+  await advance(1)
+  await advance(1)
+  assert.equal(state.calls.length, calls + 1)
+  setHidden(true)
+  setHidden(false)
+  await advance(1)
+  assert.equal(state.calls.length, calls + 1, '同一次在途请求只发一次')
+  const fresh = [article(901), article(902)].map(item => ({ ...item, createdAt: 2 }))
+  release(env(page([...fresh, ...Array.from({length:38}, (_, i) => article(100+i))],40)))
+  await tick()
+  assert.match(v.text(), /有 2 条新内容/)
+  assert.match(v.text(), /最新 139/)
+  assert.doesNotMatch(v.text(), /最新 901/)
+  const oldScrolls = state.scrolls
+  await click(v,'有 2 条新内容')
+  assert.equal(state.scrolls, oldScrolls)
+  assert.equal(state.calls.length, calls + 1)
+  assert.match(v.text(), /最新 901/)
+  assert.doesNotMatch(v.text(), /条新内容|最新 139/)
+  v.layout.editing = true
+  await tick()
+  await advance(60_000)
+  assert.equal(state.calls.length, calls + 1)
+  v.layout.editing = false
+  await tick()
+  await advance(1)
+  assert.equal(state.calls.length, calls + 2)
+  release(env(page([fresh[1], fresh[0], article(99)], 40)))
+  await tick()
+  assert.doesNotMatch(v.text(), /条新内容/, '置顶顺序变化或旧帖补位不算新内容')
+  state.dispatch = dispatch
+  failure.add('/api/v3/articles:40:latest')
+  await advance(60_000)
+  assert.match(v.text(), /home503/)
+  assert.match(v.text(), /最新 901/, '失败时保留上次确认的列表')
+  await advance(60_000)
+  assert.equal(state.calls.length, calls + 3, '失败不循环轮询')
+  failure.clear()
+  await click(v,'重试最新文章')
+  assert.equal(state.calls.length, calls + 4)
+  v.app.unmount()
+  await advance(60_000)
+  assert.equal(state.calls.length, calls + 4, '卸载停止定时读取')
+  console.log('PASS latest feed checks only while active, stages new posts and preserves position and data after failure')
 } finally {
   mock.timers.reset()
   delete globalThis.window

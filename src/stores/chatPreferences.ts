@@ -1,11 +1,18 @@
 import { defineStore } from 'pinia'
+import { useWorkModeStore } from '@/stores/workMode'
 import { computed, ref } from 'vue'
 import type { ChatSendShortcut } from '@/utils/chatSendShortcut'
 
 const storageKey = 'fp.chat.sendShortcut'
 
 export const useChatPreferencesStore = defineStore('chatPreferences', () => {
-  const simpleMode = ref(false)
+  const work = useWorkModeStore()
+  const simpleChoice = ref(false)
+  // 工作模式只覆盖显示，不改用户原先选择的聊天室外观。
+  const simpleMode = computed({
+    get: () => simpleChoice.value || work.active,
+    set: (value: boolean) => { simpleChoice.value = value },
+  })
   const mountEffects = ref(true)
   const sakuraEffects = ref(true)
   const showMountEffects = computed(() => mountEffects.value && !simpleMode.value)
@@ -48,6 +55,6 @@ export const useChatPreferencesStore = defineStore('chatPreferences', () => {
     try { localStorage.setItem('fp.chat.sakuraEffects', String(enabled)) } catch { /* 存储不可用时保留当前选择。 */ }
   }
 
-  return { simpleMode, showMountEffects, setSimpleMode, sendShortcut, mountEffects, restore, setSendShortcut, setMountEffects,
+  return { simpleChoice, simpleMode, showMountEffects, setSimpleMode, sendShortcut, mountEffects, restore, setSendShortcut, setMountEffects,
     sakuraEffects, showSakuraEffects, setSakuraEffects }
 })

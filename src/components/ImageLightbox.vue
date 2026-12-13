@@ -109,12 +109,19 @@ function onDblClick(e: MouseEvent) {
   else zoomBy(1, e.clientX, e.clientY)
 }
 
+function hideForWork() { src.value = '' }
+function detach() {
+  window.removeEventListener('keydown', onKey)
+  window.removeEventListener('fp:hide-media', hideForWork)
+}
 watch(src, (v) => {
   resetView()
-  if (v) window.addEventListener('keydown', onKey)
-  else window.removeEventListener('keydown', onKey)
+  if (v) {
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('fp:hide-media', hideForWork)
+  } else detach()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(detach)
 </script>
 
 <template>

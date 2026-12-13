@@ -5,6 +5,7 @@ import { decodePublicColumnCard, fetchPublicColumnCards, type PublicColumn } fro
 import type { ArticleSummary, TagItem } from './fishpi'
 export type HomeData = { recent: ArticleSummary[]; hot: ArticleSummary[]; columnsRecent: PublicColumn[]; columnsHot: PublicColumn[]; tags: TagItem[] }
 export type HomeRead = keyof HomeData
+export const HOME_RECENT_TTL_MS = 60_000
 export const homeReadKeys = ['recent', 'hot', 'columnsRecent', 'columnsHot', 'tags'] as const
 export type HomeBootstrap = { [K in HomeRead]: HomeData[K] | null }
 const limits = { recent: 40, hot: 12, columnsRecent: 8, columnsHot: 8, tags: 24 }

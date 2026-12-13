@@ -9,8 +9,10 @@ const bubbleChild=url(`import{h}from'${import.meta.resolve('vue')}';export defau
 // 面板专项只替换子组件边界；正文和卡片投影继续使用真实转换函数。
 const bubbleURL=url(`import{h}from'${import.meta.resolve('vue')}';export default{props:['html'],setup(p,{slots}){return()=>h('div',slots.default?slots.default():[h('div',{innerHTML:p.html})])}}`)
 const chatSource=await fs.readFile('src/stores/chat.ts','utf8'),lineSource=chatSource.slice(chatSource.indexOf('export function asV3Line'),chatSource.indexOf('export const useChatStore')),
-lineURL=url(compile("import { parseChatShare } from '@/utils/chatShare'\n"+lineSource)),cardURL=url(`import{h}from'${import.meta.resolve('vue')}';export default{props:['card'],setup(p){return()=>h('div','卡片 '+p.card.msgType)}}`),packetURL=url(`import{h}from'${import.meta.resolve('vue')}';export default{props:['packetId'],setup(p){return()=>h('div','红包 '+p.packetId)}}`)
-const d=parse(await fs.readFile('src/components/chat/ChatContextPanel.vue','utf8')).descriptor,Panel=(await import(url(replace(compile(compileScript(d,{id:'context',inlineTemplate:true}).content),[['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['@/api/http',http],['@/chat/messageShortcuts',url(compile(await fs.readFile('src/chat/messageShortcuts.ts','utf8')))],['@/components/ChatBubble.vue',bubbleURL],['@/components/ChatCard.vue',cardURL],['@/components/chat/ChatRedPacketCard.vue',packetURL],['@/stores/chat',lineURL],['@/composables/useChatContext',contextURL],['@/stores/auth',authURL]])))).default
+lineURL=url(compile(await fs.readFile('src/utils/chatShare.ts','utf8')+'\n'+lineSource)),cardURL=url(`import{h}from'${import.meta.resolve('vue')}';export default{props:['card'],setup(p){return()=>h('div','卡片 '+p.card.msgType)}}`),packetURL=url(`import{h}from'${import.meta.resolve('vue')}';export default{props:['packetId'],setup(p){return()=>h('div','红包 '+p.packetId)}}`)
+const filterURL=url(replace(compile(await fs.readFile('src/stores/chatFilter.ts','utf8')),[['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')]]))
+const {useChatFilterStore}=await import(filterURL)
+const d=parse(await fs.readFile('src/components/chat/ChatContextPanel.vue','utf8')).descriptor,Panel=(await import(url(replace(compile(compileScript(d,{id:'context',inlineTemplate:true}).content),[['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['@/api/http',http],['@/chat/messageShortcuts',url(compile(await fs.readFile('src/chat/messageShortcuts.ts','utf8')))],['@/components/ChatBubble.vue',bubbleURL],['@/components/ChatCard.vue',cardURL],['@/components/chat/ChatRedPacketCard.vue',packetURL],['@/stores/chat',lineURL],['@/stores/chatFilter',filterURL],['@/composables/useChatContext',contextURL],['@/stores/auth',authURL]])))).default
 globalThis.document={getElementById(){return null}}
 const insert=(n,p,a)=>{if(n.parent){const i=n.parent.children.indexOf(n);if(i>=0)n.parent.children.splice(i,1)}const i=a?p.children.indexOf(a):-1;p.children.splice(i<0?p.children.length:i,0,n);n.parent=p},renderer=createRenderer({patchProp(n,k,o,v){n.props[k]=v},insert,remove(n){if(n.parent)n.parent.children=n.parent.children.filter(c=>c!==n)},createElement(tag){return{tag,props:{},children:[],querySelector(){return null}}},createText(text){return{text,children:[]}},createComment(){return{children:[]}},setText(n,t){n.text=t},setElementText(n,t){n.children=[{text:t,children:[]}]},parentNode:n=>n.parent,nextSibling(n){const c=n.parent?.children||[];return c[c.indexOf(n)+1]||null},insertStaticContent(t,p,a){const n={text:t,children:[]};insert(n,p,a);return[n,n]}}),text=n=>[n.text||n.props?.innerHTML||'',...(n.children||[]).map(text)].join(' '),find=(n,f)=>f(n)?n:(n.children||[]).map(c=>find(c,f)).find(Boolean),tick=async()=>{for(let i=0;i<40;i++)await Promise.resolve();await nextTick()},env=data=>({code:0,data})
 
@@ -96,5 +98,28 @@ rapidProps.reverse=true;await tick()
 assert.deepEqual(allNodes(rapidRoot,node=>node.tag==='li').map(node=>node.props.id),['chatroom21','chatroom20','chatroom19'])
 assert.equal(rapidReads.length,2)
 assert.equal(find(rapidRoot,n=>n.tag==='li'&&n.props['data-anchor']===true).props.id,'chatroom20')
+const chatFilter=useChatFilterStore(rapidPinia)
+chatFilter.enabled=true
+chatFilter.addRule('keyword','current 19','hide')
+chatFilter.addRule('keyword','current 21','block')
+await tick()
+assert.deepEqual(allNodes(rapidRoot,node=>node.tag==='li').map(node=>node.props.id),['chatroom20'])
+chatFilter.addRule('uid','1','hide')
+await tick()
+assert.match(text(rapidRoot),/目标消息已被屏蔽或移入隐藏会话/)
+assert.doesNotMatch(text(rapidRoot),/current 19|current 20|current 21/)
+assert.equal(allNodes(rapidRoot,node=>node.tag==='li').length,0)
+assert.match(text(rapidRoot),/回到最新消息/)
+auth(rapidPinia).accessToken='rotated-again'
+await tick()
+assert.equal(rapidReads.length,2)
+assert.doesNotMatch(text(rapidRoot),/current 20/)
+auth(rapidPinia).account={oId:'2',userName:'other-account'}
+await tick()
+chatFilter.enabled=false
+await tick()
+assert.equal(rapidReads.length,2,'换号不得沿用旧锚点重新读取')
+assert.doesNotMatch(text(rapidRoot),/current 20|目标消息已被屏蔽/)
+console.log('PASS context 17 关键词、用户隐藏与屏蔽实时生效，保留回最新操作，轮换不重读，换号后旧锚点不重新查询')
 rapidApp.unmount();useV3ChatTimelineStore(rapidPinia).$dispose();state.dispatch=dispatch
 console.log('PASS context 16 inline history reverses display for classic layout without reread or changing real message IDs')

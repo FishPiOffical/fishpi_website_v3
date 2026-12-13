@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { siteShortcut, useWorkModeStore } from '@/stores/workMode'
+import { navigateCommunityLink } from '@/router/communityLinks'
+import { useLoginLink } from '@/composables/useLoginLink'
 import { avatarThumbnail } from '@/utils/avatar'
 import { EXTENSION_MARKET_URL, EXTENSION_PURCHASES_URL } from '@/utils/extensionMarket'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
@@ -153,6 +156,7 @@ const legalLinks = [
   { href: '/article/1782119519493', label: '接入 OAuth', external: false },
 ]
 
+const loginLink = useLoginLink()
 const route = useRoute()
 /** 私有页面首帧保持 SSR 占位；挂载并恢复当前认证后才渲染子页面。 */
 const mounted = ref(false)
@@ -169,6 +173,7 @@ const whispers = usePrivateInboxStore()
 const chat = useChatStore()
 const settingsDrawer = useSettingsDrawerStore()
 const chatPreferences = useChatPreferencesStore()
+const work = useWorkModeStore()
 const functionPreferences = useFunctionPreferencesStore()
 watch(() => JSON.stringify([mounted.value, getAuthContextVersion(), !!auth.accessToken, auth.account?.oId || '']), () => {
   if (mounted.value && auth.accessToken && auth.account?.oId) void functionPreferences.load().catch(() => {})
@@ -198,7 +203,7 @@ const isModernChat = computed(() => isChatroom.value && chat.chatStyle === 'mode
 const memberPath = computed(() => (account.value?.userName ? `/member/${account.value.userName}` : '/login'))
 const avatarUrl = computed(() => account.value?.userAvatarURL || '')
 const failedAvatarUrl = ref('')
-const visibleAvatarUrl = computed(() => avatarUrl.value === failedAvatarUrl.value ? '' : avatarUrl.value)
+const visibleAvatarUrl = computed(() => work.active || avatarUrl.value === failedAvatarUrl.value ? '' : avatarUrl.value)
 watch([avatarUrl, () => account.value?.oId], () => { failedAvatarUrl.value = '' })
 function onAvatarError(event: Event) {
   const image = event.currentTarget as HTMLImageElement | null
@@ -298,7 +303,24 @@ function toggleMenu(e: Event) {
   menuOpen.value = !menuOpen.value
 }
 
+function onSiteShortcut(event: KeyboardEvent) {
+  if (!work.shortcuts || immersive.value || settingsDrawer.open || siteDialogs.value ||
+    menuOpen.value || document.visibilityState !== 'visible') return
+  const shortcut = siteShortcut(event)
+  if (!shortcut || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return
+  event.preventDefault()
+  if (!shortcut.path) work.setActive(!work.active)
+  else if (route.path !== shortcut.path) void router.push(shortcut.path)
+}
+
+watch(() => work.active, active => {
+  if (!mounted.value) return
+  document.documentElement.toggleAttribute('data-work-mode', active)
+  if (active) window.dispatchEvent(new Event('fp:hide-media'))
+}, { flush: 'sync' })
+
 function onDocClick(e: MouseEvent) {
+  navigateCommunityLink(e, router)
   const t = e.target as HTMLElement | null
   if (!t?.closest?.('.user-menu')) menuOpen.value = false
 }
@@ -349,6 +371,8 @@ onMounted(() => {
   branding.restore()
   appearance.restore()
   chat.restoreStyle()
+  work.restore()
+  document.addEventListener('keydown', onSiteShortcut)
   chatPreferences.restore()
   emojiPreferences.restore()
   petDisplay.restore()
@@ -356,6 +380,8 @@ onMounted(() => {
   window.addEventListener('fp:api-offline', onApiOffline)
 })
 onUnmounted(() => {
+  document.removeEventListener('keydown', onSiteShortcut)
+  document.documentElement.removeAttribute('data-work-mode')
   window.removeEventListener('focus', syncWebsiteSession)
   document.removeEventListener('visibilitychange', syncWebsiteSession)
   document.removeEventListener('click', onDocClick)
@@ -395,6 +421,15 @@ onUnmounted(() => {
       </nav>
       <input class="search" aria-label="搜索" placeholder="搜索你感兴趣的内容" @keydown.enter="onSearch" />
       <div class="user">
+        <button type="button" class="bar-icon work-toggle" aria-label="工作模式" :aria-pressed="work.active"
+          :aria-keyshortcuts="work.shortcuts ? 'Alt+W' : undefined"
+          :title="(work.active ? '退出工作模式' : '开启工作模式') + (work.shortcuts ? ' (Alt + W)' : '')"
+          @click="work.setActive(!work.active)">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="7" width="18" height="14" rx="2" />
+            <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12l9 2 9-2M12 12v4" />
+          </svg>
+        </button>
         <template v-if="isLoggedIn">
           <RouterLink to="/games" class="bar-icon" title="活动" aria-label="活动">
             <NavIcon name="game" />
@@ -471,7 +506,7 @@ onUnmounted(() => {
           </div>
         </template>
         <template v-else>
-          <RouterLink to="/login">登录</RouterLink>
+          <RouterLink :to="loginLink">登录</RouterLink>
           <RouterLink to="/register">注册</RouterLink>
           <button type="button" class="bar-icon theme" :title="themeToggleLabel" :aria-label="themeToggleLabel" @click="appearance.toggleTheme()">
             <NavIcon :name="isDarkTheme ? 'theme-dark' : 'theme'" />
@@ -480,10 +515,12 @@ onUnmounted(() => {
       </div>
     </header>
     <CountToast />
-    <ChatBarrageOverlay />
+    <template v-if="!work.active">
+      <ChatBarrageOverlay />
+      <ChatMountOverlay />
+      <PetDesktop v-if="isLoggedIn && petDisplay.visible" />
+    </template>
     <AppearanceShop />
-    <ChatMountOverlay />
-    <PetDesktop v-if="isLoggedIn && petDisplay.visible" />
     <PetRiskVerification />
     <ChatRedPacketDialog />
     <SettingsLauncher />
@@ -509,7 +546,7 @@ onUnmounted(() => {
         <div v-show="!ssrAuthShell && viewRoute.meta.list" class="fp-page fp-page--wide fp-ui fp-list-page">
           <div class="content">
             <KeepAlive :key="listingCacheIdentity" :max="6">
-              <component v-if="!ssrAuthShell && viewRoute.meta.list" :is="Component" :key="viewRoute.fullPath" :listing-route="viewRoute" />
+              <component v-if="!ssrAuthShell && viewRoute.meta.list" :is="Component" :key="JSON.stringify([viewRoute.path, viewRoute.query.q])" :listing-route="viewRoute" />
             </KeepAlive>
           </div>
           <div v-if="!ssrAuthShell && viewRoute.meta.list" class="side"><SideBar /></div>
@@ -769,6 +806,10 @@ onUnmounted(() => {
   background: var(--fp-hover);
   text-decoration: none;
   transform: translateY(-1px);
+}
+.user > .work-toggle[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px currentColor;
+  background: var(--fp-hover);
 }
 .bar-icon.theme:hover {
   background: var(--fp-hover);

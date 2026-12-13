@@ -3,7 +3,7 @@ import FpListState from '@/components/FpListState.vue'
 import FpPagination from '@/components/FpPagination.vue'
 import ListPageHeading from '@/components/articles/ListPageHeading.vue'
 import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
-import { RouterLink, useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import type { ArticleFeedKind } from '@/api/fishpi'
 import { imageThumbnail } from '@/utils/avatar'
 import type { ColumnOrder } from '@/api/v3-article-list'
@@ -12,12 +12,14 @@ import ArticleFeed from '@/components/articles/ArticleFeed.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useArticleListing } from '@/composables/useArticleListing'
 import { consumeArticleListingPayload } from '@/seo/payload'
+import { listingOrder, listingPage } from '@/seo/listingQuery'
 import { SITE_DEFAULT_DESC } from '@/seo/site'
 import FpLoading from '@/components/FpLoading.vue'
 import { formatDate } from '@/utils/time'
 import { decodeEntities } from '@/utils/text'
 const props = defineProps<{ listingRoute?: RouteLocationNormalizedLoaded }>()
 const currentRoute = useRoute()
+const router = useRouter()
 // 缓存中的实例继续使用自己的参数，不跟随当前打开的路由。
 const route = computed(() => props.listingRoute ?? currentRoute)
 const active = ref(true)
@@ -28,9 +30,25 @@ const title = computed(() => String(route.value.meta.title || '帖子'))
 const keyword = computed(() => typeof route.value.query.q === 'string' ? route.value.query.q : '')
 // Vue Router already decoded path parameters. API resolution performs its own single encoding.
 const extra = computed(() => kind.value === 'domain' ? String(route.value.params.uri || '') : kind.value === 'tag' ? String(route.value.params.tag || '') : kind.value === 'search' ? keyword.value : '')
-const columnShelf = ref<ColumnOrder>('recent')
+const routePage = computed(() => listingPage(route.value.query.p))
+const columnShelf = computed(() => listingOrder(kind.value, route.value.query.order))
+async function pushPage(next: number) {
+  const query = { ...route.value.query }
+  if (next > 1) query.p = String(next)
+  else delete query.p
+  if (await router.push({ path: route.value.path, query, hash: route.value.hash })) throw new Error('切换页码失败，请重试')
+}
+function switchShelf(order: ColumnOrder) {
+  if (columnShelf.value === order) return
+  const query = { ...route.value.query }
+  delete query.p
+  if (order === 'hot') query.order = order
+  else delete query.order
+  void router.push({ path: route.value.path, query })
+}
 const { value, p, requested, loading, error, read, prefetch, cancelPrefetch } = useArticleListing(
-  kind, extra, columnShelf, consumeArticleListingPayload(kind.value, extra.value, columnShelf.value), active,
+  kind, extra, columnShelf, consumeArticleListingPayload(kind.value, extra.value, columnShelf.value, routePage.value),
+  active, routePage, pushPage,
 )
 const items = computed(() => value.value?.resource === 'articles' ? value.value.list : [])
 const columns = computed(() => value.value?.resource === 'columns' ? value.value.list : [])
@@ -45,11 +63,21 @@ watch(value, (data, previous) => {
     if (active.value && value.value === data) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   })
 })
-usePageSeo(() => ({ title: heading.value, description: kind.value === 'search' && keyword.value ? `搜索「${keyword.value}」相关帖子` : `${heading.value} · ${SITE_DEFAULT_DESC}`, path: route.value.path, robots: String(route.value.meta.robots || 'index,follow') }), active)
+usePageSeo(() => {
+  const query = new URLSearchParams()
+  if (columnShelf.value === 'hot') query.set('order', 'hot')
+  if (routePage.value > 1) query.set('p', String(routePage.value))
+  return {
+    title: routePage.value > 1 ? `${heading.value} · 第 ${routePage.value} 页` : heading.value,
+    description: kind.value === 'search' && keyword.value ? `搜索「${keyword.value}」相关帖子` : `${heading.value} · ${SITE_DEFAULT_DESC}`,
+    path: route.value.path + (query.size ? '?' + query.toString() : ''),
+    robots: String(route.value.meta.robots || 'index,follow'),
+  }
+}, active)
 </script>
 
 <template>
-  <div ref="panel" :data-public-content="value ? 'ready' : undefined" class="list-content">
+  <div ref="panel" :data-public-content="value ? 'ready' : undefined" :data-list-pending="!value && !error ? '' : undefined" class="list-content">
     <section v-if="isColumnPage" class="column-intro">
       <div class="column-intro-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> FISHPI · STORIES</div><h1>长篇专栏</h1><p>把故事慢慢写完，也把喜欢的章节一页页读下去。</p></div>
       <div class="column-intro-mark" aria-hidden="true"><span>卷</span><i></i><b></b></div>
@@ -68,7 +96,7 @@ usePageSeo(() => ({ title: heading.value, description: kind.value === 'search' &
     </ListPageHeading>
     <div v-if="isColumnPage" class="column-shelf-head">
       <div><strong>专栏目录</strong><span>按当前可见章节统计</span></div>
-      <div class="column-switch fp-tabs" role="group" aria-label="专栏排序"><button class="fp-tab" type="button" :aria-pressed="columnShelf === 'recent'" @click="columnShelf = 'recent'">最近更新</button><button class="fp-tab" type="button" :aria-pressed="columnShelf === 'hot'" @click="columnShelf = 'hot'">热门作品</button></div>
+      <div class="column-switch fp-tabs" role="group" aria-label="专栏排序"><button class="fp-tab" type="button" :aria-pressed="columnShelf === 'recent'" @click="switchShelf('recent')">最近更新</button><button class="fp-tab" type="button" :aria-pressed="columnShelf === 'hot'" @click="switchShelf('hot')">热门作品</button></div>
     </div>
     <button type="button" class="btn refresh-list fp-control" :disabled="loading" @click="read()">刷新列表</button>
     <FpLoading v-if="loading && !value" :rows="8" />

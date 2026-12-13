@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCommunityLinks } from '@/router/communityLinks'
 import { avatarThumbnail } from '@/utils/avatar'
 import { formatDisplayTime } from '@/utils/time'
 
@@ -164,7 +165,7 @@ onBeforeUnmount(()=>{mounted.value=false;listRun++;closeTarget()})
          <span class="msg-author">{{ m.fromMe?(account?.userNickname||account?.userName||'我'):(other?.userNickname||other?.userName||'对方') }}</span>
          <span class="sr-meta">{{ m.fromMe?'我':'对方' }} · {{ formatDisplayTime(m.sentAt) }}</span>
         </div>
-        <div v-if="m.available&&m.contentHtml" class="message-body" v-html="m.contentHtml" />
+        <div v-if="m.available&&m.contentHtml" class="message-body" v-community-links v-html="m.contentHtml" />
         <pre v-else-if="m.available" class="message-pre">{{ m.content }}</pre>
         <p v-else class="message-unavailable">正文不可用</p>
         <div class="msg-meta-foot">

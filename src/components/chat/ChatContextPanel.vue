@@ -8,10 +8,12 @@ import { CHAT_QUICK_QUOTE } from '@/chat/messageShortcuts'
 import { getAuthContextVersion } from '@/api/http'
 import { useChatContext } from '@/composables/useChatContext'
 import { useAuthStore } from '@/stores/auth'
+import { useChatFilterStore } from '@/stores/chatFilter'
 import { asV3Line } from '@/stores/chat'
 const props = defineProps<{ messageId: string; contained?: boolean; reverse?: boolean }>()
 const emit = defineEmits<{ close: []; latest: [] }>()
 const context = useChatContext()
+const filter = useChatFilterStore()
 const quickQuote = inject(CHAT_QUICK_QUOTE, null)
 const { accessToken, account } = storeToRefs(useAuthStore())
 const scrollArea = ref<HTMLElement | null>(null)
@@ -19,17 +21,25 @@ const messageList = ref<HTMLOListElement | null>(null)
 let keepAnchor = false
 let layoutObserver: ResizeObserver | undefined
 let locateFrame = 0
-const rows = computed(() => {
-  const messages = props.reverse ? [...context.list.value].reverse() : context.list.value
-  return messages.map(message => ({ unavailable: message.type === 'unavailable', ...asV3Line(message) }))
+const display = computed(() => {
+  const lines = context.list.value.map(message => ({ unavailable: message.type === 'unavailable', ...asV3Line(message) }))
+  const visible = lines.filter(line => filter.modeFor(line) === 'show')
+  // 锚点被屏蔽时连同周围的引用一起收起。翻到其他页时没有锚点是正常情况，仍使用原始游标。
+  const hiddenAnchor = lines.some(line => line.oId === props.messageId && !visible.includes(line))
+  const rows = hiddenAnchor ? [] : props.reverse ? visible.reverse() : visible
+  return { hiddenAnchor, rows }
 })
 const identity = computed(() => JSON.stringify([getAuthContextVersion(), !!accessToken.value, account.value?.oId || '']))
-watch(identity, (next, previous) => {
-  const old = JSON.parse(previous) as [number, boolean, string]
-  if (old[1] && old[2] && next !== previous) emit('close')
-})
 // 登录在后台恢复时，也能自动打开首页选中的消息；普通令牌轮换不重复读取。
-watch([() => props.messageId, identity], ([id]) => {
+watch([() => props.messageId, identity], ([id, current], [, previous]) => {
+  if (previous && previous !== current) {
+    const [, loggedIn, actor] = JSON.parse(previous) as [number, boolean, string]
+    if (loggedIn && actor) {
+      context.close()
+      emit('close')
+      return
+    }
+  }
   if (id && accessToken.value && account.value?.oId) void context.open(id)
   else context.close()
 }, { immediate: true })
@@ -47,17 +57,17 @@ function locateAnchor() {
     (anchor || area).scrollIntoView?.({ block: anchor ? 'center' : 'start' })
   }
 }
-watch(() => context.list.value, async () => {
+watch([() => context.list.value, () => display.value.hiddenAnchor], async () => {
   keepAnchor = false
   const id = props.messageId, list = context.list.value
   await nextTick()
   if (!list.length || id !== props.messageId || list !== context.list.value) return
-  keepAnchor = list.some(message => message.id === id)
+  keepAnchor = display.value.rows.some(message => message.oId === id)
   locateAnchor()
 })
 function reveal() {
   if (context.list.value.some(message => message.id === props.messageId)) {
-    keepAnchor = true
+    keepAnchor = !display.value.hiddenAnchor
     locateAnchor()
   }
   else if (!context.busy.value) void context.read()
@@ -99,10 +109,12 @@ onBeforeUnmount(() => {
       <div class="context-toolbar"><span>正在查看历史消息</span><button type="button" @click="emit('latest')">回到最新消息 <span aria-hidden="true">↗</span></button></div>
       <p v-if="!accessToken" class="context-state">登录后查看聊天记录。</p>
       <p v-else-if="context.busy.value" class="context-state" role="status">加载中…</p>
+      <p v-else-if="display.hiddenAnchor" class="context-state" role="status">目标消息已被屏蔽或移入隐藏会话。</p>
+      <p v-else-if="context.list.value.length && !display.rows.length" class="context-state" role="status">本页消息已被屏蔽或移入隐藏会话。</p>
       <p v-if="context.error.value" class="context-state error" role="alert">{{ context.error.value }} <button class="fp-retry-icon" type="button" :disabled="context.busy.value" aria-label="重新加载聊天记录" title="重新加载聊天记录" @click="context.retry">重试</button></p>
-      <button v-if="reverse ? context.hasAfter.value : context.hasBefore.value" class="context-page" type="button" :disabled="context.busy.value" @click="reverse ? context.next() : context.previous()">{{ reverse ? '查看更新消息' : '查看更早消息' }}</button>
+      <button v-if="!display.hiddenAnchor && (reverse ? context.hasAfter.value : context.hasBefore.value)" class="context-page" type="button" :disabled="context.busy.value" @click="reverse ? context.next() : context.previous()">{{ reverse ? '查看更新消息' : '查看更早消息' }}</button>
       <ol ref="messageList" :aria-busy="context.busy.value">
-        <li v-for="message in rows" :id="`chatroom${message.oId}`" :key="message.oId" :data-anchor="message.oId === messageId" :class="{ anchor: message.oId === messageId }">
+        <li v-for="message in display.rows" :id="`chatroom${message.oId}`" :key="message.oId" :data-anchor="message.oId === messageId" :class="{ anchor: message.oId === messageId }">
           <p v-if="message.unavailable" class="context-state">这条消息暂时无法查看</p>
           <ChatBubble v-else :user-id="message.userOId" :user-name="message.userName" :nickname="message.userNickname" :avatar="message.userAvatarURL" :time="message.time" :client="message.client" :appearance="message.appearance" :tail="message.tail" :pet-status="message.petStatus" :medals="message.sysMetal" :message-id="message.oId" :html="message.html" :source="message.content" :self="message.userOId === account?.oId" chatroom :standalone="!!message.redPacket || !!message.card">
             <template v-if="message.redPacket || message.card" #default>
@@ -115,7 +127,7 @@ onBeforeUnmount(() => {
           </ChatBubble>
         </li>
       </ol>
-      <button v-if="reverse ? context.hasBefore.value : context.hasAfter.value" class="context-page" type="button" :disabled="context.busy.value" @click="reverse ? context.previous() : context.next()">{{ reverse ? '查看更早消息' : '查看更新消息' }}</button>
+      <button v-if="!display.hiddenAnchor && (reverse ? context.hasBefore.value : context.hasAfter.value)" class="context-page" type="button" :disabled="context.busy.value" @click="reverse ? context.previous() : context.next()">{{ reverse ? '查看更早消息' : '查看更新消息' }}</button>
     </section>
 </template>
 <style scoped>

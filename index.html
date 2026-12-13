@@ -14,6 +14,7 @@
     <script>
       ;(function () {
         try {
+          if (localStorage.getItem('fp.workMode') === 'true') document.documentElement.setAttribute('data-work-mode', '')
           var raw = localStorage.getItem('fp.appearance')
           var s = raw ? JSON.parse(raw) : {}
           if (s.theme) document.documentElement.dataset.theme = s.theme
@@ -32,6 +33,7 @@
     <link rel="stylesheet" href="/src/packs/bubbles/candy/style.css" />
     <link rel="stylesheet" href="/src/packs/frames/none/style.css" />
     <link rel="stylesheet" href="/src/packs/frames/gold/style.css" />
+    <link rel="stylesheet" href="/src/styles/work-mode.css" />
     <!--app-head-->
   </head>
   <body>
