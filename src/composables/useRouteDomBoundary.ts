@@ -12,7 +12,7 @@ export function useRouteDomBoundary(
   let active = false, queued = false, attempted = false
 
   function schedule() {
-    if (!active || queued) return
+    if (!active || queued || attempted || !enabled()) return
     queued = true
     void nextTick(() => {
       queued = false
@@ -25,16 +25,22 @@ export function useRouteDomBoundary(
     })
   }
 
+  function observeHost() {
+    observer?.disconnect()
+    const main = host.value
+    if (!active || !enabled() || !main?.parentNode) return
+    // 首页路由根节点就在 main 下。只观察这两层，列表更新和聊天消息不需要检查路由是否脱落。
+    observer ??= new MutationObserver(schedule)
+    observer.observe(main.parentNode, { childList: true })
+    observer.observe(main, { childList: true })
+    schedule()
+  }
   watch(routeKey, () => { attempted = false; schedule() }, { flush: 'post' })
-  watch([host, view], schedule, { flush: 'post' })
+  watch([host, enabled], observeHost, { flush: 'post' })
+  watch(view, schedule, { flush: 'post' })
   onMounted(() => {
     active = true
-    const parent = host.value?.parentNode
-    if (parent) {
-      observer = new MutationObserver(schedule)
-      observer.observe(parent, { childList: true, subtree: true })
-    }
-    schedule()
+    observeHost()
   })
   onBeforeUnmount(() => { active = false; observer?.disconnect() })
   return revision

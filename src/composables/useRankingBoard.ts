@@ -30,7 +30,7 @@ export function useRankingBoard(type: RankingType, initial: unknown = null, comp
     }
     loading.value = !value.value
     try {
-      const payload = homePreview ? await home.read(`ranking:${type}:8`) : null
+      const payload = homePreview ? await home.read(`ranking:${type}:8`, restore) : null
       const data = payload
         ? decodeInitialRanking(type === 'checkin' ? payload.homeCheckinRanking : payload.homeOnlineRanking, type, sub, size)
         : await fetchRanking(type, next, sub, size, cacheable ? 'omit' : undefined)

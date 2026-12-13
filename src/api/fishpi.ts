@@ -342,6 +342,7 @@ export interface ArticleDetail extends ArticleSummary {
     subscription?: boolean
   }
   articleContent?: string
+  articleParagraphsPending?: boolean
   articleOriginalContent?: string
   articleToC?: string
   articleCommentable?: boolean | null

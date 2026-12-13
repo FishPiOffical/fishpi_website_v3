@@ -10,7 +10,7 @@ import { hydrateVipNames } from './composables/useVipNickname'
 
 const initialPayload = takeClientPayload()
 
-const { app, router, pinia } = createFishpiApp()
+const { app, router, pinia } = createFishpiApp(initialPayload)
 
 void router.isReady().then(() => {
   watch(() => router.currentRoute.value.name === 'home', setHomeReadsActive, { immediate: true, flush: 'sync' })

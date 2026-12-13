@@ -269,16 +269,16 @@ export async function readV3CommentReplies(articleId: string, rootId: string, pa
   return { replies: decodeCommentList(list, articleId, started, new Set([rootId])), pagination }
 }
 
-export async function v3Article(articleId: string, page = 1, includeInteractions = false, threaded = false): Promise<ArticleDetail> {
+function articleCommentsPath(articleId: string, page: number, threaded: boolean) {
   const path = pathId(articleId), paging = params(page, 20)
   if (page > 42949672) throw new ApiError('页码不合法', 422)
+  return `/api/v3/articles/${path}/comments?${paging}&sort=oldest${threaded ? '&view=threads' : ''}`
+}
+
+export async function v3ArticleComments(articleId: string, page = 1, threaded = true) {
   const interactionReadStarted = performance.now()
-  const [raw, rawComments] = await Promise.all([
-    get(`/api/v3/articles/${path}${includeInteractions ? '?includeInteractions=true' : ''}`),
-    get(`/api/v3/articles/${path}/comments?${paging}&sort=oldest${threaded ? '&view=threads' : ''}`),
-  ])
-  const detail = row(raw), comments = decodeV3ContentPage(rawComments)
-  if (detail.id !== articleId || comments.pagination.p !== page || comments.pagination.size !== 20) throw invalid()
+  const comments = decodeV3ContentPage(await get(articleCommentsPath(articleId, page, threaded)))
+  if (comments.pagination.p !== page || comments.pagination.size !== 20) throw invalid()
   const seen = new Set<string>()
   const commentList = decodeCommentList(comments.list, articleId, interactionReadStarted, seen)
   if (threaded) {
@@ -290,6 +290,16 @@ export async function v3Article(articleId: string, page = 1, includeInteractions
       comment.commentThreadReplies = decodeCommentList(item.replies.map(row), articleId, interactionReadStarted, seen)
     }
   }
+  return {
+    articleComments: commentList,
+    pagination: { paginationCurrentPageNum: comments.pagination.p, paginationPageCount: comments.pagination.pageCount },
+  }
+}
+
+async function readArticleBody(articleId: string, includeInteractions: boolean, publicOnly: boolean): Promise<ArticleDetail> {
+  const interactionReadStarted = performance.now()
+  const detail = row(await get(`/api/v3/articles/${pathId(articleId)}${includeInteractions ? '?includeInteractions=true' : ''}`, publicOnly ? 'omit' : undefined))
+  if (detail.id !== articleId) throw invalid()
   const format = text(detail.contentFormat)
   if (format !== 'markdown' && format !== 'thought') throw invalid()
   const rewarded = bool(detail.rewarded)
@@ -305,16 +315,43 @@ export async function v3Article(articleId: string, page = 1, includeInteractions
       question = { articleQnAOfferPoint: number(qna.offerPoint), offered: bool(qna.accepted) }
     } else if (detail.qna !== null) throw invalid()
   }
-  const contentHtml=number(detail.type)===6 ? await (await import('./v3-comments')).v3ParagraphContent(articleId) : text(detail.contentHtml)
+  // An anonymous projection must never carry an unlocked reward or viewer state.
+  if (publicOnly && rewarded) throw invalid()
   return {
     ...adaptV3Article(detail), articleAnonymous: bool(detail.anonymous) ? 1 : 0,
-    articleContent: contentHtml, articleOriginalContent: text(detail.content),
+    articleContent: text(detail.contentHtml), articleOriginalContent: text(detail.content),
+    ...(type === 6 ? { articleParagraphsPending: true } : {}),
     articleCommentable: commentable, articleStatement: statement,
     articleRewardPoint: number(detail.rewardPoint), rewarded,
     articleRewardContent: rewarded ? text(detail.rewardContentHtml) : '',
     ...question,
     ...(includeInteractions ? { interactions: await articleInteractions(detail, articleId), interactionReadStarted } : {}),
-    articleComments: commentList,
-    pagination: { paginationCurrentPageNum: comments.pagination.p, paginationPageCount: comments.pagination.pageCount },
   }
+}
+
+// Only this single anonymous GET belongs on the SSR critical path.
+export function v3PublicArticleBody(articleId: string) {
+  return readArticleBody(articleId, false, true)
+}
+
+export function v3ArticleBody(articleId: string, includeInteractions = false) {
+  return readArticleBody(articleId, includeInteractions, false)
+}
+
+export async function v3ArticleAnchors(articleId: string) {
+  return (await import('./v3-comments')).v3ParagraphContent(articleId)
+}
+
+// The combined API remains available for callers that require a complete page.
+export async function v3Article(articleId: string, page = 1, includeInteractions = false, threaded = false): Promise<ArticleDetail> {
+  articleCommentsPath(articleId, page, threaded) // Validate both arguments before dispatching either GET.
+  const [body, comments] = await Promise.all([
+    v3ArticleBody(articleId, includeInteractions),
+    v3ArticleComments(articleId, page, threaded),
+  ])
+  if (body.articleParagraphsPending) {
+    body.articleContent = await v3ArticleAnchors(articleId)
+    delete body.articleParagraphsPending
+  }
+  return { ...body, ...comments }
 }

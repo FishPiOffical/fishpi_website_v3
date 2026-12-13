@@ -193,7 +193,11 @@ export function consumeRecentMembersExpiry() { return takeField('recentMembersEx
 
 export function consumeArticleListingPayload(kind: ArticleFeedKind, extra: string, order: ColumnOrder) {
   const value = takeField('articleListing')
-  try { return decodeArticleListing(value, kind, extra, order) } catch { return null }
+  try {
+    const page = decodeArticleListing(value, kind, extra, order)
+    const expires = (value as { expires?: number }).expires
+    return Number.isSafeInteger(expires) ? { ...page, expires } : page
+  } catch { return null }
 }
 
 export function consumeHomeReadsPayload() {

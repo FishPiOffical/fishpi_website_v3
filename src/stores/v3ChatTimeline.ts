@@ -15,6 +15,7 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
  const messages=ref<ChatMessage[]>([]),loading=ref(false),loadingMore=ref(false),hasMore=ref(false),error=ref(''),connected=ref(false),connecting=ref(false),topic=ref(''),topicError=ref('')
  let wanted=false,blocked=false,generation=0,latestRun=0,before='',oldestRun=0,version=0,boundary=getAuthContextVersion(),owner=account.value?.oId,stop:(()=>void)|null=null,latestAbort:AbortController|null=null,olderAbort:AbortController|null=null,topicAbort:AbortController|null=null,topicRun=0,topicBusy=false,topicDirty=false
  let cancelStartup: (() => void) | undefined
+ let readsWanted = false, startupReady = false
  let snapshotRecovery: ReturnType<typeof setTimeout> | undefined
  const removed=new Set<string>()
  const localChanges=new Map<string,{version:number;message:ChatMessage|null}>()
@@ -22,7 +23,27 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
  function proof(requireConsumer=true){const run=generation,context=getAuthContextVersion(),actor=account.value?.oId;return()=>(!requireConsumer||wanted)&&active()&&run===generation&&context===getAuthContextVersion()&&actor===account.value?.oId}
  function clear(){cancelStartup?.();barrage.value=null;notices.value=[];sakuraArrival.value=null;changeHint.value={id:'',version:++version};blocked=false;generation++;latestRun++;oldestRun++;topicRun++;latestAbort?.abort();olderAbort?.abort();topicAbort?.abort();latestAbort=olderAbort=topicAbort=null;cancelSnapshotRecovery();stop?.();stop=null;messages.value=[];before='';hasMore.value=false;loading.value=false;loadingMore.value=false;connected.value=false;connecting.value=false;nodeName.value='';topic.value='';topicError.value='';error.value='';localChanges.clear();removed.clear();version=0;topicBusy=false;topicDirty=false}
  function deny(){clear();blocked=true;error.value='聊天室授权不可用，请重新登录或授权'}
- function merge(message:ChatMessage){const list=messages.value.filter(m=>m.id!==message.id);list.push(message);list.sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1);messages.value=list}
+ // 历史接口已严格校验 ID 递增。新消息通常直接追加，乱序或更新只定位对应位置。
+ function position(id: string) {
+   const list = messages.value, target = BigInt(id)
+   let left = 0, right = list.length
+   while (left < right) {
+     const mid = Math.floor((left + right) / 2)
+     if (BigInt(list[mid]!.id) < target) left = mid + 1
+     else right = mid
+   }
+   return left
+ }
+ function merge(message: ChatMessage) {
+   const list = messages.value
+   if (!list.length || BigInt(message.id) > BigInt(list.at(-1)!.id)) {
+     list.push(message)
+     return
+   }
+   const index = position(message.id)
+   if (list[index]?.id === message.id) list[index] = message
+   else list.splice(index, 0, message)
+ }
  function upsertConfirmed(message: ChatMessage, created = true) {
    if (!active() || removed.has(message.id)) return
    const isArrival = created && isNightSakuraMessage(message)
@@ -52,7 +73,7 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
      else void readLatest()
    },1000)
  }
- function sync(keepVisible = true){if(!wanted||!active())return;changeHint.value={id:'',version:++version};localChanges.clear();cancelSnapshotRecovery();if(!keepVisible){messages.value=[];before='';hasMore.value=false}void readLatest();void readTopic()}
+ function sync(keepVisible = true){if(!wanted||!readsWanted||!active())return;changeHint.value={id:'',version:++version};localChanges.clear();cancelSnapshotRecovery();if(!keepVisible){messages.value=[];before='';hasMore.value=false}void readLatest();void readTopic()}
  function event(value:ChatRealtimeEvent){
    if(!wanted||!active())return
    if (value.type === 'notice') {
@@ -63,23 +84,25 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
      return
    }
    if(value.type==='barrage'){barrage.value=value.barrage;return}
+   // 只接收全局事件时仍保留撤回记录，避免之后的旧历史或迟到的发送详情复活消息。
+   if(value.type==='deleted'){if(!removed.has(value.id))removeConfirmed(value.id);return}
+   if(!readsWanted)return
    if(value.type==='sync'){sync();return}
    if(value.type==='topic'){void readTopic();return}
    if(removed.has(value.id))return
    if(value.type==='reactions'){
      if (value.snapshot || value.reactionsUnavailable) {
-       const message = messages.value.find(item => item.id === value.id)
-       if (message && message.type !== 'unavailable') {
+       const index = position(value.id), message = messages.value[index]
+       if (message?.id === value.id && message.type !== 'unavailable') {
          const next = {...message,reactions:value.snapshot,reactionsUnavailable:value.reactionsUnavailable,
            reactionReadStarted:performance.now()}
          localChanges.set(value.id,{version:++version,message:next})
-         merge(next)
+         messages.value[index] = next
        }
      }
      if (!value.reactionsUnavailable) reactions.invalidate('chat',value.id,false,value.snapshot)
      return
    }
-   if(value.type==='deleted'){removeConfirmed(value.id);return}
    if(value.message)upsertConfirmed(value.message, value.created === true)
    else {
      changeHint.value={id:value.id,version:++version}
@@ -89,12 +112,12 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
  function clearVisible(keepLatest=0){notices.value=[];latestRun++;oldestRun++;latestAbort?.abort();olderAbort?.abort();cancelSnapshotRecovery();localChanges.clear();messages.value=keepLatest>0?messages.value.slice(-keepLatest):[];before='';hasMore.value=false;loading.value=false;loadingMore.value=false;error.value=''}
  function bind() {
    stop?.()
+   startupReady = false
    const valid = proof()
    const initialLatestRun = latestRun
    nodeName.value = ''
    connecting.value = true
    return new Promise<void>(resolve => {
-     let started = false
      const fallback = setTimeout(start, 1500)
      cancelStartup = () => {
        clearTimeout(fallback)
@@ -102,9 +125,14 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
        resolve()
      }
      function start() {
-       if (started || !valid()) return
-       started = true
+       if (startupReady || !valid()) return
+       startupReady = true
        clearTimeout(fallback)
+       if (!readsWanted) {
+         cancelStartup = undefined
+         resolve()
+         return
+       }
        // An explicit refresh or clear-screen action takes precedence over startup.
        const history = initialLatestRun === latestRun ? readLatest() : undefined
        void Promise.all([history, readTopic()]).then(() => {
@@ -122,7 +150,7 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
        if (state === 'ready') {
          // Subscribe first so that the initial snapshot cannot miss an invalidation.
          // If HTTP fallback already ran, reconcile the gap when the socket recovers.
-         if (started) sync(true)
+         if (startupReady) sync(true)
          else start()
        } else if (state === 'blocked') {
          start()
@@ -131,16 +159,36 @@ export const useV3ChatTimelineStore=defineStore('v3-chat-timeline',()=>{
      })
    })
  }
- async function connect(){wanted=true;if(!active()){messages.value=[];error.value='登录后可读取聊天室消息';return}if(stop||loading.value)return;await bind()}
+ async function connect(withReads = true) {
+   const activateReads = withReads && !readsWanted
+   wanted = true
+   readsWanted ||= withReads
+   if (!active()) {
+     if (!blocked && readsWanted) error.value = '登录后可读取聊天室消息'
+     return
+   }
+   if (stop) {
+     // 已经 ready（或已触发慢连接兜底）后才出现读者，直接补取窗口，不重复申请票据。
+     if (activateReads && startupReady) await Promise.all([readLatest(), readTopic()])
+     return
+   }
+   await bind()
+ }
+ function pauseReads() {
+   readsWanted = false
+   latestRun++; oldestRun++; topicRun++
+   latestAbort?.abort(); olderAbort?.abort(); topicAbort?.abort()
+   latestAbort = olderAbort = topicAbort = null
+   cancelSnapshotRecovery()
+   loading.value = loadingMore.value = topicBusy = topicDirty = false
+ }
  // 页面离开仅释放网络资源；同一身份的消息仍在内存中，返回时先显示再校验。
  function disconnect(){
-   wanted=false;cancelStartup?.();generation++;latestRun++;oldestRun++;topicRun++
-   latestAbort?.abort();olderAbort?.abort();topicAbort?.abort()
-   latestAbort=olderAbort=topicAbort=null;cancelSnapshotRecovery();stop?.();stop=null
-   loading.value=false;loadingMore.value=false;connected.value=false;connecting.value=false;nodeName.value=''
-   topicBusy=false;topicDirty=false;barrage.value=null;notices.value=[]
+   wanted=false;cancelStartup?.();generation++;pauseReads();stop?.();stop=null
+   connected.value=false;connecting.value=false;nodeName.value=''
+   barrage.value=null;notices.value=[]
  }
  const stopAuth=watch([accessToken,()=>account.value?.oId],()=>{blocked=false;const next=getAuthContextVersion(),actor=account.value?.oId,changed=next!==boundary||actor!==owner||!accessToken.value;if(changed)clear();else{cancelStartup?.();generation++;latestRun++;oldestRun++;topicRun++;latestAbort?.abort();olderAbort?.abort();topicAbort?.abort();cancelSnapshotRecovery();stop?.();stop=null;loading.value=false;loadingMore.value=false;topicBusy=false;topicDirty=false}boundary=next;owner=actor;if(wanted&&active())void bind()},{flush:'sync'})
  onScopeDispose(()=>{stopAuth();wanted=false;clear()})
- return{barrage,notices,changeHint,sakuraArrival,messages,loading,loadingMore,hasMore,error,connected,connecting,nodeName,topic,topicError,connect,disconnect,loadMore,readLatest,readTopic,sync,clearVisible,upsertConfirmed,removeConfirmed}
+ return{barrage,notices,changeHint,sakuraArrival,messages,loading,loadingMore,hasMore,error,connected,connecting,nodeName,topic,topicError,connect,pauseReads,disconnect,loadMore,readLatest,readTopic,sync,clearVisible,upsertConfirmed,removeConfirmed}
 })

@@ -226,6 +226,7 @@ async function keepPanelInView() {
 
 function observeNavigation() {
   navigationObserver?.disconnect()
+  if (!props.modelValue || !panel.value) return
   const nav = document.querySelector('[data-site-navigation]')
   if (nav && typeof ResizeObserver !== 'undefined') {
     navigationObserver = new ResizeObserver(keepPanelInView)
@@ -324,7 +325,8 @@ function refreshInbox(){
 }
 
 const scrollFollow = useChatScrollFollow(scroller, '.repeat-list')
-watch(roomMessages, async () => {
+watch(() => props.modelValue && isChatroomSelected.value ? roomMessages.value : null, async messages => {
+  if (!messages) return
   await nextTick()
   scrollFollow.refresh()
 }, { deep: true })
@@ -364,7 +366,7 @@ async function observePanelWidth() {
 
 watch(
   () => props.modelValue,
-  (open) => {
+  (open, previous) => {
     if (open) {
       chat.floatingChatroomOpen = isChatroomSelected.value
       window.addEventListener('keydown', onKeyDown)
@@ -373,7 +375,7 @@ watch(
       void nextTick(observeNavigation)
       void observePanelWidth()
       void refreshInbox()
-    } else {
+    } else if (previous) {
       clearQuote()
       savePanelGeometry()
       chat.floatingChatroomOpen = false
@@ -388,6 +390,7 @@ watch(
       resizingPointer = null
     }
   },
+  { immediate: true },
 )
 
 // 浮窗只在展示聊天室时占用连接，切私信或关闭不会影响页面的订阅。

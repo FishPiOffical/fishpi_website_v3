@@ -86,7 +86,20 @@ const reusableURL=url(replace(compile(await fs.readFile('src/utils/reusableTempl
 const parentSource=(await fs.readFile('src/views/ArticleView.vue','utf8')).replaceAll('import.meta.env.SSR','false')
 const reactionStoreURL=url('export function useV3ReactionsStore(){return {invalidate(){}}}');
 const articleRealtimeURL=url('export function subscribeArticleChanges(id,changed){globalThis.__articleSubscription={id,changed,closed:false};return()=>{globalThis.__articleSubscription.closed=true}}'),articleHeatURL=url('export async function articleHeat(){return 3}')
-const parentPairs=[['@/api/v3-realtime',articleRealtimeURL],['@/api/v3-article-heat',articleHeatURL],['@/api/http',http],['@/stores/v3Reactions',reactionStoreURL],['@/components/user/VipNickname.vue',nicknameFixtureURL],['vue-router',routerURL],['@/utils/text',textURL],['@/api/fishpi',fishpiURL],['@/stores/auth',authURL],['@/stores/v3Comments',storeURL],['@/seo/site',seoURL],['@/composables/usePageSeo',pageSeoURL],['@/seo/payload',payloadURL],['@/stores/layout',layoutURL],['@/utils/reusableTemplate',reusableURL],['@/utils/swr',cacheURL],['@/components/CommentItem.vue',itemURL],['@/components/articles/CommentComposer.vue',composerURL]]
+// The fixture supplies a snapshot of both resources. Exercise the production
+// parent with separate body and comment projections, including page-only reads.
+const splitContentURL=url(`
+  export async function v3ArticleBody(id, interactions) {
+    const {articleComments, pagination, ...body} = await globalThis.__parentFetch(id, 1, interactions)
+    return body
+  }
+  export async function v3ArticleComments(id, page) {
+    const {articleComments, pagination} = await (globalThis.__commentPageFetch ?? globalThis.__parentFetch)(id, page)
+    return {articleComments, pagination}
+  }
+  export async function v3ArticleAnchors() { throw Error('unexpected long article') }
+`)
+const parentPairs=[['@/api/v3-content',splitContentURL],['@/api/v3-realtime',articleRealtimeURL],['@/api/v3-article-heat',articleHeatURL],['@/api/http',http],['@/stores/v3Reactions',reactionStoreURL],['@/components/user/VipNickname.vue',nicknameFixtureURL],['vue-router',routerURL],['@/utils/text',textURL],['@/api/fishpi',fishpiURL],['@/stores/auth',authURL],['@/stores/v3Comments',storeURL],['@/seo/site',seoURL],['@/composables/usePageSeo',pageSeoURL],['@/seo/payload',payloadURL],['@/stores/layout',layoutURL],['@/utils/reusableTemplate',reusableURL],['@/utils/swr',cacheURL],['@/components/CommentItem.vue',itemURL],['@/components/articles/CommentComposer.vue',composerURL]]
 parentPairs.push(['@/utils/markdownEditorAssets',url(compile(await fs.readFile('src/utils/markdownEditorAssets.ts','utf8')))])
 for(const name of ['articles/ArticleCommentLocation','discovery/RandomArticles','articles/ArticleOwnerActions','articles/RevisionHistory','articles/ContentRelationButton','articles/ArticleInteraction','medal/MedalList','V3ReactionBar','ReportDialog','FpLoading','ArticleSkeleton','ImageLightbox','articles/LongArticleReader'])parentPairs.push(['@/components/'+name+'.vue',noopURL])
 // 浏览器验证弹窗和焦点。这里仅替代自定义渲染器不支持的 body Teleport。
@@ -140,7 +153,7 @@ console.log('PASS comments 19 article invalidation never appends socket bodies; 
 // Events arriving during a credential refresh never restore the removed user-facing banner.
 globalThis.WebSocket=class{close(){}};denyChanged=false;let readRelease;
 globalThis.__parentFetch=async()=>({oId:'2',articleTitle:'Race article',articleCommentable:true,articleStatement:0,articleType:0,articleContent:'<p>race body</p>',articleTags:'',articleAuthorId:'9',articleAuthorName:'other',articleRewardPoint:0,articleCommentCount:0,articleComments:[],pagination:{paginationCurrentPageNum:1,paginationPageCount:1}})
-;(await import(cacheURL)).clearCache();view=mountParent();await tick();const originalRead=globalThis.__parentFetch;globalThis.__parentFetch=()=>new Promise(r=>readRelease=r);globalThis.__articleSubscription.changed();await tick();view.user.accessToken='rotation-inflight';await tick();assert.ok(readRelease);globalThis.__articleSubscription.changed();readRelease(await originalRead());await tick();assert.ok(!view.text().includes('文章或评论有更新'));assert.ok(!view.text().includes('读取最新内容'));view.app.unmount();globalThis.WebSocket=actualWebSocket
+;(await import(cacheURL)).clearCache();view=mountParent();await tick();const originalRead=globalThis.__parentFetch;globalThis.__commentPageFetch=originalRead;globalThis.__parentFetch=()=>new Promise(r=>readRelease=r);globalThis.__articleSubscription.changed();await tick();view.user.accessToken='rotation-inflight';await tick();assert.ok(readRelease);globalThis.__articleSubscription.changed();readRelease(await originalRead());delete globalThis.__commentPageFetch;await tick();assert.ok(!view.text().includes('文章或评论有更新'));assert.ok(!view.text().includes('读取最新内容'));view.app.unmount();globalThis.WebSocket=actualWebSocket
 console.log('PASS comments 20 article events during credential refresh keep the update banner hidden')
 
 // Generic SWR must never restore an article body after a current authorization failure.
@@ -213,7 +226,13 @@ const locationApiURL=url(compile(await fs.readFile('src/api/v3-comment-location.
 const locationComponentURL=sfc(await fs.readFile('src/components/articles/ArticleCommentLocation.vue','utf8'),[['vue-router',routerURL],['@/api/http',http],['@/stores/auth',authURL],['@/api/v3-comment-location',locationApiURL]]);
 const locationParentPairs=parentPairs.filter(([name])=>name!=='@/components/articles/ArticleCommentLocation.vue');locationParentPairs.push(['@/components/articles/ArticleCommentLocation.vue',locationComponentURL]);const locationParent=(await import(sfc(parentSource,locationParentPairs))).default;
 const locationSocket=globalThis.WebSocket;globalThis.WebSocket=class{close(){}};const targetedPages=[],targetedScrolls=[];const locationPage=2;
-const priorDocument=globalThis.document;globalThis.document={getElementById:id=>({scrollIntoView(){targetedScrolls.push(id)}})};
+const priorDocument=globalThis.document
+globalThis.document={getElementById(id){
+  const node=find(targetRoot,n=>n.props?.id===id)
+  if(!node)return null
+  node.scrollIntoView=()=>targetedScrolls.push(id)
+  return node
+}}
 state.dispatch=async path=>{assert.equal(path,'/api/v3/comments/3/location?view=threads');return env({id:'3',articleId:'2',type:0,page:locationPage,size:20,paragraph:null,rootId:'3',replyPage:0})};
 globalThis.__parentFetch=async(id,p)=>{targetedPages.push(p);return{...policyBase,articleCommentable:true,articleComments:p===locationPage?[{oId:'3',commentAuthorId:'1',commentAuthorName:'owner',commentContent:'<p>targeted actual comment</p>',commentContentVisible:true}]:[],articleCommentCount:41,pagination:{paginationCurrentPageNum:p,paginationPageCount:3}}};
 const targetRoot={children:[]},targetApp=renderer.createApp(locationParent);targetApp.use(createPinia());targetApp.mount(targetRoot);const targetView={root:targetRoot,text:()=>text(targetRoot)};await tick();assert.ok(targetedPages.includes(2));assert.ok(find(targetRoot,n=>n.props?.id==='comment3'));assert.ok(targetedScrolls.includes('comment3'));assert.doesNotMatch(targetView.text(),/评论位置已读取|重新定位评论/);targetApp.unmount();globalThis.document=priorDocument;globalThis.WebSocket=locationSocket;delete route.query;delete route.hash;
@@ -250,3 +269,59 @@ console.log('PASS ordinary reply sends the direct parent, reloads its thread and
 
 
 globalThis.window=actualWindow
+
+
+// Exercise real rendered states while the two independent GETs settle in either order.
+const splitSocket = globalThis.WebSocket
+globalThis.WebSocket = class { close(){} }
+let rejectComments, detailRequests = 0, pageRequests = 0
+globalThis.__parentFetch = async () => { detailRequests++; return originalRead() }
+globalThis.__commentPageFetch = () => {
+  pageRequests++
+  return new Promise((_, reject) => { rejectComments = reject })
+}
+view = mountParent()
+await tick()
+const visibleBody = () => find(view.root, node => node.props?.innerHTML === '<p>race body</p>')
+assert.ok(visibleBody())
+assert.match(view.text(), /正在加载回帖/)
+assert.doesNotMatch(view.text(), /暂无回帖/)
+rejectComments(new ApiError('comment outage', 503))
+await tick()
+assert.ok(visibleBody())
+assert.match(view.text(), /评论读取失败/)
+assert.doesNotMatch(view.text(), /暂无回帖|正在加载回帖/)
+globalThis.__commentPageFetch = async () => { pageRequests++; return originalRead() }
+click(view, '重读评论')
+await tick()
+assert.equal(detailRequests, 1)
+assert.equal(pageRequests, 2)
+assert.match(view.text(), /暂无回帖/)
+assert.doesNotMatch(view.text(), /评论读取失败/)
+view.app.unmount()
+delete globalThis.__commentPageFetch
+globalThis.WebSocket = splitSocket
+console.log('PASS real article paints while comments load, keeps body on 503 and retries only the failed page')
+
+globalThis.WebSocket = class { close(){} }
+let settleOldPage, invalidatedPages = 0
+globalThis.__parentFetch = originalRead
+globalThis.__commentPageFetch = async () => {
+  if (++invalidatedPages === 1) return new Promise(resolve => { settleOldPage = resolve })
+  return { ...await originalRead(), articleComments: [rootComment] }
+}
+view = mountParent()
+await tick()
+assert.ok(visibleBody())
+globalThis.__articleSubscription.changed()
+await new Promise(resolve => setTimeout(resolve, 350))
+await tick()
+assert.equal(invalidatedPages, 2)
+assert.ok(find(view.root, node => node.props?.id === 'comment20'))
+settleOldPage(await originalRead())
+await tick()
+assert.ok(find(view.root, node => node.props?.id === 'comment20'))
+view.app.unmount()
+delete globalThis.__commentPageFetch
+globalThis.WebSocket = splitSocket
+console.log('PASS realtime invalidation during initial comment loading replaces the pending page and ignores its late response')

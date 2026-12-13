@@ -61,10 +61,17 @@ function compile(file) {
     assert.ok(fs.existsSync(target), '夹具缺少显式依赖：' + specifier)
     return `from '${compile(target)}'`
   }).replaceAll('import.meta.env.SSR', 'false')
+  // 动态加载的设置面板仍编译真实实现，其他业务弹窗沿用相同的隔离组件。
+  if (file.endsWith('/SettingsLauncher.vue')) {
+    code = code.replace(/import\((['"])([^'"]+)\1\)/g, (_, quote, specifier) => {
+      const target = specifier.startsWith('@/') ? 'src/' + specifier.slice(2) : path.posix.join(path.posix.dirname(file), specifier)
+      return `import('${compile(target)}')`
+    })
+  }
   imports[key] = data(code)
   return key
 }
-const component = compile('src/components/settings/SettingsDrawer.vue')
+const component = compile('src/components/settings/SettingsLauncher.vue')
 const drawerStore = compile('src/stores/settingsDrawer.ts'), pageStore = compile('src/stores/pageSidebar.ts'), chatStore = compile('src/stores/chatSidebar.ts')
 const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui;background:#f4f6f8;--fp-card:#fff;--fp-border:#e0e4e9;--fp-text:#292e36;--fp-title:#252a31;--fp-muted:#77808d;--fp-primary:#62ae37;--fp-hover:#f3f5f7;--fp-bg:#f5f6f8;--fp-link:#4386ec;--fp-panel-radius:12px;--fp-income:#62ae37;--fp-accent:#e88828}body.dark{--fp-card:#282b2e;--fp-border:#41474d;--fp-text:#e3e6e8;--fp-title:#f2f4f5;--fp-muted:#aab2ba;--fp-primary:#9acb78;--fp-hover:#343b41;--fp-bg:#202529}button,input,select{font:inherit}.fp-input{width:100%;padding:10px;border:1px solid var(--fp-border);border-radius:8px;background:var(--fp-hover);color:var(--fp-text)}.fp-btn{padding:9px 14px;border:1px solid var(--fp-border);border-radius:7px;background:var(--fp-card);color:var(--fp-text)}.fp-btn--primary{background:var(--fp-primary);color:#fff}.page{max-width:1100px;margin:70px auto;color:#8b949d;padding:24px}.page h1{font-size:26px}${css}

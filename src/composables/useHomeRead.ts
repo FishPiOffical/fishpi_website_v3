@@ -2,7 +2,7 @@ import { onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue
 import { decodeHomeRead, fetchHomeRead, type HomeData, type HomeRead } from '@/api/v3-home-reads'
 import { useHomePublic } from '@/seo/homePublic'
 import { shouldInvalidatePublicSnapshot, PUBLIC_DIRECTORY_TTL, PUBLIC_LIST_TTL, readPublicSnapshot, removePublicSnapshot, savePublicSnapshot } from '@/utils/publicSnapshots'
-// All five reads omit credentials and use the same public projection as SSR.
+// 仅用于独立 CSR 开发模式。带 SSR 的应用按模块共享各自的首页公开缓存。
 const recentReads = new Map<HomeRead, { expires: number; value: unknown }>()
 export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initialExpires = 0, enabled = () => true) {
   const home = useHomePublic()
@@ -24,9 +24,10 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
       if (!current()) return
       data.value = result
       fromSnapshot = !!payload
-      const expires = payload ? payload.homeReadExpires?.[key] ?? 0 : Date.now() + PUBLIC_LIST_TTL
-      if (!payload) savePublicSnapshot(snapshotKey, result)
-      recentReads.set(key, { expires, value: structuredClone(result) })
+      if (!payload) {
+        savePublicSnapshot(snapshotKey, result)
+        recentReads.set(key, { expires: Date.now() + PUBLIC_LIST_TTL, value: structuredClone(result) })
+      }
     } catch (e) {
       if (current()) {
         const invalid = shouldInvalidatePublicSnapshot(e)
@@ -54,21 +55,26 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
   }
   function loadInitial() {
     if (!mounted || !enabled()) return
+    if (home) {
+      fromSnapshot = data.value !== null
+      if (fromSnapshot && initialExpires > Date.now()) return
+      const cached = home.cached(key)
+      if (cached) {
+        try {
+          data.value = decodeHomeRead(key, cached.homeReads?.[key])
+          fromSnapshot = true
+          return
+        } catch { /* 格式不匹配时补读，不把它当空列表。 */ }
+      }
+      void read()
+      return
+    }
     const cached = recentReads.get(key)
     if (cached && cached.expires > Date.now() && cached.expires >= initialExpires) {
       data.value = decodeHomeRead(key, structuredClone(cached.value))
-      fromSnapshot = !!home
-      return
-    }
-    if (data.value !== null && initialExpires > Date.now()) {
-      fromSnapshot = !!home
+    } else if (data.value !== null && initialExpires > Date.now()) {
       recentReads.set(key, { expires: initialExpires, value: structuredClone(data.value) })
-      return
-    }
-    // SSR 补读与其他模块合并，不用本地写入时间延长服务端有效期。
-    fromSnapshot = data.value !== null
-    if (home) void read()
-    else void restoreAndRead()
+    } else void restoreAndRead()
   }
   watch(enabled, active => { if (active && !pending && (data.value === null || initialExpires <= Date.now())) loadInitial() })
   onMounted(() => { mounted = true; loadInitial() })

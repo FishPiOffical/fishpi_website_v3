@@ -55,7 +55,18 @@ export const useChatStore = defineStore('chat', () => {
   const publication=useV3ChatPublicationStore(),timeline=useV3ChatTimelineStore(),online=useV3ChatOnlineStore()
   const chatStyle = ref<ChatStyle>('classic')
   function restoreStyle(){if(import.meta.env.SSR||typeof localStorage==='undefined')return;const saved=localStorage.getItem('fp_chat_style');if(saved==='classic'||saved==='modern')chatStyle.value=saved}
-  const messages = computed(()=>timeline.messages.map(asV3Line))
+  // 时间线收到修改时替换消息对象。未变的消息复用原行，预览也无需反复解析同一份 HTML。
+  const lines = new WeakMap<ChatMessage, ChatLine>()
+  function lineFor(message: ChatMessage) {
+    let line = lines.get(message)
+    if (!line) {
+      line = asV3Line(message)
+      lines.set(message, line)
+    }
+    return line
+  }
+  const messages = computed(() => timeline.messages.map(lineFor))
+  const previewMessages = computed(() => timeline.messages.slice(-10).reverse().map(lineFor))
   const onlines=computed<OnlineUser[]>(()=>online.users.map(u=>({userOId:u.id,userName:u.userName,userAvatarURL:u.userAvatarURL})))
   const discuss = computed(()=>timeline.topic)
   const connected = computed(()=>timeline.connected)
@@ -68,13 +79,31 @@ export const useChatStore = defineStore('chat', () => {
   const hasMore = computed(()=>timeline.hasMore)
   const error=computed(()=>timeline.error)
   const nodeName = computed(() => timeline.nodeName)
-  async function connect(){await Promise.all([timeline.connect(),online.connect()])}
-  watch(()=>timeline.connected,value=>{if(value)void online.connect()})
+  // 首页先收弹幕等事件。只有预览进入视口附近、打开聊天室或浮窗才需要历史、话题和名单。
+  // 两类使用权分别保留原来的路由交接宽限期，不切断已有连接。
+  let reading = false
+  const consumers = createChatConnectionOwners(() => { void timeline.connect(false) }, () => timeline.disconnect())
+  const readers = createChatConnectionOwners(() => {
+    reading = true
+    void timeline.connect()
+    void online.connect()
+  }, () => {
+    reading = false
+    timeline.pauseReads()
+    online.disconnect()
+  })
+  function acquire(owner: string, eventsOnly = false) {
+    consumers.acquire(owner)
+    if (!eventsOnly) readers.acquire(owner)
+  }
+  function release(owner: string) {
+    readers.release(owner)
+    consumers.release(owner)
+  }
+  watch(() => timeline.connected, value => { if (value && reading) void online.connect() })
+  onScopeDispose(() => { readers.dispose(); consumers.dispose() })
 
   async function loadMore(){await timeline.loadMore()}
-  function disconnect(){timeline.disconnect();online.disconnect()}
-  const consumers = createChatConnectionOwners(() => { void connect() }, disconnect)
-  onScopeDispose(() => consumers.dispose())
   watch(()=>publication.currentMessage,message=>{if(message)timeline.upsertConfirmed(message)})
   async function refreshMessages(){await timeline.readLatest()}
 
@@ -83,6 +112,7 @@ export const useChatStore = defineStore('chat', () => {
 
   return {
     messages,
+    previewMessages,
     onlines,
     onlineTotal:computed(()=>online.total),
     discuss,
@@ -95,8 +125,8 @@ export const useChatStore = defineStore('chat', () => {
     hasMore,
     error,
     nodeName,
-    acquire: consumers.acquire,
-    release: consumers.release,
+    acquire,
+    release,
     loadMore,
     refreshMessages,
     topicError:computed(()=>timeline.topicError),

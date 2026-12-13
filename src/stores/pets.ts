@@ -319,6 +319,7 @@ export const usePetsStore = defineStore('pets', () => {
   function listen() {
     if (listening || typeof window === 'undefined') return
     listening = true
+    offline.value = typeof navigator !== 'undefined' && navigator.onLine === false
     window.addEventListener('focus', onFocus)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
@@ -327,7 +328,7 @@ export const usePetsStore = defineStore('pets', () => {
       if (typeof BroadcastChannel !== 'undefined') {
         channel = new BroadcastChannel('fishpi.pet.changed')
         channel.onmessage = event => {
-          if (!active() || !event.data || event.data.owner !== account.value?.oId || event.data.type !== 'changed') return
+          if (!attempted || !active() || !event.data || event.data.owner !== account.value?.oId || event.data.type !== 'changed') return
           invalidated = refreshNeeded.value = true
           // 标签页间只传失效信号，不传钱包、宠物资料或访问令牌。
           if (busy.value || document.hidden) return
@@ -336,18 +337,18 @@ export const usePetsStore = defineStore('pets', () => {
       }
     } catch { /* 禁用跨页通道时，重新聚焦仍会读取当前状态。 */ }
   }
-  async function ensureLoaded({ refreshState = false } = {}) {
+  async function ensureLoaded({ refreshState = false, includeCatalog = true } = {}) {
     if (!active()) return
-    listen()
     if (offline.value) {
-      attempted = catalogAttempted = true
+      attempted = true
+      if (includeCatalog) catalogAttempted = true
       refreshNeeded.value = true
       error.value = '网络已断开，联网后会读取宠物状态'
       return
     }
     await Promise.all([
       !attempted || (refreshState && !busy.value) ? loadState() : stateFlight,
-      !catalogAttempted ? reloadCatalog() : catalogFlight,
+      includeCatalog ? (catalogAttempted ? catalogFlight : reloadCatalog()) : null,
     ])
   }
 
@@ -577,7 +578,9 @@ export const usePetsStore = defineStore('pets', () => {
     if (!accessToken.value || context !== boundary || actor !== owner) clear()
     boundary = context
     owner = actor
-  }, { flush: 'sync' })
+    // 隐藏桌宠后，乱斗与邀请仍需接收断网和恢复事件。监听本身不触发状态或目录读取。
+    if (active()) listen()
+  }, { flush: 'sync', immediate: true })
   onScopeDispose(() => {
     stop()
     clear()

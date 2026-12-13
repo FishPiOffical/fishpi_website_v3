@@ -225,3 +225,118 @@ view.user.accessToken = null
 assert.equal(view.store.sakuraArrival, null)
 view.store.$dispose()
 console.log('PASS 夜樱雨入场仅标记最新新消息，不标记历史、更新和迟到的旧消息')
+
+// Real facade, connection owners, online store and timeline, without a live socket.
+globalThis.window = new EventTarget()
+state.onlineReads = 0
+const onlineAPI = url(`export async function chatOnlinePage(page) {
+  globalThis.__timeline.onlineReads++
+  return { list: [], total: 42, page, pageCount: 1, hasMore: false }
+}`)
+const onlineStore = url(replace(compile((await fs.readFile('src/stores/v3ChatOnline.ts', 'utf8'))
+  .replaceAll('import.meta.env.SSR', 'false')), [
+  ['vue', import.meta.resolve('vue')], ['pinia', import.meta.resolve('pinia')],
+  ['@/api/http', http], ['@/api/v3-chat-online', onlineAPI], ['@/stores/auth', authURL],
+]))
+const chatFacade = url(replace(compile((await fs.readFile('src/stores/chat.ts', 'utf8'))
+  .replaceAll('import.meta.env.SSR', 'false')), [
+  ['vue', import.meta.resolve('vue')], ['pinia', import.meta.resolve('pinia')],
+  ['./v3ChatTimeline', storeURL], ['./v3ChatOnline', onlineStore],
+  ['./v3ChatPublication', url('export const useV3ChatPublicationStore=()=>({busy:false,currentMessage:null})')],
+  ['@/utils/chatConnectionOwners', url(compile(await fs.readFile('src/utils/chatConnectionOwners.ts', 'utf8')))],
+  ['@/utils/chatShare', url(compile(await fs.readFile('src/utils/chatShare.ts', 'utf8')))],
+]))
+const { useChatStore } = await import(chatFacade)
+view = setup()
+const homeChat = useChatStore(view.pinia)
+latest = Array.from({ length: 20 }, (_, i) => msg(String(100 + i)))
+count = state.calls.length
+homeChat.acquire('home', true)
+await tick()
+const homeSocket = state.subscriptions.at(-1)
+homeSocket.event({ type: 'barrage', barrage })
+homeSocket.event({ type: 'sync' })
+homeSocket.event({ type: 'message', id: '120', message: msg('120') })
+homeSocket.event({ type: 'message', id: '121' })
+homeSocket.event({ type: 'deleted', id: '101' })
+homeSocket.event({ type: 'topic' })
+window.dispatchEvent(new Event('focus'))
+await tick()
+assert.equal(homeChat.connected, true)
+assert.equal(view.store.barrage.id, barrage.id)
+assert.equal(state.calls.length, count)
+assert.equal(state.onlineReads, 0)
+assert.deepEqual(homeChat.previewMessages, [])
+homeChat.acquire('home-preview')
+await tick()
+assert.equal(state.subscriptions.at(-1), homeSocket)
+assert.equal(state.onlineReads, 1)
+assert.equal(homeChat.onlineTotal, 42)
+assert.equal(state.calls.length, count + 2)
+assert.equal(homeChat.messages.length, 19)
+assert.equal(homeChat.messages.some(row => row.oId === '101'), false)
+assert.deepEqual(homeChat.previewMessages.map(m => m.oId), latest.slice(-10).reverse().map(m => m.id))
+const firstLine = homeChat.previewMessages[0]
+homeSocket.event({ type: 'message', id: '122', message: msg('122') })
+assert.equal(homeChat.previewMessages[1], firstLine)
+homeSocket.event({ type: 'message', id: '120', message: msg('120') })
+homeSocket.event({ type: 'message', id: '120', message: msg('120', 'changed') })
+assert.deepEqual(homeChat.previewMessages.slice(0, 3).map(m => m.oId), ['122', '120', '119'])
+assert.equal(homeChat.previewMessages[1].content, 'changed')
+assert.equal(homeChat.previewMessages[2], firstLine)
+homeChat.acquire('floating')
+homeChat.release('home-preview')
+homeChat.acquire('room')
+homeChat.release('floating')
+await tick()
+assert.equal(state.subscriptions.at(-1), homeSocket)
+assert.equal(state.calls.length, count + 2)
+assert.equal(state.onlineReads, 1)
+homeChat.release('room')
+await new Promise(resolve => setTimeout(resolve, 550))
+assert.equal(homeSocket.closed, false)
+assert.equal(homeChat.onlineTotal, null)
+homeSocket.event({ type: 'sync' })
+window.dispatchEvent(new Event('focus'))
+await tick()
+assert.equal(state.calls.length, count + 2)
+assert.equal(state.onlineReads, 1)
+view.user.accessToken = 'renewed'
+await tick()
+assert.equal(homeSocket.closed, true)
+assert.equal(state.calls.length, count + 2)
+const renewedSocket = state.subscriptions.at(-1)
+assert.equal(renewedSocket.closed, false)
+homeChat.acquire('floating')
+await tick()
+assert.equal(state.calls.length, count + 4)
+assert.equal(state.onlineReads, 2)
+assert.equal(state.subscriptions.at(-1), renewedSocket)
+view.user.accessToken = null
+assert.equal(homeChat.previewMessages.length, 0)
+assert.equal(renewedSocket.closed, true)
+homeChat.$dispose()
+view.store.$dispose()
+console.log('PASS 首页只收弹幕时零历史、话题和在线读取，按需补读，消息增量更新，浮窗/聊天室沿用连接，换号清空')
+
+state.autoReady = false
+view = setup()
+count = state.calls.length
+const deferredSocket = view.store.connect(false)
+const delayed = state.subscriptions.at(-1)
+await view.store.connect()
+delayed.state('ready')
+await deferredSocket
+assert.equal(state.calls.length, count + 2)
+view.store.pauseReads()
+const lateRead = Promise.withResolvers()
+state.dispatch = path => path.includes('/messages?') ? lateRead.promise : dispatch(path)
+const reactivated = view.store.connect()
+view.store.pauseReads()
+lateRead.resolve(env(page([msg('777')])))
+await reactivated
+assert.equal(view.store.messages.some(m => m.id === '777'), false)
+assert.equal(view.store.loading, false)
+assert.equal(delayed.closed, false)
+view.store.$dispose()
+console.log('PASS 订阅就绪前展示预览只读一次，隐藏后忽略仍在途中的旧历史')

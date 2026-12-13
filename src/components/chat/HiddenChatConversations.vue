@@ -53,8 +53,9 @@ const conversations = computed(() => {
 })
 
 watch(
-  conversations,
+  () => props.modelValue ? conversations.value : null,
   (list) => {
+    if (!list) return
     if (!list.some((item) => item.key === selectedKey.value)) selectedKey.value = list[0]?.key || ''
   },
   { immediate: true },
@@ -76,6 +77,7 @@ watch(
     if (open) window.addEventListener('keydown', onKeyDown)
     else window.removeEventListener('keydown', onKeyDown)
   },
+  { immediate: true },
 )
 onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 

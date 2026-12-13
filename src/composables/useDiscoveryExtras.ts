@@ -21,7 +21,7 @@ export function useDiscoveryExtras(kind: DiscoveryExtra['kind'], size: Ref<numbe
     loading.value = !value.value
     try {
       const result: DiscoveryExtra = kind === 'recent'
-        ? { kind, list: home?.active() ? decodeRecentMembers((await home.read('recent-members')).recentMembers) : await fetchRecentMembers() }
+        ? { kind, list: home?.active() ? decodeRecentMembers((await home.read('recent-members', keepSnapshot)).recentMembers) : await fetchRecentMembers() }
         : kind === 'random' ? { kind, list: await fetchRandomDiscovery(count, target) } : { kind, ...await fetchPublicLogMetadata(next) }
       if (valid()) value.value = result
     } catch (e) {
@@ -39,7 +39,7 @@ export function useDiscoveryExtras(kind: DiscoveryExtra['kind'], size: Ref<numbe
   }, { flush: 'sync' }))
   onMounted(() => {
     mounted = true
-    if (!value.value || initialExpires <= Date.now()) void read(p.value, kind === 'recent' && value.value !== null)
+    if (!value.value || initialExpires <= Date.now()) void read(p.value, kind === 'recent')
   })
   onScopeDispose(() => { mounted = false; stops.forEach(stop => stop()); clear() })
   return { value, p, loading, error, read }

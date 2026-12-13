@@ -28,17 +28,17 @@ export function usePetPlacement(options: {
   panelOpen: () => boolean
 }) {
   const position = ref<FloatingPoint>({ x: 0, y: 0 })
-  const narrow = ref(false), forcedCompact = ref(false), suppressed = ref(false)
+  const narrow = ref(false), forcedCompact = ref(false), suppressed = ref(true)
   const panelPosition = ref<FloatingPoint>({ x: 8, y: 88 }), panelWidth = ref(296), panelMaxHeight = ref(400)
   const compact = computed(() => narrow.value || forcedCompact.value || options.collapsed())
   let bounds: FloatingRect = { left: 8, top: 88, right: 992, bottom: 788 }
   let size: FloatingSize = { width: 144, height: 184 }
-  let frame = 0, mounted = false, probe: HTMLDivElement | null = null
+  let frame = 0, probe: HTMLDivElement | null = null
   let resizeObserver: ResizeObserver | undefined, additions: MutationObserver | undefined, surfaceChanges: MutationObserver | undefined
   const observed = new Set<Element>()
 
   function schedule() {
-    if (!mounted || frame) return
+    if (!probe || frame || !options.active()) return
     frame = requestAnimationFrame(() => { frame = 0; refresh() })
   }
   function observe(nodes: Element[]) {
@@ -52,7 +52,7 @@ export function usePetPlacement(options: {
     }
   }
   function refresh() {
-    if (!mounted) return
+    if (!probe || !options.active()) return
     const viewport = window.visualViewport
     const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0
     const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight
@@ -61,15 +61,15 @@ export function usePetPlacement(options: {
     const focused = textInput(document.activeElement) && !document.activeElement.closest(ownSelector) ? document.activeElement : null
     const inputRegion = focused?.closest('.cr-composer-panel, .composer, .vditor, form') ?? focused
     observe([...surfaces, ...(inputRegion ? [inputRegion] : []), ...[options.element.value, options.panel.value].filter((node): node is HTMLElement => !!node)])
-    const safe = probe ? getComputedStyle(probe) : null
-    const inset = (name: 'paddingLeft' | 'paddingTop' | 'paddingRight' | 'paddingBottom') => Number.parseFloat(safe?.[name] ?? '') || 0
+    const safe = getComputedStyle(probe)
+    const inset = (name: 'paddingLeft' | 'paddingTop' | 'paddingRight' | 'paddingBottom') => Number.parseFloat(safe[name]) || 0
     const nav = surfaces.find(node => node.matches('[data-site-navigation]'))
     const navRect = nav ? visibleRect(nav) : null
     bounds = { left: left + inset('paddingLeft') + 8, top: Math.max(top + inset('paddingTop') + 8, navRect && navRect.bottom > top ? navRect.bottom + 8 : 0),
       right: left + width - inset('paddingRight') - 8, bottom: top + height - inset('paddingBottom') - 12 }
     const obstructed = surfaces.some(node => node.matches(modalSelector) && !!visibleRect(node))
     // 窄屏输入时让出完整编辑空间；这只是本次显示状态，不写本机偏好。
-    if (!options.active() || obstructed || (narrow.value && focused)) { suppressed.value = true; return }
+    if (obstructed || (narrow.value && focused)) { suppressed.value = true; return }
     const obstacles = surfaces.filter(node => node.matches(obstacleSelector)).map(visibleRect).filter((rect): rect is FloatingRect => !!rect)
     const inputRect = inputRegion ? visibleRect(inputRegion) : null
     if (inputRect) obstacles.push(inputRect)
@@ -106,8 +106,7 @@ export function usePetPlacement(options: {
   function onTransition(event: Event) {
     if (event.target instanceof Element && event.target.closest(surfaceSelector)) schedule()
   }
-  onMounted(() => {
-    mounted = true
+  function connect() {
     probe = document.createElement('div'); probe.className = 'pet-placement-probe'; probe.setAttribute('aria-hidden', 'true')
     probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);'
     document.body.append(probe)
@@ -125,14 +124,22 @@ export function usePetPlacement(options: {
     document.addEventListener('focusin', schedule); document.addEventListener('focusout', schedule)
     document.addEventListener('transitionend', onTransition)
     refresh()
-  })
-  watch(() => [options.preferred()?.x, options.preferred()?.y, options.collapsed(), options.active(), options.panelOpen(), options.element.value, options.panel.value], schedule, { flush: 'post' })
-  onBeforeUnmount(() => {
-    mounted = false; if (frame) cancelAnimationFrame(frame)
-    resizeObserver?.disconnect(); surfaceChanges?.disconnect(); additions?.disconnect(); observed.clear(); probe?.remove()
+  }
+  function disconnect() {
+    if (!probe) return
+    if (frame) { cancelAnimationFrame(frame); frame = 0 }
+    resizeObserver?.disconnect(); surfaceChanges?.disconnect(); additions?.disconnect(); observed.clear()
+    probe.remove(); probe = null
+    suppressed.value = true
     window.removeEventListener('resize', schedule); window.removeEventListener('scroll', schedule, true)
     window.visualViewport?.removeEventListener('resize', schedule); window.visualViewport?.removeEventListener('scroll', schedule)
     document.removeEventListener('focusin', schedule); document.removeEventListener('focusout', schedule); document.removeEventListener('transitionend', onTransition)
+  }
+  // 游客、没有宠物和主动隐藏时完全解绑。弹窗临时遮挡仍需观察，关闭后才能自动恢复。
+  onMounted(() => {
+    watch(options.active, active => active ? connect() : disconnect(), { immediate: true, flush: 'post' })
   })
+  watch(() => [options.preferred()?.x, options.preferred()?.y, options.collapsed(), options.panelOpen(), options.element.value, options.panel.value], schedule, { flush: 'post' })
+  onBeforeUnmount(disconnect)
   return { position, panelStyle, compact, narrow, suppressed, clamp, schedule, refresh }
 }

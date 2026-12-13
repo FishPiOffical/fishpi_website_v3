@@ -3,7 +3,8 @@ import { avatarThumbnail } from '@/utils/avatar'
 import { EXTENSION_MARKET_URL, EXTENSION_PURCHASES_URL } from '@/utils/extensionMarket'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, provide, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, defineAsyncComponent, nextTick, provide, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { useDeferredPanel } from '@/composables/useDeferredPanel'
 import { useRouteDomBoundary } from '@/composables/useRouteDomBoundary'
 import { useExtensionMarket } from '@/composables/useExtensionMarket'
 import { useFrontendUsage } from '@/composables/useFrontendUsage'
@@ -26,13 +27,13 @@ import { siteDialogCountKey, topSiteDialog } from '@/composables/useDialog'
 import SystemAlertDialog from '@/components/SystemAlertDialog.vue'
 import WarnBroadcastDialog from '@/components/WarnBroadcastDialog.vue'
 import CountToast from '@/components/count/CountToast.vue'
-import ChatRedPacketDialog from '@/components/chat/ChatRedPacketDialog.vue'
-import AppearanceShop from '@/components/packs/AppearanceShop.vue'
+import { useAppearanceShopStore } from '@/stores/appearanceShop'
+import { useV3ChatRedPacketsStore } from '@/stores/v3ChatRedPackets'
+import { usePetDisplayStore } from '@/stores/petDisplay'
 import ChatMountOverlay from '@/components/chat/ChatMountOverlay.vue'
-import PetDesktop from '@/components/pets/PetDesktop.vue'
 import PetRiskVerification from '@/components/pets/PetRiskVerification.vue'
 import ChatBarrageOverlay from '@/components/chat/ChatBarrageOverlay.vue'
-import SettingsDrawer from '@/components/settings/SettingsDrawer.vue'
+import SettingsLauncher from '@/components/settings/SettingsLauncher.vue'
 import MemberLayout from '@/components/member/MemberLayout.vue'
 import SideBar from '@/components/SideBar.vue'
 import UserHoverCard from '@/components/user/UserHoverCard.vue'
@@ -41,6 +42,15 @@ import { useFunctionPreferencesStore } from '@/stores/functionPreferences'
 import { useChatPreferencesStore } from '@/stores/chatPreferences'
 import { useSettingsDrawerStore } from '@/stores/settingsDrawer'
 import { useLayoutStore } from '@/stores/layout'
+
+const PetDesktop = defineAsyncComponent(() => import('@/components/pets/PetDesktop.vue'))
+const petDisplay = usePetDisplayStore()
+const shop = useAppearanceShopStore()
+const packets = useV3ChatRedPacketsStore()
+const ChatRedPacketDialog = useDeferredPanel('红包详情', () => !!packets.selectedId, packets.close,
+  () => import('@/components/chat/ChatRedPacketDialog.vue'))
+const AppearanceShop = useDeferredPanel('外观商城', () => shop.open, () => { shop.open = false },
+  () => import('@/components/packs/AppearanceShop.vue'))
 
 const branding = useLocalBrandingStore()
 const logoFailed = ref(false)
@@ -296,17 +306,16 @@ function onDocClick(e: MouseEvent) {
 const pageHost = ref<HTMLElement | null>(null)
 const routeView = ref<(ComponentPublicInstance & { canRecoverOffline?: boolean }) | null>(null)
 const pageRevision = useRouteDomBoundary(pageHost, routeView, () => route.fullPath, () => route.path === '/')
-const listingCacheIdentity = computed(() => JSON.stringify([
-  getAuthContextVersion(), Boolean(auth.accessToken), auth.account?.oId,
-]))
-
 const apiOffline = ref(false)
-let offlineBoundary = getAuthContextVersion(), offlineActor = auth.account?.oId, offlineHasToken = Boolean(auth.accessToken)
+// 首次恢复会话分两步完成，不要在取得 token 和账号时各销毁一次公开列表。
+const listingCacheIdentity = ref(0)
+let readerBoundary = getAuthContextVersion(), readerActor = auth.account?.oId, readerHasToken = Boolean(auth.accessToken)
 watch(() => route.fullPath, () => { apiOffline.value=false })
 watch([() => auth.accessToken, () => auth.account?.oId], () => {
   const next = getAuthContextVersion(), actor = auth.account?.oId, hasToken = Boolean(auth.accessToken)
-  if (next !== offlineBoundary || actor !== offlineActor || hasToken !== offlineHasToken) apiOffline.value = false
-  offlineBoundary = next; offlineActor = actor; offlineHasToken = hasToken
+  if (next !== readerBoundary || (readerActor && actor !== readerActor) || (readerHasToken && !hasToken)) listingCacheIdentity.value++
+  if (next !== readerBoundary || actor !== readerActor || hasToken !== readerHasToken) apiOffline.value = false
+  readerBoundary = next; readerActor = actor; readerHasToken = hasToken
 }, { flush: 'sync' })
 
 let offlineNavigation = false
@@ -339,6 +348,7 @@ onMounted(() => {
   chat.restoreStyle()
   chatPreferences.restore()
   emojiPreferences.restore()
+  petDisplay.restore()
   document.addEventListener('click', onDocClick)
   window.addEventListener('fp:api-offline', onApiOffline)
 })
@@ -470,10 +480,10 @@ onUnmounted(() => {
     <ChatBarrageOverlay />
     <AppearanceShop />
     <ChatMountOverlay />
-    <PetDesktop />
+    <PetDesktop v-if="isLoggedIn && petDisplay.visible" />
     <PetRiskVerification />
     <ChatRedPacketDialog />
-    <SettingsDrawer />
+    <SettingsLauncher />
     <UserHoverCard />
     <AdSlot v-if="!immersive" slot-key="home.top" />
     <main :key="pageRevision" ref="pageHost" :class="{

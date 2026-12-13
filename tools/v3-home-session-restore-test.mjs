@@ -116,24 +116,43 @@ try {
     const starts = []
     globalThis.fetch = async () => {
       starts.push(Date.now())
-      if (starts.length === 2) await slow.promise
+      if (starts.length <= 3) await slow.promise
       return Response.json({ code: 0, data: {} })
     }
-    const reads = Promise.all([1, 2, 3].map(i => current.api.request('/api/v3/fixture/' + i)))
+    const reads = Promise.all([1, 2, 3, 4].map(i => current.api.request('/api/v3/fixture/' + i)))
     await flush()
-    mock.timers.tick(149)
+    mock.timers.tick(74)
     await flush()
     assert.equal(starts.length, 1)
     mock.timers.tick(1)
     await flush()
-    assert.equal(starts[1] - starts[0], 150)
+    assert.equal(starts[1] - starts[0], 75)
+    mock.timers.tick(75)
+    await flush()
+    assert.equal(starts[2] - starts[1], 75)
     mock.timers.tick(300)
     await flush()
-    assert.equal(starts.length, 2)
+    assert.equal(starts.length, 3)
     slow.resolve()
     await reads
-    assert.equal(starts[2] - starts[1], 300)
-    console.log('PASS homepage reads start 150 ms apart and never overlap a slow response')
+    assert.equal(starts[3] - starts[2], 300)
+    console.log('PASS homepage starts independent reads 75 ms apart, with at most three in flight')
+
+    const limits = [Promise.withResolvers(), Promise.withResolvers()]
+    let dispatched = 0
+    globalThis.fetch = () => limits[dispatched++].promise
+    const queued = [1, 2, 3].map(i => assert.rejects(current.api.request('/api/v3/fixture/throttle/' + i), paused))
+    await flush()
+    for (let i = 0; i < 2; i++) { mock.timers.tick(75); await flush() }
+    assert.equal(dispatched, 2)
+    const blockedUntil = Date.now() + 60_000
+    limits[1].resolve(Response.json({ code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '60' } }))
+    await flush()
+    limits[0].resolve(Response.json({ code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '2' } }))
+    await Promise.all(queued)
+    assert.equal(dispatched, 2)
+    assert.equal(current.api.getHomeReadPause().until, blockedUntil)
+    console.log('PASS overlapping rate limits keep the longest cooldown and stop all queued reads')
   } finally {
     mock.timers.reset()
     globalThis.fetch = localFetch
@@ -178,6 +197,39 @@ try {
   assert.deepEqual(requests, [])
   current.auth.$dispose()
   console.log('PASS visible nickname styles follow session restore before background reads, survive navigation and respect account changes and pauses')
+
+  current = await fixture(false)
+  current.api.setAccessToken('fixture-user')
+  const settings = '/api/v3/me/settings/functions'
+  const notificationTicket = '/api/v3/realtime/tickets'
+  const inboxTicket = '/api/v3/me/messages/realtime-ticket'
+  const unread = '/api/v3/me/notifications/unread-count'
+  const inbox = '/api/v3/me/messages/unread-count'
+  const chatTicket = '/api/v3/chat/realtime-ticket'
+  const ticket = path => current.api.request(path, { method: 'POST' })
+  await Promise.all([
+    ticket(chatTicket), current.api.request('/api/v3/fixture/public'), ticket(notificationTicket),
+    ticket(inboxTicket), current.api.request(unread), current.api.request(inbox), current.api.request(settings),
+    current.api.request(conditional), current.api.request('/api/v3/me'),
+  ])
+  assert.deepEqual(requests, ['/api/v3/me', conditional, settings, notificationTicket, inboxTicket, unread, inbox, chatTicket, '/api/v3/fixture/public'])
+  const leftHome = [current.api.request(settings), ticket(notificationTicket)].map(task => assert.rejects(task, error => error.code === 'aborted'))
+  current.api.setHomeReadsActive(false)
+  await Promise.all(leftHome)
+  current.api.setHomeReadsActive(true)
+  const changedOwner = current.api.request(inbox)
+  current.api.setAccessToken(null)
+  await assert.rejects(changedOwner, error => error.code === 'aborted')
+  assert.equal(requests.length, 9)
+  current.auth.$dispose()
+  current = await fixture()
+  current.api.setAccessToken('fixture-user')
+  await assert.rejects(current.api.request(settings), paused)
+  await assert.rejects(current.api.request(unread), paused)
+  await assert.rejects(ticket(inboxTicket), paused)
+  assert.deepEqual(requests, [])
+  current.auth.$dispose()
+  console.log('PASS redirect and unread reads follow session and nickname, retain channel order and obey navigation, identity and pauses')
 
   for (const path of ['/api/v3/fixture/private', '/api/v3/me']) {
     current = await fixture(false)

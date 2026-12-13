@@ -9,15 +9,20 @@ const props = defineProps<{ message: ChatLine; blurImages?: boolean }>()
 const emit = defineEmits<{ preview: [url: string] }>()
 const mounted = ref(false)
 onMounted(() => { mounted.value = true })
+// 表态、勋章等变动会产生新的消息对象。正文没有变化就沿用已解析的文字和缩略图。
+const html = computed(() => props.message.html || '')
 const preview = computed(() => {
   const message = props.message
   if (message.redPacket) return { text: '[红包]', image: '' }
   if (message.card?.msgType === 'share') return { text: `[分享] ${message.card.title}`, image: '' }
   if (message.card) return { text: message.card.msgType === 'music' ? `[音乐] ${message.card.title || '音乐分享'}` : '[天气]', image: '' }
   if (!mounted.value) return { text: '', image: '' }
+  return summary.value
+})
+const summary = computed(() => {
   // 只从已清洗正文提取摘要，不挂载富文本，避免大图、引用和代码块撑高首页。
   const template = document.createElement('template')
-  template.innerHTML = message.html || ''
+  template.innerHTML = html.value
   template.content.querySelectorAll('script,style').forEach(node => node.remove())
   let image = ''
   let images = 0

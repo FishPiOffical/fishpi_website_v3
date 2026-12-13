@@ -91,7 +91,9 @@ function closeOutside(event: PointerEvent) {
   if (!element.value?.contains(target) && !panel.value?.contains(target)) panelOpen.value = false
 }
 function onKey(event: KeyboardEvent) { if (event.key === 'Escape') panelOpen.value = false }
-function load() { if (mounted.value && auth.isLoggedIn && !document.hidden) void pets.ensureLoaded() }
+function load() {
+  if (mounted.value && auth.isLoggedIn && display.visible && !document.hidden) void pets.ensureLoaded({ includeCatalog: false })
+}
 function onVisible() { if (!document.hidden) { load(); placement.schedule(); reconcileRest() } }
 function reconcileRest() {
   const pet = pets.pet
@@ -104,10 +106,15 @@ function reconcileRest() {
   void pets.refresh()
 }
 watch(owner, () => { hadPet.value = false; panelOpen.value = false; completedRests.clear(); load() }, { flush: 'sync' })
+watch(() => display.visible, visible => { if (visible) load() })
 watch(() => pets.pet, value => { if (value && auth.isLoggedIn) hadPet.value = true }, { immediate: true })
 watch(() => route.path, () => { panelOpen.value = false; placement.schedule() })
 watch(() => [now.value, pets.pet?.activity?.endsAt, pets.loading, pets.busy, pets.pending], reconcileRest)
 watch(placement.suppressed, value => { if (value) { panelOpen.value = false; pointerLost() } })
+// 只有照顾按钮需要目录里的口粮和动作规则。家园先打开时复用同一份目录。
+watch(() => shown.value && panelOpen.value && pets.pet?.id, id => {
+  if (id && !pets.catalog && !pets.catalogLoading) void pets.ensureLoaded()
+})
 watch(panelOpen, async value => { if (value) { await nextTick(); panel.value?.focus() } })
 onMounted(() => {
   mounted.value = true
@@ -144,7 +151,12 @@ onBeforeUnmount(() => {
     <section v-if="shown && panelOpen" ref="panel" class="pet-desktop-panel" :style="panelStyle" tabindex="-1" :aria-label="pets.pet ? `照顾${pets.pet.name}` : '恢复宠物状态'">
       <header><div><strong>{{ pets.pet?.name ?? '宠物状态未更新' }}</strong><span v-if="pets.pet">Lv. {{ pets.pet.level }}</span></div><RouterLink to="/pets" title="打开宠物家园" aria-label="打开宠物家园" @click="panelOpen = false"><PetIcon name="home" /></RouterLink><button type="button" class="desktop-panel-close" aria-label="关闭桌宠面板" @click="panelOpen = false"><PetIcon name="close" /></button></header>
       <div v-if="pets.pet" class="desktop-stats"><span>饱食 <b>{{ pets.pet.hunger }}</b></span><span>水分 <b>{{ pets.pet.water }}</b></span><span>心情 <b>{{ pets.pet.mood }}</b></span><span>精力 <b>{{ pets.pet.energy }}</b></span></div>
-      <PetActions v-if="pets.pet" compact />
+      <p v-if="pets.pet && pets.catalogLoading && !pets.catalog" class="desktop-hint" role="status">正在读取照顾选项…</p>
+      <PetActions v-else-if="pets.pet" compact />
+      <p v-if="pets.pet && pets.catalogError" class="desktop-hint" role="alert">
+        照顾选项未能完整加载。
+        <button type="button" :disabled="pets.catalogLoading || pets.offline" @click="pets.reloadCatalog()">重试</button>
+      </p>
       <PetFeedback />
       <p v-if="pets.pet?.activity" class="desktop-hint">{{ activityText }}</p>
       <RouterLink v-if="pets.pet?.activity && pets.pet.activity.kind !== 'rest'" class="desktop-activity-link" to="/pets#pet-activities" @click="panelOpen = false; requestPetActivitiesNavigation($event)">{{ activityClaimable ? '回家领取成果' : '查看活动' }} <span aria-hidden="true">↗</span></RouterLink>

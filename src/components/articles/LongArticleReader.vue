@@ -275,6 +275,7 @@ function decorateParagraphs() {
 }
 
 async function loadParagraphSummary() {
+  if (props.article.articleParagraphsPending) return
   const articleId = props.article.oId, reader=getAuthContextVersion(), owner=auth.account?.oId, current=++paragraphSummaryRequest
   if (!articleId) return
   try {
@@ -425,7 +426,7 @@ function replyToParagraphComment(comment: ArticleComment) {
 function locateComment(value:CommentLocation){
   if(value.articleId!==props.article.oId)return
   if(value.type===0){openComments();return}
-  if(!value.paragraph)return
+  if(!value.paragraph || props.article.articleParagraphsPending)return
   catalogOpen.value=false;closeFloating();composerOpen.value=false
   activeParagraphId.value=value.paragraph.id;paragraphState.value=value.paragraph.state
   paragraphLocationId.value=value.id;paragraphSort.value=''
@@ -491,12 +492,18 @@ function onDocClick(e: MouseEvent) {
   if (layoutOpen.value && layoutEl.value && t && !layoutEl.value.contains(t)) layoutOpen.value = false
 }
 
+// A direct visit may paint the public body before paragraph anchors arrive.
+let initialParagraph = ''
 watch(
-  () => props.article.articleContent,
+  [() => props.article.articleContent, () => props.article.articleParagraphsPending],
   () => void nextTick(() => {
     formatParagraphs()
+    if (props.article.articleParagraphsPending) return
     decorateParagraphs()
     void loadParagraphSummary()
+    if (props.targetLocation?.paragraph && !paragraphLocationId.value) locateComment(props.targetLocation)
+    else if (initialParagraph) openParagraph(initialParagraph)
+    initialParagraph = ''
   }),
 )
 
@@ -537,9 +544,12 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('keydown', onKey)
   document.addEventListener('click', onDocClick)
-  const initialParagraph = new URLSearchParams(location.search).get('paragraph')
+  const targetParagraph = new URLSearchParams(location.search).get('paragraph')
   if(props.targetLocation)locateComment(props.targetLocation)
-  else if (initialParagraph) openParagraph(initialParagraph)
+  else if (targetParagraph) {
+    if (props.article.articleParagraphsPending) initialParagraph = targetParagraph
+    else openParagraph(targetParagraph)
+  }
   else if (/(?:^|&)(?:p|m|sort|author)=/.test(location.search.slice(1)) || location.hash.startsWith('#comments')) openComments()
 })
 

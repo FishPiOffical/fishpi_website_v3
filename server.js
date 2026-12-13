@@ -128,7 +128,7 @@ function collectDevCssLinks(vite, modules) {
     .join('\n')
 }
 
-function renderProdCssLinks(modules, manifest) {
+function renderProdLinks(modules, manifest) {
   if (!manifest || !modules?.size) return ''
   const seen = new Set()
   let links = ''
@@ -140,6 +140,9 @@ function renderProdCssLinks(modules, manifest) {
       seen.add(file)
       if (file.endsWith('.css')) {
         links += `<link rel="stylesheet" href="/${file.replace(/^\//, '')}">\n`
+      } else if (file.endsWith('.js') && id.startsWith('src/views/')) {
+        // Only preload the rendered route. Its JS would otherwise wait for the router to start.
+        links += `<link rel="modulepreload" crossorigin href="/${file.replace(/^\//, '')}">\n`
       }
     }
   }
@@ -213,12 +216,20 @@ async function createServer() {
   }
 
   const serverEntry = () => isProd ? ssr : vite.ssrLoadModule('/src/entry-server.ts')
-  app.get('/__fp/home', async (_req, res) => {
-    res.set('Cache-Control', 'no-store')
+  app.get('/__fp/home', async (req, res) => {
+    res.set('Cache-Control', 'no-store').vary('Accept')
     try {
       const { readHomePayload } = await serverEntry()
-      res.json(await readHomePayload())
+      if (req.get('accept') !== 'application/x-ndjson') return res.json(await readHomePayload())
+      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' })
+      await readHomePayload((key, part) => {
+        if (res.destroyed || res.writableEnded) return
+        res.write(JSON.stringify({ key, part }) + '\n')
+        res.flush?.()
+      })
+      res.end()
     } catch {
+      if (res.headersSent) return res.destroy()
       res.status(503).json({ error: '首页公开数据暂不可用' })
     }
   })
@@ -247,7 +258,7 @@ async function createServer() {
       if (!isProd && vite) {
         cssLinks = collectDevCssLinks(vite, result.modules)
       } else if (ssrManifest && result.modules) {
-        cssLinks = renderProdCssLinks(result.modules, ssrManifest)
+        cssLinks = renderProdLinks(result.modules, ssrManifest)
       }
       return { html: injectHtml(tpl, { ...result, cssLinks }), status: result.status || 200 }
     }

@@ -36,10 +36,17 @@ HTMLElement.prototype.releasePointerCapture = function () {}
 HTMLElement.prototype.hasPointerCapture = function () { return false }
 const { createApp, h, ref, computed, reactive, nextTick } = await import('vue')
 const { createPinia, defineStore } = await import('pinia')
-let reads = 0
+let reads = 0, catalogReads = 0
 const useAuthStore = defineStore('desktop-test-auth', () => ({ isLoggedIn: ref(true), account: ref({ oId: 'local-fixture' }), accessToken: ref('test') }))
 const useLayoutStore = defineStore('desktop-test-layout', () => ({ immersive: ref(false) }))
-const usePetsStore = defineStore('desktop-test-pets', () => ({ confirmedEvent: ref(null), pet: ref({ id: 'pet-one', name: '小伙伴', speciesId: 'hexiaotun', level: 2, hunger: 60, water: 60, mood: 60, energy: 60, activity: null, cooldowns: { pet: 0, play: 0 } }), state: ref({ serverNow: Date.now() }), receivedAt: ref(Date.now()), refreshNeeded: ref(false), loading: ref(false), busy: ref(false), pending: ref(null), foodQuantity: ref(5), ensureLoaded: () => { reads++ }, refresh: () => { reads++ } }))
+const usePetsStore = defineStore('desktop-test-pets', () => ({ confirmedEvent: ref(null), pet: ref({ id: 'pet-one', name: '小伙伴', speciesId: 'hexiaotun', level: 2, hunger: 60, water: 60, mood: 60, energy: 60, activity: null, cooldowns: { pet: 0, play: 0 } }), state: ref({ serverNow: Date.now() }), receivedAt: ref(Date.now()), refreshNeeded: ref(false), loading: ref(false), busy: ref(false), pending: ref(null), foodQuantity: ref(5), catalog: ref(null),
+  ensureLoaded({ includeCatalog = true } = {}) {
+    reads++
+    if (includeCatalog) {
+      catalogReads++
+      this.catalog = { items: [] }
+    }
+  }, refresh: () => { reads++ } }))
 const route = reactive({ path: '/pets' })
 const RouterLink = { props: ['to'], setup(props, { slots }) { return () => h('a', { href: props.to }, slots.default?.()) } }
 globalThis.__desktopTest = { getAuthContextVersion: () => 1, useAuthStore, useLayoutStore, usePetsStore, RouterLink, useRoute: () => route }
@@ -118,6 +125,12 @@ try {
   assert.deepEqual(pos(), { x: 1000, y: 550 })
   console.log('PASS 设置、模态窗口、图片和全屏编辑器暂时让位，桌面输入框避让且恢复原位')
 
+  assert.equal(catalogReads, 0, '挂载只加载状态，未展开不需要目录')
+  await tap(document.querySelector('.pet-character')); assert(panel())
+  assert.equal(catalogReads, 1, '首次照顾才加载目录')
+  await tap(document.querySelector('.pet-character')); assert.equal(panel(), null)
+  console.log('PASS 桌宠先读取状态，第一次展开照顾面板才取目录')
+
   const networkBefore = reads
   for (const width of [390, 320]) {
     await viewportSize(width, 700)
@@ -179,12 +192,29 @@ try {
   await settle(); assert.equal(frames, idleFrames, '普通消息增删不触发布局测量')
   console.log('PASS 没有空间时暂时隐藏，高频事件合并，普通消息更新不触发观察循环')
   const layout = useLayoutStore(pinia), auth = useAuthStore(pinia), pets = usePetsStore(pinia)
-  const savedPosition = { ...display.position }, lifecycleReads = reads
+  const savedPosition = { ...display.position }
+  async function assertNoMeasurements() {
+    assert.equal(document.querySelector('.pet-placement-probe'), null)
+    assert([...resizeObservers].every(observer => observer.nodes.size === 0))
+    const before = frames
+    const obstacle = box('data-floating-obstacle', rect(0, 80, 1200, 720))
+    window.dispatchEvent(new Event('scroll'))
+    viewport.dispatchEvent(new Event('resize'))
+    await settle()
+    obstacle.remove()
+    assert.equal(frames, before, '不可用时不做滚动、浮层或视口测量')
+  }
+  display.hide(); await settle(); assert.equal(pet(), null)
+  await assertNoMeasurements()
+  display.show(); await settle(); assert(pet())
+  const afterShow = reads
   layout.immersive = true; await settle(); assert.equal(pet(), null)
+  await assertNoMeasurements()
   layout.immersive = false; await settle(); assert(pet())
-  assert.equal(reads, lifecycleReads, '沉浸切换只处理显示状态')
+  assert.equal(reads, afterShow, '沉浸切换只处理显示状态')
   auth.isLoggedIn = false; auth.accessToken = ''; auth.account = null; await settle()
   assert.equal(pet(), null); assert.equal(panel(), null)
+  await assertNoMeasurements()
   assert(!document.body.textContent.includes('小伙伴'), '退出后不残留旧宠物姓名')
   pets.pet = { ...pets.pet, id: 'pet-two', name: '新的伙伴' }
   auth.account = { oId: 'another-fixture' }; auth.isLoggedIn = true; auth.accessToken = 'new-test'; await settle()

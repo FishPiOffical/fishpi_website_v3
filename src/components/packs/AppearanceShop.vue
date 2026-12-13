@@ -25,12 +25,12 @@ const previewId = ref('')
 const clock = ref(Date.now())
 let offset = 0, timer: ReturnType<typeof setInterval> | undefined
 let previewTimer: ReturnType<typeof setTimeout> | undefined
-watch(() => shop.inventory, value => { offset = value ? value.serverNow - Date.now() : 0; clock.value = Date.now() + offset })
+watch(() => shop.inventory, value => { offset = value ? value.serverNow - Date.now() : 0; clock.value = Date.now() + offset }, { immediate: true })
 watch(() => shop.open, value => {
   clearInterval(timer)
   confirmation.value = null
   if (value) { appearance.ensure(); clock.value = Date.now() + offset; timer = setInterval(() => clock.value = Date.now() + offset, 1000) }
-})
+}, { immediate: true })
 watch(() => `${getAuthContextVersion()}:${auth.account?.oId}:${!!auth.accessToken}`, () => confirmation.value = null)
 onBeforeUnmount(() => clearInterval(timer))
 function resetPreview() {

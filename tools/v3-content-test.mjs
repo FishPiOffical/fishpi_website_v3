@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import ts from 'typescript'
 const source = await readFile(new URL('../src/api/v3-content.ts', import.meta.url), 'utf8')
-const shim = `export class ApiError extends Error { constructor(message,status,code){super(message);this.status=status;this.code=code} } export async function request(path){globalThis.__v3Paths.push(path);const next=globalThis.__v3Responses.shift();if(next instanceof Error)throw next;if(next===undefined)throw Error('Unexpected request '+path);return next}`
+const shim = `export class ApiError extends Error { constructor(message,status,code){super(message);this.status=status;this.code=code} } export async function request(path,init){globalThis.__v3LastInit=init;globalThis.__v3Paths.push(path);const next=globalThis.__v3Responses.shift();if(next instanceof Error)throw next;if(next===undefined)throw Error('Unexpected request '+path);return next}`
 const shimUrl = `data:text/javascript;base64,${Buffer.from(shim).toString('base64')}`
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText.replace("from './http'", `from '${shimUrl}'`)
 const api = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
@@ -86,3 +86,31 @@ for(const commentable of [true,false,null])for(const statement of [0,1,2,3,null]
 reset(currentDetail,page([]));const missingPolicy=await api.v3Article('101');assert.equal(missingPolicy.articleCommentable,null);assert.equal(missingPolicy.articleStatement,null);
 for(const policy of [{commentable:'true'},{commentable:1},{statement:'1'},{statement:4},{statement:-1}]){reset({...currentDetail,...policy},page([]));await assert.rejects(api.v3Article('101'),e=>e.status===502)}
 console.log('PASS article policy strict current Boolean and declaration enum, explicit/missing unknown never becomes allowed or no declaration')
+
+
+for (const type of [0, 5, 6]) {
+  reset({ ...currentDetail, type, anonymous: true, rewardContentHtml: 'PRIVATE_REWARD', interactions: { private: true } })
+  const body = await api.v3PublicArticleBody('101')
+  assert.deepEqual(globalThis.__v3Paths, ['/api/v3/articles/101'])
+  assert.equal(globalThis.__v3LastInit.credentials, 'omit')
+  assert.equal(body.articleContent, currentDetail.contentHtml)
+  assert.equal(body.articleAuthorId, '')
+  assert.equal(body.articleComments, undefined)
+  assert.equal(body.pagination, undefined)
+  assert.equal(body.interactions, undefined)
+  assert.equal(body.articleRewardContent, '')
+  assert.equal(Boolean(body.articleParagraphsPending), type === 6)
+}
+reset({ ...currentDetail, rewarded: true, rewardContentHtml: 'PRIVATE_REWARD' })
+await assert.rejects(api.v3PublicArticleBody('101'), e => e.status === 502)
+reset({ ...currentDetail, id: '102' })
+await assert.rejects(api.v3PublicArticleBody('101'), e => e.status === 502)
+console.log('PASS public article SSR issues one credential-free GET, never exposes viewer, reward or comment data')
+
+reset(page([{ ...comment, replyCount: 0, replies: [] }], 2, 21))
+const second = await api.v3ArticleComments('101', 2)
+assert.deepEqual(globalThis.__v3Paths, ['/api/v3/articles/101/comments?p=2&size=20&sort=oldest&view=threads'])
+assert.equal(second.pagination.paginationCurrentPageNum, 2)
+assert.equal(second.articleComments[0].commentContent, '')
+assert.equal(second.articleContent, undefined)
+console.log('PASS independent comment page reads enforce thread binding and never request detail')

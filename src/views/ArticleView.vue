@@ -9,11 +9,8 @@ import { avatarStyle, imagePreviewSource, withImageThumbnailSrcset } from '@/uti
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import {
-  fetchArticle,
-  type ArticleComment,
-  type ArticleDetail,
-} from '@/api/fishpi'
+import type { ArticleComment, ArticleDetail } from '@/api/fishpi'
+import { v3ArticleBody, v3ArticleComments, v3ArticleAnchors } from '@/api/v3-content'
 import ContentRelationButton from '@/components/articles/ContentRelationButton.vue'
 import ArticleInteraction from '@/components/articles/ArticleInteraction.vue'
 import VipNickname from '@/components/user/VipNickname.vue'
@@ -58,6 +55,7 @@ const { accessToken, isLoggedIn, account } = storeToRefs(auth)
 const article = ref<ArticleDetail | null>(null)
 const displayArticleHtml = computed(() => withImageThumbnailSrcset(article.value?.articleContent || '', 720, 520))
 const loading = ref(true), articleReading = ref(false)
+const commentReadError = ref(''), paragraphReadError = ref('')
 const error = ref('')
 const actionMsg = ref('')
 const ownerRefreshError=ref(''),ownerDeletedId=ref('')
@@ -76,16 +74,29 @@ const viewerIdentity=computed(()=>`${getAuthContextVersion()}:${!!accessToken.va
 let stopArticle:(()=>void)|null=null,subscriptionKey='',heatRequest:AbortController|null=null,heatSequence=0
 let readVersion = 0, disposed = false
 const articleReads = new Map<string, Promise<ArticleDetail>>()
+const commentReads = new Map<string, ReturnType<typeof v3ArticleComments>>()
 
-function readArticle(target: string, page: number, viewer: string, fresh: boolean) {
-  const key = JSON.stringify([target, page, viewer])
-  const pending = articleReads.get(key)
+// Only concurrent requests for this mounted reader may share a response.
+function readOnce<T>(requests: Map<string, Promise<T>>, key: string, fresh: boolean, read: () => Promise<T>) {
+  const pending = requests.get(key)
   if (pending && !fresh) return pending
-  const operation = fetchArticle(target, page, !!accessToken.value).finally(() => {
-    if (articleReads.get(key) === operation) articleReads.delete(key)
+  const operation = read().finally(() => {
+    if (requests.get(key) === operation) requests.delete(key)
   })
-  articleReads.set(key, operation)
+  requests.set(key, operation)
   return operation
+}
+
+function clearArticleReads() {
+  ++readVersion
+  ++anchorSequence
+  articleReads.clear()
+  commentReads.clear()
+  commentReadError.value = paragraphReadError.value = commentRefreshError.value = ''
+  articleReading.value = false
+  editingId.value = replyId.value = paragraphIdForReply.value = zoomed.value = ''
+  replyComment.value = null
+  toc.value = []
 }
 
 const id = computed(() => String(route.params.id || ''))
@@ -117,7 +128,8 @@ function jumpToc(anchor: string) {
   document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-const comments = computed<ArticleComment[]>(() => article.value?.articleComments || [])
+const commentsReady = computed(() => article.value?.pagination?.paginationCurrentPageNum === commentPage.value && Array.isArray(article.value.articleComments))
+const comments = computed<ArticleComment[]>(() => commentsReady.value ? article.value!.articleComments! : [])
 const replyAuthor = computed(() => replyComment.value?.commentAuthorName || comments.value.find((c) => c.oId === replyId.value)?.commentAuthorName || replyId.value)
 const nice = computed(() => article.value?.articleNiceComments || [])
 const commentPages = computed(() => Number(article.value?.pagination?.paginationPageCount ?? 0))
@@ -312,8 +324,8 @@ function disconnectHeat() {
 }
 function articleUnavailable(target:string,reader:string) {
  if(disposed||target!==id.value||reader!==viewerIdentity.value)return
- ++readVersion;article.value=null;loading.value=false;articleReading.value=false
- error.value='文章不存在或当前已无权阅读';disconnectHeat();toc.value=[];zoomed.value=''
+ clearArticleReads();article.value=null;loading.value=false
+ error.value='文章不存在或当前已无权阅读';disconnectHeat()
 }
 function connectHeat() {
  if(import.meta.env.SSR||!accessToken.value||!article.value||article.value.oId!==id.value)return
@@ -324,8 +336,10 @@ function connectHeat() {
   if(subscriptionKey!==key||reader!==viewerIdentity.value||target!==id.value)return
   queueArticleRefresh(key, async () => {
    if (!article.value?.interactions?.reactions) reactionEvents.invalidate('article',target)
-   const comments = article.value?.articleComments || []
-   if (article.value?.interactions || comments.some(comment => comment.interactions !== undefined)) {
+   const comments = (article.value?.articleComments || []).flatMap(comment => [comment, ...(comment.commentThreadReplies ?? [])])
+   // An invalidation arriving before the first comments page settles also
+   // invalidates that pending response, even on servers without snapshots.
+   if (articleReading.value || !commentsReady.value || article.value?.interactions || comments.some(comment => comment.interactions !== undefined)) {
      await Promise.all([load(true, 'realtime'), readerRef.value?.refreshParagraphComments()])
      return
    }
@@ -337,7 +351,7 @@ function connectHeat() {
 async function ownerChanged(target:string){if(target===id.value)await load(true,'owner')}
 async function ownerDeleted(target:string){
  if(target!==id.value)return
- ++readVersion;disconnectHeat();article.value=null;loading.value=false;ownerDeletedId.value=target;error.value='文章已删除'
+ clearArticleReads();disconnectHeat();article.value=null;loading.value=false;ownerDeletedId.value=target;error.value='文章已删除'
  try{await router.replace('/')}catch{if(id.value===target)error.value='文章已删除，返回首页失败，请点击返回首页。'}
 }
 async function refreshHeat() {
@@ -351,6 +365,10 @@ async function refreshHeat() {
  finally{if(valid())heatRequest=null}
 }
 
+function denied(e: unknown) {
+  return e instanceof ApiError && [401, 403, 404, 410].includes(e.status)
+}
+
 async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='comments') {
   if (!id.value) return
   const version = ++readVersion, viewer = viewerIdentity.value, reqId = id.value, requestedPage = commentPage.value
@@ -359,41 +377,96 @@ async function load(force=false,reason:'comments'|'owner'|'realtime'|'public'='c
   if (preload && (!accessToken.value || import.meta.env.SSR)) {
     article.value = preload; loading.value = false; error.value = ''; heat.value = null
     void buildToc()
-    return
   }
-  // A failed SSR preload must remain a shell; current-reader HTTP starts after hydration.
+  // SSR and hydration share the exact same body and pending-comments placeholder.
   if (import.meta.env.SSR || !routeMounted.value) return
-  const paging = article.value?.oId === reqId, refreshing = force && paging
+  const hasBody = article.value?.oId === reqId
+  if (!hasBody) { article.value = null; loading.value = true }
   articleReading.value = true
-  if (!paging) { article.value = null; loading.value = true }
-  error.value = ''
-  if(force){if(reason==='owner')ownerRefreshError.value='';else if(reason==='realtime'||reason==='public')realtimeReadError.value='';else commentRefreshError.value=''}
+  error.value = commentReadError.value = ''
+  if(force) {
+    if (reason === 'owner') ownerRefreshError.value = ''
+    else if (reason === 'realtime' || reason === 'public') realtimeReadError.value = ''
+    else commentRefreshError.value = ''
+  }
+
+  // Start both GETs immediately on site navigation. Paging and independent retries
+  // reuse the authorized body, but confirmed writes must re-check current detail.
+  // A deep link may change the page during a forced permission check.
+  // Inherit that in-flight read rather than dropping its eventual denial.
+  const bodyKey = JSON.stringify([viewer, reqId])
+  const body = !hasBody || force || articleReads.has(bodyKey)
+    ? readOnce(articleReads, bodyKey, force, () => v3ArticleBody(reqId, !!accessToken.value))
+    : null
+  const page = readOnce(commentReads, JSON.stringify([viewer, reqId, requestedPage]), force, () => v3ArticleComments(reqId, requestedPage))
+    .catch(e => {
+      if (!current()) return
+      if (denied(e)) { articleUnavailable(reqId, viewer); return }
+      commentReadError.value = '评论读取失败：' + (e instanceof Error ? e.message : '请重试')
+    })
   try {
-    const data = await readArticle(reqId, requestedPage, viewer, force)
-    if (!current()) return
-    article.value = data; heat.value = null; loading.value = false
-    void buildToc()
-    const heatRead = refreshHeat()
-    connectHeat()
+    let heatRead: Promise<void> | undefined
+    if (body) {
+      try {
+        const data = await body
+        if (!current()) return
+        // Preserve mounted comment editors while a same-reader revalidation runs.
+        const previous = article.value
+        article.value = previous?.pagination?.paginationCurrentPageNum === requestedPage
+          ? { ...data, articleComments: previous.articleComments, pagination: previous.pagination }
+          : data
+        loading.value = false
+        void buildToc()
+        heatRead = refreshHeat()
+        connectHeat()
+      } catch (e) {
+        if (!current()) return
+        if (denied(e)) { articleUnavailable(reqId, viewer); return }
+        if (!hasBody) {
+          error.value = e instanceof Error ? e.message : '帖子加载失败'
+          disconnectHeat()
+          return
+        }
+        if (reason === 'owner') ownerRefreshError.value = '置顶已确认，文章状态重新读取失败，请重试读取。'
+        else if (reason === 'public') realtimeReadError.value = '网络暂不可用，正在显示已加载的公开内容。'
+        else if (reason === 'realtime') realtimeReadError.value = '登录状态更新后，文章读取失败，请刷新重试。'
+        else commentRefreshError.value = '操作已确认，评论重新读取失败：' + (e instanceof Error ? e.message : '请重试')
+      }
+    }
+    const result = await page
+    if (result && current() && article.value) article.value = { ...article.value, ...result }
     if (reason === 'realtime') await heatRead
+  } finally {
+    if (current()) { loading.value = false; articleReading.value = false }
+  }
+}
+
+// The long reader can display the public HTML while the anchored version loads.
+let anchorSequence = 0
+async function loadAnchors() {
+  const run = ++anchorSequence, target = id.value, viewer = viewerIdentity.value
+  paragraphReadError.value = ''
+  if (!routeMounted.value || !article.value?.articleParagraphsPending || article.value.oId !== target) return
+  const current = () => !disposed && run === anchorSequence && target === id.value && viewer === viewerIdentity.value
+    && article.value?.oId === target && article.value.articleParagraphsPending
+  try {
+    const html = await v3ArticleAnchors(target)
+    if (current() && article.value) article.value = { ...article.value, articleContent: html, articleParagraphsPending: false }
   } catch (e) {
     if (!current()) return
-    if(e instanceof ApiError&&[401,403,404].includes(e.status)) {
-      article.value=null; error.value='文章不存在或当前已无权阅读'; disconnectHeat(); toc.value=[]; zoomed.value=''
-      editingId.value=''; replyId.value=''; replyComment.value=null; paragraphIdForReply.value=''
-      return
-    }
-    if(refreshing){if(reason==='owner')ownerRefreshError.value='置顶已确认，文章状态重新读取失败，请重试读取。';else if(reason==='public')realtimeReadError.value='网络暂不可用，正在显示已加载的公开内容。';else if(reason==='realtime')realtimeReadError.value='登录状态更新后，文章读取失败，请刷新重试。';else commentRefreshError.value='操作已确认，评论重新读取失败：'+(e instanceof Error?e.message:'请重试');return}
-    article.value=null; error.value=e instanceof Error?e.message:'帖子加载失败'; disconnectHeat(); toc.value=[]
-  } finally { if (current()) { loading.value = false; articleReading.value = false } }
+    if (denied(e)) { articleUnavailable(target, viewer); return }
+    paragraphReadError.value = '段评位置加载失败'
+  }
 }
+watch([routeMounted, id, viewerIdentity, () => article.value?.articleParagraphsPending,
+  () => article.value?.articleContent, () => article.value?.interactionReadStarted], () => void loadAnchors())
 
 const layout = useLayoutStore()
 if (!import.meta.env.SSR) {
   watch(isLong, (v) => (layout.immersive = v), { immediate: true })
 }
 onUnmounted(() => {
-  disposed = true; ++readVersion
+  disposed = true; clearArticleReads()
   commentWrites.cancelConfirmation(commandOrigin)
   disconnectHeat()
   layout.immersive = false
@@ -402,11 +475,13 @@ onUnmounted(() => {
 watch(
   () => id.value,
   () => {
+    clearArticleReads()
     disconnectHeat()
+    article.value = null
+    loading.value = true
     commentPage.value = 1
     locatedComment.value=null
     ownerRefreshError.value='';ownerDeletedId.value='';realtimeReadError.value=''
-    editingId.value='';replyId.value='';replyComment.value=null;paragraphIdForReply.value='';commentRefreshError.value=''
     commentWrites.cancelConfirmation(commandOrigin)
   },
   { immediate: true },
@@ -427,18 +502,16 @@ watch(accessToken, (token, previousToken) => {
 
 watch(viewerIdentity, () => {
   ownerRefreshError.value='';ownerDeletedId.value='';realtimeReadError.value=''
-  ++readVersion
-  article.value = null; articleReading.value = false
-  editingId.value='';replyId.value='';replyComment.value=null;paragraphIdForReply.value='';commentRefreshError.value=''
+  clearArticleReads()
+  article.value = null; loading.value = true
   commentPage.value = 1
   disconnectHeat()
 }, { flush: 'sync' })
 
 watch(
   [id, viewerIdentity, commentPage, routeMounted],
-  async ([target, viewer, page, mounted], previous) => {
+  async ([target, viewer, page, mounted]) => {
     if (!mounted) { void load(); return }
-    if (!previous?.[3] && article.value?.oId === id.value && !accessToken.value) return
     if (!auth.initialized && !account.value) {
       await auth.restore()
       if (disposed || target !== id.value || page !== commentPage.value || viewer !== viewerIdentity.value) return
@@ -560,7 +633,8 @@ function itemHandlers(c: ArticleComment) {
   </article>
   <template v-else-if="article">
     <span v-if="!accessToken" data-public-content="ready" hidden />
-    <p v-if="realtimeReadError" role="alert">{{ realtimeReadError }}</p>
+    <p v-if="realtimeReadError" role="alert">{{ realtimeReadError }} <button type="button" @click="load(true, accessToken ? 'realtime' : 'public')">重读文章</button></p>
+    <p v-if="paragraphReadError" role="alert">{{ paragraphReadError }} <button type="button" @click="loadAnchors()">重读段评位置</button></p>
     <button v-if="routeMounted && !isLong && commentingEnabled && replyEntryPassed" :class="{ 'quick-reply-during-dialog': quickReplyOpen }" class="quick-reply-floating" type="button" :title="quickReplyHasDraft ? '继续编辑回复' : '写回复'" :aria-label="quickReplyHasDraft ? '继续编辑回复' : '写回复'" aria-haspopup="dialog" @click="openArticleReply"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg></button>
     <DefineOwnerActions>
       <ArticleOwnerActions :article-id="article.oId" :author-id="article.articleAuthorId||''" :anonymous="Number(article.articleAnonymous)===1" :permanent="article.stick?.permanent||false" @changed="ownerChanged" @deleted="ownerDeleted" />
@@ -572,6 +646,7 @@ function itemHandlers(c: ArticleComment) {
     </DefineReward>
     <DefineComments>
       <p v-if="commentRefreshError" role="alert">{{ commentRefreshError }}<button class="fp-retry-icon" type="button" @click="load(true)" title="重读评论">重读评论</button></p>
+      <p v-if="commentReadError && !commentRefreshError" role="alert">{{ commentReadError }} <button class="fp-retry-icon" type="button" @click="load()">重读评论</button></p>
       <p v-if="commentWrites.error" role="alert">{{ commentWrites.error }}</p>
       <p v-if="commentWrites.receipt?.articleId === article.oId && commentWrites.message" role="status">{{ commentWrites.message }}</p>
       <div class="comments-list" :aria-busy="articleReading">
@@ -604,8 +679,9 @@ function itemHandlers(c: ArticleComment) {
         </CommentItem>
       </div>
 
-      <p v-if="!comments.length" class="empty-hint">暂无回帖，快来抢沙发吧～</p>
-      <footer v-if="commentPages > 1 || commentPage > 1" class="pager">
+      <p v-if="!commentsReady && !commentReadError" role="status" class="empty-hint">正在加载回帖…</p>
+      <p v-else-if="commentsReady && !comments.length && !commentReadError" class="empty-hint">暂无回帖，快来抢沙发吧～</p>
+      <footer v-if="commentsReady && (commentPages > 1 || commentPage > 1)" class="pager">
         <button type="button" class="btn small" :disabled="articleReading || commentPage <= 1" @click="gotoCommentPage(commentPage - 1)">上一页</button>
         <span class="pager-info">{{ commentPage }} / {{ commentPages }}</span>
         <button v-if="commentPage > commentPages" type="button" class="btn small" :disabled="articleReading" @click="gotoCommentPage(1)">返回第一页</button>

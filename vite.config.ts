@@ -7,7 +7,7 @@ const FISHPI_UA =
   'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36'
 
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isSsrBuild }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.VITE_API_TARGET || 'https://fishpi.cn'
 
@@ -47,7 +47,17 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
-      // Client build emits .vite/ssr-manifest.json for SSR CSS link injection.
+      // 入口始终需要的静态依赖合并下载。页面和首次打开的面板仍由各自的动态导入拆分。
+      rolldownOptions: isSsrBuild ? undefined : {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'vue-runtime', test: /\/node_modules\/(?:@vue\/|vue\/|vue-router\/|pinia\/)/, priority: 2 },
+              { name: 'site-shell', test: /\/src\/entry-client\.ts$/, priority: 1 },
+            ],
+          },
+        },
+      },
       ssrManifest: true,
     },
     ssr: {

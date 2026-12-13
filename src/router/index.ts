@@ -9,9 +9,15 @@ import {
 import { useClientStartupStore } from '@/stores/clientStartup'
 import { useAuthStore } from '@/stores/auth'
 
+export const publicViews = {
+  home: () => import('@/views/HomeView.vue'),
+  article: () => import('@/views/ArticleView.vue'),
+  list: () => import('@/views/ArticleListView.vue'),
+}
+
 const routes = [
   ...['/feedback', '/feedback/new', '/feedback/:id'].map(path => ({ path, component: () => import('@/feedback/FeedbackView.vue'), meta: { robots: 'noindex' } })),
-  { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
+  { path: '/', name: 'home', component: publicViews.home },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { robots: 'noindex' } },
   {
     path: '/register',
@@ -25,36 +31,36 @@ const routes = [
     component: () => import('@/views/ChatroomView.vue'),
     meta: { robots: 'noindex' },
   },
-  { path: '/article/:id', name: 'article', component: () => import('@/views/ArticleView.vue') },
-  { path: '/hot', component: () => import('@/views/ArticleListView.vue'), meta: { title: '热门', list: 'hot' } },
+  { path: '/article/:id', name: 'article', component: publicViews.article },
+  { path: '/hot', component: publicViews.list, meta: { title: '热门', list: 'hot' } },
   {
     path: '/recent',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '最新', list: 'recent' },
   },
   {
     path: '/recent/hot',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '热门', list: 'hot' },
   },
   {
     path: '/recent/good',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '好评', list: 'good' },
   },
   {
     path: '/recent/reply',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '最近回帖', list: 'reply' },
   },
   {
     path: '/recent/long',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '专栏', list: 'long' },
   },
   {
     path: '/column',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '专栏', list: 'long' },
   },
   {
@@ -132,20 +138,20 @@ const routes = [
     component: () => import('@/views/TopView.vue'),
     meta: { title: 'Emoji 真假小黄脸排行' },
   },
-  { path: '/qna', component: () => import('@/views/ArticleListView.vue'), meta: { title: '问答', list: 'qna' } },
+  { path: '/qna', component: publicViews.list, meta: { title: '问答', list: 'qna' } },
   {
     path: '/perfect',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '优选', list: 'perfect' },
   },
   {
     path: '/search',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '搜索', list: 'search', robots: 'noindex' },
   },
   {
     path: '/domain/:uri',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '领域', list: 'domain' },
   },
   {
@@ -165,10 +171,10 @@ const routes = [
     meta: { auth: true, robots: 'noindex' },
   },
   { path: '/post', name: 'post', component: () => import('@/views/PostView.vue'), meta: { auth: true, robots: 'noindex' } },
-  { path: '/good', component: () => import('@/views/ArticleListView.vue'), meta: { title: '点赞', list: 'good' } },
+  { path: '/good', component: publicViews.list, meta: { title: '点赞', list: 'good' } },
   {
     path: '/tag/:tag',
-    component: () => import('@/views/ArticleListView.vue'),
+    component: publicViews.list,
     meta: { title: '标签', list: 'tag' },
   },
   // 现网标签内排序子页暂无对应 JSON，先落到标签默认列表，避免旧链接 404。

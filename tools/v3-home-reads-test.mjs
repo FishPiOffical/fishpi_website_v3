@@ -2,7 +2,7 @@ import { JSDOM } from 'jsdom'
 import { articlePinFixtureImports } from './helpers/article-pin-fixture.mjs'
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import ts from 'typescript';import{parse,compileScript}from'@vue/compiler-sfc';
 const compile=s=>ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64'),replace=(s,pairs)=>{for(const[a,b]of [...articlePinFixtureImports, ...pairs])s=s.replaceAll(`from '${a}'`,`from '${b}'`).replaceAll(`from "${a}"`,`from '${b}'`);return s}
-const state=globalThis.__homeReads={context:1,calls:[],dispatch:null,ssr:false,initial:null,chatConnects:0,sends:[]}
+const state=globalThis.__homeReads={context:1,calls:[],dispatch:null,ssr:false,initial:null,chatConnects:0,chatOwners:[],sends:[]}
 globalThis.Document=class{};globalThis.ShadowRoot=class{}
 // 首页复用真实聊天预览；仅模板解析交给 DOM，页面仍由下方自定义 renderer 驱动。
 const previewDocument = new JSDOM('<!doctype html><html><body></body></html>').window.document
@@ -10,7 +10,7 @@ globalThis.document={getElementById(){return null},createElement(tag){return pre
 const{createRenderer,createSSRApp,h,ref,reactive,computed,nextTick}=await import('vue'),{createPinia,defineStore}=await import('pinia'),{renderToString}=await import('@vue/server-renderer')
 const http=url(`export class ApiError extends Error{constructor(m,status=0){super(m);this.status=status}}export function getHomeReadPause(){return null} export function resumeHomeReads(){return false} export function getAuthContextVersion(){return globalThis.__homeReads.context}export async function request(path,init){globalThis.__homeReads.calls.push({path,init});return globalThis.__homeReads.dispatch(path,init)}`),{ApiError}=await import(http),content=url(replace(compile(await fs.readFile('src/api/v3-content.ts','utf8')),[['./http',http]])),columnsURL=url(replace(compile(await fs.readFile('src/api/v3-public-columns.ts','utf8')),[['./http',http],['./v3-content',content]])),listingURL=url(replace(compile(await fs.readFile('src/api/v3-article-list.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL]])),apiURL=url(replace(compile(await fs.readFile('src/api/v3-home-reads.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL],['./v3-article-list',listingURL]])),api=await import(apiURL)
 const auth=defineStore('home-resource-auth',()=>{const accessToken=ref(null),account=ref(null);return{accessToken,account,isLoggedIn:computed(()=>!!accessToken.value&&!!account.value)}});globalThis.__homeReadsAuth=auth
-const chat=defineStore('home-resource-chat',()=>({messages:ref([]),onlineTotal:ref(null),discuss:ref(''),error:ref(''),loading:ref(false),floatingChatroomOpen:ref(false),connect:async()=>state.chatConnects++,disconnect(){},acquire(){},release(){},refreshMessages:async()=>{},send:async(content)=>{state.sends.push(content);return true}})),publication=defineStore('home-resource-publication',()=>({pending:ref(null)})),layout=defineStore('home-resource-layout',()=>({editing:ref(false),resetPositions(){},visibleRows:ref([{key:'top',columns:'1fr 1fr 1fr',cells:[{key:'a',modules:[{id:'recentA'}]},{key:'b',modules:[{id:'recentB'}]},{key:'r',modules:[{id:'rank'}]}]},{key:'long',columns:'1fr',cells:[{key:'l',modules:[{id:'long'}]}]},{key:'bottom',columns:'1fr 1fr 1fr',cells:[{key:'c',modules:[{id:'chat'}]},{key:'h',modules:[{id:'hotQna'}]},{key:'community',modules:[{id:'community'}]}]}])}));globalThis.__homeReadsChat=chat;globalThis.__homeReadsPublication=publication;globalThis.__homeReadsLayout=layout
+const chat=defineStore('home-resource-chat',()=>({previewMessages:ref([]),onlineTotal:ref(null),discuss:ref(''),error:ref(''),loading:ref(false),floatingChatroomOpen:ref(false),connect:async()=>state.chatConnects++,disconnect(){},acquire(owner,eventsOnly=false){state.chatOwners.push([owner,eventsOnly])},release(owner){state.chatOwners.push([owner,'released'])},refreshMessages:async()=>{},send:async(content)=>{state.sends.push(content);return true}})),publication=defineStore('home-resource-publication',()=>({pending:ref(null)})),layout=defineStore('home-resource-layout',()=>({editing:ref(false),resetPositions(){},visibleRows:ref([{key:'top',columns:'1fr 1fr 1fr',cells:[{key:'a',modules:[{id:'recentA'}]},{key:'b',modules:[{id:'recentB'}]},{key:'r',modules:[{id:'rank'}]}]},{key:'long',columns:'1fr',cells:[{key:'l',modules:[{id:'long'}]}]},{key:'bottom',columns:'1fr 1fr 1fr',cells:[{key:'c',modules:[{id:'chat'}]},{key:'h',modules:[{id:'hotQna'}]},{key:'community',modules:[{id:'community'}]}]}])}));globalThis.__homeReadsChat=chat;globalThis.__homeReadsPublication=publication;globalThis.__homeReadsLayout=layout
 const authURL=url('export const useAuthStore=globalThis.__homeReadsAuth'),feedURL=url(replace(compile((await fs.readFile('src/composables/useHomeRead.ts','utf8')).replaceAll('import.meta.env.SSR','globalThis.__homeReads.ssr')),[['vue',import.meta.resolve('vue')],['@/api/http',http],['@/api/v3-home-reads',apiURL],['@/utils/publicSnapshots',url(compile(await fs.readFile('src/utils/publicSnapshots.ts','utf8')))],['@/stores/auth',authURL]])),routerURL=url(`import{h}from '${import.meta.resolve('vue')}';export function useRouter(){return{push(){}}};export const RouterLink={props:['to'],setup(p,{slots}){return()=>h('a',{href:p.to},slots.default?.())}}`),textURL=url(compile(await fs.readFile('src/utils/text.ts','utf8'))),avatarURL=url(compile(await fs.readFile('src/utils/avatar.ts','utf8'))),payloadURL=url(`import{decodeHomeBootstrap}from '${apiURL}';export function consumeHomeReadsPayload(){const v=globalThis.__homeReads.initial;globalThis.__homeReads.initial=null;return {...decodeHomeBootstrap(v),expires:Object.fromEntries(Object.keys(v||{}).map(k=>[k,k==='recent'&&v.recentExpires?v.recentExpires:Date.now()+300000]))}}export function consumeRepeaterPayload(){return null}export function consumeHomeRankingPayload(){return{checkin:null,online:null}}`),stub=url('export default{render(){return null}}')
 async function sfc(file,extra=[]){const d=parse(await fs.readFile(file,'utf8')).descriptor;return url(replace(compile(compileScript(d,{id:file,inlineTemplate:true}).content),[['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['vue-router',routerURL],['@/stores/auth',authURL],['@/api/http',http],['@/utils/text',textURL],['@/utils/avatar',avatarURL],['@/utils/chatAppearance',url(compile(await fs.readFile('src/utils/chatAppearance.ts','utf8')))],['@/seo/payload',payloadURL],['@/composables/useHomeRead',feedURL],['@/composables/usePageSeo',url('export function usePageSeo(){}')],['@/seo/site',url('export const SITE_DEFAULT_DESC="测试",SITE_NAME="摸鱼派"')],...extra]))}
 const statusURL=await sfc('src/components/home/HomeReadStatus.vue'),previewURL=await sfc('src/components/home/HomeChatPreview.vue',[['@/components/user/VipNickname.vue',stub]]),Page=(await import(await sfc('src/views/HomeView.vue',[['@/stores/functionPreferences',url('export function useFunctionPreferencesStore(){return {blurChatImages:false}}')],['@/components/ImageLightbox.vue',stub],['@/components/home/HomeChatPreview.vue',previewURL],['@/components/home/DragGrip.vue',stub],['@/components/sidebar/ClientDownloadCard.vue',stub],['@/components/home/HomeReadStatus.vue',statusURL],['@/components/home/HomeModuleDisclosure.vue',url('export default { inheritAttrs: false, setup(_, { slots }) { return () => slots.default?.({ reportSummary() {} }) } }')],['@/components/home/HomePreferenceRedirect.vue',stub],['@/stores/chat',url('export const useChatStore=globalThis.__homeReadsChat')],['@/stores/v3ChatPublication',url('export const useV3ChatPublicationStore=globalThis.__homeReadsPublication')],['@/stores/homeLayout',url('export const useHomeLayoutStore=globalThis.__homeReadsLayout')],['@/home/useHomeDrag',url(`export function useHomeDrag(){return{dragging:null,onDragStart(){},onDragEnd(){},onModuleOver(){},onGapOver(){},onDrop(){},edgeOf(){return''},gapActive(){return false}}}`)],...['discovery/RecentMembers','RankingBoard','user/VipNickname','chat/ChatPublicationRecovery','breezemoons/BreezemoonPanel','sidebar/PersonInfoCard','home/CheckinPanel','home/HomeSideWidgets','home/HomeRepeaterStation'].map(n=>['@/components/'+n+'.vue',stub])]))).default
@@ -43,7 +43,7 @@ calls=state.calls.length;v=mount(bootstrap);await tick();assert.equal(state.call
 calls=state.calls.length;v=mount({recent:[],hot:[],columnsRecent:[],columnsHot:[],tags:[]});await tick();assert.equal(state.calls.length,calls);assert.ok(v.text().includes('暂无可见文章')&&v.text().includes('暂无标签'));assert.ok(v.text().includes('暂无可见专栏'));v.app.unmount();console.log('PASS home reads 14 genuine empty SSR resources are successful empty snapshots, not mistaken for failed preload')
 state.ssr=true;state.initial={...bootstrap,recent:null,hot:[]};let app=createSSRApp(Page);app.use(createPinia());calls=state.calls.length;const html=await renderToString(app);assert.equal(state.calls.length,calls);assert.ok(html.includes('最新文章尚未读取'));assert.ok(html.includes('暂无可见热议文章'));assert.ok(html.includes('新专栏 300 &lt;b&gt;文本&lt;/b&gt;'));assert.ok(!html.includes('PRIVATE'));state.ssr=false;console.log('PASS home reads 15 actual Home SSR renders per-resource unknown/empty/success states without current-reader network requests')
 state.dispatch=()=>new Promise(r=>pending.push(r));pending=[];v=mount();await tick();v.app.unmount();for(const done of pending)done(env(page([],20)));await tick();assert.equal(v.root.children.length,0);state.dispatch=dispatch;console.log('PASS home reads 16 unmount rejects all five pending streams and cleans up home timer/hooks')
-const home=await fs.readFile('src/views/HomeView.vue','utf8'),entry=await fs.readFile('src/entry-server.ts','utf8');for(const legacy of ['HomeSnapshot','readCache','writeCache','async function safe','usingMock','activeArticlesShelf','defaultColumnCover','apiKey'])assert.ok(!home.includes(legacy));assert.ok(home.includes('lang="scss"'));assert.ok(entry.includes('homeReads: val(0, null)'));assert.ok(!entry.includes('feed: val(0, [])'));assert.ok(!home.includes('fetchRepeaterItems'));console.log('PASS home reads 17 actual Home and SSR have no legacy aggregate cache, fake empty success, mock banner or duplicated repeater fetch')
+const home=await fs.readFile('src/views/HomeView.vue','utf8'),entry=await fs.readFile('src/entry-server.ts','utf8');for(const legacy of ['HomeSnapshot','readCache','writeCache','async function safe','usingMock','activeArticlesShelf','defaultColumnCover','apiKey'])assert.ok(!home.includes(legacy));assert.ok(home.includes('lang="scss"'));assert.ok(entry.includes('homeReads: decodeHomeBootstrap(null)'));assert.ok(!entry.includes('feed: val(0, [])'));assert.ok(!home.includes('fetchRepeaterItems'));console.log('PASS home reads 17 actual Home and SSR have no legacy aggregate cache, fake empty success, mock banner or duplicated repeater fetch')
 
 v=mount();await tick();v.user.accessToken='A';v.user.account={oId:'1'};await tick();let input=find(v.root,n=>n.tag==='input');assert.ok(input.props['onUpdate:modelValue']);input.props['onUpdate:modelValue']('UNSENT_DRAFT');await tick();assert.equal(find(v.root,n=>n.tag==='button'&&text(n).trim()==='发送').props.disabled,false);v.user.accessToken='B';await tick();await click(v,'发送');assert.equal(state.sends.at(-1),'UNSENT_DRAFT');input.props['onUpdate:modelValue']('ANOTHER_UNSENT_DRAFT');await tick();state.context++;v.user.accessToken=null;v.user.account=null;await tick();v.user.accessToken='C';v.user.account={oId:'2'};await tick();assert.equal(find(v.root,n=>n.tag==='button'&&text(n).trim()==='发送').props.disabled,true);v.app.unmount();console.log('PASS home reads 18 actual chat command preserves draft across ordinary token rotation and clears at logout/account change (fake chat send only)')
 
@@ -55,7 +55,13 @@ v.user.accessToken='reader';v.user.account={oId:'new-reader'};await tick();asser
 
 const imageView = mount()
 const imageHtml = '<p><img src="https://example.test/user-thumbnail.png" alt="图片"></p>'
-imageView.chat.messages = [{ oId:'51', userName:'sender', html:imageHtml, appearance:{ bubbleId:'paipai-orange', frameId:'paipai-orange', version:1 } }]
+const createElement = document.createElement
+let parsedTemplates = 0
+document.createElement = tag => {
+  if (tag === 'template') parsedTemplates++
+  return createElement(tag)
+}
+imageView.chat.previewMessages = [{ oId:'51', userName:'sender', html:imageHtml, appearance:{ bubbleId:'paipai-orange', frameId:'paipai-orange', version:1 } }]
 await tick()
 // 首页已使用紧凑摘要，验证真实子组件没有重新挂载旧富文本气泡。
 const imageRow = find(imageView.root, n => n.props?.class === 'home-chat-preview')
@@ -64,8 +70,54 @@ assert.ok(text(imageRow).includes('[图片]'))
 assert.ok(find(imageRow, n => n.tag === 'a' && n.props?.href === '/cr#chatroom51'))
 assert.ok(find(imageRow, n => n.tag === 'img' && n.props?.src === 'https://example.test/user-thumbnail.png'))
 assert.ok(!find(imageRow, n => n.props?.innerHTML === imageHtml))
+assert.equal(parsedTemplates, 1)
+imageView.chat.previewMessages = [{ ...imageView.chat.previewMessages[0], reactions: {} }]
+await tick()
+assert.equal(parsedTemplates, 1)
+imageView.chat.previewMessages = [{ ...imageView.chat.previewMessages[0], html: '<p>正文变更</p>' }]
+await tick()
+assert.equal(parsedTemplates, 2)
+assert.match(text(imageRow), /正文变更/)
+document.createElement = createElement
 imageView.app.unmount()
 console.log('PASS home reads 20 actual compact chat preview keeps current message link and explicit image preview without mounting rich HTML')
+
+const observers = []
+globalThis.IntersectionObserver = class {
+  constructor(callback, options) { this.callback = callback; this.options = options; observers.push(this) }
+  observe(node) { this.node = node }
+  disconnect() { this.closed = true }
+  notify(isIntersecting) { this.callback([{ isIntersecting, target: this.node }], this) }
+}
+state.chatOwners.length = 0
+const chatView = mount(bootstrap)
+await tick()
+const observer = observers.at(-1)
+assert.equal(observer.node.tag, 'section')
+assert.equal(observer.options.rootMargin, '320px 0px')
+observer.notify(false)
+assert.deepEqual(state.chatOwners, [['home', true]])
+observer.notify(true)
+observer.notify(true)
+assert.equal(observer.closed, true)
+assert.deepEqual(state.chatOwners.at(-1), ['home-preview', false])
+assert.equal(state.chatOwners.length, 2)
+const bottom = chatView.layout.visibleRows.pop()
+await tick()
+assert.deepEqual(state.chatOwners.at(-1), ['home-preview', 'released'])
+chatView.layout.visibleRows.push(bottom)
+await tick()
+const remounted = observers.at(-1)
+assert.notEqual(remounted, observer)
+observer.notify(true)
+assert.equal(state.chatOwners.length, 3)
+remounted.node.props.onFocusin()
+assert.equal(remounted.closed, true)
+assert.deepEqual(state.chatOwners.at(-1), ['home-preview', false])
+chatView.app.unmount()
+assert.deepEqual(state.chatOwners.slice(-2), [['home-preview', 'released'], ['home', 'released']])
+delete globalThis.IntersectionObserver
+console.log('PASS home chat defers reads until near viewport or focus, releases on hide and ignores old observer callbacks')
 
 state.dispatch = path => path.includes('size=40') ? new Promise(resolve => { release = resolve }) : dispatch(path)
 calls = state.calls.length

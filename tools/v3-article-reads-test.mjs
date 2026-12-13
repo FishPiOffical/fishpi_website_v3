@@ -1,30 +1,287 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import ts from 'typescript'
-const source=await fs.readFile('src/views/ArticleView.vue','utf8'),start=source.indexOf('async function load(force=false,'),end=source.indexOf('\nconst layout = useLayoutStore()',start),body=source.slice(source.indexOf('const articleReads ='),source.indexOf('const id = computed'))+source.slice(source.indexOf('function articleUnavailable('),source.indexOf('function connectHeat()'))+source.slice(start,end)
-const code=ts.transpileModule(body.replaceAll('import.meta.env.SSR','env.ssr'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
-class ApiError extends Error{constructor(m,status){super(m);this.status=status}}
-const cell=value=>({value}),article=(id='7')=>({oId:id,articleContent:'CURRENT_BODY',articleComments:[],pagination:{paginationPageCount:2}})
-function harness(){const refs=Object.fromEntries(['article','loading','error','heat','commentPage','viewerIdentity','id','ownerRefreshError','realtimeReadError','commentRefreshError','toc','zoomed','editingId','replyId','replyComment','paragraphIdForReply','accessToken','articleReading'].map(k=>[k,cell('')]));Object.assign(refs,{article:cell(null),loading:cell(true),commentPage:cell(1),viewerIdentity:cell('1:true:9'),id:cell('7'),accessToken:cell('A'),articleReading:cell(false),routeMounted:cell(true)});const env={ssr:false,refs,calls:[],preload:null,dispatch:async()=>article(),disconnects:0,tocs:0,heats:0,connects:0};const fn=new Function('env','ApiError',`const {${Object.keys(refs).join(',')}}=env.refs;let readVersion=0,disposed=false;const consumeArticlePayload=()=>{const v=env.preload;env.preload=null;return v},buildToc=async()=>env.tocs++,refreshHeat=async()=>env.heats++,connectHeat=()=>env.connects++,disconnectHeat=()=>env.disconnects++,fetchArticle=async(...args)=>{env.calls.push(args);return env.dispatch(...args)};${code};return{load,articleUnavailable,dispose(){disposed=true;++readVersion}}`)(env,ApiError);return{...env,env,refs,...fn}}
-let h=harness();await h.load();assert.equal(h.refs.article.value.articleContent,'CURRENT_BODY');assert.deepEqual(h.calls[0],['7',1,true]);assert.equal(h.refs.loading.value,false);assert.equal(h.refs.articleReading.value,false);assert.equal(h.env.connects,1);console.log('PASS article reads 1 actual component loader uses exact target/page with no old apiKey and completes current content/heat')
-h.refs.commentPage.value=2;let release;h.env.dispatch=()=>new Promise(r=>release=r);let pending=h.load();assert.equal(h.refs.article.value.articleContent,'CURRENT_BODY');assert.equal(h.refs.articleReading.value,true);release(article());await pending;assert.deepEqual(h.calls.at(-1),['7',2,true]);console.log('PASS article reads 2 paging keeps mounted article/composer while explicitly reading and requests exact page')
-for(const reason of ['comments','owner','realtime'])for(const status of [401,403,404]){h=harness();h.refs.article.value=article();h.refs.zoomed.value='PRIVATE_IMAGE';h.refs.replyComment.value={commentContent:'PRIVATE_COMMENT'};h.env.dispatch=async()=>{throw new ApiError('denied',status)};await h.load(true,reason);assert.equal(h.refs.article.value,null);assert.equal(h.refs.zoomed.value,'');assert.equal(h.refs.replyComment.value,null);assert.match(h.refs.error.value,/无权阅读/);assert.equal(h.refs.loading.value,false);assert.equal(h.refs.articleReading.value,false)}console.log('PASS article reads 3 every refresh origin clears article, private reply/image on explicit 401/403/404')
-for(const reason of ['comments','owner','realtime']){h=harness();h.refs.article.value=article();h.env.dispatch=async()=>{throw new ApiError('unavailable',503)};await h.load(true,reason);assert.equal(h.refs.article.value.articleContent,'CURRENT_BODY');assert.ok(h.refs[reason==='owner'?'ownerRefreshError':reason==='realtime'?'realtimeReadError':'commentRefreshError'].value);assert.equal(h.refs.error.value,'')}console.log('PASS article reads 4 confirmed operation and transient refresh failure preserve mounted content with explicit origin-specific retry state')
-h=harness();h.refs.article.value=article();h.refs.commentPage.value=2;h.env.dispatch=async()=>{throw new ApiError('page503',503)};await h.load();assert.equal(h.refs.article.value,null);assert.equal(h.refs.error.value,'page503');assert.equal(h.refs.commentPage.value,2);h.env.dispatch=async()=>article();await h.load();assert.deepEqual(h.calls.at(-1),['7',2,true]);console.log('PASS article reads 5 ordinary failed page does not keep stale body/cache and retry preserves failed page')
-h=harness();h.env.preload=article();h.refs.accessToken.value=null;await h.load();assert.equal(h.calls.length,0);assert.equal(h.refs.article.value.articleContent,'CURRENT_BODY');h=harness();h.env.preload=article();await h.load();assert.equal(h.calls.length,1);console.log('PASS article reads 6 guest public first preload reused once, authenticated reader fetches current representation')
-h=harness();h.env.ssr=true;await h.load();assert.equal(h.calls.length,0);assert.equal(h.refs.article.value,null);assert.equal(h.refs.loading.value,true);h.env.preload=article();await h.load();assert.equal(h.calls.length,0);assert.equal(h.refs.article.value.articleContent,'CURRENT_BODY');console.log('PASS article reads 7 failed SSR preload remains skeleton without a second server read, valid preload renders')
-for(const change of [h=>h.refs.id.value='8',h=>h.refs.viewerIdentity.value='2:false:',h=>h.refs.commentPage.value=2,h=>h.dispose()]){h=harness();h.env.dispatch=()=>new Promise(r=>release=r);pending=h.load();change(h);release(article());await pending;assert.equal(h.refs.article.value,null)}console.log('PASS article reads 8 target, reader, page and unmount reject late completions')
-h=harness();h.env.dispatch=()=>new Promise(r=>release=r);pending=h.load();const old=release;h.env.dispatch=async()=>({...article(),articleContent:'LATEST'});await h.load(true,'owner');old({...article(),articleContent:'STALE'});await pending;assert.equal(h.refs.article.value.articleContent,'LATEST');console.log('PASS article reads 9 superseded passive read cannot replace latest content')
-for(const name of ['readCache','writeCache','clearCache','cacheKey','if(hit)return'])assert.ok(!source.includes(name));assert.ok(source.includes('disposed = true; ++readVersion'));assert.ok(source.includes(':aria-busy="articleReading"'));assert.ok(!source.includes('当前内容尚未更新'));console.log('PASS article reads 10 live component removes generic content cache, disposes pending reads')
 
-h=harness();h.refs.article.value=article();h.refs.toc.value=['private-heading'];h.refs.zoomed.value='private-image';h.env.dispatch=()=>new Promise(r=>release=r);pending=h.load(true,'realtime');h.articleUnavailable('7','1:true:9');assert.equal(h.refs.article.value,null);assert.equal(h.refs.error.value,'文章不存在或当前已无权阅读');assert.equal(h.refs.loading.value,false);assert.equal(h.refs.articleReading.value,false);assert.deepEqual(h.refs.toc.value,[]);assert.equal(h.refs.zoomed.value,'');release(article());await pending;assert.equal(h.refs.article.value,null);assert.equal(h.env.disconnects,1);
-for(const [target,reader]of [['8','1:true:9'],['7','another-reader']]){h=harness();h.refs.article.value=article();h.articleUnavailable(target,reader);assert.ok(h.refs.article.value);assert.equal(h.env.disconnects,0)}
-h=harness();h.refs.article.value=article();h.dispose();h.articleUnavailable('7','1:true:9');assert.equal(h.env.disconnects,0);assert.ok(source.includes('},()=>articleUnavailable(target,reader))'));
-console.log('PASS article reads 11 definitive realtime target loss clears body/toc/zoom and cancels late source refill, while stale target/reader/unmounted callbacks do nothing')
+const source = await fs.readFile('src/views/ArticleView.vue', 'utf8')
+function section(first, last) {
+  const start = source.indexOf(first), end = source.indexOf(last, start)
+  assert.ok(start >= 0 && end > start, first)
+  return source.slice(start, end)
+}
+const body = section('const articleReads =', 'const id = computed')
+  + section('function articleUnavailable(', 'function connectHeat()')
+  + section('function denied(', 'watch([routeMounted, id, viewerIdentity')
+const code = ts.transpileModule(body.replaceAll('import.meta.env.SSR', 'env.ssr'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText
+class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status }
+}
+const cell = value => ({ value })
+const article = (id = '7') => ({ oId: id, articleContent: 'CURRENT_BODY' })
+const comments = p => ({ articleComments: [], pagination: { paginationCurrentPageNum: p, paginationPageCount: 2 } })
+const tick = () => new Promise(resolve => setImmediate(resolve))
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((ok, fail) => { resolve = ok; reject = fail })
+  return { promise, resolve, reject }
+}
+function harness() {
+  const refs = Object.fromEntries(['error', 'heat', 'ownerRefreshError', 'realtimeReadError', 'commentRefreshError',
+    'commentReadError', 'paragraphReadError', 'toc', 'zoomed', 'editingId', 'replyId', 'replyComment',
+    'paragraphIdForReply'].map(k => [k, cell('')]))
+  Object.assign(refs, {
+    article: cell(null), loading: cell(true), commentPage: cell(1), viewerIdentity: cell('1:true:9'),
+    id: cell('7'), accessToken: cell('A'), articleReading: cell(false), routeMounted: cell(true),
+  })
+  const env = {
+    ssr: false, refs, bodies: [], pages: [], preload: null, disconnects: 0, tocs: 0, heats: 0, connects: 0,
+    body: async () => article(), comments: async (_, p) => comments(p), anchors: async () => 'ANCHORED',
+  }
+  const run = new Function('env', 'ApiError', `
+    const {${Object.keys(refs).join(',')}}=env.refs
+    let readVersion=0,disposed=false
+    const consumeArticlePayload=()=>{const v=env.preload;env.preload=null;return v}
+    const buildToc=async()=>env.tocs++,refreshHeat=async()=>env.heats++,connectHeat=()=>env.connects++,disconnectHeat=()=>env.disconnects++
+    const v3ArticleBody=async(...args)=>{env.bodies.push(args);return env.body(...args)}
+    const v3ArticleComments=async(...args)=>{env.pages.push(args);return env.comments(...args)}
+    const v3ArticleAnchors=async(...args)=>env.anchors(...args)
+    ${code}
+    return {load, loadAnchors, articleUnavailable, dispose(){disposed=true;clearArticleReads()}}
+  `)(env, ApiError)
+  return Object.assign(env, run)
+}
 
-h=harness();h.refs.routeMounted.value=false;await h.load();assert.equal(h.calls.length,0)
-h.refs.routeMounted.value=true;h.env.dispatch=()=>new Promise(r=>release=r)
-const first=h.load(),samePage=h.load()
-assert.equal(h.calls.length,1);release(article());await Promise.all([first,samePage])
-assert.equal(h.refs.article.value.articleContent,'CURRENT_BODY');assert.equal(h.refs.articleReading.value,false)
-console.log('PASS article reads 12 browser waits until mounted and concurrent passive reads reuse same reader/page GET')
+let h = harness()
+const slow = deferred()
+h.comments = () => slow.promise
+const opening = h.load()
+assert.deepEqual(h.bodies, [['7', true]])
+assert.deepEqual(h.pages, [['7', 1]])
+await tick()
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+assert.equal(h.refs.article.value.articleComments, undefined)
+assert.equal(h.refs.loading.value, false)
+assert.equal(h.refs.articleReading.value, true)
+assert.equal(h.connects, 1)
+slow.resolve(comments(1))
+await opening
+assert.deepEqual(h.refs.article.value.articleComments, [])
+assert.equal(h.refs.articleReading.value, false)
+console.log('PASS article reads 1 body paints before pending comments, actual empty response is distinct')
+
+h.refs.commentPage.value = 2
+const page = deferred()
+h.comments = () => page.promise
+let pending = h.load()
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+assert.equal(h.refs.articleReading.value, true)
+page.resolve(comments(2))
+await pending
+assert.deepEqual(h.pages.at(-1), ['7', 2])
+assert.equal(h.bodies.length, 1)
+assert.equal(h.heats, 1)
+assert.equal(h.refs.article.value.pagination.paginationCurrentPageNum, 2)
+console.log('PASS article reads 2 paging reads only comments and keeps article and heat mounted')
+
+for (const reason of ['comments', 'owner', 'realtime']) for (const status of [401, 403, 404, 410]) for (const endpoint of ['body', 'comments']) {
+  h = harness()
+  h.refs.article.value = article()
+  h.refs.zoomed.value = 'PRIVATE_IMAGE'
+  h.refs.replyComment.value = { commentContent: 'PRIVATE_COMMENT' }
+  h[endpoint] = async () => { throw new ApiError('denied', status) }
+  await h.load(true, reason)
+  assert.equal(h.refs.article.value, null)
+  assert.equal(h.refs.zoomed.value, '')
+  assert.equal(h.refs.replyComment.value, null)
+  assert.match(h.refs.error.value, /无权阅读/)
+  assert.equal(h.refs.loading.value, false)
+  assert.equal(h.refs.articleReading.value, false)
+}
+console.log('PASS article reads 3 either resource can clear article, private reply and image on definitive denial')
+for (const reason of ['comments', 'owner', 'realtime']) {
+  h = harness()
+  h.refs.article.value = article()
+  h.body = async () => { throw new ApiError('unavailable', 503) }
+  await h.load(true, reason)
+  assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+  assert.ok(h.refs[reason === 'owner' ? 'ownerRefreshError' : reason === 'realtime' ? 'realtimeReadError' : 'commentRefreshError'].value)
+  assert.equal(h.refs.error.value, '')
+}
+console.log('PASS article reads 4 transient refresh failures preserve mounted content with origin-specific GET retry state')
+
+h = harness()
+h.refs.commentPage.value = 2
+h.comments = async () => { throw new ApiError('page503', 503) }
+await h.load()
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+assert.match(h.refs.commentReadError.value, /page503/)
+assert.equal(h.refs.commentPage.value, 2)
+h.comments = async (_, p) => comments(p)
+await h.load()
+assert.deepEqual(h.pages.at(-1), ['7', 2])
+assert.equal(h.bodies.length, 1)
+assert.equal(h.refs.commentReadError.value, '')
+console.log('PASS article reads 5 failed comment page remains retryable without clearing or refetching the article')
+
+h = harness()
+h.preload = article()
+h.refs.accessToken.value = null
+h.refs.routeMounted.value = false
+await h.load()
+assert.equal(h.bodies.length + h.pages.length, 0)
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+h.refs.routeMounted.value = true
+await h.load()
+assert.deepEqual(h.pages, [['7', 1]])
+assert.equal(h.bodies.length, 0)
+h = harness()
+h.preload = article()
+await h.load()
+assert.deepEqual(h.bodies, [['7', true]])
+console.log('PASS article reads 6 guest hydration reuses body and only loads comments, authenticated reader gets current representation')
+
+h = harness()
+h.ssr = true
+await h.load()
+assert.equal(h.refs.article.value, null)
+assert.equal(h.refs.loading.value, true)
+h.preload = article()
+await h.load()
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+assert.equal(h.bodies.length + h.pages.length, 0)
+console.log('PASS article reads 7 SSR consumes supplied body or remains skeleton without another server read')
+
+for (const change of [h => h.refs.id.value = '8', h => h.refs.viewerIdentity.value = '2:false:', h => h.refs.commentPage.value = 2, h => h.dispose()]) {
+  h = harness()
+  const late = deferred()
+  h.body = () => late.promise
+  pending = h.load()
+  change(h)
+  late.resolve(article())
+  await pending
+  assert.equal(h.refs.article.value, null)
+
+  h = harness()
+  const lateComments = deferred()
+  h.comments = () => lateComments.promise
+  pending = h.load()
+  await tick()
+  change(h)
+  lateComments.resolve(comments(1))
+  await pending
+  assert.equal(h.refs.article.value.pagination, undefined)
+}
+console.log('PASS article reads 8 target, reader, page and unmount reject late body and comment completions')
+
+h = harness()
+const previous = deferred()
+h.body = () => previous.promise
+pending = h.load()
+h.body = async () => ({ ...article(), articleContent: 'LATEST' })
+await h.load(true, 'owner')
+previous.resolve({ ...article(), articleContent: 'STALE' })
+await pending
+assert.equal(h.refs.article.value.articleContent, 'LATEST')
+console.log('PASS article reads 9 superseded passive read cannot replace current owner state')
+
+for (const name of ['readCache', 'writeCache', 'clearCache', 'cacheKey', 'if(hit)return']) assert.ok(!source.includes(name))
+assert.ok(source.includes('disposed = true; clearArticleReads()'))
+assert.ok(source.includes(':aria-busy="articleReading"'))
+assert.ok(!source.includes('当前内容尚未更新'))
+console.log('PASS article reads 10 no generic content cache and unmount discards pending reads')
+
+h = harness()
+h.refs.article.value = article()
+h.refs.toc.value = ['private-heading']
+h.refs.zoomed.value = 'private-image'
+const ticket = deferred()
+h.body = () => ticket.promise
+pending = h.load(true, 'realtime')
+h.articleUnavailable('7', '1:true:9')
+assert.equal(h.refs.article.value, null)
+assert.equal(h.refs.error.value, '文章不存在或当前已无权阅读')
+assert.equal(h.refs.loading.value, false)
+assert.equal(h.refs.articleReading.value, false)
+assert.deepEqual(h.refs.toc.value, [])
+assert.equal(h.refs.zoomed.value, '')
+ticket.resolve(article())
+await pending
+assert.equal(h.refs.article.value, null)
+assert.equal(h.disconnects, 1)
+for (const [target, reader] of [['8', '1:true:9'], ['7', 'another-reader']]) {
+  h = harness()
+  h.refs.article.value = article()
+  h.articleUnavailable(target, reader)
+  assert.ok(h.refs.article.value)
+  assert.equal(h.disconnects, 0)
+}
+h = harness()
+h.refs.article.value = article()
+h.dispose()
+h.articleUnavailable('7', '1:true:9')
+assert.ok(h.refs.article.value)
+assert.equal(h.disconnects, 0)
+assert.ok(source.includes('},()=>articleUnavailable(target,reader))'))
+console.log('PASS article reads 11 definitive realtime loss clears body/toc/zoom and rejects late refills, stale callbacks do nothing')
+
+h = harness()
+h.refs.routeMounted.value = false
+await h.load()
+assert.equal(h.bodies.length + h.pages.length, 0)
+h.refs.routeMounted.value = true
+const firstRead = deferred()
+h.body = () => firstRead.promise
+const first = h.load(), samePage = h.load()
+assert.equal(h.bodies.length, 1)
+assert.equal(h.pages.length, 1)
+firstRead.resolve(article())
+await Promise.all([first, samePage])
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+assert.equal(h.refs.articleReading.value, false)
+console.log('PASS article reads 12 concurrent passive loads share in-flight requests for the exact reader and page')
+
+h = harness()
+const blocked = deferred()
+h.body = () => blocked.promise
+h.comments = async () => { throw new ApiError('not allowed', 403) }
+pending = h.load()
+await tick()
+assert.equal(h.refs.article.value, null)
+assert.match(h.refs.error.value, /无权阅读/)
+blocked.resolve(article())
+await pending
+assert.equal(h.refs.article.value, null)
+console.log('PASS article reads 13 permission loss before body resolves prevents late restoration')
+
+h = harness()
+h.refs.article.value = { ...article(), articleParagraphsPending: true }
+h.anchors = async () => { throw new ApiError('offline', 503) }
+await h.loadAnchors()
+assert.equal(h.refs.article.value.articleContent, 'CURRENT_BODY')
+assert.ok(h.refs.paragraphReadError.value)
+h.anchors = async () => 'ANCHORED'
+await h.loadAnchors()
+assert.equal(h.refs.article.value.articleContent, 'ANCHORED')
+assert.equal(h.refs.paragraphReadError.value, '')
+h.refs.article.value = { ...article(), articleParagraphsPending: true }
+h.anchors = async () => { throw new ApiError('gone', 404) }
+await h.loadAnchors()
+assert.equal(h.refs.article.value, null)
+console.log('PASS article reads 14 long paragraph anchors retry separately, denial removes body')
+
+
+h = harness()
+h.refs.article.value = article()
+const recheck = deferred()
+h.body = () => recheck.promise
+const afterWrite = h.load(true, 'comments')
+h.refs.commentPage.value = 2
+const afterLocate = h.load()
+assert.equal(h.bodies.length, 1)
+assert.deepEqual(h.pages, [['7', 1], ['7', 2]])
+recheck.reject(new ApiError('forbidden', 403))
+await Promise.all([afterWrite, afterLocate])
+assert.equal(h.refs.article.value, null)
+assert.match(h.refs.error.value, /无权阅读/)
+console.log('PASS article reads 15 page selection during a post-write recheck cannot discard an in-flight denial')

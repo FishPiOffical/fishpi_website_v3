@@ -94,6 +94,10 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: s
 console.log('PASS home DOM 2 blocked storage cannot interrupt mounting or layout changes')
 
 // Compile the actual AppShell route container, including its keyed recovery boundary.
+let mutations = 0
+globalThis.MutationObserver = class extends dom.window.MutationObserver {
+  constructor(callback) { super((records, observer) => { mutations++; callback(records, observer) }) }
+}
 const shell = await fs.readFile('src/layouts/AppShell.vue', 'utf8')
 const template = shell.slice(shell.indexOf('<main :key="pageRevision"'), shell.indexOf('</main>', shell.indexOf('<main :key="pageRevision"')) + 7)
 assert.ok(template.includes('ref="routeView"'))
@@ -114,7 +118,8 @@ let currentRouter
 function root() {
   return { components: { RouterView, SideBar, MemberLayout: { render: () => null } }, setup() {
     const pageHost = ref(null), routeView = ref(null)
-    return { pageHost, routeView, pageRevision: useRouteDomBoundary(pageHost, routeView, () => currentRouter.currentRoute.value.fullPath), route: currentRouter.currentRoute,
+    return { pageHost, routeView, pageRevision: useRouteDomBoundary(pageHost, routeView,
+      () => currentRouter.currentRoute.value.fullPath, () => currentRouter.currentRoute.value.path === '/'), route: currentRouter.currentRoute,
       listingCacheIdentity: 'guest', ssrAuthShell: false, isChatroom: false, isModernChat: false, immersive: false }
   }, render }
 }
@@ -135,6 +140,10 @@ const initialMounts = mounts
 await tick(); assert.equal(mounts, initialMounts)
 console.log('PASS home DOM 3 real SSR hydration retains connected home DOM without an unnecessary remount')
 const main = document.querySelector('main'), detached = main.querySelector('[data-home-module]')
+const beforeMessages = mutations
+for (let i = 0; i < 30; ++i) detached.append(document.createElement('p'))
+await tick()
+assert.equal(mutations, beforeMessages, '模块内部的消息更新不唤醒路由观察器')
 main.replaceChildren()
 assert.equal(detached.isConnected, false)
 await tick()
@@ -144,8 +153,19 @@ assert.equal(mounts, initialMounts + 1)
 assert.equal(unmounts, 1)
 console.log('PASS home DOM 4 observed failure reproduced: live route with empty main and detached home is rebuilt once into the connected document')
 await currentRouter.push('/top'); await tick(); assert.equal(document.querySelector('main').textContent, '总榜')
+const beforeOtherPage = mutations
+const transient = document.createElement('aside')
+document.querySelector('main').append(transient)
+transient.remove()
+await tick()
+assert.equal(mutations, beforeOtherPage, '离开首页后不再观察页面')
 await currentRouter.push('/offline'); await tick(); assert.equal(document.querySelector('main').textContent, '离线')
 await currentRouter.push('/'); await tick(); assert.equal(document.querySelectorAll('main [data-home-module]').length, 1)
+const beforeReturn = mounts
+document.querySelector('main').replaceChildren()
+await tick()
+assert.equal(mounts, beforeReturn + 1, '返回首页后恢复观察')
+assert.equal(document.querySelectorAll('main [data-home-module]').length, 1)
 await currentRouter.push('/recent'); await tick()
 const listing = document.querySelector('[data-listing="/recent"]')
 const sidebar = document.querySelector('[data-list-sidebar]')

@@ -3,7 +3,9 @@ import { createPinia, type Pinia } from 'pinia'
 import { createHead as createClientHead } from '@unhead/vue/client'
 import { createHead as createServerHead } from '@unhead/vue/server'
 import AppRoot from './App.vue'
-import { createAppRouter } from './router'
+import { createAppRouter, publicViews } from './router'
+import { preloadOnIntent } from './router/preloadOnIntent'
+import type { SsrPayload } from './seo/payload'
 import { createHomePublic, HOME_PUBLIC } from './seo/homePublic'
 import type { Router } from 'vue-router'
 import './styles/base.css'
@@ -17,7 +19,7 @@ export interface FishpiAppContext {
   head: ReturnType<typeof createClientHead> | ReturnType<typeof createServerHead>
 }
 
-export function createFishpiApp(): FishpiAppContext {
+export function createFishpiApp(initial?: SsrPayload): FishpiAppContext {
   const app = createSSRApp(AppRoot)
   const pinia = createPinia()
   const head = import.meta.env.SSR ? createServerHead() : createClientHead()
@@ -25,11 +27,12 @@ export function createFishpiApp(): FishpiAppContext {
 
   // 纯 CSR 开发服务器没有 Node SSR 入口。
   if (!import.meta.env.SSR && (!import.meta.env.DEV || document.getElementById('app')?.hasChildNodes())) {
-    app.provide(HOME_PUBLIC, createHomePublic(() => router.currentRoute.value.name === 'home'))
+    app.provide(HOME_PUBLIC, createHomePublic(() => router.currentRoute.value.name === 'home', initial))
   }
   app.use(pinia)
   app.use(router)
   app.use(head)
+  if (!import.meta.env.SSR) app.onUnmount(preloadOnIntent(router, publicViews))
 
   return { app, router, pinia, head }
 }

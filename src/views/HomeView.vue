@@ -100,11 +100,35 @@ const failedCovers = ref(new Set<string>())
 watch(() => [columnsRecentRead.data, columnsHotRead.data], () => { failedCovers.value = new Set() })
 const { editing } = storeToRefs(layout)
 const { dragging, onDragStart, onDragEnd, onModuleOver, onGapOver, onDrop, edgeOf, gapActive, dropLabel, onHandleKeydown } = useHomeDrag()
-const { messages: liveChatMessages } = storeToRefs(chat)
 let longShelfTimer: ReturnType<typeof setInterval> | undefined
-const chatLines = computed(() => liveChatMessages.value.slice(-10).reverse())
+const chatPreviewActive = ref(false)
+const chatLines = computed(() => chatPreviewActive.value ? chat.previewMessages : [])
+let chatObserver: IntersectionObserver | undefined
+function activateChatPreview() {
+  if (chatPreviewActive.value) return
+  chatObserver?.disconnect()
+  chatObserver = undefined
+  chatPreviewActive.value = true
+  chat.acquire('home-preview')
+}
+// 模块可隐藏或拖到其他列。跟随实际节点观察，首屏、键盘聚焦与不支持观察器时直接加载。
+const vChatPreview = {
+  mounted(element: HTMLElement) {
+    if (typeof IntersectionObserver === 'undefined') return activateChatPreview()
+    chatObserver = new IntersectionObserver((entries, observer) => {
+      if (observer === chatObserver && entries.some(entry => entry.isIntersecting)) activateChatPreview()
+    }, { rootMargin: '320px 0px' })
+    chatObserver.observe(element)
+  },
+  beforeUnmount() {
+    chatObserver?.disconnect()
+    chatObserver = undefined
+    if (chatPreviewActive.value) chat.release('home-preview')
+    chatPreviewActive.value = false
+  },
+}
 watch(() => JSON.stringify([getAuthContextVersion(), !!accessToken.value, auth.account?.oId || '']), () => { chatDraft.value = ''; chatMsg.value = '' }, { flush: 'sync' })
-onMounted(() => { chat.acquire('home'); longShelfTimer = setInterval(() => scrollShelf('long-active', 1), 6000) })
+onMounted(() => { chat.acquire('home', true); longShelfTimer = setInterval(() => scrollShelf('long-active', 1), 6000) })
 onUnmounted(() => { clearTimeout(rankingSeedTimer); clearTimeout(repeaterSeedTimer); editing.value = false; if (longShelfTimer) clearInterval(longShelfTimer); chat.release('home') })
 function isBareRow(row: HomeRowView) { return row.cells.length === 1 && row.cells[0].modules.every(m => m.id === 'long') }
 watch(activeLongShelf, async () => { await nextTick(); document.getElementById('long-active')?.scrollTo({ left: 0 }) })
@@ -315,7 +339,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
                 </article>
               </div>
             </section>
-            <section v-else-if="mod.id === 'chat'" class="mod-body">
+            <section v-else-if="mod.id === 'chat'" v-chat-preview class="mod-body" @focusin="activateChatPreview" @pointerdown="activateChatPreview">
               <div class="index-head">
                 <b>
                   聊天室
@@ -340,13 +364,16 @@ function scrollShelf(id: string, dir: -1 | 1) {
                 <RouterLink v-else class="green-link" to="/login">登录</RouterLink>
               </div>
               <ChatPublicationRecovery @confirmed="acceptHomeChat" />
-              <p v-if="chat.error" role="alert">{{ chat.error }} <button type="button" :disabled="chat.loading" @click="chat.refreshMessages">重读聊天室消息</button></p>
+              <p v-if="chatPreviewActive && isLoggedIn && chat.error" role="alert">{{ chat.error }} <button type="button" :disabled="chat.loading" @click="chat.refreshMessages">重读聊天室消息</button></p>
               <p v-if="chatMsg" class="hint">{{ chatMsg }}</p>
               <ol class="module-list chat-list">
                 <li v-for="m in chatLines" :key="m.oId" class="chat-item">
                   <HomeChatPreview :message="m" :blur-images="imagePreferencesMounted && functionPreferences.blurChatImages" @preview="chatImagePreview = $event" />
                 </li>
-                <li v-if="!chatLines.length&&!chat.loading&&!chat.error" class="hint-li">{{ isLoggedIn?'暂无消息，去聊天室看看':'登录后可读取聊天室消息' }}</li>
+                <li v-if="!isLoggedIn" class="hint-li">登录后可读取聊天室消息</li>
+                <li v-else-if="!chatLines.length && (!chatPreviewActive || !chat.error)" class="hint-li">
+                  {{ !chatPreviewActive || chat.loading || chat.connecting ? '正在读取聊天室消息…' : '暂无消息，去聊天室看看' }}
+                </li>
               </ol>
             </section>
 

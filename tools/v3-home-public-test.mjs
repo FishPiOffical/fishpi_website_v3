@@ -45,6 +45,51 @@ try {
   assert.deepEqual((await home.read('recent')).homeReads.recent, [])
   assert.equal(calls.length, 4)
   console.log('PASS truncated public responses can be retried without reusing a failed request')
+
+  const now = Date.now()
+  const fresh = createHomePublic(() => true, {
+    homeReads: { recent: [], columnsHot: [] }, homeReadExpires: { recent: now + 5, columnsHot: now + 500 },
+    homeCheckinRanking: { list: [{ rank: 1 }] }, homeRankingExpires: { checkin: now + 5 },
+    recentMembers: [], recentMembersExpires: now + 50, repeater: [], repeaterExpires: now + 50,
+    article: { articleContent: '不应保留正文' },
+  })
+  assert.deepEqual(fresh.cached('recent').homeReads, { recent: [] })
+  assert.deepEqual(await fresh.read('recent-members', true), { recentMembers: [] })
+  assert.deepEqual(await fresh.read('repeater:joke', true), { repeater: [] })
+  const board = await fresh.read('ranking:checkin:8', true)
+  board.homeCheckinRanking.list.length = 0
+  assert.equal((await fresh.read('ranking:checkin:8', true)).homeCheckinRanking.list.length, 1)
+  mock.timers.tick(5)
+  assert.equal(fresh.cached('ranking:checkin:8'), undefined)
+  assert.equal(fresh.cached('recent'), undefined)
+  assert.deepEqual(fresh.cached('columnsHot').homeReads, { columnsHot: [] })
+  assert.equal(calls.length, 4)
+  console.log('PASS route returns restore individual anonymous previews without extending expiry or sharing mutable state')
+
+  let controller
+  const encoder = new TextEncoder()
+  reply = () => new Response(new ReadableStream({ start(c) { controller = c } }), { headers: { 'content-type': 'application/x-ndjson' } })
+  const early = fresh.read('recent')
+  const late = fresh.read('tags')
+  let lateReady = false
+  const rejected = assert.rejects(late.finally(() => { lateReady = true }), /暂不可用/)
+  const bytes = encoder.encode(JSON.stringify({ key: 'recent', part: {
+    homeReads: { recent: ['摸鱼派'] }, homeReadExpires: { recent: now + 200 },
+  } }) + '\n')
+  const split = bytes.indexOf(0xe6) + 1
+  controller.enqueue(bytes.slice(0, split))
+  controller.enqueue(bytes.slice(split))
+  assert.deepEqual((await early).homeReads.recent, ['摸鱼派'])
+  assert.equal(lateReady, false)
+  assert.equal(calls.length, 5)
+  controller.enqueue(encoder.encode('{"key":"tags","part":'))
+  controller.close()
+  await rejected
+  assert.deepEqual(fresh.cached('recent').homeReads.recent, ['摸鱼派'])
+  reply = () => Response.json({ homeReads: { tags: [] } })
+  assert.deepEqual((await fresh.read('tags')).homeReads.tags, [])
+  assert.equal(calls.length, 6)
+  console.log('PASS streamed UTF-8 can span chunks, complete modules render before slower ones and interrupted rows retry')
 } finally {
   mock.timers.reset()
   mock.restoreAll()

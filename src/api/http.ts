@@ -87,13 +87,18 @@ function isV3Path(path: string) {
 
 let homeReadsActive = false
 let homeReadGeneration = 0
-type HomeReadKind = 'session' | 'nickname' | 'normal'
-const homeReadQueues: Record<HomeReadKind, Promise<unknown> | null> = {
-  session: null, nickname: null, normal: null,
-}
-const HOME_READ_INTERVAL_MS = 150
+const HOME_READ_ORDER = ['session', 'nickname', 'redirect', 'unread', 'normal'] as const
+type HomeReadKind = typeof HOME_READ_ORDER[number]
+// 队列只服务首页。几个独立慢读可以重叠，启动仍错峰，认证更新单独串行。
+const HOME_MAX_READS = 3
+const HOME_READ_INTERVAL_MS = 75
+type HomeJob = { kind: HomeReadKind; valid: () => boolean; start: () => void }
+const homeReadQueue: HomeJob[] = []
 let nextHomeReadAt = 0
-let homeReadInFlight: Promise<unknown> | null = null
+let homeReadCount = 0
+let homeSessionPending = false
+let scheduled = false
+let homeReadTimer: ReturnType<typeof setTimeout> | undefined
 let homeSessionRestore: Promise<unknown> | null = null
 let homeReadPause: { until: number; message: string; rateLimited?: boolean } | null = null
 const HOME_READ_PAUSE_KEY = 'fp.home-read-pause-until'
@@ -121,7 +126,7 @@ export function withHomeSessionPriority<T>(restore: () => Promise<T>): Promise<T
   if (!homeReadsActive) return restore()
   const flight = Promise.resolve().then(restore)
   const barrier = flight.catch(() => {}).finally(() => {
-    if (homeSessionRestore === barrier) homeSessionRestore = null
+    if (homeSessionRestore === barrier) { homeSessionRestore = null; scheduleHomeReads() }
   })
   homeSessionRestore = barrier
   return flight
@@ -139,6 +144,48 @@ export function resumeHomeReads() {
 
 function isRealtimeTicket(path: string, method: string) {
   return method === 'POST' && /\/(?:realtime-ticket|realtime\/tickets)$/.test(path)
+}
+
+function homeReadKind(path: string, method: string): HomeReadKind {
+  if (path === '/api/v3/auth/refresh' || path === '/api/v3/me') return 'session'
+  if (method === 'GET') {
+    if (/^\/api\/v3\/membership\/nickname-styles(?:\?|$)/.test(path)) return 'nickname'
+    if (path === '/api/v3/me/settings/functions') return 'redirect'
+    if (path === '/api/v3/me/notifications/unread-count' || path === '/api/v3/me/messages/unread-count') return 'unread'
+  }
+  // 未读数在订阅就绪后才查，两个频道的票据也需要提前。
+  if (method === 'POST' && (path === '/api/v3/realtime/tickets' || path === '/api/v3/me/messages/realtime-ticket')) return 'unread'
+  return 'normal'
+}
+
+function scheduleHomeReads() {
+  if (!homeReadQueue.length || scheduled) return
+  scheduled = true
+  queueMicrotask(drainHomeReads)
+}
+
+function drainHomeReads() {
+  scheduled = false
+  clearTimeout(homeReadTimer)
+  // 先移除离页、换号、取消及进入冷却的任务，不让它们继续占据排队位置。
+  for (let i = homeReadQueue.length - 1; i >= 0; i--) {
+    if (!homeReadQueue[i]!.valid()) homeReadQueue.splice(i, 1)
+  }
+  if (!homeReadQueue.length || homeSessionPending || homeReadCount >= HOME_MAX_READS) return
+  homeReadQueue.sort((a, b) => HOME_READ_ORDER.indexOf(a.kind) - HOME_READ_ORDER.indexOf(b.kind))
+  const first = homeReadQueue[0]!
+  if (first.kind !== 'session') {
+    if (homeSessionRestore) return
+    const wait = nextHomeReadAt - Date.now()
+    if (wait > 0) {
+      homeReadTimer = setTimeout(scheduleHomeReads, wait)
+      return
+    }
+    nextHomeReadAt = Date.now() + HOME_READ_INTERVAL_MS
+  }
+  homeReadQueue.shift()
+  first.start()
+  scheduleHomeReads()
 }
 
 function queueHomeRead<T>(
@@ -162,33 +209,20 @@ function queueHomeRead<T>(
     }
   }
   const execute = async () => {
-    while (true) {
-      check()
-      // 可见昵称共用一次读取，紧随登录恢复，仍和其他请求共用并发、间隔及暂停限制。
-      const blocker = (!session && (homeSessionRestore || homeReadQueues.session)) ||
-        (kind === 'normal' && homeReadQueues.nickname) || homeReadInFlight
-      if (blocker) {
-        await blocker
-        continue
-      }
-      const wait = nextHomeReadAt - Date.now()
-      if (wait <= 0) break
-      await new Promise(resolve => setTimeout(resolve, wait))
-    }
-    nextHomeReadAt = Date.now() + HOME_READ_INTERVAL_MS
-    const request = Promise.resolve().then(run)
-    const inFlight = request.catch(() => {})
-    homeReadInFlight = inFlight
+    homeReadCount++
+    if (session) homeSessionPending = true
     try {
-      return await request
+      return await run()
     } catch (error) {
       if (!session && generation === homeReadGeneration && version === authVersion && error instanceof ApiError &&
         (error.code === 'offline' || error.status === 429 && !isResourceLimit(path, init, error.code))) {
         const now = Date.now()
+        // 多个在途响应可能同时触发暂停。较短期限或网络错误不能覆盖较长的 Retry-After。
+        const rateLimited = error.status === 429 || !!homeReadPause?.rateLimited
         homeReadPause = {
-          until: error.status === 429 ? retryAfterAt(error.retryAfter, now) : now + 15_000,
-          rateLimited: error.status === 429,
-          message: error.status === 429 ? '请求过于频繁，首页已暂停读取。'
+          until: Math.max(homeReadPause?.until ?? 0, error.status === 429 ? retryAfterAt(error.retryAfter, now) : now + 15_000),
+          rateLimited,
+          message: rateLimited ? '请求过于频繁，首页已暂停读取。'
             : '连接暂不可用，首页已暂停读取。',
         }
         try { window.sessionStorage.setItem(HOME_READ_PAUSE_KEY, String(homeReadPause.until) + (homeReadPause.rateLimited ? ':429' : '')) } catch { /* Storage may be disabled. */ }
@@ -198,15 +232,22 @@ function queueHomeRead<T>(
       }
       throw error
     } finally {
-      if (homeReadInFlight === inFlight) homeReadInFlight = null
+      homeReadCount--
+      if (session) homeSessionPending = false
+      scheduleHomeReads()
     }
   }
-  const next = (homeReadQueues[kind] ?? Promise.resolve()).then(execute)
-  const barrier = next.catch(() => {}).finally(() => {
-    if (homeReadQueues[kind] === barrier) homeReadQueues[kind] = null
+  return new Promise<T>((resolve, reject) => {
+    homeReadQueue.push({
+      kind,
+      valid() {
+        try { check(); return true }
+        catch (error) { reject(error); return false }
+      },
+      start: () => resolve(execute()),
+    })
+    scheduleHomeReads()
   })
-  homeReadQueues[kind] = barrier
-  return next
 }
 
 function isCredentialPath(path: string) {
@@ -701,10 +742,9 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       const method = (init.method || 'GET').toUpperCase()
       const refresh = path === '/api/v3/auth/refresh'
       if (method === 'GET' || refresh || isRealtimeTicket(path, method)) {
-        const kind: HomeReadKind = refresh || path === '/api/v3/me' ? 'session'
-          : method === 'GET' && /^\/api\/v3\/membership\/nickname-styles(?:\?|$)/.test(path) ? 'nickname' : 'normal'
+        const kind = homeReadKind(path, method)
         // 公开昵称快照与本人会员状态均跨页面使用，离开首页不取消。
-        if (kind === 'normal' && path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
+        if (kind !== 'session' && kind !== 'nickname' && path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
         // Leave the homepage queue before refreshing an expired token. Refresh itself needs the queue.
         return await queueHomeRead(path, init, run, kind, queuedHomeGeneration)
       }
