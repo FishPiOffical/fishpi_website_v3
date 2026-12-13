@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { petPortrait } from '@/components/pets/animations'
 import { avatarThumbnail, fallbackAvatar } from '@/utils/avatar'
+import { formatOnlineMinutes } from '@/utils/time'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { rankingTitles, rankingSubTypes, type RankingType } from '@/api/v3-rankings'
@@ -17,6 +18,24 @@ watch(value, data => {
   if (moved && !props.compact) void nextTick(() => { if (value.value === data) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) })
 })
 const choices = computed(() => props.type === 'evolve' ? rankingSubTypes.evolve : props.type === 'xiaoice' ? rankingSubTypes.xiaoice : [])
+function previewScore(score: number) {
+  const online = props.type === 'online'
+  if (!online && props.type !== 'checkin') return score.toLocaleString('zh-CN')
+  const days = online ? Math.floor(score / 1440) : score
+  // 榜单只有累计时长，按 365 天折合一年，保留余天以便比较相近名次。
+  if (days >= 365) {
+    const rest = days % 365
+    return Math.floor(days / 365) + '年' + (rest ? ' ' + rest + '天' : '')
+  }
+  if (!online || (days > 0 && score % 1440 < 60)) return days + '天'
+  if (days === 0 && score > 0 && score % 60 === 0) return score / 60 + '小时'
+  return formatOnlineMinutes(score)
+}
+function exactScore(score: number) {
+  const amount = score.toLocaleString('zh-CN')
+  if (props.type === 'checkin') return '连续签到 ' + amount + ' 天'
+  if (props.type === 'online') return '累计在线 ' + amount + ' 分钟'
+}
 const metricLabels: Record<string, string> = { level: '等级', experience: '经验', points: '积分', streak: '连续签到天数', minutes: '在线分钟', clickCount: '点击次数', count: '次数', amount: '赞助金额（元）', times: '重开次数', achievement: '成就', know: '知识', reset: '重置', days: '天数', currentKnow: '当前知识', currentDays: '当前天数', exp: '经验', dieTimes: '死亡次数', allExTimes: '历练次数', allBsTimes: '吐纳次数', ancestry: '出身', gongfa: '功法' }
 function metricName(key: string) { if (key === 'points') return ['balance', 'consumption'].includes(props.type) ? '积分' : '得分'; if (key === 'count') return props.type === 'perfect' ? '优选文章数' : props.type === 'invite' ? '邀请次数' : '赞助次数'; if (props.type === 'evolve' && ['achievement', 'know', 'reset', 'days'].includes(key)) return '历史最高' + metricLabels[key]; return metricLabels[key] || key }
 </script>
@@ -49,7 +68,7 @@ function metricName(key: string) { if (key === 'points') return ['balance', 'con
       </div>
       <ol class="ranking-rows">
         <li v-for="entry in value.list" :key="entry.rank" :value="entry.rank" :data-rank="entry.rank">
-          <span class="ranking-number" :data-rank="entry.rank">{{ entry.rank }}</span>
+          <span class="ranking-number" :class="{ medal: entry.rank <= 3 }" :data-rank="entry.rank">{{ entry.rank }}</span>
           <RouterLink v-if="entry.pet" :to="{ name: 'ranked-pet-profile', params: { petId: entry.pet.id } }" class="ranking-user ranking-pet">
             <img :src="petPortrait(entry.pet.speciesId)" alt="" loading="lazy" />
             <span class="ranking-user-info">
@@ -66,7 +85,7 @@ function metricName(key: string) { if (key === 'points') return ['balance', 'con
           </RouterLink>
           <a v-else-if="entry.link?.url" :href="entry.link.url" target="_blank" rel="noopener noreferrer" class="ranking-link">{{ entry.link.title }}</a>
           <span v-else-if="entry.link" class="ranking-link">{{ entry.link.title }}</span>
-          <span v-if="compact" class="ranking-score">{{ entry.score.toLocaleString('zh-CN') }} {{ type === 'checkin' ? '天' : type === 'online' ? '分钟' : '' }}</span>
+          <data v-if="compact" class="ranking-score" :value="entry.score" :title="exactScore(entry.score)">{{ previewScore(entry.score) }}</data>
           <dl v-else class="ranking-metrics">
             <div v-for="(metric, key) in entry.metrics" :key="key" class="metric-pill">
               <dt>{{ metricName(String(key)) }}</dt>
@@ -226,25 +245,55 @@ select {
   color: var(--fp-muted);
   flex-shrink: 0;
 
-  &[data-rank='1'] {
-    background: linear-gradient(135deg, #f1c40f, #f39c12);
-    border-color: transparent;
-    color: #fff;
-    box-shadow: 0 2px 6px rgba(243, 156, 18, 0.32);
-  }
+  &.medal {
+    --shine: #fff5bb;
+    --metal: #ffc444;
+    --rim: #d88a09;
+    --ribbon: #e45d40;
+    color: #754000;
+    position: relative;
+    isolation: isolate;
+    border: 0;
+    background: transparent;
+    font-weight: 800;
+    line-height: 1;
+    transform: translateY(-2px);
 
-  &[data-rank='2'] {
-    background: linear-gradient(135deg, #bdc3c7, #95a5a6);
-    border-color: transparent;
-    color: #fff;
-    box-shadow: 0 2px 6px rgba(149, 165, 166, 0.28);
-  }
+    &[data-rank='2'] {
+      --shine: #f6faff;
+      --metal: #bbcde4;
+      --rim: #849ab8;
+      --ribbon: #6085c0;
+      color: #314563;
+    }
 
-  &[data-rank='3'] {
-    background: linear-gradient(135deg, #e67e22, #d35400);
-    border-color: transparent;
-    color: #fff;
-    box-shadow: 0 2px 6px rgba(211, 84, 0, 0.28);
+    &[data-rank='3'] {
+      --shine: #ffe7c8;
+      --metal: #f4a16c;
+      --rim: #c36d41;
+      --ribbon: #b55137;
+      color: #712f12;
+    }
+
+    &::before, &::after {
+      content: '';
+      position: absolute;
+      z-index: -1;
+    }
+
+    &::before {
+      inset: 69% 6% -20%;
+      background: var(--ribbon);
+      clip-path: polygon(18% 0, 82% 0, 100% 93%, 77% 78%, 64% 100%, 50% 42%, 36% 100%, 23% 78%, 0 93%);
+    }
+
+    &::after {
+      inset: 0;
+      border: 1px solid var(--rim);
+      border-radius: 50%;
+      background: linear-gradient(145deg, var(--shine) 12%, var(--metal) 78%);
+      box-shadow: inset 0 0 0 1px var(--shine), 0 1px 2px #0002;
+    }
   }
 }
 
@@ -377,6 +426,7 @@ select {
     gap: 2px;
 
     li {
+      flex-wrap: nowrap;
       gap: 8px;
       padding: 5px 6px;
       min-height: 30px;
@@ -418,14 +468,22 @@ select {
       flex-direction: row;
       align-items: center;
       overflow: hidden;
-      text-overflow: ellipsis;
+
+      > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
   }
 
   .ranking-score {
     margin-left: auto;
-    color: var(--fp-muted);
+    min-width: 7.5em;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--fp-text);
     font-size: 12px;
+    font-weight: 500;
     background: var(--fp-hover);
     padding: 1px 6px;
     border-radius: 9px;

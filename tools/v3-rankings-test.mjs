@@ -50,6 +50,25 @@ v=mount('donate');await tick();assert.match(v.text(),/456.78/);assert.match(v.te
 console.log('PASS rankings 11 donation summary and safe link board render current contract fields')
 v=mount('online',{compact:true});await tick();assert.equal(all(v.root,n=>n.tag==='li').length,8);assert.ok(state.calls.at(-1).path.endsWith('p=1&size=8'));assert.match(v.text(),/预览前8条/);assert.match(v.text(),/分钟/);assert.ok(!find(v.root,n=>n.tag==='button'&&text(n).includes('下一页')));v.app.unmount()
 console.log('PASS rankings 12 compact home preview requests eight real rows without fake full-board paging')
+for (const [type, scores, expected, title] of [
+  ['checkin', [1931,1851,731,730,365,364,1,0], ['5年 106天','5年 26天','2年 1天','2年','1年','364天','1天','0天'], '连续签到 1,931 天'],
+  ['online', [1510007,525600,1500,1440,61,60,59,0], ['2年 318天','1年','1天 1小时','1天','1小时 1分','1小时','59分钟','0分钟'], '累计在线 1,510,007 分钟'],
+]) {
+  const raw = data(type, '', 1, 8)
+  raw.list.forEach((entry, i) => {
+    entry.score = scores[i]
+    entry.metrics[type === 'checkin' ? 'streak' : 'minutes'] = scores[i]
+  })
+  const initial = api.decodeRanking(raw, type, '', 1, 8)
+  v = mount(type, { compact: true, initial, initialExpires: Date.now() + 60_000 })
+  await tick()
+  const badges = all(v.root, n => n.props?.class === 'ranking-score')
+  assert.deepEqual(badges.map(n => text(n).trim()), expected)
+  assert.equal(badges[0].props.title, title)
+  assert.deepEqual(all(v.root, n => n.props?.class?.split(' ').includes('medal')).map(n => text(n).trim()), ['1','2','3'])
+  v.app.unmount()
+}
+console.log('PASS compact rankings show duration units, exact totals and medals only for the first three ranks')
 const compactInitial=api.decodeRanking(data('online','',1,8),'online', '',1,8)
 let compactReads=state.calls.length
 v=mount('online',{compact:true,initial:compactInitial,initialExpires:Date.now()+60_000})
