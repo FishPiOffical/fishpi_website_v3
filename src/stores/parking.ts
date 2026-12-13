@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useAuthStore } from './auth'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
@@ -12,29 +12,60 @@ export const useParkingStore = defineStore('parking', () => {
   const loading = ref(false), busy = ref(false), readError = ref(''), message = ref('')
   const pending = ref<{ input: ParkingInput; key: string } | null>(null)
   const scope = ref<'all' | 'following'>('all'), host = ref('')
+  // 每页只记起始游标，翻回去时重新查询实时空位。
+  const cursors = shallowRef([''])
+  const page = computed(() => cursors.value.length)
+  let retryCursors: string[] | null = null
   const needsProof = ref(false), challenge = ref<PetRiskChallenge | null>(null)
   const checkedPaintOrders = new Map<string, string>()
   let generation = 0, readSequence = 0, uncertain = false
   const identity = () => [auth.account?.oId, !!auth.accessToken, getAuthContextVersion()].join('|')
+  function resetPages() {
+    readSequence++
+    cursors.value = ['']
+    retryCursors = null
+    loading.value = false
+    readError.value = ''
+  }
+  watch([scope, host], () => {
+    resetPages()
+    if (state.value) state.value = { ...state.value, spaces: [], next: '' }
+  }, { flush: 'sync' })
   watch(identity, () => {
+    resetPages()
     scope.value = 'all'; host.value = ''
-    generation++; readSequence++; state.value = null; pending.value = null; challenge.value = null
+    generation++; state.value = null; pending.value = null; challenge.value = null
     checkedPaintOrders.clear()
-    loading.value = busy.value = uncertain = needsProof.value = false; readError.value = message.value = ''
+    busy.value = uncertain = needsProof.value = false; message.value = ''
   }, { flush: 'sync' })
   function canRead() { return !import.meta.env.SSR && !!auth.accessToken && !!auth.account?.oId }
-  async function load(after = '') {
+  function load() { return readPage(cursors.value) }
+  function changePage(target: number) {
+    if (loading.value || busy.value || pending.value || host.value || !state.value) return
+    if (target === page.value - 1 && target >= 1) return readPage(cursors.value.slice(0, -1))
+    if (target === page.value + 1 && state.value.next) return readPage([...cursors.value, state.value.next])
+  }
+  function retry() {
+    if (!loading.value && !busy.value && retryCursors) return readPage(retryCursors)
+  }
+  async function readPage(target: string[]) {
     if (!canRead()) return
     const seq = ++readSequence, actor = identity()
+    retryCursors = null
     loading.value = true; readError.value = ''
     try {
-      const result = await readParking(after, scope.value, host.value)
+      const result = await readParking(target.at(-1)!, scope.value, host.value)
       if (seq !== readSequence || actor !== identity()) return
+      cursors.value = target
       state.value = result; receivedAt.value = Date.now()
       return result
     } catch (e) {
       if (seq === readSequence && actor === identity()) {
-        state.value = null; readError.value = e instanceof Error ? e.message : '车位读取失败'
+        retryCursors = target
+        const denied = e instanceof ApiError && [401, 403, 404].includes(e.status)
+        if (target.length === page.value || denied) state.value = null
+        const reason = e instanceof Error ? e.message : '车位读取失败'
+        readError.value = state.value ? `第 ${target.length} 页读取失败，${reason}` : reason
       }
     } finally { if (seq === readSequence) loading.value = false }
   }
@@ -124,5 +155,6 @@ export const useParkingStore = defineStore('parking', () => {
   function cancelVerifiedFailure() {
     if (needsProof.value && !uncertain && !busy.value) { pending.value = null; needsProof.value = false; challenge.value = null; message.value = '' }
   }
-  return { scope, host, state, receivedAt, loading, busy, pending, message, readError, challenge, needsProof, load, run, submit, verification, cancelVerifiedFailure }
+  return { scope, host, page, state, receivedAt, loading, busy, pending, message, readError, challenge, needsProof,
+    load, changePage, retry, run, submit, verification, cancelVerifiedFailure }
 })

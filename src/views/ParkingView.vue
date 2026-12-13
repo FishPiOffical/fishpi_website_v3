@@ -36,9 +36,26 @@ function park(hostId: string) {
 }
 const notes: Record<string, string> = { hello: '来串个门', thanks: '谢谢你的车位', coffee: '请你喝杯咖啡' }
 const target = computed(() => typeof route.query.host === 'string' && /^[1-9][0-9]{0,18}$/.test(route.query.host) ? route.query.host : '')
+const spaceHead = ref<HTMLElement | null>(null)
+const emptySpaces = computed(() => {
+  if (game.loading) return '正在读取车位…'
+  if (target.value) return '这位鱼友尚未开放车位。'
+  if (game.page > 1) return '本页暂时没有空车位，可以返回上一页。'
+  return game.scope === 'following' ? '关注的鱼友暂时没有空车位。' : '目前没有空车位。'
+})
 function setScope(value: 'all' | 'following') {
+  if (game.scope === value) return
   game.scope = value
   void game.load()
+}
+async function turnPage(page?: number) {
+  const result = await (page === undefined ? game.retry() : game.changePage(page))
+  if (!result) return
+  await nextTick()
+  const head = spaceHead.value
+  if (head && head.getBoundingClientRect().top < parseFloat(getComputedStyle(head).scrollMarginTop)) {
+    head.scrollIntoView({ block: 'start' })
+  }
 }
 function mountArt(style: string) {
   return Object.hasOwn(mountAssets, style) ? mountAssets[style] : undefined
@@ -82,7 +99,9 @@ watch(() => game.challenge, async c => {
   captcha.destroy()
   if (c) { await nextTick(); if (game.challenge === c) await captcha.mount('float', c.captchaId) }
 }, { flush: 'post' })
-function refresh() { if (mounted.value && auth.accessToken && auth.account?.oId && !game.busy) void game.load() }
+function refresh() {
+  if (mounted.value && auth.accessToken && auth.account?.oId && !game.busy && !game.loading && !game.readError) void game.load()
+}
 watch([() => auth.account?.oId, () => !!auth.accessToken], () => {
   paintCarId.value = ''
   passengerId.value = ''; selected.value = ''; note.value = ''; purchase.value = null; game.host = target.value; refresh()
@@ -113,7 +132,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
       <button v-else :disabled="game.busy" @click="game.run()">{{ game.pending.input.action === 'paint-buy' ? '核对已购车漆' : '继续原操作' }}</button>
       <button v-if="game.needsProof" :disabled="game.busy" @click="game.cancelVerifiedFailure()">暂不停车</button>
     </div>
-    <p v-if="game.readError" role="alert">{{ game.readError }} <button @click="game.load()">重新读取</button></p>
+    <p v-if="game.readError && !game.state" role="alert">{{ game.readError }} <button @click="game.retry()">重新读取</button></p>
     <p v-else-if="!game.state" role="status">正在读取车库…</p>
     <template v-if="game.state">
       <section v-if="game.state.owned.length" class="lot">
@@ -160,7 +179,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
       </section>
       <div class="dispatch">
         <section v-if="target || (game.state.owned.length && !game.state.driving)" class="spaces">
-          <div class="space-head"><h2><PetIcon name="outing" />{{ target ? '鱼友停车场' : '邻居的空车位' }}</h2>
+          <div ref="spaceHead" class="space-head"><h2><PetIcon name="outing" />{{ target ? '鱼友停车场' : '邻居的空车位' }}</h2>
             <RouterLink v-if="target" to="/parking">全部车位</RouterLink>
             <div v-else class="filters"><button v-for="item in (['all','following'] as const)" :key="item" :aria-pressed="game.scope === item" @click="setScope(item)">{{ item === 'all' ? '全部' : '我关注的' }}</button></div>
           </div>
@@ -176,8 +195,13 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
             </label>
           </div>
           <ul class="neighbors"><li v-for="space in game.state.spaces" :key="space.id"><span class="neighbor-name"><i aria-hidden="true">P</i>{{ space.name }}</span><button :disabled="locked || !space.free || !activeCar || !!game.state.driving" @click="park(space.id)">{{ space.free ? '停在这里' : '车位已占用' }}</button></li></ul>
-          <p v-if="!game.state.spaces.length">{{ target ? '这位鱼友尚未开放车位。' : game.scope === 'following' ? '关注的鱼友暂时没有空车位。' : '目前没有空车位。' }}</p>
-          <button v-if="game.state.next" :disabled="locked" @click="game.load(game.state.next)">下一批车位</button>
+          <p v-if="!game.state.spaces.length" role="status">{{ emptySpaces }}</p>
+          <p v-if="game.readError" role="alert">{{ game.readError }} <button type="button" @click="turnPage()">重新读取</button></p>
+          <nav v-if="!target && (game.page > 1 || game.state.next)" class="fp-pagination" aria-label="空车位分页" :aria-busy="game.loading">
+            <button type="button" :disabled="locked || game.page === 1" @click="turnPage(game.page - 1)">上一页</button>
+            <span aria-live="polite">第 {{ game.page }} 页</span>
+            <button type="button" :disabled="locked || !game.state.next" @click="turnPage(game.page + 1)">下一页</button>
+          </nav>
         </section>
         <section v-if="game.state.recent.length" class="spaces history">
           <h2><PetIcon name="history" />最近结算</h2>
