@@ -27,6 +27,7 @@ export interface SsrPayload {
   directoryPage?: unknown
   homeReads?: unknown
   homeReadExpires?: Partial<Record<HomeRead, number>>
+  homeFailures?: Partial<Record<string, 'gone' | 'unavailable'>>
   articleListing?: unknown
   recentMembers?: RelationUser[] | null
   recentMembersExpires?: number
@@ -49,6 +50,7 @@ export interface SsrPayload {
   homeOnlineRanking?: RankingPage | null
   homeRankingExpires?: Partial<Record<'checkin' | 'online', number>>
   repeater?: RepeaterItem[]
+  repeaterExpires?: number
   chatFeed?: ChatHistoryItem[]
 }
 
@@ -202,7 +204,11 @@ export function consumeHomeReadsPayload() {
     const time = raw?.[key]
     if (typeof time === 'number' && Number.isSafeInteger(time) && time > 0) expires[key] = time
   }
-  return { ...data, expires }
+  return {
+    ...data, expires,
+    recentMembers: { list: consumeRecentMembersPayload(), expires: consumeRecentMembersExpiry() },
+    repeaterExpires: takeField('repeaterExpires'),
+  }
 }
 
 export function consumeDirectoryPayload(kind: DirectoryKind) {

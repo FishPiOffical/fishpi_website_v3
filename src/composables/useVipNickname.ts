@@ -1,5 +1,6 @@
 import { getCurrentInstance, reactive, ref, shallowRef, useSSRContext } from 'vue'
 import { getAccessToken, onAccessTokenChange } from '@/api/http'
+import type { HomePublic } from '@/seo/homePublic'
 import {
   decodeNicknameStyle, fetchV3MembershipStyles, membershipUserId, NICKNAME_MAX_AGE_MS,
   resolveV3NicknameUser, type MembershipStyle,
@@ -140,13 +141,13 @@ function covers(id: string) {
   return snapshot && (!snapshot.partial || snapshot.styles.has(id))
 }
 
-function readSnapshot(id: string): Promise<boolean> {
+function readSnapshot(id: string, home?: HomePublic | null): Promise<boolean> {
   if (!valid(generation)) return Promise.resolve(false)
   if (freshUntil.value > Date.now() && covers(id)) return Promise.resolve(true)
   if (flight) {
     // 首屏子集校验期间可能出现新的昵称。未变化的确认只覆盖原子集。
     const pending = flight
-    return pending.promise.then(ok => ok && valid(pending.generation) && !covers(id) ? readSnapshot(id) : ok)
+    return pending.promise.then(ok => ok && valid(pending.generation) && !covers(id) ? readSnapshot(id, home) : ok)
   }
   if (Date.now() < blockedUntil) return Promise.resolve(false)
   let resolve!: SnapshotJob['resolve']
@@ -155,6 +156,17 @@ function readSnapshot(id: string): Promise<boolean> {
   const requestedVersion = covers(id) ? snapshot?.version : undefined
   void (async () => {
     try {
+      if (!identity && home?.active()) {
+        const page = await home.names()
+        if (!valid(job.generation) || flight !== job) return
+        // 刷新时榜单可能已经换人。仅应用新子集，未覆盖的旧 ID 保持未知。
+        const finish = hydrateVipNames(page)
+        if (!finish) throw new Error('首页昵称样式响应格式不正确')
+        finish(0)
+        failures = blockedUntil = 0
+        job.resolve(true)
+        return
+      }
       let started = Date.now()
       let result = await fetchV3MembershipStyles(requestedVersion)
       if (valid(job.generation) && flight === job && started + result.maxAgeMs <= Date.now()) {
@@ -237,12 +249,12 @@ export function cachedVipName(userId?: string | number, userName?: string) {
   return live.partial ? undefined : EMPTY_CONFIG
 }
 
-export async function loadVipName(userId?: string | number, userName?: string): Promise<VipNameConfig> {
+export async function loadVipName(userId?: string | number, userName?: string, home?: HomePublic | null): Promise<VipNameConfig> {
   if (!valid(generation)) return { ...EMPTY_CONFIG }
   const cached = cachedVipName(userId, userName)
   if (cached) return cached
   const id = membershipUserId(userId), current = generation
-  if (id) { await readSnapshot(id); return valid(current) ? cachedVipName(id) || { ...EMPTY_CONFIG } : { ...EMPTY_CONFIG } }
+  if (id) { await readSnapshot(id, home); return valid(current) ? cachedVipName(id) || { ...EMPTY_CONFIG } : { ...EMPTY_CONFIG } }
   const key = nameKey(userName)
   if (!identity || !key || Date.now() < blockedUntil) return { ...EMPTY_CONFIG }
   const alias = aliases.get(key)

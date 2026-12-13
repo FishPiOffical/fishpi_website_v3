@@ -2,9 +2,11 @@ import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { getAuthContextVersion } from '@/api/http'
 import { decodeInitialRanking, fetchRanking, rankingSubType, type RankingType, type RankingPage } from '@/api/v3-rankings'
 import { useAuthStore } from '@/stores/auth'
+import { useHomePublic } from '@/seo/homePublic'
 import { shouldInvalidatePublicSnapshot, PUBLIC_LIST_TTL, readPublicSnapshot, removePublicSnapshot, savePublicSnapshot } from '@/utils/publicSnapshots'
 
 export function useRankingBoard(type: RankingType, initial: unknown = null, compact = false, initialExpires = Infinity) {
+  const home = useHomePublic()
   const auth = useAuthStore(), subType = ref(rankingSubType(type)), size = compact ? 8 : 20
   const value = ref<RankingPage | null>(null), p = ref(1), loading = ref(false), error = ref('')
   try { if (initial !== null) value.value = decodeInitialRanking(initial, type, subType.value, size) } catch { /* Requery malformed or differently bound SSR payloads. */ }
@@ -20,15 +22,19 @@ export function useRankingBoard(type: RankingType, initial: unknown = null, comp
     const valid = () => mounted && run === sequence && sub === subType.value
       && (compact || boundary === getAuthContextVersion() && token === auth.accessToken && owner === auth.account?.oId)
     const cacheKey = key(sub, next), cacheable = !compact || next === 1
-    if (cacheable && restore && !value.value) {
+    const homePreview = home && compact && next === 1 && (type === 'checkin' || type === 'online')
+    if (!homePreview && cacheable && restore && !value.value) {
       const snapshot = await readPublicSnapshot(cacheKey, PUBLIC_LIST_TTL, raw => decodeInitialRanking(raw, type, sub, size, next))
       if (!valid()) return
       if (snapshot) { value.value = snapshot.value; fromSnapshot = true; if (snapshot.fresh) return }
     }
     loading.value = !value.value
     try {
-      const data = await fetchRanking(type, next, sub, size, cacheable ? 'omit' : undefined)
-      if (valid()) { value.value = data; fromSnapshot = false; if (cacheable) savePublicSnapshot(cacheKey, data) }
+      const payload = homePreview ? await home.read(`ranking:${type}:8`) : null
+      const data = payload
+        ? decodeInitialRanking(type === 'checkin' ? payload.homeCheckinRanking : payload.homeOnlineRanking, type, sub, size)
+        : await fetchRanking(type, next, sub, size, cacheable ? 'omit' : undefined)
+      if (valid()) { value.value = data; fromSnapshot = !!payload; if (cacheable && !payload) savePublicSnapshot(cacheKey, data) }
     } catch (e) {
       if (valid()) {
         const invalid = shouldInvalidatePublicSnapshot(e)

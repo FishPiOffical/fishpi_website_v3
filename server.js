@@ -184,7 +184,7 @@ async function createServer() {
   })
   let vite
   let template
-  let render
+  let ssr
   /** @type {Record<string, string[]> | null} */
   let ssrManifest = null
 
@@ -205,12 +205,23 @@ async function createServer() {
     app.use(compression())
     app.use(sirv(path.resolve(root, 'dist/client'), { extensions: [] }))
     template = fs.readFileSync(path.resolve(root, 'dist/client/index.html'), 'utf-8')
-    render = (await import('./dist/server/entry-server.js')).render
+    ssr = await import('./dist/server/entry-server.js')
     const manifestPath = path.resolve(root, 'dist/client/.vite/ssr-manifest.json')
     if (fs.existsSync(manifestPath)) {
       ssrManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'))
     }
   }
+
+  const serverEntry = () => isProd ? ssr : vite.ssrLoadModule('/src/entry-server.ts')
+  app.get('/__fp/home', async (_req, res) => {
+    res.set('Cache-Control', 'no-store')
+    try {
+      const { readHomePayload } = await serverEntry()
+      res.json(await readHomePayload())
+    } catch {
+      res.status(503).json({ error: '首页公开数据暂不可用' })
+    }
+  })
 
   app.use(async (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
@@ -229,12 +240,9 @@ async function createServer() {
 
     async function renderPage(pageUrl) {
       let tpl = template
-      let renderFn = render
-      if (!isProd) {
-        tpl = await vite.transformIndexHtml(pageUrl, template)
-        renderFn = (await vite.ssrLoadModule('/src/entry-server.ts')).render
-      }
-      const result = await renderFn(pageUrl)
+      if (!isProd) tpl = await vite.transformIndexHtml(pageUrl, template)
+      const { render } = await serverEntry()
+      const result = await render(pageUrl)
       let cssLinks = ''
       if (!isProd && vite) {
         cssLinks = collectDevCssLinks(vite, result.modules)

@@ -2,8 +2,10 @@ import { onMounted, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { getAuthContextVersion } from '@/api/http'
 import { decodeRecentMembers, fetchPublicLogMetadata, fetchRandomDiscovery, fetchRecentMembers, type DiscoveryExtra } from '@/api/v3-discovery-extras'
 import { useAuthStore } from '@/stores/auth'
+import { useHomePublic } from '@/seo/homePublic'
 import { shouldInvalidatePublicSnapshot } from '@/utils/publicSnapshots'
 export function useDiscoveryExtras(kind: DiscoveryExtra['kind'], size: Ref<number> = ref(8), excluded: Ref<string> = ref(''), initial: unknown = null, initialExpires = Infinity) {
+  const home = useHomePublic()
   const auth = useAuthStore(), value = ref<DiscoveryExtra | null>(null), p = ref(1), loading = ref(false), error = ref('')
   if (kind === 'recent' && initial !== null) { try { value.value = { kind, list: decodeRecentMembers(initial) } } catch { /* A current read will replace invalid bootstrap data. */ } }
   let mounted = false, sequence = 0
@@ -18,7 +20,9 @@ export function useDiscoveryExtras(kind: DiscoveryExtra['kind'], size: Ref<numbe
       && (kind === 'recent' || context === getAuthContextVersion() && token === auth.accessToken && actor === auth.account?.oId)
     loading.value = !value.value
     try {
-      const result: DiscoveryExtra = kind === 'recent' ? { kind, list: await fetchRecentMembers() } : kind === 'random' ? { kind, list: await fetchRandomDiscovery(count, target) } : { kind, ...await fetchPublicLogMetadata(next) }
+      const result: DiscoveryExtra = kind === 'recent'
+        ? { kind, list: home?.active() ? decodeRecentMembers((await home.read('recent-members')).recentMembers) : await fetchRecentMembers() }
+        : kind === 'random' ? { kind, list: await fetchRandomDiscovery(count, target) } : { kind, ...await fetchPublicLogMetadata(next) }
       if (valid()) value.value = result
     } catch (e) {
       if (valid()) {

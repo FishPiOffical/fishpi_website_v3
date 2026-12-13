@@ -91,6 +91,7 @@ type HomeReadKind = 'session' | 'nickname' | 'normal'
 const homeReadQueues: Record<HomeReadKind, Promise<unknown> | null> = {
   session: null, nickname: null, normal: null,
 }
+const HOME_READ_INTERVAL_MS = 150
 let nextHomeReadAt = 0
 let homeReadInFlight: Promise<unknown> | null = null
 let homeSessionRestore: Promise<unknown> | null = null
@@ -174,7 +175,7 @@ function queueHomeRead<T>(
       if (wait <= 0) break
       await new Promise(resolve => setTimeout(resolve, wait))
     }
-    nextHomeReadAt = Date.now() + 250
+    nextHomeReadAt = Date.now() + HOME_READ_INTERVAL_MS
     const request = Promise.resolve().then(run)
     const inFlight = request.catch(() => {})
     homeReadInFlight = inFlight
@@ -517,7 +518,7 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
     res = await fetch(resolveUrl(path), {
       ...fetchInit,
       ...(ssrRead ? { redirect: 'manual' as const } : {}),
-      credentials: init.credentials ?? 'include',
+      credentials: ssrRead ? 'omit' : init.credentials ?? 'include',
       headers,
     })
   } catch (e) {

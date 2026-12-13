@@ -6,21 +6,31 @@ import { createServer } from 'vite'
 // Exercise the real server entry, cache, request gate and v3 decoders without listening on a port.
 const requests = []
 const hot = Promise.withResolvers()
+let failMembers = true
 async function beforeNextTick(task) {
   const result = await Promise.race([task, flush()])
-  assert.ok(result, 'first screen waited for secondary reads')
+  assert.ok(result, 'SSR exceeded its budget or waited after all reads settled')
   return result
 }
-mock.method(globalThis, 'fetch', async (url, init) => {
+const upstream = mock.method(globalThis, 'fetch', async (url, init) => {
   const { pathname, searchParams } = new URL(url)
   const path = pathname.slice('/api/v3/'.length)
   const key = path === 'articles' ? searchParams.get('sort') : path
   requests.push(key)
-  assert.equal(init.method || 'GET', 'GET')
   if (key === 'month-comments') await hot.promise
+  if (key === 'recent-members' && failMembers) return Response.json({ code: 503 }, { status: 503 })
+  if (key === 'membership/nickname-styles') {
+    const list = ['1', '2'].map(userId => ({ userId, configJson: '{"color":"rainbow"}' }))
+    return Response.json({ code: 0, data: { list, version: 'a'.repeat(64), maxAgeMs: 300_000, unchanged: false } })
+  }
   const pagination = { p: 1, size: Number(searchParams.get('size')), total: 0, pageCount: 0 }
   const data = { list: [], pagination }
   if (path.startsWith('rankings/')) Object.assign(data, { type: path.split('/')[1], subType: '' })
+  if (key === 'rankings/online') {
+    const user = { id: '1', userName: 'alice', userNickname: 'Alice', userAvatarURL: '', userPhone: 'PRIVATE' }
+    data.list.push({ user, rank: 1, score: 20, metrics: { minutes: 20 } })
+    Object.assign(pagination, { pageCount: 1, total: 1 })
+  }
   if (path === 'repeater/items') data.items = []
   return Response.json({ code: 0, data })
 })
@@ -36,7 +46,7 @@ const server = await createServer({
   }],
 })
 try {
-  const { prefetch } = await server.ssrLoadModule('/src/entry-server.ts')
+  const { prefetch, readHomePayload } = await server.ssrLoadModule('/src/entry-server.ts')
   mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 })
   const cold = Promise.all([prefetch('/'), prefetch('/')])
   await flush()
@@ -44,46 +54,71 @@ try {
   mock.timers.tick(100)
   await flush()
   assert.deepEqual(requests, ['latest', 'rankings/checkin', 'rankings/online'])
-  // No wall-clock thresholds. Neither the page deadline nor any secondary GET has fired.
-  const pages = await beforeNextTick(cold)
-  for (const page of pages) {
-    assert.deepEqual(page.homeReads.recent, [])
-    assert.equal(page.homeCheckinRanking.type, 'checkin')
-    assert.equal(page.homeOnlineRanking.type, 'online')
-    assert.equal(page.homeReads.hot, null)
-  }
   for (let i = 0; i < 7; i++) {
     mock.timers.tick(100)
     await flush()
   }
   assert.equal(requests.length, 10)
   assert.equal(new Set(requests).size, 10)
-  const partial = await beforeNextTick(prefetch('/'))
-  assert.equal(partial.homeReads.hot, null)
-  assert.deepEqual(partial.repeater, [])
-  hot.resolve()
+  // At 1,999 ms the two visits still share one unresolved read. The HTML deadline
+  // must keep every other completed module and leave the pending cache fill alive.
+  mock.timers.tick(1199)
+  assert.equal(await Promise.race([cold, flush()]), undefined)
+  mock.timers.tick(1)
+  const pages = await beforeNextTick(cold)
+  for (const page of pages) {
+    assert.deepEqual(page.homeReads, { recent: [], hot: null, tags: [], columnsRecent: [], columnsHot: [] })
+    assert.equal(page.homeCheckinRanking.type, 'checkin')
+    assert.equal(page.homeOnlineRanking.type, 'online')
+    assert.equal(page.recentMembers, null)
+    assert.deepEqual(page.homeFailures, { 'recent-members': 'unavailable', hot: 'unavailable' })
+    assert.deepEqual(page.homeBreezemoonPage.list, [])
+    assert.deepEqual(page.repeater, [])
+  }
+  failMembers = false
+  const retry = prefetch('/')
   await flush()
+  assert.deepEqual(requests.slice(10), ['recent-members'])
+  hot.resolve()
+  const recovered = await beforeNextTick(retry)
   const warm = await beforeNextTick(prefetch('/'))
+  assert.deepEqual(recovered, warm)
   assert.deepEqual(warm.homeReads.hot, [])
   assert.ok(Object.values(warm.homeReads).every(Array.isArray))
   assert.deepEqual(warm.recentMembers, [])
   assert.deepEqual(warm.homeBreezemoonPage.list, [])
-  assert.equal(requests.length, 10)
-  console.log('PASS SSR home prioritizes first screen, coalesces concurrent visits and warms all modules despite a slow list')
+  assert.equal(requests.length, 11)
+  console.log('PASS SSR home shares reads, preserves completed modules at 2 s, retries only failures and reuses pending work')
 
   mock.timers.tick(270_000)
-  assert.equal(requests.length, 10, 'no refresh without a visit')
+  assert.equal(requests.length, 11, 'no refresh without a visit')
   const refreshing = await beforeNextTick(Promise.all([prefetch('/'), prefetch('/')]))
   for (const page of refreshing) assert.deepEqual(page.homeReadExpires, warm.homeReadExpires)
-  assert.deepEqual(requests.slice(10), ['latest', 'rankings/checkin'])
+  assert.deepEqual(requests.slice(11), ['latest', 'rankings/checkin'])
   for (let i = 0; i < 8; i++) {
     mock.timers.tick(100)
     await flush()
   }
   const renewed = await beforeNextTick(prefetch('/'))
-  assert.equal(requests.length, 20)
-  assert.deepEqual(requests.slice(10), requests.slice(0, 10))
+  assert.deepEqual(requests.slice(11), requests.slice(0, 10))
   assert.ok(renewed.homeReadExpires.recent > warm.homeReadExpires.recent)
+  mock.timers.tick(100)
+  const [first, second] = await beforeNextTick(Promise.all([readHomePayload(), readHomePayload()]))
+  assert.deepEqual(requests.slice(21), ['membership/nickname-styles'])
+  assert.deepEqual(first.nicknamePage.styles, { 1: { color: 'rainbow' } })
+  assert.ok(!JSON.stringify(first).includes('PRIVATE'))
+  assert.deepEqual(second, first)
+  first.homeOnlineRanking.list.length = 0
+  assert.equal(second.homeOnlineRanking.list.length, 1)
+  assert.equal((await readHomePayload()).homeOnlineRanking.list.length, 1)
+  assert.equal(requests.length, 22)
+  console.log('PASS SSR home completion shares public cache and only projects nicknames from the two previews')
+  for (const { arguments: [, init] } of upstream.mock.calls) {
+    assert.equal(init.method || 'GET', 'GET')
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.headers.has('authorization'), false)
+    assert.equal(init.headers.has('cookie'), false)
+  }
   console.log('PASS early refresh starts on demand and preserves original expiry for concurrent visitors')
 } finally {
   mock.timers.reset()

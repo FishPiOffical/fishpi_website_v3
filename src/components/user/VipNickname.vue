@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useHomePublic } from '@/seo/homePublic'
 import {
   cachedVipName,
   loadVipName,
@@ -15,15 +16,17 @@ const props = withDefaults(
     text?: string
     /** 在昵称接近可视区域时加载会员配置。 */
     lazy?: boolean
+    homePreview?: boolean
   }>(),
   { userId: '', userName: '', text: '', lazy: true },
 )
 
 const root = ref<HTMLElement | null>(null)
+const home = useHomePublic()
 const currentConfig = computed(() => cachedVipName(props.userId, props.userName))
 let observer: IntersectionObserver | undefined
 let mounted = false
-function load() { if (mounted) void loadVipName(props.userId, props.userName) }
+function load() { if (mounted) void loadVipName(props.userId, props.userName, props.homePreview ? home : null) }
 
 function observe() {
   observer?.disconnect()

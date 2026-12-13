@@ -1,7 +1,9 @@
 import { computed, onBeforeUnmount, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { getAuthContextVersion } from '@/api/http'
-import { fetchV3Breezemoons, type BreezemoonPage } from '@/api/v3-breezemoons'
+import { decodeBreezemoonPage, fetchV3Breezemoons, type BreezemoonPage } from '@/api/v3-breezemoons'
+import { useHomePublic } from '@/seo/homePublic'
+import { PUBLIC_LIST_TTL } from '@/utils/publicSnapshots'
 import { subscribeBreezemoonChanges } from '@/api/v3-realtime'
 import { useAuthStore } from '@/stores/auth'
 import { useV3BreezemoonStore } from '@/stores/v3Breezemoons'
@@ -11,6 +13,7 @@ const PREVIEW_SIZE = 8
 
 const useSharedBreezemoons = defineStore('breezemoon-feed', () => {
   const auth = useAuthStore()
+  const home = useHomePublic()
   const operations = useV3BreezemoonStore()
   const identity = () => JSON.stringify([getAuthContextVersion(), !!auth.accessToken, auth.accessToken ? auth.account?.oId : null])
   const result = ref<BreezemoonPage | null>(null)
@@ -47,10 +50,19 @@ const useSharedBreezemoons = defineStore('breezemoon-feed', () => {
     const valid = () => turn === sequence && reader === identity()
     loading.value = true
     error.value = ''
-    const task = fetchV3Breezemoons(1, PREVIEW_SIZE).then(data => {
+    async function readPreview() {
+      if (!auth.accessToken && home?.active()) {
+        const { homeBreezemoonPage: page, homeBreezemoonFetchedAt } = await home.read('breezemoons:8')
+        const data = decodeBreezemoonPage({ list: page?.list, pagination: page }, 1, PREVIEW_SIZE)
+        return { data, until: Math.min(Date.now(), homeBreezemoonFetchedAt ?? 0) + PUBLIC_LIST_TTL }
+      }
+      const data = await fetchV3Breezemoons(1, PREVIEW_SIZE)
+      return { data, until: Date.now() + CACHE_MS }
+    }
+    const task = readPreview().then(({ data, until }) => {
       if (!valid()) return
       result.value = data
-      expires = Date.now() + CACHE_MS
+      expires = until
     }).catch((failure: unknown) => {
       if (!valid()) return
       result.value = null
@@ -129,7 +141,8 @@ const useSharedBreezemoons = defineStore('breezemoon-feed', () => {
       previews++
       if (!auth.accessToken && !result.value && !flight && bootstrap?.size === PREVIEW_SIZE && fetchedAt !== undefined) {
         result.value = bootstrap
-        expires = Math.min(Date.now(), fetchedAt) + CACHE_MS
+        // 首页公开预览的有效期由 SSR 管理，登录后仍按当前账号读取。
+        expires = Math.min(Date.now(), fetchedAt) + (home?.active() ? PUBLIC_LIST_TTL : CACHE_MS)
       }
       void load(true)
     }

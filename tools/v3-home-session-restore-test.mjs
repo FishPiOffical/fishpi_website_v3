@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import http from 'node:http'
+import { mock } from 'node:test'
+import { setImmediate as flush } from 'node:timers/promises'
 import ts from 'typescript'
 import { createPinia } from 'pinia'
 
@@ -106,6 +108,37 @@ async function fixture(persisted = true) {
 const paused = error => error.code === 'home_reads_paused'
 let current
 try {
+  current = await fixture(false)
+  const localFetch = globalThis.fetch
+  try {
+    mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 })
+    const slow = Promise.withResolvers()
+    const starts = []
+    globalThis.fetch = async () => {
+      starts.push(Date.now())
+      if (starts.length === 2) await slow.promise
+      return Response.json({ code: 0, data: {} })
+    }
+    const reads = Promise.all([1, 2, 3].map(i => current.api.request('/api/v3/fixture/' + i)))
+    await flush()
+    mock.timers.tick(149)
+    await flush()
+    assert.equal(starts.length, 1)
+    mock.timers.tick(1)
+    await flush()
+    assert.equal(starts[1] - starts[0], 150)
+    mock.timers.tick(300)
+    await flush()
+    assert.equal(starts.length, 2)
+    slow.resolve()
+    await reads
+    assert.equal(starts[2] - starts[1], 300)
+    console.log('PASS homepage reads start 150 ms apart and never overlap a slow response')
+  } finally {
+    mock.timers.reset()
+    globalThis.fetch = localFetch
+    current.auth.$dispose()
+  }
   const styles = '/api/v3/membership/nickname-styles'
   const conditional = styles + '?version=' + 'a'.repeat(64)
   current = await fixture(false)

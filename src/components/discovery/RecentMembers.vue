@@ -4,7 +4,9 @@ import { RouterLink } from 'vue-router'
 import { useDiscoveryExtras } from '@/composables/useDiscoveryExtras'
 import { consumeRecentMembersExpiry, consumeRecentMembersPayload } from '@/seo/payload'
 import { DEFAULT_AVATAR, avatarUrl, avatarThumbnail } from '@/utils/avatar'
-const { value, loading, error, read } = useDiscoveryExtras('recent', undefined, undefined, consumeRecentMembersPayload(), consumeRecentMembersExpiry())
+const props = defineProps<{ initial?: { list: ReturnType<typeof consumeRecentMembersPayload>; expires: number } }>()
+const { value, loading, error, read } = useDiscoveryExtras('recent', undefined, undefined,
+  props.initial ? props.initial.list : consumeRecentMembersPayload(), props.initial?.expires ?? consumeRecentMembersExpiry())
 const list = computed(() => value.value?.kind === 'recent' ? value.value.list : null)
 function fallback(event: Event) { const image = event.target as HTMLImageElement; if (image.getAttribute('src') !== DEFAULT_AVATAR) image.src = DEFAULT_AVATAR }
 </script>

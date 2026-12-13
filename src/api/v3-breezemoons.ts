@@ -13,7 +13,10 @@ export function breezemoonContent(value:string):string{
 }
 export async function fetchV3Breezemoons(p=1,size=20):Promise<BreezemoonPage>{
   if(!Number.isSafeInteger(p)||p<1||p>42949672||!Number.isSafeInteger(size)||size<1||size>50)throw new ApiError('分页参数不合法',422)
-  const value=decodeV3ContentPage(await data(`/api/v3/breezemoons?p=${p}&size=${size}`,{cache:'no-store'}));if(value.pagination.p!==p||value.pagination.size!==size)throw new ApiError('分页响应不正确',502)
+  return decodeBreezemoonPage(await data(`/api/v3/breezemoons?p=${p}&size=${size}`,{cache:'no-store'}),p,size)
+}
+export function decodeBreezemoonPage(raw:unknown,p:number,size:number):BreezemoonPage{
+  const value=decodeV3ContentPage(raw);if(value.pagination.p!==p||value.pagination.size!==size)throw new ApiError('分页响应不正确',502)
   const list=value.list.map(decodeBreezemoon);if(new Set(list.map(x=>x.id)).size!==list.length)throw new ApiError('清风明月列表重复',502)
   return{...value.pagination,list}
 }

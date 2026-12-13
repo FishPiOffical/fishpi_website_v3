@@ -79,8 +79,12 @@ const hot = computed(() => hotRead.data || []), tags = computed(() => tagsRead.d
 const repeaterItems = ref(consumeRepeaterPayload() || undefined)
 const homeRanks = ref(consumeHomeRankingPayload())
 let rankingSeedTimer: ReturnType<typeof setTimeout> | undefined
+let repeaterSeedTimer: ReturnType<typeof setTimeout> | undefined
 onMounted(() => {
-  repeaterItems.value = undefined
+  // 恢复本机布局时社区模块可能重挂载，仍可沿用本次 SSR 的公开数据。
+  if (repeaterItems.value) {
+    repeaterSeedTimer = setTimeout(() => { repeaterItems.value = undefined }, Math.max(0, (boot.repeaterExpires ?? 0) - Date.now()))
+  }
   // A saved layout may mount a ranking after hydration; keep its SSR seed until it ages out.
   if (homeRanks.value.checkin || homeRanks.value.online) {
     rankingSeedTimer = setTimeout(() => { homeRanks.value = { checkin: null, online: null, expires: undefined } }, 300_000)
@@ -101,7 +105,7 @@ let longShelfTimer: ReturnType<typeof setInterval> | undefined
 const chatLines = computed(() => liveChatMessages.value.slice(-10).reverse())
 watch(() => JSON.stringify([getAuthContextVersion(), !!accessToken.value, auth.account?.oId || '']), () => { chatDraft.value = ''; chatMsg.value = '' }, { flush: 'sync' })
 onMounted(() => { chat.acquire('home'); longShelfTimer = setInterval(() => scrollShelf('long-active', 1), 6000) })
-onUnmounted(() => { clearTimeout(rankingSeedTimer); editing.value = false; if (longShelfTimer) clearInterval(longShelfTimer); chat.release('home') })
+onUnmounted(() => { clearTimeout(rankingSeedTimer); clearTimeout(repeaterSeedTimer); editing.value = false; if (longShelfTimer) clearInterval(longShelfTimer); chat.release('home') })
 function isBareRow(row: HomeRowView) { return row.cells.length === 1 && row.cells[0].modules.every(m => m.id === 'long') }
 watch(activeLongShelf, async () => { await nextTick(); document.getElementById('long-active')?.scrollTo({ left: 0 }) })
 usePageSeo(() => ({ title: SITE_NAME, description: SITE_DEFAULT_DESC, path: '/' }))
@@ -375,7 +379,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
               </HomeModuleDisclosure>
               <HomeRepeaterStation :initial="repeaterItems" />
 
-              <RecentMembers />
+              <RecentMembers :initial="boot.recentMembers" />
 
               <div class="index-head spaced">
                 <b>标签</b>

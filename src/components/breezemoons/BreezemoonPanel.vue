@@ -37,7 +37,11 @@ watch([accessToken,()=>account.value?.oId],()=>{const next=`${getAuthContextVers
     <p v-if="editError" role="alert">{{ editError }}</p>
     <div class="controls"><button type="button" :disabled="loading" @click="load()">重新读取清风</button><span v-if="result">共 {{ result.total }} 条</span></div>
     <p v-if="loading && !result" role="status">正在读取清风明月…</p>
-    <template v-else-if="error"><p role="alert">{{ error }}</p><button v-if="page>1" type="button" @click="home">返回第一页</button></template>
+    <template v-else-if="error">
+      <p role="alert">{{ error }}</p>
+      <button v-if="compact" type="button" @click="load()">重试清风</button>
+      <button v-if="page>1" type="button" @click="home">返回第一页</button>
+    </template>
     <template v-else-if="result">
       <BreezemoonList v-if="result.list.length" :items="previewLimit ? result.list.slice(0, previewLimit) : result.list" :compact="compact" :avatar-only="avatarOnly" :collapsible="collapsible"><template #actions="{item}"><template v-if="canManage&&item.author.id===account?.oId"><button type="button" :disabled="editLoading||!!operations.pending||operations.busy||operations.confirming" @click="edit(item.id)">编辑</button><button type="button" :disabled="editLoading||!!operations.pending||operations.busy||operations.confirming" @click="remove(item.id)">删除</button></template></template></BreezemoonList>
       <p v-else>{{ result.total?'本页没有动态，可返回第一页。':'暂无清风明月动态' }}<button v-if="page>1" type="button" @click="home">返回第一页</button></p>

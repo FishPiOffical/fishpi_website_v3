@@ -60,7 +60,7 @@ function metricName(key: string) { if (key === 'points') return ['balance', 'con
           <RouterLink v-else-if="entry.user" :to="`/member/${encodeURIComponent(entry.user.userName)}`" class="ranking-user" :data-user-card="entry.user.userName">
             <img :src="avatarThumbnail(entry.user.userAvatarURL, compact ? 20 : 40)" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackAvatar" />
             <span class="ranking-user-info">
-              <VipNickname :user-id="entry.user.id" :text="entry.user.userNickname || entry.user.userName" />
+              <VipNickname :user-id="entry.user.id" :text="entry.user.userNickname || entry.user.userName" :home-preview="compact" />
               <small v-if="!compact && entry.user.userNickname && entry.user.userNickname !== entry.user.userName" class="ranking-handle">@{{ entry.user.userName }}</small>
             </span>
           </RouterLink>

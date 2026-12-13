@@ -3,6 +3,7 @@
 import { registerHooks } from 'node:module'
 const time = new URL('../src/utils/time.ts', import.meta.url).href
 registerHooks({ resolve(specifier, context, next) {
+  if (specifier === '@/seo/homePublic') return { url: new URL('../src/seo/homePublic.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/captchaDiagnostics') return { url: new URL('../src/utils/captchaDiagnostics.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/publicSnapshots') return { url: new URL('../src/utils/publicSnapshots.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/readingProgress') return { url: new URL('../src/utils/readingProgress.ts', import.meta.url).href, shortCircuit: true }

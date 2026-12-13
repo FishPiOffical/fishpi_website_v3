@@ -22,6 +22,7 @@ import { SSR_PAYLOAD_KEY, type SsrPayload } from './seo/payload'
 import { fetchV3Breezemoons } from './api/v3-breezemoons'
 import { listMilestones } from './api/v3-milestones'
 import { shouldPrefetchSsr } from './seo/ssrRoutes'
+import { shouldInvalidatePublicSnapshot } from './utils/publicSnapshots'
 
 // 首页公开模块与跨页面共享的昵称快照使用同一受限队列。
 const homePriority = new AsyncLocalStorage<number>()
@@ -43,30 +44,28 @@ type HomeKey = typeof homeOrder[number]
 const upstreamOrigin = () => process.env.VITE_API_TARGET || process.env.API_TARGET || 'https://fishpi.cn'
 
 const SSR_PREFETCH_BUDGET_MS = 750
+// 首页冷启动需分批取完十个公开模块和昵称。慢项在 HTML 返回后继续填充同一份缓存。
+const HOME_PREFETCH_BUDGET_MS = 2_000
+const HOME_COMPLETION_BUDGET_MS = 8_000
 type WithinBudget = <T>(task: Promise<T>) => Promise<T>
 
-async function prefetchHome(withinBudget: WithinBudget): Promise<SsrPayload> {
+async function prefetchHome(withinBudget: WithinBudget, completion: boolean): Promise<SsrPayload> {
   const expires: Partial<Record<HomeRead, number>> = {}
   const rankingExpires: Partial<Record<'checkin' | 'online', number>> = {}
   let recentMembersExpires: number | undefined
   let homeBreezemoonFetchedAt: number | undefined
-  const foreground: Promise<unknown>[] = []
-  let stopWaiting!: () => void
-  const cutoff = new Promise<never>((_, reject) => {
-    stopWaiting = () => reject(new Error('SSR first screen ready'))
-  })
+  let repeaterExpires: number | undefined
+  const failures: NonNullable<SsrPayload['homeFailures']> = {}
   function homeRead<T>(key: HomeKey, load: () => Promise<T>, onExpiry?: (expires: number) => void) {
     const priority = homeOrder.indexOf(key)
-    const stale = key !== 'breezemoons:8' && key !== 'repeater:joke'
+    const stale = !completion && key !== 'breezemoons:8' && key !== 'repeater:joke'
     const read = readPublicHome(`${upstreamOrigin()}:${key}`, () => homePriority.run(priority, load), stale, onExpiry)
-    const result = withinBudget(read.catch(error => {
+    return withinBudget(read).catch(error => {
+      failures[key] = shouldInvalidatePublicSnapshot(error) ? 'gone' : 'unavailable'
       // Resource and status only: never log upstream bodies, credentials or request headers.
       if (error?.code !== 'ssr_deferred') console.warn('[SSR homepage] preload failed', key, typeof error?.status === 'number' ? error.status : 'network')
       throw error
-    }))
-    if (priority >= firstScreen.length) return Promise.race([result, cutoff])
-    foreground.push(result)
-    return result
+    })
   }
   const tasks = [
     fetchHomeBootstrap(key => homeRead(key, () => fetchHomeRead(key), expiry => { expires[key] = expiry })),
@@ -74,15 +73,14 @@ async function prefetchHome(withinBudget: WithinBudget): Promise<SsrPayload> {
     homeRead('ranking:online:8', () => fetchRanking('online', 1, undefined, 8, 'omit'), expiry => { rankingExpires.online = expiry }),
     homeRead('recent-members', fetchRecentMembers, expiry => { recentMembersExpires = expiry }),
     homeRead('breezemoons:8', () => fetchV3Breezemoons(1, 8), expiry => { homeBreezemoonFetchedAt = expiry - PUBLIC_HOME_CACHE_TTL_MS }),
-    homeRead('repeater:joke', () => fetchRepeaterItems('joke')),
+    homeRead('repeater:joke', () => fetchRepeaterItems('joke'), expiry => { repeaterExpires = expiry }),
   ]
-  // Keep completed secondary results. Outstanding loads still populate the shared cache.
-  void Promise.allSettled(foreground).then(stopWaiting)
   const settled = await Promise.allSettled(tasks)
   const val = <T>(i: number, fallback: T): T =>
     settled[i].status === 'fulfilled' ? (settled[i] as PromiseFulfilledResult<T>).value : fallback
   return {
     homeReads: val(0, null),
+    ...(Object.keys(failures).length ? { homeFailures: failures } : {}),
     homeReadExpires: { ...expires },
     homeCheckinRanking: val(1, null),
     homeOnlineRanking: val(2, null),
@@ -92,16 +90,19 @@ async function prefetchHome(withinBudget: WithinBudget): Promise<SsrPayload> {
     homeBreezemoonPage: val(4, null),
     homeBreezemoonFetchedAt,
     repeater: val(5, undefined),
+    repeaterExpires,
   }
 }
 
-async function prefetch(url: string): Promise<SsrPayload> {
+async function prefetch(url: string, completion = false): Promise<SsrPayload> {
   const path = url.split('?')[0] || '/'
   if (!shouldPrefetchSsr(path)) return {}
 
+  const budget = path !== '/' ? SSR_PREFETCH_BUDGET_MS
+    : completion ? HOME_COMPLETION_BUDGET_MS : HOME_PREFETCH_BUDGET_MS
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('SSR prefetch deadline')), SSR_PREFETCH_BUDGET_MS)
+    timer = setTimeout(() => reject(new Error('SSR prefetch deadline')), budget)
   })
   const withinBudget: WithinBudget = task => Promise.race([task, deadline])
   let upstreamCaptcha = false
@@ -111,7 +112,7 @@ async function prefetch(url: string): Promise<SsrPayload> {
   })
   try {
     // Each home resource shares the deadline but keeps its own successful result.
-    const payload = path === '/' ? await prefetchHome(observed) : await observed(prefetchPage(path))
+    const payload = path === '/' ? await prefetchHome(observed, completion) : await observed(prefetchPage(path))
     return { ...payload, ...(upstreamCaptcha ? { upstreamCaptcha: true } : {}) }
   } catch {
     return upstreamCaptcha ? { upstreamCaptcha: true } : {}
@@ -188,7 +189,7 @@ async function prefetchPage(path: string): Promise<SsrPayload> {
   return {}
 }
 
-async function prefetchNicknameStyles(url: string) {
+async function prefetchNicknameStyles(url: string, completion = false) {
   const path = url.split('?')[0] || '/'
   if (!shouldPrefetchSsr(path) || !/^\/(?:$|(?:article|member|top|recent|domain|tag)\/|recent$|hot$|column$|good$|perfect$|qna$|breezemoons$)/.test(path)) return
   // 冷启动时和页面数据并行。慢请求继续填充缓存，不能拖住整页。
@@ -196,11 +197,27 @@ async function prefetchNicknameStyles(url: string) {
   try {
     return await Promise.race([
       homePriority.run(homeOrder.indexOf('nickname-styles'), () => readNicknameStyles(upstreamOrigin())),
-      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 350) }),
+      new Promise<undefined>(resolve => {
+        const budget = path !== '/' ? 350 : completion ? HOME_COMPLETION_BUDGET_MS : HOME_PREFETCH_BUDGET_MS
+        timer = setTimeout(() => resolve(undefined), budget)
+      }),
     ])
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** 站内导航、缺项和重试只读取固定的公开首页，不接受调用方传入的 URL 或身份。 */
+export async function readHomePayload(): Promise<SsrPayload> {
+  const [payload, snapshot] = await Promise.all([prefetch('/', true), prefetchNicknameStyles('/', true)])
+  if (snapshot && snapshot.expiresAt > Date.now()) {
+    const names = createNicknamePage(snapshot)
+    for (const board of [payload.homeCheckinRanking, payload.homeOnlineRanking]) {
+      for (const row of board?.list ?? []) if (row.user) names.lookup(row.user.id)
+    }
+    if (Object.keys(names.page.styles).length) payload.nicknamePage = names.page
+  }
+  return payload
 }
 
 export async function render(url: string) {

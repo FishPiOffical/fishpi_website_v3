@@ -1,9 +1,11 @@
 import { onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { decodeHomeRead, fetchHomeRead, type HomeData, type HomeRead } from '@/api/v3-home-reads'
+import { useHomePublic } from '@/seo/homePublic'
 import { shouldInvalidatePublicSnapshot, PUBLIC_DIRECTORY_TTL, PUBLIC_LIST_TTL, readPublicSnapshot, removePublicSnapshot, savePublicSnapshot } from '@/utils/publicSnapshots'
 // All five reads omit credentials and use the same public projection as SSR.
 const recentReads = new Map<HomeRead, { expires: number; value: unknown }>()
 export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initialExpires = 0, enabled = () => true) {
+  const home = useHomePublic()
   const data = shallowRef<HomeData[K] | null>(null), loading = ref(false), error = ref('')
   try { data.value = decodeHomeRead(key, initial) } catch { /* A current read follows mount. */ }
   const snapshotKey = `home:${key}`
@@ -16,8 +18,16 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
     const run = sequence
     const current = () => mounted && run === sequence
     loading.value = data.value === null
-    try { const result = await fetchHomeRead(key); if (current()) { data.value = result; fromSnapshot = false; savePublicSnapshot(snapshotKey, result); recentReads.set(key, { expires: Date.now() + 300_000, value: structuredClone(result) }) } }
-    catch (e) {
+    try {
+      const payload = home ? await home.read(key) : null
+      const result = payload ? decodeHomeRead(key, payload.homeReads?.[key]) : await fetchHomeRead(key)
+      if (!current()) return
+      data.value = result
+      fromSnapshot = !!payload
+      const expires = payload ? payload.homeReadExpires?.[key] ?? 0 : Date.now() + PUBLIC_LIST_TTL
+      if (!payload) savePublicSnapshot(snapshotKey, result)
+      recentReads.set(key, { expires, value: structuredClone(result) })
+    } catch (e) {
       if (current()) {
         const invalid = shouldInvalidatePublicSnapshot(e)
         const keep = !invalid && (fromSnapshot || ['offline', 'home_reads_paused'].includes((e as {code?:string})?.code || ''))
@@ -45,14 +55,20 @@ export function useHomeRead<K extends HomeRead>(key: K, initial: unknown, initia
   function loadInitial() {
     if (!mounted || !enabled()) return
     const cached = recentReads.get(key)
-    if (cached && cached.expires > Date.now() && cached.expires >= initialExpires) { data.value = decodeHomeRead(key, structuredClone(cached.value)); return }
+    if (cached && cached.expires > Date.now() && cached.expires >= initialExpires) {
+      data.value = decodeHomeRead(key, structuredClone(cached.value))
+      fromSnapshot = !!home
+      return
+    }
     if (data.value !== null && initialExpires > Date.now()) {
+      fromSnapshot = !!home
       recentReads.set(key, { expires: initialExpires, value: structuredClone(data.value) })
       return
     }
-    // A previous hard reload may already have refreshed this expired SSR payload.
+    // SSR 补读与其他模块合并，不用本地写入时间延长服务端有效期。
     fromSnapshot = data.value !== null
-    void restoreAndRead()
+    if (home) void read()
+    else void restoreAndRead()
   }
   watch(enabled, active => { if (active && !pending && (data.value === null || initialExpires <= Date.now())) loadInitial() })
   onMounted(() => { mounted = true; loadInitial() })

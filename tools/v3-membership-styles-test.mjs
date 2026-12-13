@@ -84,4 +84,27 @@ try {
   expired(81)
   assert.equal(helper.cachedVipName('1'), undefined)
   console.log('PASS invalid boot styles are rejected, in-transit expiry clears immediately after matching the server frame')
+  helper.invalidateVipName()
+  const direct = state.calls.length
+  let homeReads = 0
+  const home = {
+    active: () => true,
+    async names() {
+      homeReads++
+      return { version: state.version, maxAgeMs: 2000, styles: { 1: { color: 'rainbow' }, 2: null } }
+    },
+  }
+  await Promise.all(['1', '2'].map(id => helper.loadVipName(id, undefined, home)))
+  assert.equal(homeReads, 1)
+  assert.equal(state.calls.length, direct)
+  assert.equal(helper.cachedVipName('1').effect, 'rainbow')
+  assert.equal(helper.cachedVipName('42'), undefined)
+  await f.advance(2000)
+  assert.equal(helper.cachedVipName('1'), undefined)
+  await helper.loadVipName('42', undefined, home)
+  assert.equal(homeReads, 2)
+  assert.equal(state.calls.length, direct)
+  assert.equal(helper.cachedVipName('42'), undefined)
+  assert.equal(helper.cachedVipName('1').effect, 'rainbow')
+  console.log('PASS guest ranking previews use the SSR subset and never infer a missing user after the ranking changes')
 } finally { f.cleanup() }
