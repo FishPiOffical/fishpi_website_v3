@@ -27,7 +27,7 @@ const STATEMENTS = [
   { value: 3, label: '虚构演绎，仅供娱乐' },
 ]
 
-const OP_LABELS={'publish':'发布文章','edit':'编辑文章','draft-save':'保存草稿','draft-delete':'删除草稿'}
+const OP_LABELS={'publish':'发布文章','edit':'编辑文章','draft-save':'保存草稿','draft-delete':'删除草稿','schedule':'定时发送'}
 const auth=useAuthStore(),{accessToken,account,isLoggedIn}=storeToRefs(auth),operations=useV3PostsStore(),router=useRouter(),route=useRoute()
 const editId=computed(()=>typeof route.params.id==='string'?route.params.id:'')
 const title=ref(''),tags=ref(''),content=ref(''),type=ref(0),offer=ref(0),rewardOpen=ref(false),rewardContent=ref(''),rewardPoint=ref<number|null>(0)
@@ -35,6 +35,23 @@ const anonymous=ref(false),commentable=ref(true),notifyFollowers=ref(false),show
 const introductionPost=computed(()=>/新人报[道到]/.test(tags.value))
 const columnMode=ref<''|'__NEW__'|'existing'>(''),columnId=ref(''),columnTitle=ref(''),chapterNo=ref(''),columnCoverURL=ref(''),thoughtContent=ref('')
 const drafts=ref<DraftSummary[]>([]),draftPagination=ref({p:1,size:20,total:0,pageCount:0}),draftPageNo=ref(1),draftId=ref(''),draftsError=ref(''),draftsLoading=ref(false)
+const scheduleOpen=ref(false),scheduleLocal=ref(''),draftScheduledAt=ref<number|null>(null),scheduleMessage=ref(''),scheduleBoxOpen=ref(false)
+function pad(n:number){return String(n).padStart(2,'0')}
+function toLocalInput(ms:number){const d=new Date(ms);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`}
+function fromLocalInput(value:string){
+  const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim())
+  if(!m)return NaN
+  const t=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]||0),0).getTime()
+  return Number.isFinite(t)?t:NaN
+}
+function formatSchedule(ms:number){const d=new Date(ms);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`}
+const scheduleAtMs=computed(()=>fromLocalInput(scheduleLocal.value))
+const curfewHint=computed(()=>{const t=scheduleAtMs.value;if(!Number.isFinite(t))return '';const d=new Date(t),hhmm=d.getHours()*100+d.getMinutes();return(hhmm<800||hhmm>1930)?'该时间处于宵禁时段：到点若近1小时内发过帖，可能发送失败。':''})
+const scheduleInvalid=computed(()=>{const t=scheduleAtMs.value;if(!scheduleLocal.value)return '请选择定时时间';if(!Number.isFinite(t))return '时间格式不正确';if(t<=Date.now())return '定时时间必须晚于当前时间';return ''})
+const plainDrafts=computed(()=>drafts.value.filter(d=>!d.scheduledAt))
+const scheduledDrafts=computed(()=>drafts.value.filter(d=>!!d.scheduledAt))
+const draftsCountLabel=computed(()=>draftsLoading.value?'读取中…':draftsError.value?'读取失败':`${plainDrafts.value.length} 份`)
+const scheduledCountLabel=computed(()=>draftsLoading.value?'读取中…':draftsError.value?'读取失败':`${scheduledDrafts.value.length} 条`)
 const source=ref<PostSource|null>(null),sourceLoading=ref(false),sourceError=ref(''),error=ref(''),mounted=ref(false),initialDraftResolved=ref(false),sourceTarget=ref(''),loadConfirming=ref(false),published=ref(false),needsReload=ref(false)
 const editorRef=ref<InstanceType<typeof MarkdownEditor>|null>(null),rewardEditorRef=ref<InstanceType<typeof MarkdownEditor>|null>(null),commandOrigin=Symbol('post-view')
 const typeTip=computed(()=>TYPES.find(t=>t.value===type.value)?.tip||''),isLong=computed(()=>type.value===6),allowAnonymous=computed(()=>![2,5,6].includes(type.value))
@@ -60,7 +77,8 @@ function snapshot():PostFields{
   return{title:title.value,content:content.value,tags:tags.value,type:type.value,rewardContent:reward?rewardContent.value:'',rewardPoint:reward?Number(rewardPoint.value??0):0,qnaOfferPoint:editId.value?Number(offer.value):type.value===5?Number(offer.value):0,commentable:commentable.value,showInList:showInList.value?1:0,statement:statement.value,anonymous:editId.value?anonymous.value:allowAnonymous.value&&anonymous.value,notifyFollowers:notifyFollowers.value,columnId:columnMode.value==='existing'?columnId.value.trim():'',columnTitle:columnMode.value?columnTitle.value:'',chapterNo:columnMode.value?chapterNo.value:'',columnCoverURL:columnCoverURL.value,thoughtContent:thoughtContent.value,goodPost:goodPost.value}
 }
 function apply(value:PostFields){title.value=value.title;tags.value=value.tags;content.value=value.content;type.value=value.type;offer.value=value.qnaOfferPoint;rewardContent.value=value.rewardContent;rewardPoint.value=value.rewardPoint;rewardOpen.value=value.rewardPoint>0||!!value.rewardContent;anonymous.value=value.anonymous;commentable.value=value.commentable;showInList.value=value.showInList===1;statement.value=value.statement;notifyFollowers.value=value.notifyFollowers;columnId.value=value.columnId;columnTitle.value=value.columnTitle;columnMode.value=value.columnId?'existing':value.columnTitle?'__NEW__':'';chapterNo.value=value.chapterNo;columnCoverURL.value=value.columnCoverURL;thoughtContent.value=value.thoughtContent;goodPost.value=value.goodPost}
-function reset(){generation++;sourceSequence++;listSequence++;loadConfirmation?.abort();loadConfirmation=null;loadConfirming.value=false;sourceTarget.value='';operations.cancelConfirmation(commandOrigin);source.value=null;sourceLoading.value=false;sourceError.value='';error.value='';draftsError.value='';drafts.value=[];draftPagination.value={p:1,size:20,total:0,pageCount:0};draftPageNo.value=1;draftsLoading.value=false;draftId.value='';localKey='';initialDraftResolved.value=false;published.value=false;needsReload.value=false;apply(emptyPost());initialForm=''}
+function reset(){generation++;sourceSequence++;listSequence++;loadConfirmation?.abort();loadConfirmation=null;loadConfirming.value=false;sourceTarget.value='';operations.cancelConfirmation(commandOrigin);source.value=null;sourceLoading.value=false;sourceError.value='';error.value='';draftsError.value='';drafts.value=[];draftPagination.value={p:1,size:20,total:0,pageCount:0};draftPageNo.value=1;draftsLoading.value=false;draftId.value='';localKey='';initialDraftResolved.value=false;published.value=false;needsReload.value=false;scheduleOpen.value=false;scheduleLocal.value='';draftScheduledAt.value=null;scheduleMessage.value='';scheduleBoxOpen.value=false;apply(emptyPost());initialForm=''}
+function onScheduleBoxToggle(event:Event){const el=event.target;if(el instanceof HTMLDetailsElement)scheduleBoxOpen.value=el.open}
 async function loadDrafts(p=draftPageNo.value){
   if(!mounted.value||!isLoggedIn.value||editId.value)return
   const reader=identity(),version=generation,sequence=++listSequence;draftsLoading.value=true;draftsError.value='';draftPageNo.value=p
@@ -75,7 +93,7 @@ async function loadDraft(id:string,initial=false){
   loadConfirmation?.abort();loadConfirmation=null
   if(!initial&&JSON.stringify(snapshot())!==initialForm){const controller=new AbortController();loadConfirmation=controller;loadConfirming.value=true;let accepted=false;try{accepted=await fpConfirm({signal:controller.signal,title:'载入草稿',message:'载入会替换当前输入，是否继续？',confirmText:'载入'})}catch(reason){if(current(reader,version))error.value=reason instanceof Error?reason.message:'载入已取消';return}finally{if(loadConfirmation===controller){loadConfirmation=null;loadConfirming.value=false}}if(operations.pending||operations.busy||operations.confirming||!accepted||controller.signal.aborted||!current(reader,version)||sequence!==sourceSequence)return}
   sourceLoading.value=true;sourceError.value='';sourceTarget.value=id
-  try{const result=await draftSource(id);if(current(reader,version)&&sequence===sourceSequence){apply(result);draftId.value=result.id;published.value=false;initialDraftResolved.value=true;initialForm=JSON.stringify(snapshot())}}
+  try{const result=await draftSource(id);if(current(reader,version)&&sequence===sourceSequence){apply(result);draftId.value=result.id;draftScheduledAt.value=result.scheduledAt;scheduleLocal.value=result.scheduledAt?toLocalInput(result.scheduledAt):'';scheduleOpen.value=!!result.scheduledAt;if(result.scheduledAt)scheduleBoxOpen.value=true;scheduleMessage.value='';published.value=false;initialDraftResolved.value=true;initialForm=JSON.stringify(snapshot())}}
   catch(reason){if(current(reader,version)&&sequence===sourceSequence)sourceError.value=reason instanceof Error?reason.message:'草稿读取失败'}
   finally{if(current(reader,version)&&sequence===sourceSequence)sourceLoading.value=false}
 }
@@ -107,23 +125,51 @@ async function after(result:PostReceipt|null,command:PostCommand|null,reader:str
   if(!result||!command||!current(reader,version))return
   clearCache()
   if(result.op==='draft-save'){
-    if(owned&&draftId.value===command.id){draftId.value=result.id;try{if(JSON.stringify(postInput('draft-save',snapshot(),null))===JSON.stringify(command.input))initialForm=JSON.stringify(snapshot())}catch{}}
+    if(owned&&(!command.id||draftId.value===command.id)){draftId.value=result.id;draftScheduledAt.value=null;scheduleMessage.value='';try{if(JSON.stringify(postInput('draft-save',snapshot(),null))===JSON.stringify(command.input))initialForm=JSON.stringify(snapshot())}catch{}}
     await loadDrafts();return
   }
-  if(result.op==='draft-delete'){if(draftId.value===command.id)draftId.value='';await loadDrafts();return}
+  if(result.op==='schedule'){
+    if(owned){
+      draftId.value=result.id
+      draftScheduledAt.value=result.scheduledAt??null
+      scheduleOpen.value=false
+      scheduleBoxOpen.value=true
+      scheduleMessage.value=result.scheduledAt?`定时发送已安排：${formatSchedule(result.scheduledAt)}`:'定时发送已安排'
+      try{initialForm=JSON.stringify(snapshot())}catch{}
+    }
+    await loadDrafts();return
+  }
+  if(result.op==='draft-delete'){if(draftId.value===command.id){draftId.value='';draftScheduledAt.value=null;scheduleMessage.value=''};await loadDrafts();return}
   let matches=false;try{matches=JSON.stringify(postInput(command.op,snapshot(),source.value,draftId.value))===JSON.stringify(command.input)}catch{}
-  if(result.op==='publish'&&owned){published.value=true;if(draftId.value===command.input.draftId)draftId.value=''}
+  if(result.op==='publish'&&owned){published.value=true;if(draftId.value===command.input.draftId){draftId.value='';draftScheduledAt.value=null}}
   if(result.op==='edit'&&editId.value===result.id)needsReload.value=true
   if(owned&&matches&&current(reader,version))await router.replace('/article/'+result.id)
 }
 async function run(op:PostCommand['op'],id:string){
-  if(!ready.value||locked.value||(op==='publish'&&published.value)||(op==='edit'&&needsReload.value)||op==='draft-save'&&!!editId.value)return
-  error.value='';const reader=identity(),version=generation
-  try{syncEditors();const input=postInput(op,snapshot(),source.value,draftId.value);const result=await operations.start(op,id,input,commandOrigin);if(!current(reader,version))return;localKey=operations.pending?.key||'';await after(result,operations.completed,reader,version,true)}
-  catch(reason){if(current(reader,version))error.value=reason instanceof Error?reason.message:'操作失败'}
+  if(!ready.value||locked.value||(op==='publish'&&published.value)||(op==='edit'&&needsReload.value)||op==='draft-save'&&!!editId.value||op==='schedule'&&!!editId.value)return
+  error.value='';scheduleMessage.value='';const reader=identity(),version=generation
+  try{
+    syncEditors()
+    const at=op==='schedule'?scheduleAtMs.value:undefined
+    if(op==='schedule'&&scheduleInvalid.value){error.value=scheduleInvalid.value;return}
+    const input=postInput(op,snapshot(),source.value,draftId.value,at)
+    const result=await operations.start(op,id,input,commandOrigin)
+    if(!current(reader,version))return
+    localKey=operations.pending?.key||''
+    await after(result,operations.completed,reader,version,true)
+  }catch(reason){if(current(reader,version))error.value=reason instanceof Error?reason.message:'操作失败'}
 }
 function submit(){void run(editId.value?'edit':'publish',editId.value)}
 function saveDraft(){void run('draft-save',draftId.value)}
+function schedulePost(){void run('schedule','')}
+function openSchedule(){
+  if(locked.value||published.value)return
+  scheduleOpen.value=true
+  scheduleMessage.value=''
+  if(!scheduleLocal.value){
+    scheduleLocal.value=toLocalInput(draftScheduledAt.value&&draftScheduledAt.value>Date.now()?draftScheduledAt.value:Date.now()+60*60*1000)
+  }
+}
 async function dropDraft(id:string){
   if(locked.value||sourceLoading.value||!mounted.value||!isLoggedIn.value)return
   const reader=identity(),version=generation
@@ -147,16 +193,38 @@ onBeforeUnmount(()=>{mounted.value=false;reset()})
         </div>
         <p v-if="ready && (typeTip || isLong)" class="fp-page-description">{{ typeTip || '适合创作小说、长篇故事等' }}</p>
       </div>
-      <details v-if="isLoggedIn && !editId" class="drafts fp-surface">
-        <summary>草稿箱 <span class="draft-count">{{ draftsLoading ? '读取中…' : draftsError ? '读取失败，展开重试' : `${draftPagination.total} 份草稿` }}</span></summary>
-        <div class="draft-list">
-          <p v-if="draftsLoading" role="status">正在读取草稿…</p><p v-if="draftsError" role="alert">{{ draftsError }}</p>
-          <button class="fp-control" type="button" :aria-disabled="draftsLoading" @click="!draftsLoading&&loadDrafts()">{{ draftsError?'重试草稿列表':'刷新草稿列表' }}</button>
-          <div v-for="d in drafts" :key="d.id"><button type="button" class="ghost fp-control" :aria-disabled="locked||sourceLoading" @click="loadDraft(d.id)">{{ d.title||'无标题' }}</button><button type="button" class="ghost fp-control" :aria-disabled="locked||sourceLoading" @click="dropDraft(d.id)">删除草稿 {{ d.id }}</button></div>
-          <p v-if="!draftsLoading&&!draftsError&&!drafts.length">{{ draftPagination.total===0?'暂无草稿':'本页无草稿' }}</p>
-          <nav v-if="draftPagination.pageCount>1||draftPageNo>1"><button class="fp-control" type="button" :aria-disabled="draftsLoading||draftPageNo<=1" @click="!draftsLoading&&draftPageNo>1&&loadDrafts(draftPageNo-1)">上一页草稿</button><span>第 {{ draftPageNo }} 页<span v-if="!draftsError&&!draftsLoading"> · 共 {{ draftPagination.total }}份</span></span><button class="fp-control" type="button" :aria-disabled="draftsLoading||draftPageNo>=draftPagination.pageCount" @click="!draftsLoading&&draftPageNo<draftPagination.pageCount&&loadDrafts(draftPageNo+1)">下一页草稿</button></nav>
-        </div>
-      </details>
+      <div v-if="isLoggedIn && !editId" class="heading-panels">
+        <details class="drafts fp-surface">
+          <summary>草稿箱 <span class="draft-count">{{ draftsCountLabel }}</span></summary>
+          <div class="draft-list">
+            <p v-if="draftsLoading" role="status">正在读取草稿…</p><p v-if="draftsError" role="alert">{{ draftsError }}</p>
+            <button class="fp-control" type="button" :aria-disabled="draftsLoading" @click="!draftsLoading&&loadDrafts()">{{ draftsError?'重试列表':'刷新列表' }}</button>
+            <div v-for="d in plainDrafts" :key="d.id" class="draft-item">
+              <div class="draft-item-main">
+                <button type="button" class="ghost fp-control draft-title" :aria-disabled="locked||sourceLoading" @click="loadDraft(d.id)">{{ d.title||'无标题' }}</button>
+              </div>
+              <button type="button" class="ghost fp-control" :aria-disabled="locked||sourceLoading" @click="dropDraft(d.id)">删除</button>
+            </div>
+            <p v-if="!draftsLoading&&!draftsError&&!plainDrafts.length">暂无草稿</p>
+            <nav v-if="draftPagination.pageCount>1||draftPageNo>1"><button class="fp-control" type="button" :aria-disabled="draftsLoading||draftPageNo<=1" @click="!draftsLoading&&draftPageNo>1&&loadDrafts(draftPageNo-1)">上一页</button><span>第 {{ draftPageNo }} 页</span><button class="fp-control" type="button" :aria-disabled="draftsLoading||draftPageNo>=draftPagination.pageCount" @click="!draftsLoading&&draftPageNo<draftPagination.pageCount&&loadDrafts(draftPageNo+1)">下一页</button></nav>
+          </div>
+        </details>
+        <details class="drafts schedule-box fp-surface" :open="scheduleBoxOpen" @toggle="onScheduleBoxToggle">
+          <summary>定时发送 <span class="draft-count">{{ scheduledCountLabel }}</span></summary>
+          <div class="draft-list">
+            <p v-if="draftsLoading" role="status">正在读取定时…</p><p v-if="draftsError" role="alert">{{ draftsError }}</p>
+            <button class="fp-control" type="button" :aria-disabled="draftsLoading" @click="!draftsLoading&&loadDrafts()">{{ draftsError?'重试列表':'刷新列表' }}</button>
+            <div v-for="d in scheduledDrafts" :key="d.id" class="draft-item scheduled">
+              <div class="draft-item-main">
+                <button type="button" class="ghost fp-control draft-title" :aria-disabled="locked||sourceLoading" @click="loadDraft(d.id)">{{ d.title||'无标题' }}</button>
+                <span v-if="d.scheduledAt" class="draft-schedule-badge" role="status">将于 {{ formatSchedule(d.scheduledAt) }} 发布</span>
+              </div>
+              <button type="button" class="ghost fp-control" :aria-disabled="locked||sourceLoading" @click="dropDraft(d.id)">取消定时</button>
+            </div>
+            <p v-if="!draftsLoading&&!draftsError&&!scheduledDrafts.length">暂无定时发送</p>
+          </div>
+        </details>
+      </div>
     </header>
     <p v-if="!isLoggedIn" class="hint">请先登录。</p>
     <template v-else>
@@ -166,7 +234,7 @@ onBeforeUnmount(()=>{mounted.value=false;reset()})
       </template>
       <p v-if="operations.message" role="status">{{ operations.message }}</p><p v-if="operations.error" role="alert">{{ operations.error }}</p>
       <p v-if="operations.receipt&&(operations.receipt.op==='publish'||operations.receipt.op==='edit')">文章 {{ operations.receipt.id }} 已确认。<RouterLink :to="'/article/'+operations.receipt.id">查看文章</RouterLink></p>
-      <button class="fp-control" v-if="operations.receipt?.op==='draft-save'&&!editId" type="button" :aria-disabled="locked" @click="loadDraft(operations.receipt.id)">载入已保存草稿 {{ operations.receipt.id }}</button>
+      <button class="fp-control" v-if="operations.receipt?.op==='draft-save'&&!editId" type="button" :aria-disabled="locked" @click="loadDraft(operations.receipt.id)">载入刚才保存的草稿</button>
       <p v-if="sourceLoading" role="status">正在读取原文…</p><p v-if="sourceError" role="alert">{{ sourceError }}</p>
       <button class="fp-control" v-if="sourceError" type="button" @click="retrySource()">重试原文</button><button class="fp-control" v-if="!editId&&sourceError&&initialDraftResolved" type="button" @click="sourceError=''">保留当前输入</button><button class="fp-control" v-if="!editId&&sourceError" type="button" @click="blank()">新建空白文章</button>
       <template v-if="ready">
@@ -263,9 +331,24 @@ onBeforeUnmount(()=>{mounted.value=false;reset()})
               </span>
             </div>
             <p v-if="error" class="err fp-state" role="alert">{{ error }}</p>
+            <div v-if="!editId && (scheduleMessage || draftScheduledAt)" class="schedule-status" role="status" aria-live="polite">
+              <strong>{{ scheduleMessage || '定时发送已安排' }}</strong>
+              <p v-if="draftScheduledAt">到点会自动发布，并发送站内通知；失败会保留草稿。需要改时间就点「修改定时」。</p>
+              <p v-else>到点会自动发布，并发送站内通知。</p>
+            </div>
+            <div v-if="!editId && scheduleOpen" class="schedule-panel">
+              <label class="inline-field">定时发送时间
+                <input class="fp-control" v-model="scheduleLocal" type="datetime-local" :min="toLocalInput(Date.now()+60*1000)" />
+              </label>
+              <p v-if="scheduleInvalid" class="err fp-state" role="alert">{{ scheduleInvalid }}</p>
+              <p v-else-if="curfewHint" class="hint" role="status">{{ curfewHint }}</p>
+            </div>
             <div class="submit-actions">
               <button v-if="!editId" type="button" class="ghost fp-control" :aria-disabled="locked||!ready" @click="saveDraft">
                 {{ operations.busy ? '保存中…' : '存草稿' }}
+              </button>
+              <button v-if="!editId && type !== 3" type="button" class="ghost fp-control" :aria-disabled="locked||!ready||published" @click="scheduleOpen ? schedulePost() : openSchedule()">
+                {{ operations.busy ? '提交中…' : scheduleOpen ? '确认定时' : draftScheduledAt ? '修改定时' : '定时发送' }}
               </button>
               <button data-tone="primary" class="fp-control" type="submit" :aria-disabled="locked||!ready||published||needsReload||!!source&&source.status!==0">
                 {{ operations.busy ? '提交中…' : editId ? '保存' : '发布' }}

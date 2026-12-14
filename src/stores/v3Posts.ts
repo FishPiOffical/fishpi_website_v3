@@ -30,7 +30,9 @@ export const useV3PostsStore=defineStore('v3-posts',()=>{
     if(op!=='draft-save'){
       const controller=new AbortController();confirmation=controller;origin=token;confirming.value=true
       let accepted=false
-      try{accepted=await fpConfirm({signal:controller.signal,title:op==='draft-delete'?'删除草稿确认':op==='publish'?'发布确认':'编辑确认',message:op==='draft-delete'?'删除这份草稿后无法恢复，是否继续？':'本次操作将按平台规则结算积分，并提交当前填写的内容。是否继续？',confirmText:'确认提交'})}
+      const title=op==='draft-delete'?'删除草稿确认':op==='publish'?'发布确认':op==='schedule'?'定时发送确认':'编辑确认'
+      const message=op==='draft-delete'?'删除这份草稿后无法恢复，是否继续？':op==='schedule'?'将先审核内容并加入定时队列，到点再按平台规则发帖扣积分。是否继续？':'本次操作将按平台规则结算积分，并提交当前填写的内容。是否继续？'
+      try{accepted=await fpConfirm({signal:controller.signal,title,message,confirmText:'确认提交'})}
       finally{if(confirmation===controller){confirmation=null;origin=null;confirming.value=false}}
       if(!valid()||controller.signal.aborted||!accepted)return null
     }
