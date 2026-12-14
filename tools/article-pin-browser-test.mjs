@@ -32,21 +32,8 @@ const badgeFile = 'src/components/articles/ArticlePinBadge.vue'
 imports['@/components/articles/ArticlePinBadge.vue'] = await compile(fs.readFileSync(badgeFile, 'utf8'), badgeFile, 'data-v-pin')
 const feedFile = 'src/components/articles/ArticleFeed.vue'
 const feed = await compile(fs.readFileSync(feedFile, 'utf8'), feedFile, 'data-v-feed')
-const homeFile = 'src/views/HomeView.vue'
-const homeSource = fs.readFileSync(homeFile, 'utf8')
-const home = parse(homeSource).descriptor
-const homeList = home.template.content.match(/<ol class="module-list">[\s\S]*?<\/ol>/)?.[0]
-assert.ok(homeList, '首页最新列表模板必须真实存在')
-const homeFixture = await compile(`<script setup>
-import {RouterLink} from 'vue-router'
-import ArticlePinBadge from '@/components/articles/ArticlePinBadge.vue'
-import {articlePinKind} from '@/utils/articlePin'
-import {articleTitle} from '@/utils/text'
-import {ANONYMOUS_AVATAR, avatarStyle} from '@/utils/avatar'
-defineProps(['left'])
-const views=a=>a.articleViewCount
-</script><template><section class="home"><div class="mod"><section class="mod-body"><div class="index-head"><b>最新</b><a href="/recent">全部帖子</a></div>${homeList}</section></div></section></template>
-<style scoped lang="scss">${home.styles.map(s => s.content).join('\n')}</style>`, homeFile, 'data-v-home')
+const homeFile = 'src/components/home/HomeArticleList.vue'
+const homeFixture = await compile(fs.readFileSync(homeFile, 'utf8'), homeFile, 'data-v-home')
 const avatar = 'data:image/png;base64,' + fs.readFileSync('public/images/user-thumbnail.png').toString('base64')
 const { ANONYMOUS_AVATAR, avatarThumbnail, DEFAULT_AVATAR } = await import(imports['@/utils/avatar'])
 const anonymousThumbnail = avatarThumbnail(ANONYMOUS_AVATAR, 20)
@@ -69,7 +56,7 @@ body{padding:24px}main{max-width:1200px;margin:auto}h1{font-size:22px;margin:0 0
 import {createApp,h,reactive} from 'vue';import Feed from '${feed}';import Home from '${homeFixture}';
 const items=reactive(${JSON.stringify(items)});window.items=items;
 createApp({setup:()=>()=>h('main',{},[h('h1',{},'置顶帖子 · 样式核对'),h('div',{class:'samples'},[
- h('section',{class:'sample',id:'home'},[h('h2',{},'首页最新模块'),h(Home,{left:items})]),
+ h('section',{class:'sample',id:'home'},[h('h2',{},'首页最新模块'),h(Home,{items})]),
  h('section',{class:'sample',id:'compact'},[h('h2',{},'内页紧凑列表'),h('div',{class:'card'},[h(Feed,{items,compact:true})])]),
  h('section',{class:'sample',id:'full'},[h('h2',{},'内页完整列表'),h('div',{class:'card'},[h(Feed,{items:items.slice(0,3)})])]),
  h('section',{class:'sample',id:'profile'},[h('h2',{},'个人中心帖子列表'),h('div',{class:'card'},[h(Feed,{items:items.slice(0,3),hideAuthor:true})])])
@@ -92,6 +79,12 @@ try {
   await page.goto('http://pins.test/')
   await page.waitForSelector('#home .article-pin-badge')
   assert.deepEqual(errors, [])
+  const homePins = page.locator('#home .article-pin-badge')
+  assert.equal(await homePins.first().getAttribute('title'), '永久置顶')
+  assert.equal(await homePins.nth(1).getAttribute('title'), '限时置顶')
+  assert.equal(await homePins.first().locator('svg circle').count(), 0)
+  assert.ok(await homePins.nth(1).locator('svg circle').count(), '限时图钉应包含钟面')
+  assert.equal(await homePins.first().locator('svg').evaluate(el => el.getBoundingClientRect().width), 20)
   for (const id of ['home', 'compact']) {
     const rows = page.locator(`#${id} .article-pin-row`)
     assert.equal(await rows.nth(0).locator('.article-pin-badge').innerText(), '永久置顶')
@@ -127,6 +120,18 @@ try {
       if (width === 1440 || width === 390) await page.screenshot({ path: `${output}/${theme}-${width}.png`, fullPage: true })
     }
   }
+  // 经典版一列满 20 条时会等分高度，超长标题也必须留在本列内。
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.evaluate(() => {
+    const items = window.items
+    for (let i = items.length; i < 20; i++) {
+      items.push({ ...items[2], oId: String(i + 1), articleTitle: '超长标题'.repeat(45) })
+    }
+  })
+  await page.waitForFunction(() => document.querySelectorAll('#home .article-pin-row').length === 20)
+  assert.ok(await page.locator('#home .article-pin-row').evaluateAll(rows =>
+    rows.every(row => row.getBoundingClientRect().right <= row.parentElement.getBoundingClientRect().right + 0.5)),
+    '等高新帖列表不得挤入相邻列')
   await page.evaluate(() => { window.items[0].stick.active = false })
   await page.waitForFunction(() => !document.querySelector('#home .article-pin-row .article-pin-badge[data-pin="permanent"]'))
   assert.deepEqual(errors, [])

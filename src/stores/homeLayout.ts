@@ -8,7 +8,6 @@ import {
   HOME_MAX_CELLS_PER_ROW,
   HOME_MODULES,
   defaultHomeLayout,
-  isPreviousDefaultLayout,
   migrateHomeLayout,
   type HomeLayoutState,
   type HomeModuleId,
@@ -48,16 +47,12 @@ function read(): HomeLayoutState {
     const raw = localStorage.getItem(HOME_LAYOUT_STORAGE)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<HomeLayoutState>
-      const rows = migrateHomeLayout({ rows: parsed.rows || [], hidden: parsed.hidden || {} }, 'classic').rows
-      const hidden = { ...base.hidden, ...(parsed.hidden || {}) }
-      // The previous shipped default showed income; an absent key meant visible.
-      const oldHidden = { ...hidden, 'side:income': parsed.hidden?.['side:income'] ?? false }
-      return isPreviousDefaultLayout(rows, oldHidden) ? base : { hidden, rows }
+      return migrateHomeLayout({ rows: parsed.rows || [], hidden: { ...base.hidden, ...parsed.hidden } }, 'classic')
     }
     const v1 = localStorage.getItem(HOME_LAYOUT_STORAGE_V1)
     if (v1) {
       const parsed = JSON.parse(v1) as { hidden?: Record<string, boolean> }
-      return { hidden: { ...base.hidden, ...(parsed.hidden || {}) }, rows: base.rows }
+      return migrateHomeLayout({ rows: [], hidden: { ...base.hidden, ...parsed.hidden } }, 'classic')
     }
   } catch {
     /* fall through */

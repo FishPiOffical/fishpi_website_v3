@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useChatFilterStore } from '@/stores/chatFilter'
 import { useLoginLink } from '@/composables/useLoginLink'
-import ArticlePinBadge from '@/components/articles/ArticlePinBadge.vue'
-import { articlePinKind } from '@/utils/articlePin'
+import HomeArticleList from '@/components/home/HomeArticleList.vue'
+import HomeContestCard from '@/components/home/HomeContestCard.vue'
+import HomeSectionIcon from '@/components/home/HomeSectionIcon.vue'
 import { useFunctionPreferencesStore } from '@/stores/functionPreferences'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import HomePreferenceRedirect from '@/components/home/HomePreferenceRedirect.vue'
@@ -15,11 +16,11 @@ import { useHomeRead, useHomeRecent } from '@/composables/useHomeRead'
 import ChatPublicationRecovery from '@/components/chat/ChatPublicationRecovery.vue'
 import { useV3ChatPublicationStore } from '@/stores/v3ChatPublication'
 import BreezemoonPanel from '@/components/breezemoons/BreezemoonPanel.vue'
-import { articleTitle, decodeEntities } from '@/utils/text'
+import { decodeEntities } from '@/utils/text'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import type { ArticleSummary, TagItem } from '@/api/fishpi'
+import type { TagItem } from '@/api/fishpi'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useHomeLayoutStore, type HomeRowView } from '@/stores/homeLayout'
@@ -34,7 +35,7 @@ import HomeRepeaterStation from '@/components/home/HomeRepeaterStation.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { SITE_DEFAULT_DESC, SITE_NAME } from '@/seo/site'
 import HomeChatPreview from '@/components/home/HomeChatPreview.vue'
-import { ANONYMOUS_AVATAR, avatarStyle, imageThumbnail } from '@/utils/avatar'
+import { imageThumbnail } from '@/utils/avatar'
 
 const loginLink = useLoginLink()
 const functionPreferences = useFunctionPreferencesStore()
@@ -176,15 +177,11 @@ const vChatPreview = {
   },
 }
 watch(() => JSON.stringify([getAuthContextVersion(), !!accessToken.value, auth.account?.oId || '']), () => { chatDraft.value = ''; chatMsg.value = '' }, { flush: 'sync' })
-onMounted(() => { chat.acquire('home', true); longShelfTimer = setInterval(() => scrollShelf('long-active', 1), 6000) })
+onMounted(() => { chat.acquire('home', true); longShelfTimer = setInterval(() => scrollShelf('long-active', 1, true), 6000) })
 onUnmounted(() => { clearTimeout(rankingSeedTimer); clearTimeout(repeaterSeedTimer); editing.value = false; if (longShelfTimer) clearInterval(longShelfTimer); chat.release('home') })
 function isBareRow(row: HomeRowView) { return row.cells.length === 1 && row.cells[0].modules.every(m => m.id === 'long') }
 watch(activeLongShelf, async () => { await nextTick(); document.getElementById('long-active')?.scrollTo({ left: 0 }) })
 usePageSeo(() => ({ title: SITE_NAME, description: SITE_DEFAULT_DESC, path: '/' }))
-
-function views(a: ArticleSummary) {
-  return a.articleViewCntDisplayFormat ?? a.articleViewCount ?? ''
-}
 
 function tagPath(tag: TagItem) {
   const uri = tag.tagURI || tag.tagTitle
@@ -204,17 +201,19 @@ async function postChat(){
 }
 function acceptHomeChat(content:string){if(chatDraft.value.trim()===content)chatDraft.value=''}
 
-function scrollShelf(id: string, dir: -1 | 1) {
+function scrollShelf(id: string, dir: -1 | 1, automatic = false) {
   const el = document.getElementById(id)
-  if (!el || (dir > 0 && el.matches(':hover')) || document.visibilityState !== 'visible') return
+  if (!el || document.visibilityState !== 'visible' || editing.value) return
+  if (automatic && (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    el.closest('.long-zone')?.matches(':hover, :focus-within'))) return
   const firstCard = el.querySelector<HTMLElement>('.long-card')
   const gap = Number.parseFloat(getComputedStyle(el).columnGap) || 0
   const step = (firstCard?.getBoundingClientRect().width || el.clientWidth) + gap
   if (dir > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) {
-    el.scrollTo({ left: 0, behavior: 'smooth' })
+    el.scrollTo({ left: 0 })
     return
   }
-  el.scrollBy({ left: dir * step, behavior: 'smooth' })
+  el.scrollBy({ left: dir * step })
 }
 
 </script>
@@ -263,68 +262,30 @@ function scrollShelf(id: string, dir: -1 | 1) {
               <DragGrip /><span>{{ mod.title }}</span><small>移动</small>
             </button>
             <span v-if="edgeOf(mod.id)" class="drop-caption" aria-hidden="true">{{ dropLabel(mod.id) }}</span>
-            <section v-if="mod.id === 'recentA'" class="mod-body">
+            <section v-if="mod.id === 'recentA' || mod.id === 'recentB'" class="mod-body recent-body">
               <div class="index-head">
-                <b>最新</b>
-                <span v-if="recentModule === 'recentA'" aria-live="polite">
+                <h2 v-if="mod.id === recentModule"><HomeSectionIcon name="latest" />最新帖子</h2>
+                <h2 v-else><HomeSectionIcon name="more" />更多新帖</h2>
+                <span v-if="mod.id === recentModule" aria-live="polite">
                   <button v-if="newRecentCount && !editing" type="button" class="recent-update" @click="showRecent">有 {{ newRecentCount }} 条新内容</button>
                 </span>
-                <RouterLink to="/recent">全部帖子</RouterLink>
+                <RouterLink v-if="mod.id === recentModule" to="/recent">全部帖子</RouterLink>
+                <RouterLink v-else to="/pre-post">发帖</RouterLink>
               </div>
-              <HomeReadStatus label="最新文章" :loading="recentRead.loading" :error="recentRead.error" :ready="recentRead.data !== null" :empty="!left.length" empty-text="暂无可见文章。" @retry="recentRead.read" />
-              <ol class="module-list">
-                <li v-for="item in left" :key="item.oId" class="article-pin-row" :data-pin="articlePinKind(item)">
-                  <RouterLink v-if="item.articleAnonymous !== 1 && item.articleAuthorId && item.articleAuthorName" :to="`/member/${encodeURIComponent(item.articleAuthorName)}`">
-                    <span
-                      class="avatar-small"
-                      :style="avatarStyle(item.articleAuthorThumbnailURL48, 20)"
-                      :aria-label="item.articleAuthorName"
-                    />
-                  </RouterLink>
-                  <span v-else-if="item.articleAnonymous === 1" class="avatar-small" role="img" aria-label="匿名用户" :style="avatarStyle(ANONYMOUS_AVATAR, 20)" />
-                  <ArticlePinBadge :article="item" />
-                  <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{
-                    articleTitle(item)
-                  }}</RouterLink>
-                  <span class="count">{{ views(item) }}</span>
-                </li>
-              </ol>
+              <HomeReadStatus :label="mod.id === recentModule ? '最新文章' : '最新文章（续）'" :loading="recentRead.loading"
+                :error="recentRead.error" :ready="recentRead.data !== null" :empty="!(mod.id === 'recentA' ? left : right).length"
+                :empty-text="mod.id !== recentModule && left.length ? '本列暂无文章。' : '暂无可见文章。'" @retry="recentRead.read" />
+              <HomeArticleList :items="mod.id === 'recentA' ? left : right" />
             </section>
 
-            <section v-else-if="mod.id === 'recentB'" class="mod-body">
-              <div class="index-head">
-                <b class="recent-continuation">{{ recentModule === 'recentB' ? '最新' : compactHome ? '更多最新' : '最新 · 续' }}</b>
-                <span v-if="recentModule === 'recentB'" aria-live="polite">
-                  <button v-if="newRecentCount && !editing" type="button" class="recent-update" @click="showRecent">有 {{ newRecentCount }} 条新内容</button>
-                </span>
-                <RouterLink v-if="recentModule === 'recentB'" to="/recent">全部帖子</RouterLink>
-              </div>
-              <HomeReadStatus label="最新文章（续）" :loading="recentRead.loading" :error="recentRead.error" :ready="recentRead.data !== null" :empty="!right.length" :empty-text="left.length ? '本列暂无文章。' : '暂无可见文章。'" @retry="recentRead.read" />
-              <ol class="module-list">
-                <li v-for="item in right" :key="item.oId" class="article-pin-row" :data-pin="articlePinKind(item)">
-                  <RouterLink v-if="item.articleAnonymous !== 1 && item.articleAuthorId && item.articleAuthorName" :to="`/member/${encodeURIComponent(item.articleAuthorName)}`">
-                    <span
-                      class="avatar-small"
-                      :style="avatarStyle(item.articleAuthorThumbnailURL48, 20)"
-                      :aria-label="item.articleAuthorName"
-                    />
-                  </RouterLink>
-                  <span v-else-if="item.articleAnonymous === 1" class="avatar-small" role="img" aria-label="匿名用户" :style="avatarStyle(ANONYMOUS_AVATAR, 20)" />
-                  <ArticlePinBadge :article="item" />
-                  <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{
-                    articleTitle(item)
-                  }}</RouterLink>
-                  <span class="count">{{ views(item) }}</span>
-                </li>
-              </ol>
-            </section>
+            <HomeContestCard v-else-if="mod.id === 'contests'" />
 
             <aside v-else-if="mod.id === 'rank'" class="mod-body">
               <HomeModuleDisclosure v-if="compactHome && homeReady" class="home-person" module-key="rank:profile" module-id="profile" title="我的资料">
                 <PersonInfoCard :avatar-size="34" />
               </HomeModuleDisclosure>
               <div class="index-head">
-                <b>今日连签排行</b>
+                <h2><HomeSectionIcon name="checkin" />今日连签排行</h2>
                 <RouterLink to="/top/checkin">更多</RouterLink>
               </div>
               <RankingBoard type="checkin" :initial="homeRanks.checkin" :initial-expires="homeRanks.expires?.checkin ?? 0" compact />
@@ -337,9 +298,9 @@ function scrollShelf(id: string, dir: -1 | 1) {
                 </template>
               </HomeModuleDisclosure>
               <div v-else class="home-checkin-guest">
-                <strong>活跃与签到</strong>
+                <h2><HomeSectionIcon name="checkin" />活跃与签到</h2>
                 <p>登录后查看今日活跃与签到奖励</p>
-                <RouterLink to="/login?goto=%2F">登录</RouterLink>
+                <RouterLink :to="loginLink">登录</RouterLink>
               </div>
             </section>
             <section v-else-if="mod.id === 'download'" class="mod-body home-download-tool">
@@ -347,7 +308,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
             </section>
             <section v-else-if="mod.id === 'onlineRank'" class="mod-body">
               <div class="index-head">
-                <b>在线时间排行</b>
+                <h2><HomeSectionIcon name="online" />在线时间排行</h2>
                 <RouterLink to="/top/online">更多</RouterLink>
               </div>
               <RankingBoard type="online" :initial="homeRanks.online" :initial-expires="homeRanks.expires?.online ?? 0" compact />
@@ -355,11 +316,8 @@ function scrollShelf(id: string, dir: -1 | 1) {
 
             <section v-else-if="mod.id === 'long'" class="long-zone">
               <div class="long-head">
-                <div class="long-heading">
-                  <b>长篇专区</b>
-                  <span>发现值得追更的故事</span>
-                </div>
-                <RouterLink to="/column">全部专栏 <span aria-hidden="true">›</span></RouterLink>
+                <h2><HomeSectionIcon name="books" />长篇专区</h2>
+                <RouterLink to="/column">全部专栏</RouterLink>
               </div>
 
               <div class="long-tabs" role="tablist" aria-label="长篇专栏分类">
@@ -398,27 +356,30 @@ function scrollShelf(id: string, dir: -1 | 1) {
             </section>
             <section v-else-if="mod.id === 'chat'" v-chat-preview class="mod-body" @focusin="activateChatPreview" @pointerdown="activateChatPreview">
               <div class="index-head">
-                <b>
-                  聊天室
-                  <span v-if="onlineChatCnt != null" class="online">(本次可见{{ onlineChatCnt }}人)</span>
-                </b>
-                <RouterLink to="/cr">进入完整版聊天室</RouterLink>
+                <h2><HomeSectionIcon name="chat" />聊天室
+                  <span v-if="onlineChatCnt != null" class="chat-online">(本次可见{{ onlineChatCnt }}人)</span>
+                </h2>
+                <RouterLink to="/cr">进入聊天室</RouterLink>
               </div>
               <p v-if="discussing" class="discuss">当前话题：{{ discussing }}</p>
-              <div class="chat-form">
+              <div v-if="isLoggedIn" class="chat-form">
                 <input
                   v-model="chatDraft"
                   type="text"
                   aria-label="聊天室消息"
                   maxlength="512"
-                  :placeholder="isLoggedIn ? '说点什么...' : '登录后发言'"
-                  :disabled="!isLoggedIn || chatBusy || !!publication.pending"
+                  placeholder="说点什么…"
+                  :disabled="chatBusy || !!publication.pending"
                   @keydown.enter.prevent="postChat"
                 />
-                <button v-if="isLoggedIn" type="button" class="green" :disabled="chatBusy || !!publication.pending || !chatDraft.trim()" @click="postChat">
+                <button type="button" class="green" :disabled="chatBusy || !!publication.pending || !chatDraft.trim()" @click="postChat">
                   发送
                 </button>
-                <RouterLink v-else class="green-link" :to="loginLink">登录</RouterLink>
+              </div>
+              <div v-else class="chat-guest">
+                <HomeSectionIcon name="chat" />
+                <p>登录后查看消息，和鱼友一起聊天。</p>
+                <RouterLink :to="loginLink">登录参与聊天</RouterLink>
               </div>
               <ChatPublicationRecovery @confirmed="acceptHomeChat" />
               <p v-if="chatPreviewActive && isLoggedIn && chat.error" role="alert">{{ chat.error }} <button type="button" :disabled="chat.loading" @click="chat.refreshMessages">重读聊天室消息</button></p>
@@ -427,8 +388,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
                 <li v-for="m in chatLines" :key="m.oId" class="chat-item">
                   <HomeChatPreview :message="m" :blur-images="imagePreferencesMounted && functionPreferences.blurChatImages" @preview="chatImagePreview = $event" />
                 </li>
-                <li v-if="!isLoggedIn" class="hint-li">登录后可读取聊天室消息</li>
-                <li v-else-if="!chatLines.length && (!chatPreviewActive || !chat.error)" class="hint-li">
+                <li v-if="isLoggedIn && !chatLines.length && (!chatPreviewActive || !chat.error)" class="hint-li">
                   {{ !chatPreviewActive || chat.loading || chat.connecting ? '正在读取聊天室消息…' : '暂无消息，去聊天室看看' }}
                 </li>
               </ol>
@@ -436,22 +396,15 @@ function scrollShelf(id: string, dir: -1 | 1) {
 
             <section v-else-if="mod.id === 'hotQna'" class="mod-body">
               <div class="index-head">
-                <b class="hot-switch">
-                  <button type="button" :class="{ on: hotMode === 'hot' }" @click="hotMode = 'hot'">热议</button>
-                  <span class="sep">|</span>
-                  <button type="button" :class="{ on: hotMode === 'column' }" @click="hotMode = 'column'">专栏</button>
-                </b>
+                <div class="hot-switch">
+                  <HomeSectionIcon name="hot" />
+                  <button type="button" :aria-pressed="hotMode === 'hot'" @click="hotMode = 'hot'">热议</button>
+                  <button type="button" :aria-pressed="hotMode === 'column'" @click="hotMode = 'column'">专栏</button>
+                </div>
                 <RouterLink :to="hotMode === 'hot' ? '/hot' : '/column'">更多</RouterLink>
               </div>
               <HomeReadStatus :label="hotMode === 'hot' ? '热议文章' : '专栏列表'" :loading="hotState.loading" :error="hotState.error" :ready="hotState.data !== null" :empty="!hotState.data?.length" :empty-text="hotMode === 'hot' ? '暂无可见热议文章。' : '暂无可见专栏。'" @retry="hotState.read" />
-              <ol v-if="hotMode === 'hot'" class="module-list">
-                <li v-for="item in hot" :key="item.oId" class="article-pin-row" :data-pin="articlePinKind(item)">
-                  <RouterLink v-if="item.articleAnonymous !== 1 && item.articleAuthorId && item.articleAuthorName" :to="`/member/${encodeURIComponent(item.articleAuthorName)}`"><span class="avatar-small" :style="avatarStyle(item.articleAuthorThumbnailURL48, 20)" /></RouterLink>
-                  <span v-else-if="item.articleAnonymous === 1" class="avatar-small" role="img" aria-label="匿名用户" :style="avatarStyle(ANONYMOUS_AVATAR, 20)" />
-                  <ArticlePinBadge :article="item" />
-                  <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{ articleTitle(item) }}</RouterLink><span class="count">{{ item.articleCommentCount }} 回帖</span>
-                </li>
-              </ol>
+              <HomeArticleList v-if="hotMode === 'hot'" :items="hot" replies />
               <ol v-else class="module-list"><li v-for="col in columnsRecentRead.data || []" :key="col.id"><RouterLink class="title fn-ellipsis" :to="`/column/${col.id}`">{{ decodeEntities(col.title) }}</RouterLink><span class="count">{{ col.articleCount }} 章</span></li></ol>
             </section>
 
@@ -467,7 +420,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
               <RecentMembers :initial="boot.recentMembers" />
 
               <div class="index-head spaced">
-                <b>标签</b>
+                <h2><HomeSectionIcon name="tags" />标签</h2>
                 <RouterLink to="/tags">更多</RouterLink>
               </div>
               <HomeReadStatus label="标签" :loading="tagsRead.loading" :error="tagsRead.error" :ready="tagsRead.data !== null" :empty="!tags.length" empty-text="暂无标签。" @retry="tagsRead.read" />
@@ -503,27 +456,31 @@ function scrollShelf(id: string, dir: -1 | 1) {
   background: var(--fp-card);
 }
 
-.banner,
-.hint {
-  color: var(--fp-muted);
-  font-size: 13px;
-}
-.banner a,
-.hint a {
-  color: var(--fp-link);
-}
-.err {
-  color: var(--fp-danger);
-  font-size: 13px;
-}
+.hint { color: var(--fp-muted); font-size: 13px; }
 .home {
+  --home-ink: #087569;
+  --home-tint: #e6f6f1;
+  --home-gap: 14px;
+  --home-inset: clamp(12px, 1.12vw, 18px);
+  --home-module-padding: var(--home-inset);
+  --fp-panel-radius: 14px;
+  --fp-card-shadow: 0 2px 5px rgb(30 58 70 / 4%);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--home-gap);
+}
+html[data-theme='classic-dark'] .home {
+  --home-ink: #78d9be;
+  --home-tint: #1f403a;
+  --fp-card-shadow: 0 2px 6px rgb(0 0 0 / 14%);
+}
+.home :is(a, button, input):focus-visible {
+  outline: 2px solid var(--home-ink);
+  outline-offset: 2px;
 }
 .edit-bar {
   position: sticky;
-  top: 60px;
+  top: calc(var(--fp-nav-h) + 6px);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -560,7 +517,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
 }
 .board {
   display: grid;
-  gap: 12px;
+  gap: var(--home-gap);
   background: transparent;
   box-shadow: none;
   border: 0;
@@ -583,7 +540,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
 .cell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--home-gap);
   min-width: 0;
   padding: 0;
 }
@@ -603,9 +560,8 @@ function scrollShelf(id: string, dir: -1 | 1) {
   .board:not(.bare) .cell > .mod { flex: 0 0 auto; }
   .board--aligned:not(.bare) .cell > .mod:last-child { flex: 1; display: flex; flex-direction: column; }
   .board--aligned:not(.bare) .cell > .mod:last-child > .mod-body { flex: 1; }
+  .board--aligned:not(.bare) .cell > .mod:last-child > .mod-body:has(.chat-guest) { flex: none; }
 }
-.is-classic .recent-continuation { visibility: visible; }
-@media (max-width: 960px) { .is-classic .recent-continuation { visibility: visible; } }
 /* 首页只负责工具卡的等高与固定展开，共享内容排版见 tool-module.css。 */
 .home-tool { min-height: 0; }
 /* 签到的标题和正文由同一个展开容器负责留白。 */
@@ -625,10 +581,21 @@ function scrollShelf(id: string, dir: -1 | 1) {
 .home .home-checkin-tool :deep(.disclosure-body) { flex: 1; display: flex; }
 .home .home-checkin-tool :deep(.checkin-section) { height: 100%; }
 .home-checkin-guest { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: var(--fp-module-inset); }
-.home-checkin-guest strong { width: 100%; font-size: 14px; }
+.home-checkin-guest h2 { display: flex; gap: 7px; align-items: center; width: 100%; margin: 0; color: var(--fp-title); font-size: 14px; }
 .home-checkin-guest p { flex: 1; color: var(--fp-muted); font-size: 12px; }
-.home-checkin-guest a { color: var(--fp-primary); font-size: 12px; }
-.home-download-tool { display: flex; align-items: center; }
+.home-checkin-guest a { padding: 7px 12px; background: var(--home-tint); border-radius: 8px; font-size: 13px; text-decoration: none; }
+.home-download-tool { display: flex; align-items: center; padding-block: 13px; }
+.home-download-tool :deep(.download-action) { background: var(--home-tint); color: var(--home-ink); }
+.home-download-tool :deep(.download-copy strong) { font-size: 14px; }
+.home-download-tool :deep(.download-copy p) { font-size: 12px; }
+.home :deep(.home-side-widget) { border-radius: var(--fp-panel-radius); }
+.recent-body { display: flex; flex-direction: column; padding-inline: calc(var(--home-inset) - 4px); }
+.home .home-checkin-guest a, .home-moons-more { color: var(--home-ink); }
+.home :deep(.fixed-heading), .home :deep(.card-toggle) { color: var(--fp-title); }
+.home :deep(.fixed-heading svg) { color: var(--home-ink); }
+
+.home :deep(.ranking-board.compact .ranking-rows li) { font-size: 13.5px; }
+.home :deep(.ranking-board.compact .ranking-rows li:nth-child(n+4)) { padding: 6px 3px; }
 .home-person, .home-moons { --fp-module-inset: 0px; }
 .home-person { margin-bottom: 10px; }
 .home-person :deep(.person-head) { margin-bottom: 8px; gap: 8px; }
@@ -748,210 +715,108 @@ function scrollShelf(id: string, dir: -1 | 1) {
 }
 .row-gap.end { margin: 0; }
 @media (max-width: 600px) {
-  .edit-bar { flex-wrap: wrap; top: 64px; }
+  .edit-bar { flex-wrap: wrap; }
   .edit-bar-copy { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mod-drag-bar, .row-gap { transition: none; }
 }
-.index-head {
+.index-head, .long-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--fp-border);
-  padding: 2px 4px 6px;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--fp-head);
+}
+.recent-body .index-head { margin-inline: 4px; }
+.index-head.spaced { margin-top: 20px; }
+.index-head h2, .long-head h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-}
-.index-head.spaced {
-  margin-top: 12px;
-}
-.recent-update {
-  padding: 0 8px;
-  font-size: 12px;
+  margin: 0;
+  font-size: 16px;
   line-height: 1.5;
-  color: var(--fp-link);
-  background: var(--fp-hover);
+  font-weight: 600;
+  color: var(--fp-title);
+}
+.index-head > a, .long-head > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--fp-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.index-head > a::after, .long-head > a::after {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-top: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 2px;
+}
+.index-head > a:hover, .long-head > a:hover { color: var(--home-ink); }
+.recent-update {
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--home-ink);
+  background: var(--home-tint);
   border: none;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   &:hover { text-decoration: underline; }
 }
-.index-head.spaced-sm {
-  margin-top: 10px;
-}
-.index-head b {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fp-title);
-}
-.index-head a {
-  color: var(--fp-link);
-  font-size: 12px;
-  text-decoration: none;
-  flex-shrink: 0;
-}
-.index-head a:hover {
-  text-decoration: underline;
-}
-.online {
-  font-weight: normal;
-  font-size: 12px;
-  color: var(--fp-muted);
-  margin-left: 4px;
-}
-.discuss {
-  margin: 0 8px 10px;
-  font-size: 12px;
-  color: var(--fp-muted);
-}
-.welcome {
-  font-size: 12px;
-  color: var(--fp-muted) !important;
-}
-.welcome b {
-  color: var(--fp-title);
-  font-weight: 600;
-}
-.hot-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
+.chat-online, .discuss, .hint-li { color: var(--fp-muted); font-size: 12px; font-weight: 400; }
+.discuss { margin: 0 0 12px; overflow-wrap: anywhere; }
+.hot-switch { display: flex; align-items: center; gap: 6px; }
 .hot-switch button {
   border: 0;
+  border-radius: 7px;
+  padding: 4px 10px;
   background: transparent;
   color: var(--fp-muted);
   cursor: pointer;
-  padding: 0;
   font-size: 14px;
   font-weight: 600;
-  transition: color 0.15s ease;
 }
-.hot-switch button.on {
-  color: var(--fp-title);
-}
-.hot-switch .sep {
-  color: var(--fp-border);
-  font-weight: normal;
-}
-.module-list,
-.moons {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.module-list li,
-.moons li {
-  position: relative;
+.hot-switch button[aria-pressed='true'] { color: var(--home-ink); background: var(--home-tint); }
+.module-list { list-style: none; margin: 0; padding: 0; }
+.module-list li {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 5px;
-  min-height: 26px;
-  font-size: 13.5px;
-  border-radius: 4px;
-  transition: background-color 0.15s ease;
+  padding: 5px;
+  min-height: 38px;
+  font-size: 14px;
+  border-radius: 6px;
 }
-.module-list li:hover,
-.moons li:hover {
-  background-color: var(--fp-hover);
-}
-.module-list .article-pin-row[data-pin] {
-  --pin-tint: var(--fp-primary);
-  border-radius: 0 4px 4px 0;
-  background-color: color-mix(in srgb, var(--pin-tint) 5%, var(--fp-card));
-}
-.module-list .article-pin-row[data-pin]::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 2px;
-  background: color-mix(in srgb, var(--pin-tint) 40%, transparent);
-  pointer-events: none;
-}
-.module-list .article-pin-row[data-pin="permanent"] { --pin-tint: var(--fp-accent); }
-.module-list .article-pin-row[data-pin]:hover {
-  background-color: color-mix(in srgb, var(--pin-tint) 10%, var(--fp-card));
-}
-.module-list.rank li {
-  padding-left: 20px;
-}
-.hint-li {
-  color: var(--fp-muted);
-  font-size: 12px;
-  padding: 8px 6px;
-}
-.title {
-  flex: 1;
-  color: var(--fp-title);
-  text-decoration: none;
-  min-width: 0;
-  font-size: 13.5px;
-}
-.title:hover {
-  text-decoration: underline;
-}
-.count {
-  color: var(--fp-muted);
-  font-size: 12px;
-  margin-left: auto;
-  flex-shrink: 0;
-  background: var(--fp-hover);
-  padding: 1px 6px;
-  border-radius: 9px;
-}
-.count.heat {
-  color: var(--fp-accent);
-  background: transparent;
-}
+.module-list li:hover { background: var(--fp-hover); }
+.title { flex: 1; min-width: 0; color: var(--fp-title); text-decoration: none; }
+.title:hover { color: var(--home-ink); }
+.count { flex: none; color: var(--fp-muted); font-size: 12px; }
 .green {
   margin-left: auto;
   border: 0;
-  background: var(--fp-green);
+  background: var(--fp-primary-fill);
   color: #fff;
-  border-radius: 3px;
-  padding: 4px 12px;
+  border-radius: 8px;
+  padding: 4px 14px;
   cursor: pointer;
-  height: 28px;
+  height: 36px;
   flex-shrink: 0;
 }
 .green:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.recent-reg-avatars {
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 5px;
-  padding: 4px 8px 12px;
-}
-
-.reg-avatar-link {
-  display: block;
-  line-height: 0;
-  transition: transform 0.15s ease;
-}
-
-.reg-avatar-link:hover {
-  transform: scale(1.12);
-}
-
-.avatar-tile {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: var(--fp-avatar-radius);
-  background-size: cover;
-  background-position: center;
-  background-color: var(--fp-border);
-  border: 1px solid var(--fp-border);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
 .tags {
   display: flex;
   flex-wrap: wrap;
@@ -977,76 +842,29 @@ function scrollShelf(id: string, dir: -1 | 1) {
 .tags a:is(:hover, :focus-visible) { background: var(--fp-primary-soft); color: var(--fp-primary-ink); }
 .tags a:focus-visible { outline: 2px solid var(--fp-primary); outline-offset: 1px; }
 @media (pointer: coarse) { .tags a { min-height: 44px; } }
-.moons li {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  font-size: 13px;
-  color: var(--fp-muted);
-  word-break: break-all;
-  overflow-wrap: anywhere;
-}
-.moons li span {
-  word-break: break-all;
-  overflow-wrap: anywhere;
-}
-.moons .who {
-  color: var(--fp-link);
-  text-decoration: none;
-  font-size: 12px;
-}
-
 .long-read-state { margin: 0 var(--long-gutter); }
 .column-cover-placeholder { width: 100%; height: 100%; display: grid; place-items: center; font-size: 26px; color: #fff8ec; background: linear-gradient(145deg, #b38c61, #695039); }
 .long-zone {
-  --long-gutter: 14px;
+  --long-gutter: var(--home-inset);
+  container: shelf / inline-size;
   background: var(--fp-card);
   border: 1px solid var(--fp-border);
   box-shadow: var(--fp-card-shadow);
-  border-radius: 8px;
-  padding: 12px 0;
+  border-radius: var(--fp-panel-radius);
+  padding-block: var(--long-gutter);
 }
-.long-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 var(--long-gutter) 8px;
-  font-size: 13px;
-  color: var(--fp-head);
-}
-.long-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.long-head b {
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--fp-title);
-}
-.long-heading > span {
-  color: var(--fp-muted);
-  font-size: 12px;
-}
-.long-head a {
-  color: var(--fp-link);
-  font-size: 12px;
-  text-decoration: none;
-}
-.long-head a span {
-  font-size: 15px;
-  vertical-align: -1px;
-}
+.long-head { margin-inline: var(--long-gutter); border: 0; margin-bottom: 0; }
 .long-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 6px;
   margin: 0 var(--long-gutter) 8px;
 }
 .long-tabs [role='tab'] {
-  min-height: 26px;
-  padding: 2px 10px;
+  min-height: 32px;
+  padding: 2px 12px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
@@ -1055,9 +873,8 @@ function scrollShelf(id: string, dir: -1 | 1) {
   cursor: pointer;
 }
 .long-tabs [role='tab'].active {
-  border-color: var(--fp-border);
-  background: var(--fp-hover);
-  color: var(--fp-title);
+  background: var(--home-tint);
+  color: var(--home-ink);
   font-weight: 600;
 }
 .long-nav {
@@ -1066,8 +883,8 @@ function scrollShelf(id: string, dir: -1 | 1) {
   margin-left: auto;
 }
 .long-nav button {
-  width: 26px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--fp-border);
   border-radius: 5px;
   background: var(--fp-card);
@@ -1108,7 +925,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
   width: 48px;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 6px;
   background: var(--fp-hover);
   text-decoration: none;
   box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
@@ -1130,8 +947,8 @@ function scrollShelf(id: string, dir: -1 | 1) {
   color: var(--fp-title);
   text-decoration: none;
   font-weight: 600;
-  font-size: 13.5px;
-  line-height: 1.35;
+  font-size: 14px;
+  line-height: 1.4;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -1157,42 +974,11 @@ function scrollShelf(id: string, dir: -1 | 1) {
   font-size: 11.5px;
   color: var(--fp-muted);
 }
-.long-meta a {
-  color: var(--fp-muted);
-  text-decoration: none;
-}
-.long-empty {
-  flex: 0 0 100%;
-  padding: 18px 0;
-}
-.moon-form {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0 15px 6px;
-}
-.moon-form input {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid var(--fp-border);
-  background: var(--fp-search-bg);
-  color: var(--fp-text);
-  border-radius: 4px;
-  padding: 6px 10px;
-  height: 32px;
-}
-.moon-form .green {
-  margin-left: 0;
-}
-.moon-msg {
-  margin: 0 15px 6px;
-}
-
 .chat-form {
   display: flex;
   gap: 6px;
   align-items: center;
-  margin: 0 4px 6px;
+  margin: 12px 0 8px;
 }
 .chat-form input {
   flex: 1;
@@ -1200,40 +986,36 @@ function scrollShelf(id: string, dir: -1 | 1) {
   border: 1px solid var(--fp-border);
   background: var(--fp-search-bg);
   color: var(--fp-text);
-  border-radius: 4px;
-  padding: 4px 8px;
-  height: 28px;
+  border-radius: 8px;
+  padding: 4px 12px;
+  height: 36px;
   font-size: 12.5px;
 }
 .chat-form .green {
   margin-left: 0;
 }
-.green-link {
-  color: var(--fp-green);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 12.5px;
-  white-space: nowrap;
+.chat-guest {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 22px 14px;
+  text-align: center;
 }
+.chat-guest svg { width: 36px; height: 36px; }
+.chat-guest p { margin: 0; color: var(--fp-muted); font-size: 13px; }
+.chat-guest a { padding: 8px 14px; font-size: 13px; color: var(--home-ink); background: var(--home-tint); border-radius: 8px; text-decoration: none; }
+.chat-guest a:hover, .home-checkin-guest a:hover { text-decoration: underline; }
 .chat-list .chat-item { padding: 3px 0; min-width: 0; }
 
 .community-body { display:flex; flex-direction:column; }
 .is-classic {
-  --home-module-padding: 12px 12px 14px;
-  gap:12px;
-  .board { gap:12px; }
-  .cell { gap:12px; order:initial; }
+  --home-row-height: 46px;
+  --home-post-size: 14px;
   .home-moons { order:1; }
-  .module-list li { padding:5px 6px; min-height:30px; }
-  .long-card { flex-basis:calc((100% - 36px) / 4); grid-template-columns:64px minmax(0,1fr); min-height:96px; }
+  .long-card { flex-basis:calc((100% - 30px) / 4); grid-template-columns:64px minmax(0,1fr); min-height:96px; }
   .long-cover { width:64px; }
   .long-summary { -webkit-line-clamp:2; }
   .home-moons :deep(.moon-body) { display:block; overflow:visible; }
-  .download { display:flex; align-items:center; gap:10px; margin:2px 4px 10px; padding:8px 10px; border:1px solid var(--fp-border); border-radius:6px; background:var(--fp-hover); font-size:12px; }
-  .download p { margin:2px 0 0; color:var(--fp-muted); }
-  .download img { width:32px; height:32px; flex:none; }
-  @media(max-width:1100px) { .long-card { flex-basis:calc((100% - 28px) / 3); } }
-  @media(max-width:680px) { .long-card { flex-basis:82%; min-height:112px; }.long-cover { width:68px; } }
 }
 
 @media (max-width: 960px) {
@@ -1254,24 +1036,30 @@ function scrollShelf(id: string, dir: -1 | 1) {
   .long-zone {
     --long-gutter: 14px;
   }
-  .long-card {
-    flex-basis: calc((100% - 10px) / 2);
-  }
-  .long-heading > span {
-    display: none;
-  }
 }
 
 @media (max-width: 680px) {
+  .home { --home-gap: 12px; --home-inset: 14px; --home-post-size: 14px; --fp-panel-radius: 12px; }
   .cell--feed { order: -1; }
-  .long-card {
-    flex-basis: 82%;
-    min-height: 72px;
-  }
-  .long-cover {
-    width: 48px;
-  }
+  .index-head { padding-bottom: 8px; margin-bottom: 6px; }
+  .index-head h2 { font-size: 15px; gap: 5px; }
+  .index-head > a { min-height: 32px; }
 }
+@container shelf (max-width: 1060px) {
+  .is-classic .long-card { flex-basis: calc((100% - 20px) / 3); }
+}
+@container shelf (max-width: 760px) {
+  .is-classic .long-card { flex-basis: calc((100% - 10px) / 2); }
+}
+@container shelf (max-width: 540px) {
+  .long-card, .is-classic .long-card { flex-basis: 88%; }
+}
+@container shelf (max-width: 300px) {
+  .long-card, .is-classic .long-card { flex-basis: 100%; grid-template-columns: 44px minmax(0, 1fr); padding-right: 0; border-right: 0; }
+  .long-cover, .is-classic .long-cover { width: 44px; }
+  .long-meta { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .long-shelf { scroll-behavior: auto; } }
 .home-a11y-title{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 

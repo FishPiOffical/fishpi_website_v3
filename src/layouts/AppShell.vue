@@ -64,6 +64,7 @@ const baseNav = [
   { to: '/column', label: '专栏' },
   { to: '/hot', label: '热门' },
   { to: '/cr', label: '聊天室' },
+  { to: '/vote', label: '评选' },
   { to: '/domains', label: '领域' },
   { to: '/breezemoons', label: '清风明月' },
   { to: '/qna', label: '问答' },
@@ -414,9 +415,11 @@ onUnmounted(() => {
           v-for="item in navItems"
           :key="item.key"
           :to="item.to"
-          :class="{ current: navCurrent(item) }"
+          :class="{ current: navCurrent(item), 'nav-vote': item.to === '/vote' }"
+          :title="item.to === '/vote' ? '鱼派评选' : undefined"
         >
-          {{ item.label }}
+          <img v-if="item.to === '/vote'" src="../components/contests/art/option.svg" width="23" height="23" alt="" />
+          <span>{{ item.label }}</span>
         </RouterLink>
       </nav>
       <input class="search" aria-label="搜索" placeholder="搜索你感兴趣的内容" @keydown.enter="onSearch" />
@@ -752,6 +755,22 @@ onUnmounted(() => {
 .nav-tabs a:focus-visible {
   outline: 2px solid var(--fp-primary);
   outline-offset: -2px;
+}
+.nav-tabs .nav-vote {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  padding-block: 5px;
+}
+.nav-vote:not(.current) span {
+  padding-inline: 2px;
+  margin-inline: -2px;
+  border-radius: 2px;
+  box-shadow: inset 0 -6px #ffe37dde;
+}
+html[data-theme='classic-dark'] .nav-vote:not(.current) span {
+  box-shadow: inset 0 -6px #805d18;
 }
 .search {
   width: 210px;
@@ -1211,13 +1230,18 @@ html[data-theme='classic-dark'] .partner {
   gap: 12px 16px;
   margin-top: 10px;
 }
-@media (max-width: 1200px) {
+@media (max-width: 1320px) {
   .nav-tabs a {
-    padding: 6px 7px;
+    padding-inline: 7px;
   }
+}
+@media (max-width: 1260px) {
   .search {
     width: 150px;
   }
+}
+@media (min-width: 961px) and (max-width: 1150px) {
+  .nav-tabs a { padding-inline: 4px; }
 }
 @media (max-width: 960px) {
   .nav {
@@ -1237,7 +1261,7 @@ html[data-theme='classic-dark'] .partner {
     padding-block: 2px;
   }
   .nav-tabs a {
-    padding: 6px 9px;
+    padding-inline: 9px;
   }
   .search {
     display: none;
@@ -1286,6 +1310,11 @@ html[data-theme='classic-dark'] .partner {
   .partner-desc { font-size: 10px; }
   .foot-nav { gap: 20px 12px; padding-block: 18px; }
   .foot-links { gap: 8px; }
+}
+@media (max-width: 350px) {
+  .user { gap: 0; }
+  .bar-icon { width: 31px; }
+  .user-menu { margin-left: 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bar-icon, .nav-pre-post, .avatar, .partner { transition: none; }

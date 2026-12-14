@@ -1,6 +1,6 @@
 import { SIDEBAR_WIDGET_META, type ChatSidebarModuleId } from '@/chat/sidebar/meta'
 
-export type HomeCoreModuleId = 'recentA' | 'recentB' | 'rank' | 'long' | 'chat' | 'hotQna' | 'community' | 'checkin' | 'download' | 'onlineRank'
+export type HomeCoreModuleId = 'recentA' | 'recentB' | 'rank' | 'long' | 'chat' | 'hotQna' | 'community' | 'checkin' | 'contests' | 'download' | 'onlineRank'
 
 /** 聊天室侧边栏模块复用到首页时的 id */
 export type HomeSideModuleId = `side:${ChatSidebarModuleId}`
@@ -36,6 +36,7 @@ export const HOME_MODULES: HomeModuleMeta[] = [
   { id: 'hotQna', title: '热议问答', width: 'wide' },
   { id: 'community', title: '社区', width: 'narrow' },
   { id: 'checkin', title: '活跃与签到', width: 'narrow' },
+  { id: 'contests', title: '鱼派评选', width: 'narrow' },
   { id: 'download', title: '客户端下载', width: 'narrow' },
   { id: 'onlineRank', title: '在线时间排行', width: 'narrow' },
   ...SIDE_MODULES,
@@ -64,7 +65,7 @@ export interface HomeLayoutState {
 /** 首页默认三列独立堆叠，最新与聊天优先进入首屏。 */
 export function defaultHomeRows(variant: HomeVariant = 'classic'): HomeRow[] {
   if (variant === 'classic') return [
-    [['recentA'], ['recentB'], ['download', 'rank', 'onlineRank']],
+    [['recentA'], ['recentB'], ['contests', 'download', 'rank', 'onlineRank']],
     [['side:profile'], ['side:income'], ['checkin']],
     [['long']],
     [['chat'], ['hotQna'], ['community']],
@@ -73,14 +74,15 @@ export function defaultHomeRows(variant: HomeVariant = 'classic'): HomeRow[] {
   return [[
     ['checkin', 'rank', 'onlineRank', 'download', ...SIDE_MODULES.map(m => m.id)],
     ['recentA', 'long', 'recentB', 'hotQna'],
-    ['chat', 'community'],
+    ['chat', 'contests', 'community'],
   ]]
 }
 
+const previousClassicRows = [[['recentA'], ['recentB'], [...SIDE_MODULES.map(m => m.id), 'rank']], [['long']], [['chat'], ['hotQna'], ['community']]]
+
 /** 只升级原默认布局；移动、显隐等自定义偏好不重置。 */
 export function isPreviousDefaultLayout(rows: HomeRow[], hidden: Record<string, boolean>): boolean {
-  const oldRows = [[['recentA'], ['recentB'], [...SIDE_MODULES.map(m => m.id), 'rank']], [['long']], [['chat'], ['hotQna'], ['community']]]
-  if (JSON.stringify(rows) !== JSON.stringify(oldRows)) return false
+  if (JSON.stringify(rows) !== JSON.stringify(previousClassicRows)) return false
   return HOME_MODULES.every(m => !!hidden[m.id] === (!!m.sidebarId && m.id !== 'side:income'))
 }
 
@@ -117,7 +119,8 @@ export function normalizeRows(input: unknown, variant: HomeVariant = 'classic'):
     if (seen.has(m.id)) continue
     const neighbours = defaults.flat().find((cell) => cell.includes(m.id))?.filter((id) => id !== m.id) || []
     const host = rows.flat().find((cell) => cell.some((id) => neighbours.includes(id)))
-    if (host) host.unshift(m.id)
+    if (host && m.id === 'contests' && variant === 'compact') host.splice(host.indexOf('chat') + 1, 0, m.id)
+    else if (host) host.unshift(m.id)
     else rows.push([[m.id]])
     seen.add(m.id)
   }
@@ -126,17 +129,25 @@ export function normalizeRows(input: unknown, variant: HomeVariant = 'classic'):
 
 /** 只迁移完整的旧经典默认排序，用户拖动后的布局保持原样。 */
 export function migrateHomeLayout(input: HomeLayoutState, variant: HomeVariant): HomeLayoutState {
-  const previous = [[['recentA'], ['recentB'], [...SIDE_MODULES.map(m => m.id), 'rank']], [['long']], [['chat'], ['hotQna'], ['community']]]
-  if (variant === 'classic' && JSON.stringify(input.rows) === JSON.stringify(previous)) {
-    return { hidden: { ...input.hidden }, rows: defaultHomeRows('classic') }
+  const hidden = { ...input.hidden }
+  if (variant === 'classic' && JSON.stringify(input.rows) === JSON.stringify(previousClassicRows)) {
+    if (!isPreviousDefaultLayout(input.rows, hidden)) hidden.contests ??= true
+    return { hidden, rows: defaultHomeRows('classic') }
   }
   const rows = input.rows.map(row => row.map(cell => [...cell]))
+  const present = new Set(rows.flat(2))
+  // 旧自定义布局只在设置中补入口，不让新卡片挤动原来的模块。
+  if (!present.has('contests') && hidden.contests == null) {
+    const defaults = defaultHomeLayout(variant)
+    const oldRows = defaults.rows.map(row => row.map(cell => cell.filter(id => id !== 'contests')))
+    const moved = rows.length > 0 && JSON.stringify(rows) !== JSON.stringify(oldRows)
+    if (moved || HOME_MODULES.some(m => !!hidden[m.id] !== !!defaults.hidden[m.id])) hidden.contests = true
+  }
   const rankCell = rows.flat().find(cell => cell.includes('rank'))
   if (rankCell) {
-    const present = new Set(rows.flat(2))
     for (const id of ['checkin', 'download', 'onlineRank'] as const) {
       if (!present.has(id)) rankCell.push(id)
     }
   }
-  return { hidden: { ...input.hidden }, rows: normalizeRows(rows, variant) }
+  return { hidden, rows: normalizeRows(rows, variant) }
 }
