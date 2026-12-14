@@ -3,7 +3,7 @@ import type { Router } from 'vue-router'
 
 // 只处理已迁移的社区阅读页。游戏、管理、支付、授权、附件等仍由链接原站处理。
 const origins = new Set(['https://fishpi.cn', 'http://fishpi.cn', 'https://new.fishpi.cn'])
-const publicRoute = /^\/(?:article\/[1-9]\d{0,18}|(?:member|tag|domain)\/[^/]+|column\/[1-9]\d{0,18}|cr|recent(?:\/(?:hot|good|reply|long))?|hot|qna|good|perfect|domains|tags|column|breezemoons|repeater|milestones|games|watch(?:\/(?:users|breezemoons))?)?\/?$/
+const publicRoute = /^\/(?:article\/[1-9]\d{0,18}|(?:member|tag|domain)\/[^/]+|column\/[1-9]\d{0,18}|cr|recent(?:\/(?:hot|good|reply|long))?|hot|qna|good|perfect|domains|tags|column|breezemoons|repeater|milestones|games|activity|vote|watch(?:\/(?:users|breezemoons))?)?\/?$/
 
 export function communityPath(href: string): string | null {
   if (!/^(?:https?:\/\/|\/)/i.test(href) || /[\s\\\u0000-\u001f\u007f]/.test(href)) return null

@@ -1,0 +1,70 @@
+.contest-page, .fp-dialog-foot:has(.ct-button) {
+  --contest-accent: #087770;
+  --contest-ink: #066b65;
+  --contest-tint: #def5ee;
+}
+html[data-theme="classic-dark"] :is(.contest-page, .fp-dialog-foot:has(.ct-button)) {
+  --contest-ink: #7be9d8;
+  --contest-tint: #193f3d;
+}
+.contest-page { padding-bottom: 28px; overflow-wrap: anywhere; }
+.contest-page :where(h2, h3) { margin: 0; line-height: 1.5; font-size: 19px; color: var(--fp-title); }
+.contest-page :where(button), button.ct-button { border: 0; padding: 0; background: none; cursor: pointer; font: inherit; }
+.contest-page :where(button, a, summary, input, textarea):focus-visible, .ct-button:focus-visible {
+  outline: 3px solid var(--contest-ink, var(--fp-link));
+  outline-offset: 2px;
+}
+.contest-page :where(button, a, input, textarea) { scroll-margin-block: 90px 112px; }
+.contest-page :where(a) { color: var(--contest-ink); text-decoration: none; }
+.contest-page :where(a:hover) { text-decoration: underline; text-underline-offset: 3px; }
+.contest-nav, .ct-line, .ct-kicker, .contest-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.contest-nav, .ct-line, .contest-recovery { justify-content: space-between; }
+.contest-nav { margin: -8px 0 8px; }
+.contest-nav a { line-height: 38px; font-size: 14px; color: var(--fp-head); }
+.contest-nav a:hover { color: var(--contest-ink); }
+.contest-panel { padding: clamp(16px, 2vw, 24px); border-radius: 16px; min-width: 0; background: var(--fp-card); border: 1px solid var(--fp-border); }
+.ct-state { padding-block: 42px; color: var(--fp-muted); text-align: center; line-height: 1.7; }
+.ct-state h2 { margin-block: 14px; }
+.ct-state p { margin: 0 0 10px; }
+.ct-kicker { font-size: 13px; color: var(--fp-muted); gap: 8px; }
+.ct-phase { color: var(--contest-ink); background: var(--contest-tint); border-radius: 7px; font-weight: 600; padding: 3px 9px; line-height: 1.5; }
+.ct-phase[data-phase="SUBMIT"] { color: var(--fp-link); background: color-mix(in srgb, var(--fp-link) 9%, var(--fp-card)); }
+.ct-phase:is([data-phase="REVIEW"],[data-phase="VERIFY"]) { background: var(--fp-hover); color: var(--fp-head); }
+.ct-phase[data-phase="PUBLISHED"] { color: #8a5200; background: #fff1d1; }
+.ct-prose { font-size: 15px; margin: 0; line-height: 1.85; white-space: pre-wrap; }
+h2 + .ct-prose { margin-top: 8px; }
+.ct-works { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+button.ct-button, button.ct-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--contest-ink); font-size: 14px; font-weight: 600; min-height: 36px;
+}
+button.ct-button {
+  padding: 8px 18px; min-height: 44px; border: 1px solid var(--fp-border-strong); border-radius: 10px;
+  color: var(--fp-title); background: var(--fp-card); transition: background-color .16s ease;
+}
+button.ct-button.primary { color: #fff; background: var(--contest-accent); border-color: transparent; }
+button.ct-button:not(:disabled):hover { background: var(--fp-hover); }
+button.ct-button.primary:not(:disabled):hover { background: #056059; }
+button.ct-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+button.ct-button:disabled { opacity: .56; cursor: not-allowed; }
+.contest-feedback { scroll-margin-top: 86px; }
+.contest-recovery, .contest-feedback p {
+  margin: 0 0 14px; padding: 12px 16px; color: var(--contest-ink); border-radius: 10px;
+  font-size: 14px; background: var(--contest-tint); line-height: 1.65;
+}
+.contest-feedback .contest-warn { background: var(--fp-danger-soft); }
+.contest-page .contest-warn { color: var(--fp-danger-ink); }
+.contest-draft { margin-bottom: 14px; }
+.contest-draft summary { cursor: pointer; color: var(--contest-ink); }
+.contest-draft img { display: block; max-width: 100%; max-height: 200px; margin-block: 12px; }
+.contest-draft .ct-prose { margin-top: 8px; max-height: 45vh; overflow: auto; }
+@media (max-width: 700px) {
+  .ct-works { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .contest-nav a, button.ct-button { min-height: 44px; }
+  .contest-page .ct-inset { padding-inline: 17px; }
+  .contest-feedback { scroll-margin-top: 104px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contest-page *, .contest-page *::before, .contest-page *::after { transition: none !important; }
+  .contest-page .contest-card:hover, .contest-page .work-image:hover img { transform: none; }
+}

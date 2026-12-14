@@ -227,6 +227,12 @@ const routes = [
     component: () => import('@/views/ActivityView.vue'),
   },
   {
+    path: '/vote',
+    name: 'contests',
+    component: () => import('@/views/ContestView.vue'),
+    meta: { auth: true, robots: 'noindex' },
+  },
+  {
     path: '/download',
     name: 'download',
     component: () => import('@/views/DownloadView.vue'),

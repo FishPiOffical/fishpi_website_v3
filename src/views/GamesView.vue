@@ -55,7 +55,7 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
 <template>
   <div class="games-page fp-page fp-page--wide fp-ui">
     <header class="games-hero">
-      <div class="hero-copy"><span class="eyebrow">游戏 / 鱼游</span><h1>给摸鱼时间，添点乐趣<span>。</span></h1><p>重玩一个经典，发现一个新世界，也分享你的小小创意。</p><div class="hero-links"><a href="#community">发现社区鱼游 <span aria-hidden="true">↓</span></a><RouterLink to="/top">看看游戏榜单 <span aria-hidden="true">↗</span></RouterLink></div></div>
+      <div class="hero-copy"><span class="eyebrow">游戏 / 鱼游</span><h1>给摸鱼时间，添点乐趣<span>。</span></h1><p>重玩一个经典，发现一个新世界，也分享你的小小创意。</p><div class="hero-links"><RouterLink to="/vote">鱼派评选 <span aria-hidden="true">→</span></RouterLink><a href="#community">发现社区鱼游 <span aria-hidden="true">↓</span></a><RouterLink to="/top">看看游戏榜单 <span aria-hidden="true">↗</span></RouterLink></div></div>
       <svg class="hero-art" viewBox="0 0 200 160" fill="none" aria-hidden="true"><circle cx="104" cy="80" r="66" fill="currentColor" opacity=".06"/><g transform="translate(27 15) scale(6)"><path :d="gamepad" stroke="currentColor" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M38 29v12m-6-6h12m120 79v12m-6-6h12" stroke="currentColor" stroke-width="2" opacity=".5"/></svg>
     </header>
     <nav class="section-nav" aria-label="游戏分区"><a href="#official">官方游戏 <span>{{ official.length }}</span></a><a href="#activities">活动小游戏 <span>{{ activities.length }}</span></a><a href="#community">社区鱼游 <span v-if="games">{{ games.total }}</span></a><a href="#submission" class="submit-shortcut" @click="submissionOpen=true">分享游戏 <span aria-hidden="true">＋</span></a></nav>
