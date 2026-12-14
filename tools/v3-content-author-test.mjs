@@ -51,6 +51,10 @@ for(const compact of [false,true]){
  assert.ok(html.includes('sig=a%2Bb+c&amp;x=1&amp;x=2#literal'))
  const hidden=await render(Feed,{items:[api.adaptV3Article({...raw,anonymous:true})],compact})
  assert.ok(!hidden.includes('/member/'));assert.ok(!hidden.includes('actual_user'));assert.ok(!hidden.includes('新昵称'))
+ assert.ok(hidden.includes(avatar.avatarThumbnail(avatar.ANONYMOUS_AVATAR, compact ? 20 : 36)))
+ assert.ok(!hidden.includes('data-user-card') && !hidden.includes('sig=a%2B'))
+ const noAuthor=await render(Feed,{items:[api.adaptV3Article({...raw,anonymous:true})],compact,hideAuthor:true})
+ assert.ok(!noAuthor.includes(avatar.ANONYMOUS_AVATAR))
 }
 console.log('PASS content author 4 actual full/compact feed SSR labels escape nickname and link only routing username; anonymous authors have no profile link')
 const html=await render(Comment,{comment})

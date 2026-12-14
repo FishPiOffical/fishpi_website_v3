@@ -6,7 +6,7 @@ import { formatDisplayTime } from '@/utils/time'
 
 import type { ParagraphPage } from '@/api/v3-comments'
 import { articleTitle } from '@/utils/text'
-import { avatarStyle, imagePreviewSource, withImageThumbnailSrcset } from '@/utils/avatar'
+import { ANONYMOUS_AVATAR, avatarStyle, imagePreviewSource, withImageThumbnailSrcset } from '@/utils/avatar'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -828,7 +828,10 @@ function itemHandlers(c: ArticleComment) {
             />
             <b><VipNickname :user-id="article.articleAuthorId" :user-name="article.articleAuthorName" :text="article.articleAuthorNickname || article.articleAuthorName" /></b>
           </RouterLink>
-          <span v-else class="meta-author">匿名用户</span>
+          <span v-else class="meta-author">
+            <span v-if="article.articleAnonymous === 1" class="avatar-small" aria-hidden="true" :style="avatarStyle(ANONYMOUS_AVATAR, 22)" />
+            匿名用户
+          </span>
           <span>•</span>
           <time>{{ formatDisplayTime(article.articleCreateTimeStr || article.timeAgo) }}</time>
           <span>•</span>
@@ -1106,7 +1109,7 @@ h1 {
   text-decoration: none;
   font-weight: 500;
 }
-.meta-author:hover {
+a.meta-author:hover {
   text-decoration: underline;
 }
 .avatar-small {

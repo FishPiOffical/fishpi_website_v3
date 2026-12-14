@@ -4,7 +4,7 @@ import { articlePinKind } from '@/utils/articlePin'
 import { formatDisplayTime } from '@/utils/time'
 
 import { articleTitle } from '@/utils/text'
-import { avatarStyle } from '@/utils/avatar'
+import { ANONYMOUS_AVATAR, avatarStyle } from '@/utils/avatar'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ArticleSummary } from '@/api/fishpi'
@@ -64,6 +64,11 @@ function avatarOf(a: ArticleSummary) {
             :aria-label="item.articleAuthorNickname || item.articleAuthorName"
           />
         </RouterLink>
+        <span
+          v-else-if="!hideAuthor && item.articleAnonymous === 1"
+          class="avatar-small" role="img" aria-label="匿名用户"
+          :style="avatarStyle(ANONYMOUS_AVATAR, 20)"
+        />
         <ArticlePinBadge :article="item" />
         <span v-if="item.articlePerfect" class="icon-perfect" title="优选">🌟</span>
         <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{ titleOf(item) }}</RouterLink>
@@ -125,6 +130,11 @@ function avatarOf(a: ArticleSummary) {
               :aria-label="item.articleAuthorNickname || item.articleAuthorName"
             />
           </RouterLink>
+          <span
+            v-else-if="item.articleAnonymous === 1"
+            class="avatar-img" aria-hidden="true"
+            :style="avatarStyle(ANONYMOUS_AVATAR, 36)"
+          />
           <div class="author-meta fn-ellipsis">
             <div class="author-line">
               <RouterLink
@@ -308,6 +318,7 @@ function avatarOf(a: ArticleSummary) {
 
 .avatar-img {
   display: block;
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
   border-radius: var(--fp-avatar-radius);

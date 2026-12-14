@@ -1,5 +1,7 @@
 /** 与现网一致：未设置头像的用户显示 user-thumbnail.png */
 export const DEFAULT_AVATAR = '/images/user-thumbnail.png'
+/** 经典站系统账号 someone 的公开头像。匿名帖只用这张占位图，不读取作者资料。 */
+export const ANONYMOUS_AVATAR = 'https://file.fishpi.cn/ada/files/2026/12/10/276453.png'
 
 type AvatarFields = {
   userAvatarURL?: string

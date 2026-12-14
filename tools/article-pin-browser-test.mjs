@@ -42,12 +42,14 @@ import {RouterLink} from 'vue-router'
 import ArticlePinBadge from '@/components/articles/ArticlePinBadge.vue'
 import {articlePinKind} from '@/utils/articlePin'
 import {articleTitle} from '@/utils/text'
-import {avatarStyle} from '@/utils/avatar'
+import {ANONYMOUS_AVATAR, avatarStyle} from '@/utils/avatar'
 defineProps(['left'])
 const views=a=>a.articleViewCount
 </script><template><section class="home"><div class="mod"><section class="mod-body"><div class="index-head"><b>最新</b><a href="/recent">全部帖子</a></div>${homeList}</section></div></section></template>
 <style scoped lang="scss">${home.styles.map(s => s.content).join('\n')}</style>`, homeFile, 'data-v-home')
 const avatar = 'data:image/png;base64,' + fs.readFileSync('public/images/user-thumbnail.png').toString('base64')
+const { ANONYMOUS_AVATAR, avatarThumbnail, DEFAULT_AVATAR } = await import(imports['@/utils/avatar'])
+const anonymousThumbnail = avatarThumbnail(ANONYMOUS_AVATAR, 20)
 const items = [
   { oId: '1', articleTitle: '摸鱼派社区指南与发帖说明', stick: { active: true, permanent: true, expiresAt: null } },
   { oId: '2', articleTitle: '周末摄影分享：一起记录生活里的小美好', stick: { active: true, permanent: false, expiresAt: 1893456000000 } },
@@ -81,6 +83,9 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', route => {
     if (route.request().url() === 'http://pins.test/') return route.fulfill({ contentType: 'text/html', body: html })
+    if ([anonymousThumbnail, 'http://pins.test' + DEFAULT_AVATAR].includes(route.request().url())) {
+      return route.fulfill({ path: 'public/images/user-thumbnail.png' })
+    }
     remoteRequests.push(route.request().url())
     return route.abort()
   })
@@ -94,6 +99,10 @@ try {
     assert.equal(await rows.nth(2).locator('.article-pin-badge').count(), 0)
     assert.equal(await rows.nth(3).locator('.article-pin-badge').count(), 0)
     assert.equal(await rows.nth(4).locator('a[href^="/member/"]').count(), 0)
+    const anonymous = rows.nth(4).locator('.avatar-small[aria-label="匿名用户"]')
+    assert.equal(await anonymous.evaluate(el => el.closest('[data-user-card], a') === null), true)
+    assert.ok((await anonymous.evaluate(el => el.style.backgroundImage)).includes(anonymousThumbnail))
+    assert.equal(await anonymous.evaluate(el => el.getBoundingClientRect().width), 20)
   }
   for (const theme of ['classic-light', 'classic-dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)

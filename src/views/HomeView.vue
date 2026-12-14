@@ -34,7 +34,7 @@ import HomeRepeaterStation from '@/components/home/HomeRepeaterStation.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { SITE_DEFAULT_DESC, SITE_NAME } from '@/seo/site'
 import HomeChatPreview from '@/components/home/HomeChatPreview.vue'
-import { avatarStyle, imageThumbnail } from '@/utils/avatar'
+import { ANONYMOUS_AVATAR, avatarStyle, imageThumbnail } from '@/utils/avatar'
 
 const loginLink = useLoginLink()
 const functionPreferences = useFunctionPreferencesStore()
@@ -281,6 +281,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
                       :aria-label="item.articleAuthorName"
                     />
                   </RouterLink>
+                  <span v-else-if="item.articleAnonymous === 1" class="avatar-small" role="img" aria-label="匿名用户" :style="avatarStyle(ANONYMOUS_AVATAR, 20)" />
                   <ArticlePinBadge :article="item" />
                   <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{
                     articleTitle(item)
@@ -308,6 +309,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
                       :aria-label="item.articleAuthorName"
                     />
                   </RouterLink>
+                  <span v-else-if="item.articleAnonymous === 1" class="avatar-small" role="img" aria-label="匿名用户" :style="avatarStyle(ANONYMOUS_AVATAR, 20)" />
                   <ArticlePinBadge :article="item" />
                   <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{
                     articleTitle(item)
@@ -445,6 +447,7 @@ function scrollShelf(id: string, dir: -1 | 1) {
               <ol v-if="hotMode === 'hot'" class="module-list">
                 <li v-for="item in hot" :key="item.oId" class="article-pin-row" :data-pin="articlePinKind(item)">
                   <RouterLink v-if="item.articleAnonymous !== 1 && item.articleAuthorId && item.articleAuthorName" :to="`/member/${encodeURIComponent(item.articleAuthorName)}`"><span class="avatar-small" :style="avatarStyle(item.articleAuthorThumbnailURL48, 20)" /></RouterLink>
+                  <span v-else-if="item.articleAnonymous === 1" class="avatar-small" role="img" aria-label="匿名用户" :style="avatarStyle(ANONYMOUS_AVATAR, 20)" />
                   <ArticlePinBadge :article="item" />
                   <RouterLink class="title fn-ellipsis" :to="`/article/${item.oId}`">{{ articleTitle(item) }}</RouterLink><span class="count">{{ item.articleCommentCount }} 回帖</span>
                 </li>
