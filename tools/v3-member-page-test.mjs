@@ -27,7 +27,9 @@ const Content=(await import(url(replace(compile(compileScript(d,{id:'member-page
 const cardSource=await fs.readFile('src/components/member/MemberProfileCard.vue','utf8')
 const dates = parse(await fs.readFile('src/components/member/MemberProfileDates.vue','utf8')).descriptor
 const datesURL = url(replace(compile(compileScript(dates,{id:'member-dates',inlineTemplate:true}).content),replacements))
-const cardReplacements=[...replacements,['./MemberProfileBadges.vue',stub],['./MemberProfileDates.vue',datesURL]]
+const limitedShop = globalThis.__memberLimitedShop = reactive({completed:null})
+replacements.push(['@/stores/limitedShop',url('export const useLimitedShopStore=()=>globalThis.__memberLimitedShop')])
+const cardReplacements=[...replacements,['@/api/http',http],['@/api/v3-partners',url('export const readPartnerCard=async()=>null,formatPartnerValue=String')],['./MemberProfileBadges.vue',stub],['./MemberProfileDates.vue',datesURL]]
 for(const match of cardSource.matchAll(/import \w+ from '(@\/components\/[^']+)'/g))cardReplacements.push([match[1],stub])
 const Card=(await import(url(replace(compile(compileScript(parse(cardSource).descriptor,{id:'member-profile',inlineTemplate:true}).content),cardReplacements)))).default
 globalThis.__memberProfileCard=Card
@@ -71,3 +73,38 @@ completeSnapshotRead(env(user));await tick()
 assert.match(v.text(),/最后登录时间/,'有效的最新接口字段合并进缓存卡片')
 v.app.unmount();state.snapshot=null;state.dispatch=dispatch
 console.log('PASS member login time renders from the target profile without persisting timestamp in the public card cache')
+
+const now = 1_800_000_000_000
+const limited = {serverNow:now,aquariumUntil:now+90*86400000,nightVoyageUntil:now+86400000,moonrise:true}
+const decodeLimited = value => publicUser.decodePublicUser({...user,limited:value},'target').limited
+assert.deepEqual(decodeLimited({...limited,unknown:'private',url:'external'}),limited)
+assert.equal(decodeLimited({serverNow:now,moonrise:1,aquariumUntil:now,nightVoyageUntil:now-1}),undefined)
+assert.equal(decodeLimited({...limited,serverNow:'invalid'}),undefined)
+assert.deepEqual(decodeLimited({serverNow:now,aquariumUntil:Infinity,moonrise:true}),{serverNow:now,moonrise:true})
+const hasDecoration = name => !!find(v.root,n=>String(n.props?.class||'').includes('profile-'+name))
+const currentProfile = '/api/v3/users/target?includeLoginTime=true'
+state.snapshot={...user,limited}
+state.dispatch=path=>path===currentProfile?new Promise(resolve=>{completeSnapshotRead=resolve}):dispatch(path)
+v=mount();await tick()
+assert.ok(!hasDecoration('voyage') && !hasDecoration('aquarium'))
+completeSnapshotRead(env({...user,limited}));await tick()
+assert.ok(hasDecoration('voyage') && hasDecoration('aquarium'))
+v.app.unmount();state.snapshot=null
+console.log('PASS 限定展示过滤无效字段和过期资格，公开缓存不得恢复旧权益')
+state.dispatch=path=>path===currentProfile?env({...user,limited}):dispatch(path)
+v=mount();await tick()
+assert.ok(!Object.hasOwn(state.saved,'limited'))
+v.user.account={oId:'9'};v.user.accessToken='authenticated';await tick()
+const readsBefore=state.calls.filter(r=>r.path===currentProfile).length
+state.dispatch=path=>path===currentProfile?new Promise(resolve=>{completeSnapshotRead=resolve}):dispatch(path)
+limitedShop.completed={kind:'wear',productId:'aquarium',version:1}
+await tick()
+assert.equal(state.calls.filter(r=>r.path===currentProfile).length,readsBefore+1)
+assert.ok(!hasDecoration('aquarium'))
+completeSnapshotRead(env({...user,limited:{serverNow:now,nightVoyageUntil:now+30}}));await tick()
+assert.ok(!hasDecoration('aquarium') && hasDecoration('voyage'))
+await new Promise(resolve=>setTimeout(resolve,50));await tick()
+assert.ok(!hasDecoration('voyage'))
+assert.equal(state.calls.filter(r=>r.path===currentProfile).length,readsBefore+1)
+v.app.unmount();state.dispatch=dispatch
+console.log('PASS 佩戴完成重读公开摘要，到期自动移除，个人资料不把限定存入持久缓存')

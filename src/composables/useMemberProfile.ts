@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { shouldInvalidatePublicSnapshot, PUBLIC_LIST_TTL, memberSnapshotKey, readPublicSnapshot, removePublicSnapshot, savePublicSnapshot } from '@/utils/publicSnapshots'
 
 function publicCard(profile: PublicUser) {
-  const { userPoint: _points, onlineMinute: _minutes, userCity: _city, userOnlineFlag: _online, userLatestLoginTime: _lastLogin, ...card } = profile
+  const { userPoint: _points, onlineMinute: _minutes, userCity: _city, userOnlineFlag: _online, userLatestLoginTime: _lastLogin, limited: _limited, ...card } = profile
   return card
 }
 
@@ -48,7 +48,7 @@ export function useMemberProfile(name: Ref<string>): MemberProfile {
         const sameProfile = snapshotExpires > Date.now() && profile.value?.id === result.id
         // 公开身份可能已调整，即使其余资料缓存仍有效，也要同步角色名称与配色依据。
         profile.value = sameProfile && profile.value
-          ? { ...profile.value, cardBg: result.cardBg, userPoint: result.userPoint, onlineMinute: result.onlineMinute, userRole: result.userRole, userRoleId: result.userRoleId, userLatestLoginTime: result.userLatestLoginTime }
+          ? { ...profile.value, cardBg: result.cardBg, userPoint: result.userPoint, onlineMinute: result.onlineMinute, userRole: result.userRole, userRoleId: result.userRoleId, userLatestLoginTime: result.userLatestLoginTime, limited: result.limited }
           : result
         profileFromCache.value = false
         if (!sameProfile) { snapshotExpires = 0; savePublicSnapshot(key, publicCard(result)) }
@@ -56,15 +56,17 @@ export function useMemberProfile(name: Ref<string>): MemberProfile {
     } catch (error) {
       if (valid()) {
         if (shouldInvalidatePublicSnapshot(error)) { removePublicSnapshot(key); profile.value = null }
+        else if (profile.value?.limited) delete profile.value.limited
         profileError.value = error instanceof Error ? error.message : '用户资料读取失败'
       }
     } finally {
       if (valid()) profileLoading.value = false
     }
   }
-  const stop = watch([name, () => auth.accessToken, () => auth.account?.oId], ([target], [previousTarget]) => {
+  const stop = watch([name, () => auth.accessToken, () => auth.account?.oId], ([target, token, actor], [previousTarget, previousToken, previousActor]) => {
     sequence++
     if (target !== previousTarget) { profile.value = null; snapshotExpires = 0; profileFromCache.value = false }
+    else if (profile.value?.limited && (actor !== previousActor || !!token !== !!previousToken)) delete profile.value.limited
     profileError.value = ''
     void read(true)
   }, { flush: 'sync' })

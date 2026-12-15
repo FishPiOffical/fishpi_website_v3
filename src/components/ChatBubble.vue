@@ -82,9 +82,10 @@ const simpleMode = computed(() => mounted.value && props.chatroom && chatPrefere
 const functionPreferences = useFunctionPreferencesStore()
 const previewLimit = 1024
 
-const snapshot = computed(() => chatAppearanceSnapshot(props.appearance))
+const snapshot = computed(() => chatAppearanceSnapshot(props.appearance, props.chatroom && !!props.userId))
+const frameId = computed(() => simpleMode.value ? 'none' : snapshot.value.nightVoyage ? 'night-voyage' : snapshot.value.frameId)
 const sakuraBubble = computed(() => props.chatroom && !simpleMode.value && !isStandalone.value && isLoopingSakura(snapshot.value.bubbleId) ? snapshot.value.bubbleId : null)
-const sakuraFrame = computed(() => props.chatroom && !simpleMode.value && isLoopingSakura(snapshot.value.frameId) ? snapshot.value.frameId : null)
+const sakuraFrame = computed(() => props.chatroom && isLoopingSakura(frameId.value) ? frameId.value : null)
 const managedStyle = computed(() => props.chatroom && !simpleMode.value && !isStandalone.value ? snapshot.value.bubbleStyle : undefined)
 const zoomed = ref('')
 const originalImage = ref('')
@@ -268,12 +269,13 @@ function openBodyImage(img: HTMLImageElement) {
 </script>
 
 <template>
-  <article :data-appearance-snapshot="chatroom ? 'v1' : undefined" :data-bubble="chatroom ? (simpleMode ? 'none' : snapshot.bubbleId) : undefined" :data-frame="chatroom ? (simpleMode ? 'none' : snapshot.frameId) : undefined" class="fp-msg" :class="{ 'is-simple': simpleMode, 'has-sakura-arrival': animateSakura && mounted && chatPreferences.showSakuraEffects, 'blur-chat-images': mounted && chatroom && functionPreferences.blurChatImages, 'is-self': alignSelf ?? self, 'is-room': chatroom, 'is-standalone': isStandalone, 'is-image': singleImage }" @pointerdown="onPointerDown">
+  <article :data-appearance-snapshot="chatroom ? 'v1' : undefined" :data-bubble="chatroom ? (simpleMode ? 'none' : snapshot.bubbleId) : undefined" :data-frame="chatroom ? frameId : undefined" class="fp-msg" :class="{ 'is-simple': simpleMode, 'has-sakura-arrival': animateSakura && mounted && chatPreferences.showSakuraEffects, 'blur-chat-images': mounted && chatroom && functionPreferences.blurChatImages, 'is-self': alignSelf ?? self, 'is-room': chatroom, 'is-standalone': isStandalone, 'is-image': singleImage }" @pointerdown="onPointerDown">
     <RouterLink :to="`/member/${userName}`" custom v-slot="{ href, navigate, isActive, isExactActive }">
       <a :href="href" class="fp-avatar-frame" :class="{ 'router-link-active': isActive, 'router-link-exact-active': isExactActive }"
         :aria-current="isExactActive ? 'page' : undefined" :data-user-card="userName" :title="userName" :aria-label="`查看 ${nickname || userName} 的主页`"
         @click="onAvatarClick($event, navigate)" @dblclick="onAvatarDoubleClick">
         <img class="fp-avatar" :src="avatarThumbnail(avatar, avatarSize)" alt="" loading="lazy" @error="onAvatarError" />
+        <img v-if="chatroom && frameId === 'night-voyage'" class="chat-night-voyage" src="/images/limited/a-small.webp" alt="" loading="lazy" decoding="async" />
         <SakuraDecoration v-if="sakuraFrame" :style-id="sakuraFrame" kind="frame" :enabled="chatPreferences.showSakuraEffects" :own="alignSelf ?? self" />
       </a>
     </RouterLink>
@@ -293,6 +295,7 @@ function openBodyImage(img: HTMLImageElement) {
           <ChatGameStatus v-if="messageId && !simpleMode" :author-line="authorLine"
             :user-id="mounted && auth.isLoggedIn ? userId : ''" :name="nickname || userName" :own="isOwnUser" :pet="petStatus" :pet-to="petDestination" />
         </div>
+        <img v-if="!simpleMode && snapshot.moonrise" class="chat-moonrise" src="/images/limited/c-small.webp" alt="月下鲸跃" title="月下鲸跃 · 限定纪念章" width="22" height="22" loading="lazy" decoding="async" />
         <MedalList class="chat-medals" :items="medals" variant="mini" />
       </div>
       <div class="message-content-row">
@@ -596,6 +599,10 @@ function openBodyImage(img: HTMLImageElement) {
   height: 36px;
   border-radius: var(--fp-avatar-radius);
 }
+.is-room[data-frame="night-voyage"] .fp-avatar { border-radius: 50%; }
+.chat-night-voyage { position: absolute; inset: -21.5%; width: 143%; height: 143%; max-width: none; pointer-events: none; }
+.chat-moonrise { flex: none; object-fit: contain; }
+html[data-work-mode] .chat-moonrise { display: none; }
 .is-room .message-stack {
   display: flex;
   flex-direction: column;

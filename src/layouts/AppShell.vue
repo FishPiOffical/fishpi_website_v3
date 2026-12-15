@@ -32,6 +32,7 @@ import SystemAlertDialog from '@/components/SystemAlertDialog.vue'
 import WarnBroadcastDialog from '@/components/WarnBroadcastDialog.vue'
 import CountToast from '@/components/count/CountToast.vue'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
+import { useLimitedShopStore } from '@/stores/limitedShop'
 import { useV3ChatRedPacketsStore } from '@/stores/v3ChatRedPackets'
 import { usePetDisplayStore } from '@/stores/petDisplay'
 import ChatMountOverlay from '@/components/chat/ChatMountOverlay.vue'
@@ -50,11 +51,14 @@ import { useLayoutStore } from '@/stores/layout'
 const PetDesktop = defineAsyncComponent(() => import('@/components/pets/PetDesktop.vue'))
 const petDisplay = usePetDisplayStore()
 const shop = useAppearanceShopStore()
+const limited = useLimitedShopStore()
 const packets = useV3ChatRedPacketsStore()
 const ChatRedPacketDialog = useDeferredPanel('红包详情', () => !!packets.selectedId, packets.close,
   () => import('@/components/chat/ChatRedPacketDialog.vue'))
 const AppearanceShop = useDeferredPanel('外观商城', () => shop.open, () => { shop.open = false },
   () => import('@/components/packs/AppearanceShop.vue'))
+const LimitedShop = useDeferredPanel('深海鎏金', () => limited.open, limited.close,
+  () => import('@/components/limited/LimitedShop.vue'))
 
 const branding = useLocalBrandingStore()
 const logoFailed = ref(false)
@@ -535,6 +539,7 @@ onUnmounted(() => {
       <PetDesktop v-if="isLoggedIn && petDisplay.visible" />
     </template>
     <AppearanceShop />
+    <LimitedShop />
     <PetRiskVerification />
     <ChatRedPacketDialog />
     <ChatGardenDialog :packet-id="gardenPacket" @close="closeGardenPacket" />

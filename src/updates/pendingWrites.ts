@@ -6,7 +6,7 @@ const writeAreas: [string, string[]][] = [
   ['积分转账或邀请码购买', ['v3-finance']],
   ['红包操作', ['v3-chat-red-packets']],
   ['积分领取', ['v3-activity-write', 'pointRewards']],
-  ['外观商城操作', ['appearance-shop']],
+  ['外观商城操作', ['appearance-shop', 'limited-shop']],
   ['背包操作', ['v3-inventory']],
   ['文章导出', ['v3-post-export']],
   ['企业认证', ['v3-identity']],

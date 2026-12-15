@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed, provide, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { MEMBER_PROFILE_KEY, useMemberProfile } from '@/composables/useMemberProfile'
+import { useAuthStore } from '@/stores/auth'
+import { useLimitedShopStore } from '@/stores/limitedShop'
 import MemberProfileCard from './MemberProfileCard.vue'
 import MemberTabs from './MemberTabs.vue'
 
@@ -10,6 +12,16 @@ const userName = computed(() => String(route.params.userName || ''))
 const profileState = useMemberProfile(userName)
 const { profile, profileLoading, profileError, profileFromCache, readProfile } = profileState
 provide(MEMBER_PROFILE_KEY, profileState)
+const auth = useAuthStore(), limitedShop = useLimitedShopStore()
+watch(() => limitedShop.completed, receipt => {
+  const actor = auth.account
+  if (!receipt || !actor || !auth.accessToken) return
+  const self = profile.value ? profile.value.id === actor.oId : actor.userName?.toLowerCase() === userName.value.toLowerCase()
+  if (!self) return
+  // 回执只使旧展示失效。已装备的款式和剩余期限均重新读取公开资料。
+  if (receipt.kind === 'wear' && profile.value) delete profile.value.limited
+  void readProfile()
+})
 </script>
 <template>
   <div class="member-layout fp-page fp-page--wide fp-ui">

@@ -6,12 +6,15 @@ import { storeToRefs } from 'pinia'
 import { getAuthContextVersion } from '@/api/http'
 import { fetchV3PointBalance, fetchV3PointPage, pointChange, pointTime, type PointEntry } from '@/api/v3-points'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
+import { useLimitedShopStore } from '@/stores/limitedShop'
+import LighthouseBanner from '@/components/limited/LighthouseBanner.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePageSeo } from '@/composables/usePageSeo'
 import PointRewardsPanel from '@/components/points/PointRewardsPanel.vue'
 import FpLoading from '@/components/FpLoading.vue'
 defineProps<{ embedded?: boolean }>()
 const shop = useAppearanceShopStore()
+const limited = useLimitedShopStore()
 const { accessToken, account } = storeToRefs(useAuthStore())
 const mounted = ref(false), items = ref<PointEntry[]>([]), balance = ref<number | null>(null)
 const page = ref(1), pageCount = ref(0), total = ref(0), loading = ref(false), balanceLoading = ref(false), error = ref(''), balanceError = ref('')
@@ -49,6 +52,7 @@ function direction(row: PointEntry) {
   return change > 0 ? 'income' : change < 0 ? 'expense' : 'neutral'
 }
 function afterClaim() { if (page.value === 1) void loadRecords(); else page.value = 1; void loadBalance() }
+watch(() => limited.completed, result => { if (result?.kind === 'buy' && loggedIn.value) afterClaim() })
 function refresh() { void loadRecords(); void loadBalance() }
 </script>
 
@@ -67,8 +71,10 @@ function refresh() { void loadRecords(); void loadBalance() }
         <RouterLink to="/post?type=5"><strong>悬赏提问</strong><span>20 分起</span></RouterLink>
         <button type="button" @click="shop.show('frame')"><strong>挑头像框</strong><span>50 分体验 1 天</span></button>
         <RouterLink to="/vips"><strong>体验 VIP1</strong><span>日卡 128 分 · 周卡 896 分</span></RouterLink>
+        <button type="button" class="limited-entry" aria-haspopup="dialog" @click="limited.show()"><strong>深海鎏金</strong><span>{{ limited.pending ? '核对原操作' : '限定外观与灯塔赞助' }}</span></button>
         <p>转账 2～99 分免手续费。转账和积分红包实收的手续费，50% 回收，30% 用于社区任务，20% 用于新人和优质内容。</p>
       </nav>
+      <LighthouseBanner />
       <PointRewardsPanel @claimed="afterClaim" />
       <section class="card records-section fp-card">
         <header class="section-header"><div class="section-title"><h2 v-if="!embedded">积分流水</h2><span v-if="!loading && !error" class="record-count">共 {{ total.toLocaleString() }} 条</span></div><button type="button" class="refresh-points-btn" :disabled="loading || balanceLoading" :aria-busy="loading || balanceLoading" aria-label="刷新余额与流水" title="刷新余额与流水" @click="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg><span>{{ loading || balanceLoading ? '刷新中' : '刷新' }}</span></button></header>
@@ -96,13 +102,15 @@ function refresh() { void loadRecords(); void loadBalance() }
 .empty-state { text-align:center; padding:40px 20px; h1 { margin:0 0 14px; } }
 .hint { color:var(--fp-muted); font-size:14px; }
 .point-actions {
-  display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); padding:10px; gap:4px;
+  display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); padding:10px; gap:4px;
   a, button { display:grid; gap:5px; margin:0; padding:10px; text-align:left; color:var(--fp-title); text-decoration:none; font:inherit; font-size:14px; background:none; border:0; border-radius:8px; cursor:pointer; }
   a:hover, button:hover { background:var(--fp-hover); color:var(--fp-link); }
   a:focus-visible, button:focus-visible { outline:2px solid var(--fp-primary); }
   p, span { color:var(--fp-muted); font-size:13px; line-height:1.55; }
   p { grid-column:1/-1; margin:0 10px 4px; border-top:1px solid var(--fp-border); padding-top:10px; }
-  @media(max-width:820px) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .limited-entry { background:linear-gradient(112deg,#0d253e,#164c60); strong { color:#ffe4af; } span { color:#d6ebf4; } }
+  .limited-entry:hover { background:#1c4861; }
+  @media(max-width:820px) { grid-template-columns:repeat(2,minmax(0,1fr)); .limited-entry { grid-column:1/-1; display:flex; gap:12px; align-items:center; } }
 }
 .balance-card { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; padding:24px; border:1px solid color-mix(in srgb,var(--fp-primary) 20%,var(--fp-border)); border-radius:var(--fp-panel-radius); background:linear-gradient(120deg,var(--fp-card),color-mix(in srgb,var(--fp-primary) 7%,var(--fp-card))); }
 .balance-label { display:block; margin-bottom:9px; font-size:13px; color:var(--fp-muted); }

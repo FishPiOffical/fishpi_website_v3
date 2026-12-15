@@ -4,6 +4,7 @@ import { formatDate } from '@/utils/time'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
+import { useLimitedShopStore } from '@/stores/limitedShop'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { fetchV3OwnerMedals, setV3MedalDisplayed, moveV3Medal, type OwnerMedal } from '@/api/v3-medals'
@@ -11,6 +12,7 @@ import MedalIcon from '@/components/medal/MedalIcon.vue'
 
 type Operation = { id: string; name: string; key: string } & ({ kind: 'display'; displayed: boolean } | { kind: 'move'; direction: 'up' | 'down' })
 const { accessToken, account } = storeToRefs(useAuthStore())
+const limitedShop = useLimitedShopStore()
 const medals = ref<OwnerMedal[]>([]), page = ref(1), total = ref(0), pageCount = ref(0)
 const loading = ref(false), busy = ref(false), ready = ref(false), readError = ref(''), error = ref(''), message = ref('')
 const pending = ref<Operation | null>(null)
@@ -68,10 +70,15 @@ onBeforeUnmount(() => { mounted = false; reset() })
 <template>
   <section class="owner-medals">
     <h2>你的勋章</h2>
+    <button v-if="accessToken" type="button" class="moonrise-entry" @click="limitedShop.show('moonrise')">
+      <img src="/images/limited/c-small.webp" alt="" width="44" height="44" loading="lazy" />
+      <span><strong>月下鲸跃 · 限定纪念章</strong><small>查看或管理展示</small></span>
+      <span aria-hidden="true">›</span>
+    </button>
     <p class="hint">包含当前有效的隐藏勋章。上移、下移按全部持有记录相邻移动，隐藏和已过期记录也参与顺序。</p>
     <p v-if="loading" role="status">正在读取勋章…</p>
     <p v-if="readError" role="alert" class="error">{{ readError }}</p>
-    <p v-if="ready && total === 0" class="hint">暂无有效勋章。</p>
+    <p v-if="ready && total === 0" class="hint">暂无可排序的有效勋章。</p>
     <ul v-if="ready && medals.length" class="medals">
       <li v-for="medal in medals" :key="medal.id">
         <div class="info">

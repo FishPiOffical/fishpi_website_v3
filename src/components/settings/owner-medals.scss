@@ -10,6 +10,13 @@ li { display: flex; justify-content: space-between; align-items: center; gap: 12
 .actions { flex-shrink: 0; }
 button { border: 1px solid var(--fp-border); background: transparent; color: var(--fp-text); border-radius: 8px; padding: 7px 12px; cursor: pointer; margin: 6px 6px 6px 0; }
 button:disabled { opacity: .5; cursor: default; }
+.moonrise-entry {
+  display: flex; align-items: center; gap: 12px; max-width: 100%; margin: 0 0 12px;
+  color: #f9e8bf; text-align: left; background: radial-gradient(ellipse at 25% 45%, #193d5f, #0c2038 72%);
+  border-color: #44607b; line-height: 1.55;
+  small { display: block; color: #b4cbdf; }
+  span:last-child { margin-left: auto; font-size: 20px; }
+}
 .error { color: var(--fp-danger); }
 @media (max-width: 640px) { li { align-items: flex-start; flex-direction: column; } }
 

@@ -77,3 +77,23 @@ assert.equal(managed.bubbleAttributes(configured.bubbleStyle,true)['data-motif']
 const broken = {...configured,bubbleStyle:{...configured.bubbleStyle,image:'https://outside.invalid/paw.png'}}
 assert.deepEqual(decodeChatMessage({...base,appearance:broken}).appearance,{bubbleId:'classic',frameId:'fishpond-blue',version:1})
 console.log('PASS appearance client 7 managed styles project historical snapshots and invalid decoration falls back without removing the frame')
+
+const special = { ...orange, nightVoyage:true, moonrise:true }
+assert.deepEqual(decodeChatMessage({...base,appearance:special}).appearance,special)
+assert.deepEqual(decodeChatMessage({...base,appearance:special,author:{...base.author,id:''}}).appearance,orange)
+assert.deepEqual(decodeChatMessage({...base,appearance:{...orange,nightVoyage:1,moonrise:'true'}}).appearance,orange)
+const frameRoot={children:[]}
+const frameApp=renderer.createApp({render:()=>h('div',[special,orange,special].map((appearance,i)=>
+  h(Bubble,{key:i,userName:'reader',userId:i===2?'':'1',chatroom:true,html:'消息',appearance})))})
+frameApp.use(createPinia())
+frameApp.mount(frameRoot)
+const frameArticles=collect(frameRoot)
+assert.deepEqual(frameArticles.map(n=>n.props['data-frame']),['night-voyage',orange.frameId,orange.frameId])
+function limitedImages(node) {
+  const src=node.props?.src
+  return [...(src?.startsWith('/images/limited/')?[src]:[]),...(node.children||[]).flatMap(limitedImages)]
+}
+assert.deepEqual(limitedImages(frameRoot),['/images/limited/a-small.webp','/images/limited/c-small.webp'])
+assert.equal(special.frameId,orange.frameId)
+frameApp.unmount()
+console.log('PASS 夜航和月下鲸跃只依发送时快照展示小图，匿名、旧消息、错误扩展不展示限定')

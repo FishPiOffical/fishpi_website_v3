@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import FpDialog from '@/components/FpDialog.vue'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
+import { useLimitedShopStore } from '@/stores/limitedShop'
 import { useV3ChatAppearanceStore } from '@/stores/v3ChatAppearance'
 import { useAuthStore } from '@/stores/auth'
 import { useChatPreferencesStore } from '@/stores/chatPreferences'
@@ -18,6 +19,7 @@ import { bubbleAttributes, isCustomBubbleId } from '@/utils/bubbleStyle'
 import { isLoopingSakura, NIGHT_SAKURA, redPacketSkin } from '@/utils/chatAppearance'
 
 const shop = useAppearanceShopStore(), appearance = useV3ChatAppearanceStore(), auth = useAuthStore()
+const limited = useLimitedShopStore()
 const chatPreferences = useChatPreferencesStore()
 const { category } = storeToRefs(shop)
 const ownedOnly = ref(false), days = ref<ShopTerm>(7)
@@ -74,6 +76,10 @@ function expiryText(product: ShopProduct) {
   if (time <= clock.value) return '已到期'
   return `${formatDateTime(time)} 到期`
 }
+function openLimited() {
+  shop.open = false
+  limited.show()
+}
 async function equip(product: ShopProduct) {
   if (blocked.value || !canEquip(product)) return
   if (product.kind === 'mount') await shop.equip(selected(product) ? '' : product.id)
@@ -93,6 +99,7 @@ async function confirmPurchase() {
     <div class="shop-toolbar">
       <div class="shop-tabs" aria-label="外观分类">
         <button v-for="item in ([['mount', '座驾'], ['bubble', '气泡'], ['frame', '头像框'], ['redPacket', '红包封面']] as const)" :key="item[0]" type="button" :aria-pressed="category === item[0]" @click="category = item[0]">{{ item[1] }}</button>
+        <button v-if="auth.accessToken" type="button" class="limited-entry" aria-haspopup="dialog" @click="openLimited">深海鎏金</button>
       </div>
       <span v-if="shop.inventory" class="balance">{{ shop.inventory.balance.toLocaleString() }} 积分</span>
       <button class="refresh" title="刷新商城" aria-label="刷新商城" :disabled="shop.loading || shop.busy" @click="shop.load">↻</button>
@@ -150,6 +157,7 @@ async function confirmPurchase() {
 .shop-tabs { flex:1; flex-wrap:wrap; gap:4px; }
 .shop-tabs button { border:0; background:none; color:var(--fp-muted); padding:6px; }
 .shop-tabs button[aria-pressed=true] { color:var(--fp-primary); font-weight:650; box-shadow:0 2px var(--fp-primary); }
+.shop-tabs .limited-entry { padding:5px 10px; border-radius:7px; background:#112943; color:#ffdf9f; cursor:pointer; letter-spacing:.06em; }
 .balance,.muted,.footnote,.expiry,.shop-options { color:var(--fp-muted); font-size:12px; }
 .refresh { border:0; background:none; font-size:22px; }
 .shop-options { justify-content:space-between; margin:16px 0; }

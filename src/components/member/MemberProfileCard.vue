@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { PublicUser } from '@/api/v3-public-user'
 import { useAuthStore } from '@/stores/auth'
+import { useWorkModeStore } from '@/stores/workMode'
+import LimitedArtwork from '@/components/limited/LimitedArtwork.vue'
 import { coverStyle, avatarStyle, avatarUrl, DEFAULT_AVATAR, avatarThumbnail } from '@/utils/avatar'
 import { getAuthContextVersion } from '@/api/http'
 import { formatPartnerValue, readPartnerCard } from '@/api/v3-partners'
@@ -18,6 +20,31 @@ import { formatOnlineMinutes } from '@/utils/time'
 const props = defineProps<{ profile: PublicUser | null; fromCache?: boolean; loading: boolean; error: string }>()
 defineEmits<{ retry: [] }>()
 const auth = useAuthStore(), mounted = ref(false), showTransfer = ref(false)
+const workMode = useWorkModeStore()
+const limited = computed(() => props.fromCache || (mounted.value && workMode.active) ? undefined : props.profile?.limited)
+const serverTime = ref(0)
+const aquarium = computed(() => (limited.value?.aquariumUntil ?? 0) > serverTime.value)
+const nightVoyage = computed(() => (limited.value?.nightVoyageUntil ?? 0) > serverTime.value)
+// 90 天超过浏览器单次定时上限；校准服务端时间后仅在最近一次到期时更新界面。
+watch([() => props.profile?.limited, mounted], ([worn, ready], _, cleanup) => {
+  if (!worn || !ready) return
+  const start = Date.now(), serverNow = worn.serverNow
+  const deadlines = [worn.aquariumUntil, worn.nightVoyageUntil].filter((t): t is number => t !== undefined)
+  if (!deadlines.length) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function refresh() {
+    clearTimeout(timer)
+    serverTime.value = serverNow + Math.max(0, Date.now() - start)
+    const next = Math.min(...deadlines.filter(time => time > serverTime.value))
+    if (Number.isFinite(next)) timer = setTimeout(refresh, Math.min(next - serverTime.value, 2_147_483_647))
+  }
+  refresh()
+  globalThis.document?.addEventListener('visibilitychange', refresh)
+  cleanup(() => {
+    clearTimeout(timer)
+    globalThis.document?.removeEventListener('visibilitychange', refresh)
+  })
+}, { flush: 'sync' })
 const self = computed(() => mounted.value && !!props.profile && auth.account?.oId === props.profile.id)
 const canAct = computed(() => mounted.value && auth.isLoggedIn && !props.fromCache)
 const partnerCard = ref<Awaited<ReturnType<typeof readPartnerCard>>>(null)
@@ -52,16 +79,24 @@ function fallback(event: Event) {
     <p v-if="loading" role="status" class="profile-status">正在读取用户资料…</p>
     <div v-if="error" role="alert" class="profile-status"><p>{{ error }}</p><button type="button" @click="$emit('retry')">重试用户资料</button></div>
     <template v-if="profile">
-      <div class="profile-cover" :class="{ 'has-background': profile.cardBg }" :style="profile.cardBg ? coverStyle(profile.cardBg, 400) : avatarStyle(avatarUrl(profile, 'large'), 256)" aria-hidden="true" />
+      <div v-if="aquarium" class="profile-cover profile-aquarium" aria-hidden="true">
+        <LimitedArtwork product-id="aquarium" animated />
+      </div>
+      <div v-else class="profile-cover" :class="{ 'has-background': profile.cardBg }" :style="profile.cardBg ? coverStyle(profile.cardBg, 400) : avatarStyle(avatarUrl(profile, 'large'), 256)" aria-hidden="true" />
       <div class="profile-body">
-        <img :key="profile.userAvatarURL" class="member-avatar" :src="avatarThumbnail(avatarUrl(profile, 'large'), 80)" :data-user-card="profile.userName" alt="" @error="fallback" />
+        <div v-if="nightVoyage" class="profile-voyage" :data-user-card="profile.userName">
+          <LimitedArtwork product-id="night-voyage" animated>
+            <img :key="profile.userAvatarURL" :src="avatarThumbnail(avatarUrl(profile, 'large'), 80)" :data-user-card="profile.userName" alt="" @error="fallback" />
+          </LimitedArtwork>
+        </div>
+        <img v-else :key="profile.userAvatarURL" class="member-avatar" :src="avatarThumbnail(avatarUrl(profile, 'large'), 80)" :data-user-card="profile.userName" alt="" @error="fallback" />
         <h1><VipNickname :user-id="profile.id" :user-name="profile.userName" :text="profile.userNickname || profile.userName" /></h1>
         <p class="profile-handle">
           <span>@{{ profile.userName }}</span>
           <UserRoleBadge v-if="profile.userRole" :name="profile.userRole" :role-id="profile.userRoleId" />
           <span v-if="profile.userNo" class="profile-number" :aria-label="`用户编号 ${profile.userNo}`">#{{ profile.userNo }}</span>
         </p>
-        <MemberProfileBadges :key="profile.id" :user-name="profile.userName" />
+        <MemberProfileBadges :key="profile.id" :user-name="profile.userName" :moonrise="limited?.moonrise" />
         <p v-if="profile.userIntro" class="profile-intro">{{ profile.userIntro }}</p>
         <a v-if="profile.userURL" :href="profile.userURL" class="profile-website" target="_blank" rel="noopener noreferrer" :title="profile.userURL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2" /></svg><span>{{ websiteLabel }}</span><span aria-hidden="true">↗</span></a>
         <dl class="profile-stats">
@@ -98,6 +133,8 @@ function fallback(event: Event) {
 .profile-cover { overflow:hidden; border-radius:11px 11px 0 0; }
 .profile-cover { height:112px; background-size:cover; background-position:center 38%; position:relative; &::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.06),color-mix(in srgb,var(--fp-card) 45%,transparent) 75%,var(--fp-card)); backdrop-filter:blur(3px); } }
 .profile-cover.has-background::after { background:linear-gradient(180deg,transparent 65%,rgba(0,0,0,.08)); backdrop-filter:none; }
+.profile-cover.profile-aquarium { display:grid; align-items:center; height:auto; max-height:235px; background:#082947; &::after { content:none; } }
+.profile-voyage { position:relative; width:106px; margin:-53px auto 6px; }
 .profile-body { position:relative; padding:0 20px 18px; text-align:center; }
 .member-avatar { display:block; position:relative; width:80px; height:80px; margin:-40px auto 12px; border:4px solid var(--fp-card); border-radius:var(--fp-avatar-radius); object-fit:cover; box-shadow:0 4px 14px rgba(0,0,0,.1); }
 h1 { margin:0; color:var(--fp-title); font-size:20px; line-height:1.4; font-weight:650; }

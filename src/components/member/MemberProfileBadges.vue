@@ -7,14 +7,17 @@ import { useAuthStore } from '@/stores/auth'
 import { imageThumbnail } from '@/utils/avatar'
 import { formatDateTime } from '@/utils/time'
 import V3MedalImage from '@/components/medal/V3MedalImage.vue'
+import LimitedArtwork from '@/components/limited/LimitedArtwork.vue'
 
-const props = defineProps<{ userName: string }>()
+const props = defineProps<{ userName: string; moonrise?: boolean }>()
 const auth = useAuthStore(), route = useRoute()
 const name = computed(() => props.userName)
 const medals = usePublicMedals(name)
 const { value, p, loading, error, read } = medals
 const previewCount = 1
 const showMedals = ref(false)
+const inspectMoonrise = ref(false)
+watch([name, () => props.moonrise], () => { inspectMoonrise.value = false })
 const medalsMounted = ref(false)
 const openMedal = ref<number | null>(null)
 const medalHintId = useId()
@@ -58,6 +61,13 @@ onScopeDispose(() => { mounted = false; pending?.abort() })
 
 <template>
   <div class="profile-badges">
+    <section v-if="moonrise" aria-label="限定纪念章">
+      <button type="button" class="moonrise" :aria-expanded="inspectMoonrise" :aria-label="inspectMoonrise ? '收起月下鲸跃纪念章' : '放大月下鲸跃纪念章'" @click="inspectMoonrise = !inspectMoonrise">
+        <span class="moonrise-art"><LimitedArtwork product-id="moonrise" :small="!inspectMoonrise" :animated="inspectMoonrise" /></span>
+        <span>月下鲸跃<small>限定纪念章</small></span>
+        <span class="moonrise-action" aria-hidden="true">{{ inspectMoonrise ? '收起' : '放大' }}</span>
+      </button>
+    </section>
     <section v-if="medalsMounted && auth.isLoggedIn" id="member-medals" aria-label="公开勋章">
       <div v-if="shownMedals?.length" class="medal-row" :class="{ 'medal-row--expanded': showMedals }">
         <div v-for="(medal, index) in shownMedals" :key="`${p}:${index}:${medal.id}`" class="medal-entry" :class="{ 'is-open': openMedal === index }" @mouseleave="openMedal=null">
@@ -74,7 +84,7 @@ onScopeDispose(() => { mounted = false; pending?.abort() })
       </div>
       <small v-if="showMedals && loading" role="status">正在读取公开勋章…</small>
       <div v-if="error" class="badge-error"><small role="alert">{{ error }}</small><button type="button" @click="read()">重试勋章</button></div>
-      <small v-if="showMedals && value?.total === 0">暂无公开勋章</small>
+      <small v-if="!moonrise && showMedals && value?.total === 0">暂无公开勋章</small>
       <nav v-if="showMedals && value && value.pageCount > 1" aria-label="勋章分页">
         <button type="button" :disabled="p <= 1" @click="read(p - 1)">上一页</button>
         <small>{{ p }} / {{ value.pageCount }}</small>
@@ -96,6 +106,16 @@ onScopeDispose(() => { mounted = false; pending?.abort() })
 .profile-badges section:not(:empty) { margin-top: 10px; }
 .profile-badges button { background: var(--fp-surface-subtle); border: 1px solid var(--fp-border); border-radius: 7px; color: var(--fp-text); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; }
 .profile-badges button:disabled { opacity: .55; cursor: default; }
+.profile-badges .moonrise {
+  display: inline-flex; align-items: center; gap: 9px; max-width: 100%; padding: 5px 12px;
+  color: #f9e8bf; text-align: left; background: radial-gradient(ellipse at 25% 45%, #193d5f, #0c2038 72%);
+  border: 1px solid #44607b; border-radius: 10px; letter-spacing: .05em; line-height: 1.55;
+  .moonrise-art { display: block; width: 44px; }
+  small, .moonrise-action { display: block; color: #b4cbdf; font-size: 10px; }
+  .moonrise-action { margin-left: auto; }
+  &[aria-expanded="true"] { flex-wrap: wrap; width: min(100%, 278px); padding-block: 10px; }
+  &[aria-expanded="true"] .moonrise-art { width: 100%; max-width: 240px; margin-inline: auto; }
+}
 .medal-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px 8px; }
 .medal-row--expanded { flex-wrap: wrap; }
 .medal-entry { min-width: 0; max-width: 100%; }

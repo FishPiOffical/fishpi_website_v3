@@ -1,5 +1,11 @@
 import { ApiError, request } from './http'
 import { decodeV3RelationUser, type RelationUser } from './v3-user-relations'
+interface LimitedProfile {
+  serverNow: number
+  nightVoyageUntil?: number
+  aquariumUntil?: number
+  moonrise?: true
+}
 export type PublicUser = RelationUser & {
   userIntro: string
   userURL: string
@@ -12,6 +18,21 @@ export type PublicUser = RelationUser & {
   userPoint?: number
   onlineMinute?: number
   userLatestLoginTime?: number
+  limited?: LimitedProfile
+}
+/** 公开资料只展示服务端确认为穿戴中的限定，不接受媒体 URL、本人的库存或其他来源的装扮。 */
+function limitedProfile(value: unknown): LimitedProfile | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const row = value as Record<string, unknown>
+  const { serverNow } = row
+  if (typeof serverNow !== 'number' || !Number.isSafeInteger(serverNow) || serverNow < 1e12 || serverNow >= 1e13) return
+  const result: LimitedProfile = { serverNow }
+  for (const key of ['nightVoyageUntil', 'aquariumUntil'] as const) {
+    const time = row[key]
+    if (typeof time === 'number' && Number.isSafeInteger(time) && time > serverNow && time < 8.64e15) result[key] = time
+  }
+  if (row.moonrise === true) result.moonrise = true
+  if (result.nightVoyageUntil || result.aquariumUntil || result.moonrise) return result
 }
 export function publicUserName(value: string) {
   if (typeof value !== 'string' || value.length < 1 || value.length > 64 || /[^A-Za-z0-9_-]/.test(value)) throw new ApiError('用户名不合法', 422)
@@ -49,6 +70,8 @@ export function decodePublicUser(value: unknown, expectedName: string): PublicUs
   if (typeof lastLogin === 'number' && Number.isSafeInteger(lastLogin) && lastLogin >= 1e12 && lastLogin < 1e13) {
     profile.userLatestLoginTime = lastLogin
   }
+  const limited = limitedProfile(row.limited)
+  if (limited) profile.limited = limited
   return profile
 }
 export async function fetchPublicUser(userName: string, credentials?: RequestCredentials, options?: { includeLoginTime?: boolean }): Promise<PublicUser> {
