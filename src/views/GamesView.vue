@@ -60,6 +60,18 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
     </header>
     <nav class="section-nav" aria-label="游戏分区"><a href="#official">官方游戏 <span>{{ official.length }}</span></a><a href="#activities">活动小游戏 <span>{{ activities.length }}</span></a><a href="#community">社区鱼游 <span v-if="games">{{ games.total }}</span></a><a href="#submission" class="submit-shortcut" @click="submissionOpen=true">分享游戏 <span aria-hidden="true">＋</span></a></nav>
     <nav class="park-games" aria-label="游园游戏">
+      <RouterLink to="/garden" class="park-entry garden-center">
+        <span class="park-art" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="80%" fill="none" stroke="#80501c" stroke-width="2.4" stroke-linejoin="round">
+            <circle cx="31" cy="33" r="24" fill="#ed9d31"/><circle cx="31" cy="30" r="24" fill="#ffda75"/>
+            <circle cx="31" cy="30" r="18" stroke="#da8b28"/>
+            <path d="M16 30Q27 17 39 27l7-5v16l-7-5Q27 43 16 30Z" fill="#fff1bc"/>
+            <circle cx="25" cy="29" r="2" fill="#80501c" stroke="none"/>
+          </svg>
+        </span>
+        <span class="park-copy"><strong>游园中心</strong><span>查收支、领首赚奖励，接委托、逛集市、发游园币红包。</span></span>
+        <span class="park-chevron" aria-hidden="true">›</span>
+      </RouterLink>
       <RouterLink v-for="entry in parkGames" :key="entry.to" :to="entry.to" class="park-entry" :data-theme-color="entry.theme">
         <span class="park-art" aria-hidden="true">
           <img v-if="entry.image && !failedIcons.includes(entry.image)" :src="entry.image" alt="" width="76" height="76" @error="failIcon(entry.image)" />
@@ -115,6 +127,7 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   color: var(--fp-title);
   text-decoration: none;
 }
+.park-entry.garden-center { grid-column: 1 / -1; --park-color: #dc9429; }
 .park-entry[data-theme-color='partner'] { --park-color: #cb925e; }
 .park-entry[data-theme-color='parking'] { --park-color: #518eb2; }
 .park-art {

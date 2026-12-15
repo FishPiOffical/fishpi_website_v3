@@ -1,14 +1,28 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import GardenEnvelopeSeal from './GardenEnvelopeSeal.vue'
 import type { ChatShareCard } from '@/utils/chatShare'
 
 defineProps<{ card: ChatShareCard; preview?: boolean }>()
 const broken = ref('')
+const openGarden = inject<((id: string) => void) | null>('openGardenEnvelope', null)
 </script>
 
 <template>
-  <component :is="preview ? 'div' : RouterLink" :to="preview ? undefined : card.path" class="share-card">
+  <component v-if="card.gardenId" :is="preview ? 'div' : 'button'" class="garden-packet-card"
+    :type="preview ? undefined : 'button'" :aria-haspopup="preview ? undefined : 'dialog'"
+    @click.stop="!preview && openGarden?.(card.gardenId)">
+    <span class="garden-packet-face">
+      <GardenEnvelopeSeal />
+      <svg class="packet-wave" viewBox="0 0 120 40" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M0 33Q20 20 44 28T86 18T120 5M0 40Q21 26 45 34T90 24T120 13M63 39Q78 40 94 30T120 21"/>
+      </svg>
+      <span><strong>游园币红包</strong><small>查看并领取</small></span>
+    </span>
+    <span class="garden-packet-source">摸鱼派 · 游园中心</span>
+  </component>
+  <component v-else :is="preview ? 'div' : RouterLink" :to="preview ? undefined : card.path" class="share-card">
     <strong>{{ card.title }}</strong>
     <span v-if="card.description" class="details">{{ card.description }}</span>
     <span v-if="broken !== card.image" class="cover">
@@ -34,6 +48,18 @@ const broken = ref('')
 </template>
 
 <style scoped>
+.garden-packet-card {
+  display:grid; width:240px; max-width:100%; padding:0; border:0; border-radius:12px; overflow:hidden;
+  background:linear-gradient(125deg,#177b68,#09534f); color:#fffae9; text-align:left; font:inherit;
+}
+button.garden-packet-card { cursor:pointer; }
+button.garden-packet-card:focus-visible { outline:2px solid var(--fp-primary); outline-offset:3px; }
+.garden-packet-face { position:relative; display:flex; align-items:center; gap:14px; padding:15px 18px; }
+.garden-packet-face .garden-seal { width:50px; height:54px; flex:none; }
+.garden-packet-face .packet-wave { position:absolute; right:0; bottom:0; width:40%; color:#9bddc9; opacity:.55; }
+.garden-packet-face strong { font-size:18px; color:#fffae9; }
+.garden-packet-face small { display:block; margin-top:3px; color:#ffe5a4; font-size:13px; }
+.garden-packet-source { background:#053d383d; color:#fff3ca; font-size:12px; padding:6px 18px; }
 .share-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

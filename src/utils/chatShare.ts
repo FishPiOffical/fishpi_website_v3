@@ -8,6 +8,7 @@ export interface ChatShareCard {
   description?: string
   path: string
   action: string
+  gardenId?: string
 }
 
 const yearbook = {
@@ -44,11 +45,25 @@ export function shareMessage(card: ChatShareCard) {
   return [card.title, card.description, link(card)].filter(Boolean).join('\n\n')
 }
 
+export function gardenEnvelopeCard(id: string): ChatShareCard {
+  if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('红包编号无效')
+  return { msgType: 'share', source: '摸鱼派 · 游园中心', icon: '/logo.png', image: '/images/garden-envelope.svg',
+    path: '/garden?tab=envelope&id=' + id, gardenId: id, title: '游园币红包', action: '查看游园红包' }
+}
+
 const reservationText = shareMessage(reservationCard)
 const portraitLink = link(portrait)
 
 // 仅整条消息完全符合分享模板时增强显示。引用、附言、未知格式仍由原富文本组件展示。
 export function parseChatShare(content: string): ChatShareCard | undefined {
+  const direct = /^https:\/\/new\.fishpi\.cn\/garden\?tab=envelope&id=([a-f0-9]{32})$/.exec(content)
+  if (direct?.[1]) return gardenEnvelopeCard(direct[1])
+  if (content.startsWith('游园币红包') && content.length <= 180) {
+    const id = content.match(/&id=([a-f0-9]{32})\)$/)?.[1]
+    if (!id) return
+    const card = gardenEnvelopeCard(id)
+    return shareMessage(card) === content ? card : undefined
+  }
   if (content === reservationText) return reservationCard
   if (content.length > 512 || !content.startsWith(keywords) || !content.endsWith(portraitLink)) return
   const parts = content.slice(keywords.length).split('\n\n')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { usePartnersStore } from '@/stores/partners'
 import { useAuthStore } from '@/stores/auth'
 import { fpConfirm } from '@/composables/useDialog'
@@ -45,6 +45,12 @@ function enter() {
   void game.loadStall()
   schedule()
 }
+async function visit() {
+  if (!open.value) enter()
+  await nextTick()
+  stallPanel.value?.scrollIntoView({ block:'start' })
+}
+defineExpose({ visit })
 function close() {
   checkout?.abort()
   open.value = false
@@ -53,18 +59,14 @@ function close() {
 }
 watch(() => stall.value?.peers.map(p => p.relation).join('|'), () => {
   if (!partner.value) peer.value = stall.value?.peers[0]?.relation ?? ''
-})
+}, { immediate:true })
 watch(() => [active.value?.id,active.value?.status], ([id,status], previous) => {
   if (id !== previous?.[0] || status !== previous?.[1]) dish.value = undefined
   if (id && id !== previous?.[0]) cards.value = []
 })
 watch([() => stall.value?.theme,section], () => { preview.value = stall.value?.theme ?? 'plain' })
 watch([() => stall.value?.lanternPrice,() => stall.value?.coins,() => stall.value?.lanternOwned,actor], () => checkout?.abort(), { flush:'sync' })
-watch(() => props.initialOpen, requested => {
-  if (!requested) return
-  if (!open.value) enter()
-  stallPanel.value?.scrollIntoView({ block:'start' })
-}, { flush:'post' })
+watch(() => props.initialOpen, requested => { if (requested) void visit() }, { flush:'post' })
 onMounted(() => {
   document.addEventListener('visibilitychange',onVisibility)
   if (props.initialOpen) stallPanel.value?.scrollIntoView({ block:'start' })
@@ -168,16 +170,17 @@ async function decorate() {
 <style scoped>
 .stall { grid-column:1/-1; display:grid; grid-template-columns:minmax(15rem,.78fr) minmax(0,1.22fr); overflow:hidden; border-radius:var(--fp-panel-radius,14px); border:1px solid var(--fp-border); background:var(--fp-card); color:var(--fp-text); }
 .stall.compact { display:block; }
-.stall { scroll-margin-block-start:4.5rem; }
+.stall { scroll-margin-block-start:calc(var(--fp-nav-h,58px) + 16px); overflow-wrap:anywhere; }
 .stall h2,.stall h3,.stall p,.stall fieldset { margin:0; }
 .scenery { position:relative; min-height:14rem; isolation:isolate; display:flex; align-items:flex-end; background:#42362d; color:#fff2d8; }
 .compact .scenery { min-height:9.2rem; }
 .stall-art { z-index:-2; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:54% 53%; }
 .scenery::before { position:absolute; z-index:-1; content:""; inset:0; background:linear-gradient(13deg,#21190bd9,transparent 70%); }
-.compact .scenery::before { background:linear-gradient(90deg,#21190bda,transparent 71%); }
+.compact .scenery::before { background:linear-gradient(90deg,#21190bea,#21190b99 34%,transparent 76%); }
 .shop-sign { padding:1.3rem 1.55rem; text-shadow:0 1px 4px #241c14; }
 .shop-sign small,.eyebrow { font-size:.8rem; letter-spacing:.12em; }
-.shop-sign h2 { font-family:ui-serif,'Songti SC',serif; font-size:clamp(1.7rem,3vw,2.7rem); color:inherit; }
+.stall .shop-sign h2,.stall .shop-sign small { color:#fff2d8; }
+.shop-sign h2 { font-family:ui-serif,'Songti SC',serif; font-size:clamp(1.7rem,3vw,2.7rem); }
 .shop-sign button { margin-top:.5rem; }
 .stall button { font:inherit; color:var(--fp-text); background:var(--fp-card); border:1px solid var(--fp-border); border-radius:.45rem; padding:.4rem .75rem; cursor:pointer; }
 .stall button:disabled { cursor:default; opacity:.55; }
@@ -188,7 +191,7 @@ async function decorate() {
 .bar,.views,.buttons,.selects,.packed { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
 .bar { justify-content:space-between; }
 .views button { border:0; background:transparent; }
-.views button[aria-pressed=true] { background:var(--fp-primary-soft); color:var(--fp-primary-ink); }
+.views button[aria-pressed=true] { background:var(--game-soft); color:var(--game-ink); }
 .work,.cookbook,.decor { display:grid; gap:.7rem; align-content:start; justify-items:start; }
 .order-line { border-inline-start:3px solid #bf8755; padding:.22rem .65rem; }
 .selects label,.decor p,.eyebrow { font-size:.86rem; color:var(--fp-muted); }
@@ -199,7 +202,7 @@ async function decorate() {
 .prep label,.dish-picker label { position:relative; cursor:pointer; }
 .prep input,.dish-picker input { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .prep span,.packed b,.dish-picker label span { display:block; padding:.38rem .58rem; border:1px solid var(--fp-border); border-radius:.4rem; font-size:.88rem; }
-.prep input:checked + span,.dish-picker input:checked + span,.packed b { background:var(--fp-primary-soft); color:var(--fp-primary-ink); border-color:var(--fp-primary); }
+.prep input:checked + span,.dish-picker input:checked + span,.packed b { background:var(--game-soft); color:var(--game-ink); border-color:var(--game-accent); }
 .prep input:disabled + span { opacity:.55; }
 input:focus-visible + span { outline:2px solid var(--fp-primary); outline-offset:2px; }
 .dish-picker span,.dishes > div { text-align:center; }
@@ -215,5 +218,14 @@ input:focus-visible + span { outline:2px solid var(--fp-primary); outline-offset
 .lights i { position:relative; margin-top:.4rem; width:1.7rem; height:2.15rem; border-radius:45%; background:repeating-linear-gradient(90deg,#c9562b 0 3px,#f39948 4px 8px); border-block:4px solid #74582e; box-shadow:0 0 16px #ffc467aa; }
 .lights i::before,.lights i::after { content:''; position:absolute; width:2px; height:.7rem; background:#dcb567; left:50%; }
 .lights i::before { bottom:100%; } .lights i::after { top:100%; }
-@media(max-width:760px) { .stall { grid-template-columns:1fr; } .scenery { min-height:9rem; } .counter { padding:.8rem; } }
+.work,.cookbook,.decor,.selects,.selects label,.selects select,.stall fieldset { min-width:0; max-width:100%; }
+@media(max-width:760px) {
+  .stall { grid-template-columns:minmax(0,1fr); }
+  .scenery { min-height:9rem; }
+  .counter { padding:.8rem; }
+  .stall button,.selects select { min-height:42px; }
+  .selects select { font-size:16px; }
+  .views { flex:1; gap:2px; }
+  .bar button { padding-inline:6px; font-size:13px; }
+}
 </style>

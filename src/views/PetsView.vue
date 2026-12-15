@@ -157,7 +157,7 @@ onMounted(() => {
     <header class="page-heading">
       <div><RouterLink to="/games" class="back-link">游戏 / 鱼游</RouterLink><h1>宠物家园</h1>
         <StationReturn route="pet" class="back-link">山海驿站 · 灵宠引路</StationReturn></div>
-      <div v-if="loggedIn && pets.state" class="pet-wallet" :title="pets.currencyName + '余额'"><PetIcon name="coin" /><strong>{{ pets.coins?.toLocaleString() }}</strong><span>{{ pets.currencyName }}</span></div>
+      <RouterLink to="/garden" v-if="loggedIn && pets.state" class="pet-wallet" :title="pets.currencyName + '余额'"><PetIcon name="coin" /><strong>{{ pets.coins?.toLocaleString() }}</strong><span>{{ pets.currencyName }}</span></RouterLink>
     </header>
 
     <section v-if="!loggedIn" class="guest-panel pet-panel">

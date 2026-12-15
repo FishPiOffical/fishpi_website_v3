@@ -3,6 +3,7 @@ import { cultivationImage, cultivationImageCss } from '@/utils/cultivationImages
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { CultivationCatalog, CultivationInput, CultivationState } from '@/api/v3-cultivation'
 import { craftMaterialCost } from './materialDescription'
+import ShowcaseLink from '@/components/garden/ShowcaseLink.vue'
 import GuildStudy from './GuildStudy.vue'
 import GuildAtlas from './GuildAtlas.vue'
 import MaterialCost from './MaterialCost.vue'
@@ -207,6 +208,7 @@ function leave() {
         <span>个人收藏 <b>{{ world.collection.length }}</b> 件</span>
       </div>
     </header>
+    <ShowcaseLink v-if="guild" :key="guild.id" section="sect" :guild-id="guild.id" />
     <WorkshopTabs v-model="room" :options="rooms" label="宗门去处" />
     <GuildStudy v-if="room === '共建' && guild && study" :key="guild.id" :player="player" :catalog="catalog" :locked="locked"
       :initial-theme="project?.theme" :initial-realm="project?.realm"
@@ -345,7 +347,7 @@ function leave() {
       <small id="guild-name-rule">宗门名可用 2 至 12 个汉字、字母、数字或 ·。</small>
     </section>
     <section v-else-if="panel === 'leave' && guild" class="guild-business" aria-label="退出宗门">
-      <p>退出「{{ guild.name }}」后，已炼成的个人收藏会保留。<template v-if="guild.members === 1">你是最后一位成员，宗门将解散。<template v-if="study">已共建的丹方和九境宗谱也会一并清除。</template></template><template v-else-if="study">共建进度和宗谱留在原宗门，本次贡献计数清零，今日次数不会恢复。</template></p>
+      <p>退出「{{ guild.name }}」后，已炼成的个人收藏会保留，营造捐献不会退回。<template v-if="guild.members === 1">你是最后一位成员，宗门将解散。<template v-if="study">已共建的丹方和九境宗谱也会一并清除。</template></template><template v-else-if="study">共建进度和宗谱留在原宗门，本次贡献计数清零，今日次数不会恢复。</template></p>
       <button type="button" :disabled="locked" @click="leave">{{ guild.members === 1 ? '确认解散宗门' : '确认退出' }}</button>
     </section>
     <button v-if="room === '宗务' && panel !== 'home'" class="guild-back" type="button" @click="panel = 'home'">返回宗务</button>

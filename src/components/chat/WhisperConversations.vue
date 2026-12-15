@@ -504,7 +504,7 @@ onUnmounted(() => {
                   <FpLoading v-if="roomLoading&&!roomMessages.length" />
                   <p v-else-if="!visibleRoomMessages.length" class="empty-content">聊天室暂时没有消息</p>
                   <ChatRepeatList :entries="roomRepeatEntries" :own-name="account?.userName" v-slot="{ entry: { message: line }, alignSelf }">
-                    <ChatBubble :key="line.oId" :appearance="line.appearance" :animate-sakura="sakuraArrivals.has(line.oId)" :tail="line.tail" :pet-status="line.petStatus" :medals="line.sysMetal" :message-id="line.oId" :user-id="line.userOId" :user-name="line.userName" :avatar="line.userAvatarURL" :avatar-size="isCompactPanel ? 24 : 36" :time="line.time" :client="line.client" chatroom :standalone="Boolean(line.redPacket || line.card)" :html="line.html||(line.redPacket?'[红包]':line.card?'[聊天室消息]':'')" :source="line.content" :self="line.userOId===account?.oId" :align-self="alignSelf">
+                    <ChatBubble :key="line.oId" :appearance="line.appearance" :animate-sakura="sakuraArrivals.has(line.oId)" :tail="line.tail" :pet-status="line.petStatus" :medals="line.sysMetal" :message-id="line.oId" :user-id="line.userOId" :user-name="line.userName" :avatar="line.userAvatarURL" :avatar-size="isCompactPanel ? 24 : 36" :time="line.time" :client="line.client" chatroom :standalone="Boolean(line.redPacket || line.card)" :envelope="line.envelope" :html="line.html||(line.redPacket?'[红包]':line.card?'[聊天室消息]':'')" :source="line.content" :self="line.userOId===account?.oId" :align-self="alignSelf">
                       <ChatRedPacketCard v-if="line.redPacket" :packet="line.redPacket" :packet-id="line.oId" />
                       <ChatCard v-else-if="line.card" :card="line.card" />
                       <template #repeat>

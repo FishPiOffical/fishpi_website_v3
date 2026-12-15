@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" fill="none">
+  <defs>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#177b68"/><stop offset="1" stop-color="#09534f"/></linearGradient>
+    <linearGradient id="flap" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#57ccb1"/><stop offset="1" stop-color="#19957c"/></linearGradient>
+    <linearGradient id="coin" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#fff6be"/><stop offset="1" stop-color="#ffb137"/></linearGradient>
+    <path id="spark" d="M0-16Q2-2 14 0Q2 2 0 16Q-2 2-14 0Q-2-2 0-16" fill="#ffe3a2"/>
+    <g id="wave" stroke="#f9c87c" stroke-width="2"><path d="M-55 0a55 55 0 0 1 110 0m-100 0a45 45 0 0 1 90 0m-80 0a35 35 0 0 1 70 0m-60 0a25 25 0 0 1 50 0m-40 0a15 15 0 0 1 30 0"/></g>
+  </defs>
+  <path fill="url(#jade)" d="M0 0h600v320H0z"/>
+  <circle cx="300" cy="157" r="176" fill="#97f9da" opacity=".15"/>
+  <g opacity=".35"><use href="#wave" x="0" y="290"/><use href="#wave" x="110" y="290"/><use href="#wave" x="490" y="290"/><use href="#wave" x="600" y="290"/><use href="#wave" x="55" y="330"/><use href="#wave" x="545" y="330"/></g>
+  <g transform="rotate(-8 300 160)">
+    <rect x="158" y="73" width="284" height="206" rx="26" fill="#043c32" opacity=".5"/>
+    <rect x="158" y="61" width="284" height="206" rx="26" fill="#2fa68e" stroke="#ffda8f" stroke-width="4"/>
+    <path d="M160 110V88q0-25 25-25h230q25 0 25 25v22L300 188Z" fill="url(#flap)" stroke="#ffc47e" stroke-width="4"/>
+    <circle cx="300" cy="166" r="54" fill="#116c5c"/><circle cx="300" cy="160" r="54" fill="url(#coin)" stroke="#fff0b2" stroke-width="4"/>
+    <circle cx="300" cy="160" r="42" stroke="#e39a2d" stroke-width="3"/>
+    <path d="M267 160Q291 128 318 154L334 142V178L318 166Q291 192 267 160" fill="#bf4927"/>
+    <circle cx="285" cy="157" r="4" fill="#ffe5a1"/>
+  </g>
+  <use href="#spark" x="94" y="119"/><use href="#spark" x="463" y="56"/><use href="#spark" x="506" y="177"/><use href="#spark" x="159" y="247"/>
+  <path d="m73 189 14 9m424-86 17-10M118 60l8 10m357 143 11 3" stroke="#ffe3a2" stroke-width="9" stroke-linecap="round"/>
+</svg>

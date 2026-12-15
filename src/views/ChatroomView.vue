@@ -486,7 +486,7 @@ function clearScreen() {
                 :nickname="entry.message.userNickname"
                 vip-nickname
                 chatroom
-                :standalone="Boolean(entry.message.redPacket || entry.message.card)"
+                :standalone="Boolean(entry.message.redPacket || entry.message.card)" :envelope="entry.message.envelope"
                 :avatar="entry.message.userAvatarURL"
                 :medals="entry.message.sysMetal"
                 :appearance="entry.message.appearance"
@@ -597,7 +597,7 @@ function clearScreen() {
                 :nickname="entry.message.userNickname"
                 vip-nickname
                 chatroom
-                :standalone="Boolean(entry.message.redPacket || entry.message.card)"
+                :standalone="Boolean(entry.message.redPacket || entry.message.card)" :envelope="entry.message.envelope"
                 :avatar="entry.message.userAvatarURL"
                 :medals="entry.message.sysMetal"
                 :appearance="entry.message.appearance"

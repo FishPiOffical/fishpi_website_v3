@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { readPartnerActivity, type PartnerFeed } from '@/api/v3-partners'
 import { getAuthContextVersion } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{ snapshot: object }>()
 const auth = useAuthStore()
-const kind = ref<PartnerFeed>('events'), before = ref(''), retry = ref(0)
+const kind = defineModel<PartnerFeed>('kind', { required:true })
+defineEmits<{ close: [] }>()
+const before = ref(''), retry = ref(0), root = ref<HTMLElement>()
+function position() {
+  root.value?.scrollIntoView({ block: 'start' })
+}
+onMounted(position)
+watch([kind, before], position, { flush:'post' })
 const feed = ref<Awaited<ReturnType<typeof readPartnerActivity>> | null>(null)
 const error = ref('')
 const labels: Record<string,string> = {
@@ -27,11 +34,11 @@ watch([() => props.snapshot, kind, before, retry, () => auth.account?.oId, getAu
 }, { immediate:true })
 </script>
 <template>
-  <section class="activity">
+  <section ref="root" class="activity game-panel">
     <header><h2>最近动态</h2><div role="group" aria-label="记录类型">
       <button :aria-pressed="kind==='events'" @click="kind='events'">搭班动态</button>
       <button :aria-pressed="kind==='wallet'" @click="kind='wallet'">我的收支</button>
-    </div></header>
+    </div><button @click="$emit('close')">收起记录</button></header>
     <p v-if="error" role="alert">{{ error }} <button @click="retry++">重试</button></p>
     <p v-else-if="!feed" role="status">正在读取…</p>
     <template v-else>
@@ -46,12 +53,17 @@ watch([() => props.snapshot, kind, before, retry, () => auth.account?.oId, getAu
   </section>
 </template>
 <style scoped>
-.activity { padding:clamp(16px,2vw,24px); border:1px solid var(--fp-border); border-radius:var(--fp-panel-radius); background:var(--fp-card); }
+.activity { scroll-margin-top:calc(var(--fp-nav-h,58px) + 16px); }
 header,li,footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-header { flex-wrap:wrap; } h2 { margin:0; font-size:18px; }
+header { flex-wrap:wrap; } h2 { margin:0 auto 0 0; font-size:18px; }
 button { border:0; border-radius:6px; padding:7px 10px; background:transparent; font:inherit; color:var(--fp-muted); cursor:pointer; }
-button[aria-pressed=true] { background:var(--fp-primary-soft); color:var(--fp-primary-ink); }
+button[aria-pressed=true] { background:var(--game-soft); color:var(--game-ink); }
+button:hover { color:var(--game-ink); }
 ul { padding:0; margin:12px 0 0; list-style:none; } li { padding:10px 0; border-top:1px solid var(--fp-border); }
 li div { min-width:0; overflow-wrap:anywhere; } li span { white-space:nowrap; font-variant-numeric:tabular-nums; }
-small { display:block; margin-top:4px; color:var(--fp-muted); } .gain { color:var(--fp-primary-ink); } footer { justify-content:flex-end; }
+small { display:block; margin-top:4px; color:var(--fp-muted); } .gain { color:var(--game-ink); } footer { justify-content:flex-end; }
+@media(max-width:520px) {
+  [role=group] { order:1; width:100%; }
+  button { min-height:42px; }
+}
 </style>

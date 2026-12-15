@@ -90,6 +90,7 @@ watch(identity,()=>{cancel();message.value='';clearRecipients();gesture.value=''
   <form class="packet-editor" @submit.prevent="send">
     <fieldset class="packet-options" :disabled="frozen">
       <legend>红包类型</legend>
+      <RouterLink v-if="!frozen" class="garden-shortcut" to="/garden?tab=envelope" @click="emit('close')">发游园币红包 ›</RouterLink>
       <div class="packet-types">
         <label v-for="option in packetTypes" :key="option.value" class="packet-choice">
           <input v-model="type" type="radio" name="packet-type" :value="option.value" />

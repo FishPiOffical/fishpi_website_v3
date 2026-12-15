@@ -165,6 +165,15 @@ const startup = useClientStartupStore()
 const ssrAuthShell = computed(() => Boolean(route.meta.auth) && (!mounted.value || !auth.isLoggedIn))
 const router = useRouter()
 const auth = useAuthStore()
+// 主聊天室、消息抽屉和上下文共用一个弹窗。列表只呈现卡片，点击时才加载本人详情。
+const gardenPacket = ref('')
+function closeGardenPacket() { gardenPacket.value = '' }
+provide('openGardenEnvelope', (id: string) => {
+  if (/^[a-f0-9]{32}$/.test(id)) gardenPacket.value = id
+})
+watch([() => route.path, () => auth.account?.oId, () => !!auth.accessToken, getAuthContextVersion], closeGardenPacket, { flush: 'sync' })
+const ChatGardenDialog = useDeferredPanel('游园币红包', () => !!gardenPacket.value, closeGardenPacket,
+  () => import('@/components/chat/ChatGardenDialog.vue'))
 useExtensionMarket()
 useFrontendUsage()
 const appearance = useAppearanceStore()
@@ -526,6 +535,7 @@ onUnmounted(() => {
     <AppearanceShop />
     <PetRiskVerification />
     <ChatRedPacketDialog />
+    <ChatGardenDialog :packet-id="gardenPacket" @close="closeGardenPacket" />
     <SettingsLauncher />
     <UserHoverCard />
     <AdSlot v-if="!immersive" slot-key="home.top" />

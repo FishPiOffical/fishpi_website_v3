@@ -379,6 +379,10 @@ function routeTarget() {
     tab.value = '大地图'
     return
   }
+  if (query?.tab === 'sect') {
+    tab.value = '宗门'
+    return
+  }
   const path = query?.route
   if (query?.tab !== 'station' || typeof path !== 'string' || !['foot','pet','cart'].includes(path)) return
   const region = typeof query.region === 'string' && /^[0-8]$/.test(query.region) ? Number(query.region) : undefined

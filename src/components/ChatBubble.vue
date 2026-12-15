@@ -48,6 +48,7 @@ const props = withDefaults(
     chatroom?: boolean
     /** 红包、音乐和天气卡片由调用方标记为独立展示。 */
     standalone?: boolean
+    envelope?: boolean
   }>(),
   { userId: '', nickname: '', avatar: '', avatarSize: 36, time: '', html: '', source: '', self: false, alignSelf: undefined, medals: undefined, vipNickname: false, chatroom: false, standalone: false },
 )
@@ -295,7 +296,8 @@ function openBodyImage(img: HTMLImageElement) {
         <MedalList class="chat-medals" :items="medals" variant="mini" />
       </div>
       <div class="message-content-row">
-        <div v-if="!isQuoteOnly" class="fp-bubble" v-bind="bubbleAttributes(managedStyle, alignSelf ?? self)" @click="onBodyClick" @dblclick="onBubbleDoubleClick">
+        <!-- 红包等独立卡片已有封面，不挂载任何皮肤的对话框样式钩子。 -->
+        <div v-if="!isQuoteOnly" :class="chatroom && standalone && envelope ? 'message-envelope' : 'fp-bubble'" v-bind="bubbleAttributes(managedStyle, alignSelf ?? self)" @click="onBodyClick" @dblclick="onBubbleDoubleClick">
           <SakuraDecoration v-if="sakuraBubble" :style-id="sakuraBubble" kind="bubble" :enabled="chatPreferences.showSakuraEffects" :own="alignSelf ?? self" />
           <ManagedBubbleShape v-if="managedStyle?.shape" :shape="managedStyle.shape" />
           <img v-if="managedStyle?.image" class="managed-bubble-mark" :src="managedStyle.shape ? imageThumbnail(managedStyle.image, 34, 34) : managedStyle.image" alt="" loading="lazy">
@@ -365,6 +367,7 @@ function openBodyImage(img: HTMLImageElement) {
 .message-stack {
   min-width: 0;
 }
+.message-envelope { max-width:100%; min-width:0; overflow-wrap:anywhere; }
 .fp-bubble {
   position: relative;
   min-width: 0;
