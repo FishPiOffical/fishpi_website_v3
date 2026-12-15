@@ -3,6 +3,7 @@
 import { registerHooks } from 'node:module'
 const time = new URL('../src/utils/time.ts', import.meta.url).href
 registerHooks({ resolve(specifier, context, next) {
+  if (specifier === '@/updates/drafts') return { url: new URL('../src/updates/drafts.ts', import.meta.url).href, shortCircuit: true }
   if (['@/stores/workMode', '@/stores/chatFilter', '@/composables/useLoginLink', '@/router/communityLinks'].includes(specifier)) {
     return { url: new URL('../src/' + specifier.slice(2) + '.ts', import.meta.url).href, shortCircuit: true }
   }

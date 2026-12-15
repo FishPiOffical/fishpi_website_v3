@@ -6,6 +6,13 @@ RySSH「摸鱼派」使用 Nginx 和 `fishpi-website.service`。玩家站发布�
 
 保持 `VITE_API_TARGET=https://fishpi.cn` 和 `VITE_BROWSER_API_ORIGIN=https://fishpi.cn`。新机通过 `/etc/hosts` 将 `fishpi.cn` 解析到 Rhythm 内网地址，SSR 预取和缓存刷新沿用域名做 HTTPS 证书校验。浏览器使用访客自己的域名解析，API 和 WebSocket 仍直连主站。发布前在新机用 `getent ahostsv4 fishpi.cn` 核对解析，并验证 SSR 首次请求的实际连接地址及重复读取时的缓存命中。
 
+## 发布更新说明
+
+1. 发布前根据上次上线以来的实际变化更新根目录 `release-notes.json`。每个新版本递增 `version`，同日第二次发布的序号用 2。将用户能看到的变更逐条写入 `changes`。检查是否仍沿用了上次发布的说明。原样回滚直接使用旧发布目录。
+2. 用同一次 `npm run build` 产出的客户端和 SSR 整体切换。保留上一版带哈希的静态资源，避免选择「稍后再说」的用户打开其他页面时缺少脚本。不要从旧目录补拷 `sw.js` 或 `__fp/version.json`。
+3. 用 HTTPS 检查 `/sw.js` 返回 JavaScript，`/__fp/version.json` 返回 JSON，版本清单中的 `id` 与网页源代码中 `meta[name="fp-release"]` 的 `content` 和脚本中的版本标识一致。三者都应返回 `Cache-Control: no-store`，Nginx 或 CDN 不得覆盖。切换前后各保留一个标签页，确认旧页提示正确，延后不刷新，点击后保留路径、参数和锚点。
+4. 首次接入前已经打开的旧页面还没有检查代码，首次访问新版后才能收到后续提示。回滚到接入前的构建时，清单可能返回 404，页面保留原状态。此 Worker 没有请求拦截逻辑，不会用缓存阻挡回滚。
+
 ## 旧机部署记录
 
 使用服务器既有 Caddy 自动申请 HTTPS，独立 Node 24.12+ 运行时 `/opt/fishpi/runtime`，不替换服务器其他项目的 Node。将 Caddyfile 中的新域名块追加到服务器既有配置，验证通过后 reload，不能覆盖其他站点。

@@ -5,6 +5,7 @@ import { getAuthContextVersion } from '@/api/http'
 import { readV3CommentSource, type CommentInput } from '@/api/v3-comments'
 import { useAuthStore } from '@/stores/auth'
 import { useV3CommentsStore } from '@/stores/v3Comments'
+import { useUpdateGuard } from '@/updates/drafts'
 import type ChatComposer from '@/components/ChatComposer.vue'
 const props=withDefaults(defineProps<{articleId:string;editId?:string;parentId?:string;paragraphId?:string;replyLabel?:string;writable?:boolean;instantInput?:boolean}>(),{writable:true,instantInput:true,editId:'',parentId:'',paragraphId:'',replyLabel:''})
 const emit=defineEmits<{cancel:[];saved:[];clearReply:[];draftState:[hasDraft:boolean]}>()
@@ -18,6 +19,13 @@ const plain = ref<HTMLTextAreaElement | null>(null)
 const composing = ref(false)
 const editorFailed = ref(false)
 const canEdit = computed(() => ready.value && props.writable && (!props.editId || sourceReady.value) && !(operations.pending && !operations.busy))
+let original = ''
+watch(sourceReady, loaded => { original = loaded ? draft.value : '' }, { flush: 'sync' })
+useUpdateGuard('comment', () => {
+  if (composing.value) return true
+  if (!props.editId) return !!draft.value.trim()
+  return sourceReady.value && (draft.value !== original || editVisibility.value !== 'preserve')
+})
 let loadingEditor = false
 let compositionFrame: number | undefined
 

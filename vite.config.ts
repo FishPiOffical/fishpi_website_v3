@@ -1,5 +1,6 @@
 import { v3Only } from './server/v3-only.ts'
 import { contestAdminRedirect } from './server/contest-admin.ts'
+import { websiteRelease } from './scripts/lib/website-release.mjs'
 import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite'
@@ -28,7 +29,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
   }
 
   return {
-    plugins: [vue(), {
+    plugins: [vue(), websiteRelease(), {
       name: 'feedback-deployment-switch',
       configureServer(server) {
         server.middlewares.use(v3Only)

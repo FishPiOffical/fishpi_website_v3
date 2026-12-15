@@ -1,5 +1,6 @@
 import { createSSRApp, type App } from 'vue'
 import { createPinia, type Pinia } from 'pinia'
+import { trackPendingWrites } from './updates/pendingWrites'
 import { createHead as createClientHead } from '@unhead/vue/client'
 import { createHead as createServerHead } from '@unhead/vue/server'
 import AppRoot from './App.vue'
@@ -22,6 +23,7 @@ export interface FishpiAppContext {
 export function createFishpiApp(initial?: SsrPayload): FishpiAppContext {
   const app = createSSRApp(AppRoot)
   const pinia = createPinia()
+  if (!import.meta.env.SSR) pinia.use(trackPendingWrites)
   const head = import.meta.env.SSR ? createServerHead() : createClientHead()
   const router = createAppRouter()
 

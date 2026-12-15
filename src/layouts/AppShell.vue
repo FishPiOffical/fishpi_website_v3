@@ -24,6 +24,7 @@ import LogoMark from '@/components/LogoMark.vue'
 import NavIcon from '@/components/navigation/NavIcon.vue'
 import NavUnreadBadge from '@/components/navigation/NavUnreadBadge.vue'
 import AdminConsoleLink from '@/components/navigation/AdminConsoleLink.vue'
+import WebsiteUpdate from '@/updates/WebsiteUpdate.vue'
 import FpConfirmHost from '@/components/FpConfirmHost.vue'
 import RiskCaptchaGate from '@/components/RiskCaptchaGate.vue'
 import { siteDialogCountKey, topSiteDialog } from '@/composables/useDialog'
@@ -420,6 +421,7 @@ onUnmounted(() => {
         <span v-if="branding.name" class="custom-site-name">{{ branding.name }}</span>
       </RouterLink>
       <nav class="nav-tabs">
+        <WebsiteUpdate v-if="mounted && !work.active" />
         <RouterLink
           v-for="item in navItems"
           :key="item.key"

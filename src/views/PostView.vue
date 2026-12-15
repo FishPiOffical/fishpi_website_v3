@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed,onMounted,onBeforeUnmount,ref,watch } from 'vue'
+import { useUpdateGuard } from '@/updates/drafts'
 import { RouterLink,useRoute,useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { postSource,draftPage,draftSource,postInput,emptyPost,type PostFields,type PostSource,type PostCommand,type PostReceipt,type DraftSummary } from '@/api/v3-posts'
@@ -67,6 +68,11 @@ function syncEditors(){
   if(type.value!==3&&editorRef.value)content.value=editorRef.value.flush()
   if(rewardOpen.value&&rewardEditorRef.value)rewardContent.value=rewardEditorRef.value.flush()
 }
+useUpdateGuard('post', () => {
+  if (!initialForm) return false
+  const form = snapshot()
+  return JSON.stringify(form) !== initialForm || (!rewardOpen.value && !!rewardContent.value.trim())
+})
 function toggleReward(){
   error.value=''
   try{if(rewardOpen.value&&rewardEditorRef.value)rewardContent.value=rewardEditorRef.value.flush();rewardOpen.value=!rewardOpen.value}
@@ -130,12 +136,16 @@ async function after(result:PostReceipt|null,command:PostCommand|null,reader:str
   }
   if(result.op==='schedule'){
     if(owned){
+      // 等待定时发送回执期间仍能继续输入，只将与已提交内容一致的表单标为已保存。
+      try {
+        const scheduledInput = postInput('schedule', snapshot(), null, draftId.value, scheduleAtMs.value)
+        if (JSON.stringify(scheduledInput) === JSON.stringify(command.input)) initialForm = JSON.stringify(snapshot())
+      } catch { /* 当前输入已经变化，保留未保存状态。 */ }
       draftId.value=result.id
       draftScheduledAt.value=result.scheduledAt??null
       scheduleOpen.value=false
       scheduleBoxOpen.value=true
       scheduleMessage.value=result.scheduledAt?`定时发送已安排：${formatSchedule(result.scheduledAt)}`:'定时发送已安排'
-      try{initialForm=JSON.stringify(snapshot())}catch{}
     }
     await loadDrafts();return
   }
@@ -143,6 +153,7 @@ async function after(result:PostReceipt|null,command:PostCommand|null,reader:str
   let matches=false;try{matches=JSON.stringify(postInput(command.op,snapshot(),source.value,draftId.value))===JSON.stringify(command.input)}catch{}
   if(result.op==='publish'&&owned){published.value=true;if(draftId.value===command.input.draftId){draftId.value='';draftScheduledAt.value=null}}
   if(result.op==='edit'&&editId.value===result.id)needsReload.value=true
+  if(owned&&matches)initialForm=JSON.stringify(snapshot())
   if(owned&&matches&&current(reader,version))await router.replace('/article/'+result.id)
 }
 async function run(op:PostCommand['op'],id:string){

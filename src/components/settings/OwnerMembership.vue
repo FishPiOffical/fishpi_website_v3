@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatDateTime } from '@/utils/time'
+import { useUpdateGuard } from '@/updates/drafts'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -19,6 +20,7 @@ const busy = ref(false), confirming = ref(false), error = ref(''), message = ref
 const draft = ref<{ bold: boolean | ''; underline: boolean | ''; color: string }>({ bold: '', underline: '', color: '' })
 type Intent = { key: string } & ({ kind: 'open'; input: MembershipOpening } | { kind: 'config'; changes: MembershipDisplay })
 const pending = ref<Intent | null>(null)
+useUpdateGuard('transaction', () => busy.value || confirming.value || !!pending.value)
 let generation = 0, stateSequence = 0, levelsSequence = 0
 function identity() { return JSON.stringify([getAuthContextVersion(), !!accessToken.value, account.value?.oId || '']) }
 let boundary = identity()

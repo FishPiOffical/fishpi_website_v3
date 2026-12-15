@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vCommunityLinks } from '@/router/communityLinks'
+import { useUpdateGuard } from '@/updates/drafts'
 import { avatarThumbnail } from '@/utils/avatar'
 import { formatDisplayTime } from '@/utils/time'
 
@@ -24,6 +25,7 @@ const inbox=usePrivateInboxStore(),{unreadTotal:unread,error:unreadError}=storeT
 const list=ref<Conversation[]>([]),page=ref(1),pages=ref(0),listBusy=ref(false),listError=ref('')
 const target=ref(''),other=ref<MessagePeer|null>(null),messages=ref<PrivateMessage[]>([]),before=ref(''),hasMore=ref(false),historyBusy=ref(false),historyError=ref(''),draft=ref(''),toName=ref(''),resolveBusy=ref(false),resolveError=ref(''),changed=ref(false)
 const msgScroller=ref<HTMLElement|null>(null)
+useUpdateGuard('chat', () => !!draft.value.trim())
 const displayedTarget=ref('')
 let autoReadAttempt=''
 let followLatest=true

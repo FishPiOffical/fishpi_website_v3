@@ -1,3 +1,4 @@
+import './ui-test-imports.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import ts from 'typescript'

@@ -8,6 +8,7 @@ import { trimBreezemoonInput } from '@/api/v3-breezemoons'
 import { useAuthStore } from '@/stores/auth'
 import { useV3BreezemoonStore } from '@/stores/v3Breezemoons'
 import { useSidebarDraftState } from '@/composables/sidebarDrafts'
+import { useUpdateGuard } from '@/updates/drafts'
 const loginLink = useLoginLink()
 const props=defineProps<{target?:{id:string;content:string}|null}>(),emit=defineEmits<{cancel:[];saved:[]}>()
 function createDraftState() {
@@ -17,6 +18,7 @@ function createDraftState() {
 // 展示方式切换会重建模块，草稿及原命令关联由当前侧栏保留；未知写入仍由原 store 管理。
 const sharedDraft = useSidebarDraftState('breezemoons', createDraftState)
 const { draft, localError, submitted } = sharedDraft || createDraftState().state
+useUpdateGuard('breezemoon', () => props.target ? draft.value !== props.target.content : !!draft.value.trim())
 const{accessToken,account}=storeToRefs(useAuthStore()),operations=useV3BreezemoonStore(),mounted=ref(false)
 const ready=computed(()=>mounted.value&&!!accessToken.value&&!!account.value),locked=computed(()=>!!operations.pending||operations.busy||operations.confirming)
 const recovery=computed(()=>operations.pending?.operation==='delete'?'重试本次删除':operations.pending?.operation==='update'?'重试本次修改':'重试本次发布')

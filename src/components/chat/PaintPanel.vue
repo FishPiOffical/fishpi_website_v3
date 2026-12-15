@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getAuthContextVersion } from '@/api/http'
 import { uploadV3Files, uploadedMarkdown } from '@/api/v3-uploads'
 import { useAuthStore } from '@/stores/auth'
+import { useUpdateGuard } from '@/updates/drafts'
 
 const props = defineProps<{ insert: (md: string) => boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -22,6 +23,8 @@ function cancelUpload() { upload?.abort(); upload = null; busy.value = false }
 type Stroke = { color: string; size: number; points: { x: number; y: number }[] }
 const strokes = ref<Stroke[]>([])
 let current: Stroke | null = null
+useUpdateGuard('upload', () => busy.value)
+useUpdateGuard('editor', () => !!current || draftError.value && strokes.value.length > 0)
 
 function saveDraft() {
   const key = draftKey.value

@@ -208,7 +208,14 @@ async function createServer() {
     const compression = (await import('compression')).default
     const sirv = (await import('sirv')).default
     app.use(compression())
-    app.use(sirv(path.resolve(root, 'dist/client'), { extensions: [] }))
+    app.use(sirv(path.resolve(root, 'dist/client'), {
+      extensions: [],
+      setHeaders(res, pathname) {
+        if (pathname === '/sw.js' || pathname === '/__fp/version.json' || pathname === '/index.html') {
+          res.setHeader('Cache-Control', 'no-store')
+        }
+      },
+    }))
     template = fs.readFileSync(path.resolve(root, 'dist/client/index.html'), 'utf-8')
     ssr = await import('./dist/server/entry-server.js')
     const manifestPath = path.resolve(root, 'dist/client/.vite/ssr-manifest.json')
@@ -252,6 +259,8 @@ async function createServer() {
       return next()
     }
 
+    // SSR 文档携带当前发布标识，刷新后必须取得新入口和匹配的资源。
+    if (isProd) res.set('Cache-Control', 'no-store')
     async function renderPage(pageUrl) {
       let tpl = template
       if (!isProd) tpl = await vite.transformIndexHtml(pageUrl, template)
@@ -286,7 +295,7 @@ async function createServer() {
   })
 
   const server = app.listen(port, '127.0.0.1', () => {
-    console.log(`FishPi SSR http://127.0.0.1:${port} (api → ${apiTarget})`)
+    console.log(`FishPi SSR http://127.0.0.1:${server.address().port} (api → ${apiTarget})`)
   })
   if (!isProd) {
     server.on('upgrade', (req, socket, head) => {

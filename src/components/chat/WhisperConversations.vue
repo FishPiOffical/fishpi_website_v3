@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useChatScrollFollow } from '@/composables/useChatScrollFollow'
+import { useUpdateGuard } from '@/updates/drafts'
 import { useSakuraArrivals } from '@/composables/useSakuraArrivals'
 import { useChatQuoteNavigation } from '@/composables/useChatQuoteNavigation'
 import { useChatMessageSource } from '@/composables/useChatMessageSource'
@@ -79,6 +80,7 @@ provide(CHAT_MENTION, {
   },
 })
 const { quote, quoteBusy, quoteErr, quoteMessage: readQuote, clearQuote } = useChatMessageSource()
+useUpdateGuard('chat', () => !!draft.value.trim() || !!quote.value)
 const roomQuotes = computed(() => quote.value ? [chatMessageQuotePreview(quote.value)] : [])
 const roomIdentity = computed(() => JSON.stringify([getAuthContextVersion(), !!auth.accessToken, account.value?.oId || '']))
 function canQuote(messageId: string) {

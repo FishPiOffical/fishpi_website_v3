@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppearanceStore } from '@/stores/appearance'
+import { useUpdateGuard } from '@/updates/drafts'
 import FpLoading from '@/components/FpLoading.vue'
 import EmojiPicker from '@/components/EmojiPicker.vue'
 import { createMarkdownPreview } from '@/utils/markdownPreview'
@@ -161,6 +162,14 @@ let composing = false
 let disposed = false
 let richLoaded = false
 let compositionFrame: number | undefined
+useUpdateGuard('upload', () => !!uploadStatus.value?.pending)
+// Vditor 的 input 回调会延迟。更新检查只读实时缓冲，不触发 emit 或覆盖未修改的原始 Markdown。
+useUpdateGuard('editor', () => {
+  if (composing) return true
+  if (plainInput.value || !ready.value || !editor) return false
+  const value = editor.getValue()
+  return value !== lastRenderedValue && value !== props.modelValue
+})
 function reportContentState() {
   if (disposed) return
   const value = plainInput.value ? fallbackInput.value?.value ?? props.modelValue : editor?.getValue() ?? props.modelValue

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useChatScrollFollow } from '@/composables/useChatScrollFollow'
+import { useUpdateGuard } from '@/updates/drafts'
 import { useScrollPagination } from '@/composables/useScrollPagination'
 import { useSakuraArrivals } from '@/composables/useSakuraArrivals'
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch } from 'vue'
@@ -121,6 +122,7 @@ function togglePanel(panel: typeof chatTools[number]['id']) { activeTool.value =
 watch(()=>JSON.stringify([getAuthContextVersion(),!!accessToken.value,account.value?.oId||'']),()=>{activeTool.value=''},{flush:'sync'})
 
 const {quote,quoteBusy,quoteErr,quoteMessage:readQuote,clearQuote}=useChatMessageSource()
+useUpdateGuard('chat', () => !!draft.value.trim() || !!quote.value || breezemoonQuotes.value.length > 0)
 provide(CHAT_QUICK_QUOTE, {
   enabled: id => isLoggedIn.value && !!composerRef.value && !sending.value && !publication.pending && quoteBusy.value !== id,
   quote: id => { void quoteMessage({oId:id}) },
