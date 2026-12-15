@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { useEmojiPreferencesStore } from '@/stores/emojiPreferences'
 import { useScrollPagination } from '@/composables/useScrollPagination'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import type { EmojiGroup, EmojiItem } from '@/api/fishpi'
 import { addV3EmojiURL, createV3EmojiGroup, deleteV3EmojiGroup, fetchV3EmojiGroups, fetchV3GroupEmojis,
-  fetchV3FrequentAliases, fetchV3EmotionOptions, saveV3FrequentEmotions, removeV3GroupEmoji, emojiOperationKey, updateV3EmojiGroup, updateV3EmojiItem, shareV3EmojiGroup, importV3EmojiGroup, migrateV3LegacyEmojis } from '@/api/v3-emojis'
+  fetchV3FrequentAliases, fetchV3EmotionOptions, saveV3FrequentEmotions, removeV3GroupEmoji, emojiOperationKey, updateV3EmojiGroup, updateV3EmojiItem, shareV3EmojiGroup, importV3EmojiGroup, migrateV3LegacyEmojis, importEmojiMarketPack, submitEmojiMarketPack, withdrawEmojiMarketPack } from '@/api/v3-emojis'
 import { uploadV3Files } from '@/api/v3-uploads'
 import { useAuthStore } from '@/stores/auth'
 import FpLoading from '@/components/FpLoading.vue'
 import FpDialog from '@/components/FpDialog.vue'
+import { fpConfirm } from '@/composables/useDialog'
 import { imageThumbnail } from '@/utils/avatar'
+
+const EmojiMarket = defineAsyncComponent(() => import('./EmojiMarket.vue'))
 
 const { accessToken, account } = storeToRefs(useAuthStore())
 const emojiPreferences = useEmojiPreferencesStore()
@@ -24,12 +27,14 @@ const imageFile = ref<File | null>(null), imageGroup = ref(''), imageName = ref(
 const uploading = ref(false)
 const busy = computed(() => uploading.value || mutating.value)
 let uploadController: AbortController | null = null
+let marketConfirmation: AbortController | null = null
+const marketRefresh = ref(0)
 const catalog = ref<string[][]>([])
 const editGroupName = ref(''), editGroupSort = ref(0), editItemId = ref(''), editItemName = ref(''), editItemSort = ref(0)
 const importCode = ref(''), sharedCode = ref(''), transferNotice = ref('')
 const groupPage = ref(0), groupPages = ref(0), groupTotal = ref(0), itemPage = ref(0), itemPages = ref(0), itemTotal = ref(0)
 const selectedGroup = computed(() => groups.value.find(g => g.oId === groupId.value))
-const panelTitles = { add: '添加图片', create: '新建分组', group: '管理分组', item: '编辑表情', transfer: '导入表情', frequent: '常用表情' } as const
+const panelTitles = { add: '添加图片', create: '新建分组', group: '管理分组', item: '编辑表情', transfer: '导入表情', market: '表情包目录', frequent: '常用表情' } as const
 const panel = ref<keyof typeof panelTitles | null>(null)
 const source = ref<'file' | 'url'>('file')
 const aliasQuery = ref(''), aliasLimit = ref(24)
@@ -60,6 +65,7 @@ function openPanel(kind: keyof typeof panelTitles, event?: Event) {
 }
 function closePanel() {
   if (!panel.value) return
+  marketConfirmation?.abort()
   const trigger = panelTrigger
   panel.value = null
   panelTrigger = null
@@ -181,6 +187,8 @@ async function loadFrequency() {
   finally { if (current()) frequencyLoading.value = false }
 }
 function reset() {
+  marketConfirmation?.abort()
+  marketConfirmation = null
   panel.value = null; panelTrigger = null; aliasQuery.value = ''; source.value = 'file'
   epoch++; sequence++; frequencySequence++; intentions.clear(); groups.value = []; items.value = []; groupId.value = ''
   newGroup.value = newUrl.value = newName.value = frequency.value = frequencyError.value = error.value = ''; catalog.value = []; catalogLoaded.value = false
@@ -331,6 +339,36 @@ function onImport() {
     await loadTransferredGroup(result.groupId)
   })
 }
+async function onMarketSubmit() {
+  const id = groupId.value
+  if (!id || selectedGroup.value?.type !== 0 || busy.value) return
+  if (!await confirmMarket('提交表情包', '审核通过后，其他人可以浏览并免费添加当前分组的图片。', '提交审核') || id !== groupId.value) return
+  return mutate('market-submit:' + id, { id }, key => submitEmojiMarketPack(id, key), () => {
+    transferNotice.value = '投稿已登记，可在表情包目录的「我的投稿」查看最新状态。'
+  })
+}
+async function confirmMarket(title: string, message: string, confirmText: string) {
+  if (marketConfirmation || busy.value) return false
+  const owner = identity(), section = panel.value, controller = new AbortController()
+  marketConfirmation = controller
+  try {
+    const confirmed = await fpConfirm({ title, message, confirmText, signal: controller.signal })
+    return confirmed && mounted && !controller.signal.aborted && owner === identity() && panel.value === section
+  } finally {
+    if (marketConfirmation === controller) marketConfirmation = null
+  }
+}
+async function onMarketWithdraw(id: string) {
+  if (!await confirmMarket('撤回表情包', '撤回后会从目录移除，已添加到收藏的副本仍可使用。', '确认撤回')) return
+  return mutate('market-withdraw:' + id, { id }, key => withdrawEmojiMarketPack(id, key), () => { marketRefresh.value++ })
+}
+function onMarketImport(id: string) {
+  return mutate('market-import:' + id, { id }, key => importEmojiMarketPack(id, key), async result => {
+    transferNotice.value = '已添加「' + result.groupName + '」'
+    closePanel()
+    await loadTransferredGroup(result.groupId)
+  })
+}
 function onMigrate() {
   return mutate('migrate-legacy', {}, key => migrateV3LegacyEmojis(key), async result => {
     transferNotice.value = `已处理 ${result.processedCount} 张历史图片，新增 ${result.addedCount} 张`
@@ -391,6 +429,7 @@ function saveFrequency(resetDefaults = false) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4-4 4 4 4-4M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg>
           导入与迁移
         </button>
+        <button type="button" class="library-tool" aria-haspopup="dialog" :disabled="busy" @click="openPanel('market', $event)">表情包目录</button>
         <button v-if="selectedGroup?.type === 0" type="button" class="library-link" :disabled="busy || loading"
           @click="openPanel('group', $event)">管理分组</button>
       </div>
@@ -416,7 +455,7 @@ function saveFrequency(resetDefaults = false) {
 
     <p v-if="transferNotice && !panel" role="status">{{ transferNotice }}</p>
 
-    <FpDialog :open="!!panel" :title="panel ? panelTitles[panel] : ''" :width="452"
+    <FpDialog :open="!!panel" :title="panel ? panelTitles[panel] : ''" :width="panel === 'market' ? 600 : 452"
       :persistent="busy" :closable="!busy" @close="closePanel">
       <div v-if="panel" ref="panelBody" class="pack-panel" tabindex="-1">
         <form v-if="panel === 'add'" aria-label="添加图片" @submit.prevent="source === 'file' ? addLocalImage() : onAddUrl()">
@@ -466,6 +505,12 @@ function saveFrequency(resetDefaults = false) {
             </div>
             <template v-if="sharedCode"><code>{{ sharedCode }}</code><p>持码登录者可导入。删除来源分组后，此分享码依然有效。</p></template>
           </div>
+          <div class="snapshot">
+            <div class="snapshot-row"><strong>公开上架</strong>
+              <button type="button" :disabled="busy || loading || !itemPage || itemTotal === 0" @click="onMarketSubmit">投稿审核</button>
+            </div>
+            <p>使用韵图公开图片。审核通过后，其他人可以免费添加整包。</p>
+          </div>
         </template>
 
         <form v-else-if="panel === 'item' && editedItem" aria-label="编辑表情" @submit.prevent="onUpdateItem">
@@ -491,6 +536,8 @@ function saveFrequency(resetDefaults = false) {
             <button type="button" :disabled="busy || loading" @click="onMigrate">迁移本人旧云表情</button>
           </details>
         </template>
+
+        <EmojiMarket v-else-if="panel === 'market'" :busy="busy" :refresh-key="marketRefresh" @install="onMarketImport" @withdraw="onMarketWithdraw" />
 
         <template v-else-if="panel === 'frequent'">
           <FpLoading v-if="frequencyLoading" small text="正在读取常用表情…" />
@@ -522,7 +569,7 @@ function saveFrequency(resetDefaults = false) {
         </template>
 
         <p v-if="error" role="alert">{{ error }}</p>
-        <p v-if="panel === 'group' && sharedCode && transferNotice" role="status">{{ transferNotice }}</p>
+        <p v-if="panel === 'group' && transferNotice" role="status">{{ transferNotice }}</p>
       </div>
     </FpDialog>
   </section>

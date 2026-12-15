@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import {onBeforeUnmount,ref,watch} from 'vue'
+import {onBeforeUnmount,ref,watch,type VNode} from 'vue'
 import {getAuthContextVersion} from '@/api/http'
 import {useAuthStore} from '@/stores/auth'
 import {useV3ChatTimelineStore} from '@/stores/v3ChatTimeline'
 import type {ChatBarrageEvent} from '@/api/v3-realtime'
 import ChatBarrageBubble from './ChatBarrageBubble.vue'
 const laneCount = 5
-const timeline=useV3ChatTimelineStore(),auth=useAuthStore(),rows=ref<Array<ChatBarrageEvent & {lane:number;duration:number}>>([]),seen=new Map<string,number>()
+type BarrageRow = ChatBarrageEvent & { lane: number; speed: number; duration: number }
+const timeline=useV3ChatTimelineStore(),auth=useAuthStore(),rows=ref<BarrageRow[]>([]),seen=new Map<string,number>()
 function remove(id:string){rows.value=rows.value.filter(row=>row.id!==id)}
 function clear(){rows.value=[]}
+function fitTravel(node: VNode, row: BarrageRow) {
+ const width = node.el?.getBoundingClientRect?.().width
+ if (width > 0) row.duration = Math.max(10, (window.innerWidth + width) / row.speed)
+}
 watch(()=>timeline.barrage,event=>{
  if(!event||!timeline.connected||!auth.accessToken)return
  const now=Date.now();for(const[id,time]of seen)if(now-time>120000)seen.delete(id)
@@ -17,9 +22,10 @@ watch(()=>timeline.barrage,event=>{
  const freeLanes=Array.from({length:laneCount},(_,i)=>i).filter(i=>!rows.value.some(row=>row.lane===i))
  const lane=freeLanes[Math.floor(Math.random()*freeLanes.length)]!
  const viewport = typeof window === 'undefined' ? 1280 : window.innerWidth || 1280
- // Include the maximum bubble width so the visible travel never exceeds 120px/s.
+ // 挂载后按对应气泡的实际宽度计算移动时长。
  const distance = viewport + Math.min(420, viewport * .9)
- rows.value=[...rows.value,{...event,lane,duration:Math.max(10, distance / (85 + Math.random() * 35))}]
+ const speed = 85 + Math.random() * 35
+ rows.value=[...rows.value,{...event,lane,speed,duration:Math.max(10, distance / speed)}]
 },{flush:'sync'})
 watch(()=>timeline.connected,value=>{if(!value)clear()},{flush:'sync'})
 watch(()=>JSON.stringify([getAuthContextVersion(),!!auth.accessToken,auth.account?.oId||'']),()=>{clear();seen.clear()},{flush:'sync'})
@@ -32,6 +38,7 @@ onBeforeUnmount(()=>{clear();seen.clear()})
       :key="row.id"
       class="barrage"
       :style="{ top: `${row.lane * 20}%`, animationDuration: `${row.duration}s` }"
+      @vue:mounted="fitTravel($event, row)"
       @animationend="remove(row.id)"
     >
       <ChatBarrageBubble
@@ -58,7 +65,6 @@ onBeforeUnmount(()=>{clear();seen.clear()})
   position: absolute;
   left: 0;
   width: max-content;
-  max-width: min(420px, 90vw);
   white-space: nowrap;
   pointer-events: auto;
   animation: barrage-travel linear both;

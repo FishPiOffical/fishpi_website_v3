@@ -100,9 +100,60 @@ export async function shareV3EmojiGroup(groupId: string, key: string): Promise<E
 export async function importV3EmojiGroup(shareCode: string, key: string): Promise<{ groupId: string; groupName: string; emojiCount: number; sourceGroupName: string }> {
   const code = shareCode.trim().toUpperCase()
   if (!/^[A-Z0-9]{8,16}$/.test(code)) throw new ApiError('分享码应为8至16位字母或数字', 422)
-  const source = await mutate(`${base}/emoji-group-imports`, 'POST', { shareCode: code }, key)
+  return importedGroup(await mutate(`${base}/emoji-group-imports`, 'POST', { shareCode: code }, key))
+}
+function importedGroup(source: Row) {
   return { groupId: id(source.groupId), groupName: text(source.groupName), emojiCount: count(source.emojiCount), sourceGroupName: text(source.sourceGroupName) }
 }
+
+export interface EmojiMarketPack { id: string; name: string; count: number; submittedAt: number }
+type EmojiMarketStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+type EmojiMarketSubmission = EmojiMarketPack & { groupId: string; status: EmojiMarketStatus }
+
+function marketPack(value: unknown): EmojiMarketPack {
+  const source = row(value), name = text(source.name), size = count(source.count), submittedAt = count(source.submittedAt)
+  if (!name || name.length > 64 || size < 1 || size > 256 || !submittedAt) throw invalid()
+  return { id: id(source.id), name, count: size, submittedAt }
+}
+
+export async function fetchEmojiMarket(p: number, signal?: AbortSignal) {
+  return page(await data(`/api/v3/emoji-market?${pageParams(p, 20)}`, { credentials: 'omit', cache: 'no-store', signal }), p, 20, marketPack)
+}
+
+export async function fetchEmojiMarketPack(packId: string, signal?: AbortSignal) {
+  const source = await data(`/api/v3/emoji-market/${pathId(packId)}`, { credentials: 'omit', cache: 'no-store', signal })
+  const pack = marketPack(source)
+  if (pack.id !== packId || !Array.isArray(source.items) || source.items.length !== pack.count) throw invalid()
+  const items = source.items.map(value => {
+    const item = row(value), name = text(item.name), url = image(item.url)
+    if (name.length > 64 || !/^https:\/\/file\.fishpi\.cn\/[^?#]+\.(?:png|jpe?g|webp|gif|avif)$/i.test(url)) throw invalid()
+    return { name, url }
+  })
+  return { ...pack, items }
+}
+
+export async function fetchMyEmojiSubmissions(p: number, signal?: AbortSignal) {
+  return page<EmojiMarketSubmission>(await data(`${base}/emoji-market-submissions?${pageParams(p, 20)}`, { cache: 'no-store', signal }), p, 20, value => {
+    const source = row(value), status = text(source.status)
+    if (status !== 'pending' && status !== 'approved' && status !== 'rejected' && status !== 'withdrawn') throw invalid()
+    return { ...marketPack(value), groupId: id(source.groupId), status }
+  })
+}
+
+export async function submitEmojiMarketPack(groupId: string, key: string) {
+  const source = await mutate(`${base}/emoji-groups/${pathId(groupId)}/market-submissions`, 'POST', {}, key)
+  return { id: id(source.id) }
+}
+
+export async function importEmojiMarketPack(packId: string, key: string) {
+  return importedGroup(await mutate(`${base}/emoji-market/${pathId(packId)}/import`, 'POST', {}, key))
+}
+
+export async function withdrawEmojiMarketPack(packId: string, key: string) {
+  const source = await mutate(`${base}/emoji-market-submissions/${pathId(packId)}`, 'DELETE', {}, key)
+  if (source.id !== packId || source.status !== 'withdrawn') throw invalid()
+}
+
 export async function migrateV3LegacyEmojis(key: string): Promise<{ groupId: string; processedCount: number; addedCount: number }> {
   const source = await mutate(`${base}/emoji-migrations`, 'POST', {}, key)
   const processedCount = count(source.processedCount), addedCount = count(source.addedCount)

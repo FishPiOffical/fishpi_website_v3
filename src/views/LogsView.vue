@@ -1,16 +1,52 @@
 <script setup lang="ts">
 import { formatDisplayTime } from '@/utils/time'
 
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { publicLogCategories, type PublicLogCategory } from '@/api/v3-discovery-extras'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDiscoveryExtras } from '@/composables/useDiscoveryExtras'
 import { usePageSeo } from '@/composables/usePageSeo'
-const auth = useAuthStore(), { value, p, loading, error, read } = useDiscoveryExtras('logs')
+const auth = useAuthStore(), category = ref<PublicLogCategory | ''>('')
+const { value, p, loading, error, read } = useDiscoveryExtras('logs', undefined, undefined, null, Infinity, category)
 const records = computed(() => value.value?.kind === 'logs' ? value.value : null)
 usePageSeo(() => ({ title: '公开日志', path: '/logs', robots: 'noindex' }))
 </script>
-<template><section class="public-logs fp-page fp-ui fp-surface"><h1 class="fp-page-title">公开日志</h1><p>展示公开操作的记录时间与类别。</p><p v-if="!auth.isLoggedIn"><RouterLink :to="{ path: '/login', query: { redirect: '/logs' } }">登录后查看</RouterLink></p><template v-else><button class="fp-control" type="button" :disabled="loading" @click="read()">刷新公开日志</button><p class="fp-state" v-if="loading" role="status">正在读取公开日志…</p><div class="fp-state" v-else-if="error" role="alert"><p>{{ error }}</p><button class="fp-control" type="button" @click="read()">重试公开日志</button><button class="fp-control" v-if="p > 1" type="button" @click="read(1)">返回日志首页</button></div><template v-else-if="records"><p>共 {{ records.total }} 条</p><ol><li v-for="item in records.list" :key="item.id"><b>{{ item.category }}</b><time :datetime="item.time.replace(' ', 'T')">{{ formatDisplayTime(item.time) }}</time><small>记录 {{ item.id }}</small></li></ol><p class="fp-state" v-if="!records.list.length">本页没有公开日志。</p><nav><button class="fp-control" type="button" :disabled="p <= 1" @click="read(p - 1)">上一页日志</button><span>第 {{ p }} 页 / 共 {{ records.pageCount }} 页</span><button class="fp-control" type="button" :disabled="p >= records.pageCount" @click="read(p + 1)">下一页日志</button><button class="fp-control" v-if="p > records.pageCount" type="button" @click="read(1)">返回日志首页</button></nav></template><p v-else role="status">公开日志尚未读取。</p></template></section></template>
+<template>
+  <section class="public-logs fp-page fp-ui fp-surface">
+    <h1 class="fp-page-title">公开日志</h1>
+    <p v-if="!auth.isLoggedIn"><RouterLink :to="{ path: '/login', query: { redirect: '/logs' } }">登录后查看</RouterLink></p>
+    <template v-else>
+      <label class="log-filter">操作类别
+        <select v-model="category" class="fp-control">
+          <option value="">全部类别</option>
+          <option v-for="item in publicLogCategories" :key="item" :value="item">{{ item }}</option>
+        </select>
+      </label>
+      <p class="fp-state" v-if="loading" role="status">正在读取公开日志…</p>
+      <div class="fp-state" v-else-if="error" role="alert">
+        <p>{{ error }}</p>
+        <button class="fp-control" type="button" @click="read()">重试公开日志</button>
+        <button class="fp-control" v-if="p > 1" type="button" @click="read(1)">返回日志首页</button>
+      </div>
+      <template v-else-if="records">
+        <p>共 {{ records.total }} 条</p>
+        <ol v-if="records.list.length">
+          <li v-for="item in records.list" :key="item.id">
+            <b>{{ item.category }}</b><time :datetime="item.time.replace(' ', 'T')">{{ formatDisplayTime(item.time) }}</time><small>记录 {{ item.id }}</small>
+          </li>
+        </ol>
+        <p v-else class="fp-state">本页没有公开日志。</p>
+        <nav v-if="records.pageCount > 1 || p > 1" aria-label="日志分页">
+          <button class="fp-control" type="button" :disabled="p <= 1" @click="read(p - 1)">上一页日志</button>
+          <span>第 {{ p }} 页 / 共 {{ records.pageCount }} 页</span>
+          <button class="fp-control" type="button" :disabled="p >= records.pageCount" @click="read(p + 1)">下一页日志</button>
+          <button class="fp-control" v-if="p > records.pageCount" type="button" @click="read(1)">返回日志首页</button>
+        </nav>
+      </template>
+    </template>
+  </section>
+</template>
 <style scoped lang="scss">
 .public-logs {
   background: var(--fp-card);
@@ -18,10 +54,9 @@ usePageSeo(() => ({ title: '公开日志', path: '/logs', robots: 'noindex' }))
   border-radius: var(--fp-panel-radius);
   color: var(--fp-text);
 
-  > button {
-    display: none;
-  }
 }
+
+.log-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
 
 h1 {
   font-size: 20px;

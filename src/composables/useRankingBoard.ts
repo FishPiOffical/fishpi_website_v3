@@ -21,7 +21,7 @@ export function useRankingBoard(type: RankingType, initial: unknown = null, comp
     const run = sequence, boundary = getAuthContextVersion(), token = auth.accessToken, owner = auth.account?.oId, sub = subType.value
     const valid = () => mounted && run === sequence && sub === subType.value
       && (compact || boundary === getAuthContextVersion() && token === auth.accessToken && owner === auth.account?.oId)
-    const cacheKey = key(sub, next), cacheable = !compact || next === 1
+    const cacheKey = key(sub, next), cacheable = type !== 'articleViews' && (!compact || next === 1)
     const homePreview = home && compact && next === 1 && (type === 'checkin' || type === 'online')
     if (!homePreview && cacheable && restore && !value.value) {
       const snapshot = await readPublicSnapshot(cacheKey, PUBLIC_LIST_TTL, raw => decodeInitialRanking(raw, type, sub, size, next))
@@ -33,7 +33,7 @@ export function useRankingBoard(type: RankingType, initial: unknown = null, comp
       const payload = homePreview ? await home.read(`ranking:${type}:8`, restore) : null
       const data = payload
         ? decodeInitialRanking(type === 'checkin' ? payload.homeCheckinRanking : payload.homeOnlineRanking, type, sub, size)
-        : await fetchRanking(type, next, sub, size, cacheable ? 'omit' : undefined)
+        : await fetchRanking(type, next, sub, size, cacheable || type === 'articleViews' ? 'omit' : undefined)
       if (valid()) { value.value = data; fromSnapshot = !!payload; if (cacheable && !payload) savePublicSnapshot(cacheKey, data) }
     } catch (e) {
       if (valid()) {

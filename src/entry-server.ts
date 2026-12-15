@@ -168,7 +168,7 @@ async function prefetchPage(path: string, query: LocationQuery): Promise<SsrPayl
   }
 
   const ranking = path.match(/^\/top\/([^/]+)$/)?.[1]
-  if (ranking && Object.hasOwn(rankingTitles, ranking)) return { rankingPage: await readPublicOverview(`${upstreamOrigin()}:ranking:${ranking}`, () => fetchRanking(ranking as RankingType), true) }
+  if (ranking && ranking !== 'articleViews' && Object.hasOwn(rankingTitles, ranking)) return { rankingPage: await readPublicOverview(`${upstreamOrigin()}:ranking:${ranking}`, () => fetchRanking(ranking as RankingType), true) }
 
   if (path === '/repeater') {
     return { repeater: await fetchRepeaterItems() }

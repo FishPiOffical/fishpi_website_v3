@@ -67,10 +67,10 @@ function place() {
   const navBottom = document.querySelector('header.nav')?.getBoundingClientRect().bottom ?? 0
   const topEdge = Math.max(margin, navBottom + margin)
   const bottomEdge = window.innerHeight - margin
-  const width = Math.min(400, window.innerWidth - margin * 2)
+  const width = Math.min(640, window.innerWidth - margin * 2)
   const above = Math.max(0, rect.top - gap - topEdge)
   const below = Math.max(0, bottomEdge - rect.bottom - gap)
-  const desiredHeight = Math.min(272, window.innerHeight * .55)
+  const desiredHeight = Math.min(432, (bottomEdge - topEdge) * .65)
   const preferAbove = preferred === 'above'
   const preferredSpace = preferAbove ? above : below
   const useAbove = preferredSpace >= desiredHeight ? preferAbove : above > below
@@ -292,8 +292,8 @@ defineExpose({ toggle })
   z-index: 8;
   display: grid;
   grid-template-columns: clamp(60px, 25%, 84px) minmax(0, 1fr);
-  width: min(400px, calc(100vw - 16px));
-  height: min(272px, 55dvh);
+  width: min(640px, calc(100vw - 16px));
+  height: min(432px, 65dvh);
   box-sizing: border-box;
   background: var(--fp-card);
   border: 1px solid var(--fp-border);

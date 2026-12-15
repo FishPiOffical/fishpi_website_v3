@@ -98,6 +98,7 @@ const routes = [
     component: () => import('@/views/TopView.vue'),
     meta: { title: '优选排行' },
   },
+  { path: '/top/articleViews', component: () => import('@/views/TopView.vue'), meta: { title: '帖子浏览榜' } },
   {
     path: '/top/invite',
     component: () => import('@/views/TopView.vue'),

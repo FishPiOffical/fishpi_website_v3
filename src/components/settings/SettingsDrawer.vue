@@ -13,7 +13,7 @@ import { useHomeLayoutStore } from '@/stores/homeLayout'
 import { usePageSidebarStore, type PageSidebarModuleId } from '@/stores/pageSidebar'
 import { fish001 } from '@/emoji/fish001'
 import { emojiOrderOptions, useEmojiPreferencesStore } from '@/stores/emojiPreferences'
-import { useChatPreferencesStore } from '@/stores/chatPreferences'
+import { chatInputPositions, useChatPreferencesStore } from '@/stores/chatPreferences'
 import { usesMacSendModifier } from '@/utils/chatSendShortcut'
 import { useChatSidebarStore } from '@/stores/chatSidebar'
 import { useChatFilterStore, type ChatBlockMatch, type ChatBlockMode } from '@/stores/chatFilter'
@@ -256,6 +256,14 @@ onMounted(() => { mounted.value = true })
             <label class="setting-toggle" :class="{ selected: chatPreferences.simpleMode }"><input type="checkbox" :disabled="work.active" :checked="chatPreferences.simpleMode" @change="chatPreferences.setSimpleMode(($event.target as HTMLInputElement).checked)"><span><b>精简模式</b><small>隐藏头像框、气泡、小尾巴和进出场效果</small></span></label>
             <label class="setting-toggle" :class="{ selected: chatPreferences.mountEffects, 'is-disabled': chatPreferences.simpleMode }"><input type="checkbox" :disabled="chatPreferences.simpleMode" :checked="chatPreferences.mountEffects" @change="chatPreferences.setMountEffects(($event.target as HTMLInputElement).checked)"><span><b>显示座驾进场特效</b></span></label>
             <label class="setting-toggle" :class="{ selected: chatPreferences.sakuraEffects, 'is-disabled': chatPreferences.simpleMode }"><input type="checkbox" :disabled="chatPreferences.simpleMode" :checked="chatPreferences.sakuraEffects" @change="chatPreferences.setSakuraEffects(($event.target as HTMLInputElement).checked)"><span><b>播放樱花外观动效</b></span></label>
+            <fieldset class="setting-options">
+              <legend>输入栏位置</legend>
+              <label v-for="(label, position) in chatInputPositions" :key="position" :class="{ selected: chatPreferences.inputPosition === position }">
+                <input type="radio" name="chat-input-position" :value="position" :checked="chatPreferences.inputPosition === position"
+                  @change="chatPreferences.setInputPosition(position)" />
+                <span><b>{{ label }}</b><small v-if="position === 'auto'">经典模式在上，简约模式在下</small></span>
+              </label>
+            </fieldset>
             <fieldset class="setting-options">
               <legend>发送快捷键</legend>
               <label :class="{ selected: chatPreferences.sendShortcut === 'mod-enter' }">

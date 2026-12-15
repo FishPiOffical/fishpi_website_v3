@@ -48,7 +48,7 @@ console.log('PASS emojis 4 actual Markdown helper escapes alternate-text bracket
 const renderer=createRenderer({patchProp(){},insert(){},remove(){},createElement(){return{}},createText(){return{}},createComment(){return{}},setText(){},setElementText(){},parentNode(){return null},nextSibling(){return null}})
 setActivePinia(createPinia());const useAuth=defineStore('emoji-auth-test',()=>({accessToken:ref('A'),account:ref({oId:'1'})}));const auth=useAuth();globalThis.__emojiAuth=useAuth
 const authURL=url('export const useAuthStore=globalThis.__emojiAuth')
-const apiNames=['addV3EmojiURL','createV3EmojiGroup','deleteV3EmojiGroup','fetchV3EmojiGroups','fetchV3GroupEmojis','fetchV3FrequentAliases','fetchV3EmotionOptions','saveV3FrequentEmotions','removeV3GroupEmoji','emojiOperationKey','fetchV3FrequentEmotions','updateV3EmojiGroup','updateV3EmojiItem','shareV3EmojiGroup','importV3EmojiGroup','migrateV3LegacyEmojis']
+const apiNames=['addV3EmojiURL','createV3EmojiGroup','deleteV3EmojiGroup','fetchV3EmojiGroups','fetchV3GroupEmojis','fetchV3FrequentAliases','fetchV3EmotionOptions','saveV3FrequentEmotions','removeV3GroupEmoji','emojiOperationKey','fetchV3FrequentEmotions','updateV3EmojiGroup','updateV3EmojiItem','shareV3EmojiGroup','importV3EmojiGroup','migrateV3LegacyEmojis','importEmojiMarketPack','submitEmojiMarketPack','withdrawEmojiMarketPack']
 const apiURL=url(apiNames.map(name=>`export const ${name}=(...args)=>globalThis.__emojiAPI.${name}(...args);`).join('\n'))
 const fishpiURL=url(transpile(markdown));const loadingURL=url('export default {}')
 const scrollPaginationURL = url(transpile(await fs.readFile('src/composables/useScrollPagination.ts', 'utf8'))

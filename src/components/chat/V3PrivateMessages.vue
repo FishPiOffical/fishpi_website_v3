@@ -4,7 +4,7 @@ import { useUpdateGuard } from '@/updates/drafts'
 import { avatarThumbnail } from '@/utils/avatar'
 import { formatDisplayTime } from '@/utils/time'
 
-import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
+import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch,type ObjectDirective} from 'vue'
 import {storeToRefs} from 'pinia'
 import {ApiError,getAuthContextVersion} from '@/api/http'
 import {useAuthStore} from '@/stores/auth'
@@ -12,6 +12,7 @@ import {useV3MessagesStore} from '@/stores/v3Messages'
 import {messageConversations,messageHistory,resolveMessagePeer,messageId,type Conversation,type PrivateMessage,type MessagePeer} from '@/api/v3-messages'
 import {usePrivateInboxStore} from '@/stores/privateInbox'
 import ChatComposer from '@/components/ChatComposer.vue'
+import ImageLightbox from '@/components/ImageLightbox.vue'
 import {fpConfirm} from '@/composables/useDialog'
 
 const DEFAULT_AVATAR='/favicon.svg'
@@ -25,12 +26,64 @@ const inbox=usePrivateInboxStore(),{unreadTotal:unread,error:unreadError}=storeT
 const list=ref<Conversation[]>([]),page=ref(1),pages=ref(0),listBusy=ref(false),listError=ref('')
 const target=ref(''),other=ref<MessagePeer|null>(null),messages=ref<PrivateMessage[]>([]),before=ref(''),hasMore=ref(false),historyBusy=ref(false),historyError=ref(''),draft=ref(''),toName=ref(''),resolveBusy=ref(false),resolveError=ref(''),changed=ref(false)
 const msgScroller=ref<HTMLElement|null>(null)
+const previewSource = ref('')
+let previewTrigger: HTMLElement | null = null
+
+function messageImageTarget(image: HTMLImageElement) {
+ if (!image.getAttribute('src') || image.classList.contains('emoji') || !/^https?:\/\//i.test(image.src)) return null
+ const anchor = image.closest('a[href]')
+ if (!anchor) return image
+ return anchor instanceof HTMLAnchorElement && !anchor.hasAttribute('download') && anchor.href === image.src &&
+  anchor.childElementCount === 1 && !anchor.textContent?.trim() ? anchor : null
+}
+
+function prepareMessageImages(element: HTMLElement) {
+ if (typeof HTMLElement === 'undefined' || !(element instanceof HTMLElement)) return
+ for (const image of element.querySelectorAll('img')) {
+  const trigger = messageImageTarget(image)
+  if (!trigger) continue
+  trigger.dataset.privateImagePreview = ''
+  if (trigger === image) {
+   image.setAttribute('role', 'button')
+   image.tabIndex = 0
+   image.setAttribute('aria-label', image.alt ? `查看原图：${image.alt}` : '查看原图')
+  }
+ }
+}
+
+const vMessageImages: ObjectDirective<HTMLElement> = {
+ mounted: prepareMessageImages,
+ updated(element, _binding, node, previous) {
+  if (node.props?.innerHTML !== previous?.props?.innerHTML) prepareMessageImages(element)
+ },
+}
+
+function openMessageImage(event: MouseEvent | KeyboardEvent) {
+ if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+ if (!(event.target instanceof HTMLElement)) return
+ const trigger = event.target.closest<HTMLElement>('[data-private-image-preview]')
+ if (!trigger) return
+ if ('key' in event ? !['Enter', ' '].includes(event.key) || event.repeat : event.button !== 0) return
+ const image = trigger instanceof HTMLImageElement ? trigger : trigger.querySelector('img')
+ if (!image || messageImageTarget(image) !== trigger) return
+ event.preventDefault()
+ previewTrigger = trigger
+ previewSource.value = image.src
+}
+
+watch(previewSource, source => {
+ if (source) return
+ const trigger = previewTrigger
+ previewTrigger = null
+ if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+}, { flush: 'post' })
+watch(() => props.chatroomActive, () => { previewSource.value = '' })
 useUpdateGuard('chat', () => !!draft.value.trim())
 const displayedTarget=ref('')
 let autoReadAttempt=''
 let followLatest=true
 function trackMessageScroll(){const el=msgScroller.value;if(el)followLatest=el.scrollHeight-el.clientHeight-el.scrollTop<=48}
-function onHistoryMediaLoad(){if(followLatest)scrollBottom()}
+function onHistoryMediaLoad(){if(followLatest && !previewSource.value)scrollBottom()}
 let eventRevision=0,listRun=0,historyRun=0,resolveRun=0,historyAbort:AbortController|null=null,confirmation:AbortController|null=null
 const canSend=computed(()=>authenticated.value&&!!target.value&&!!other.value?.available&&target.value!==account.value?.oId&&!writes.pending&&!writes.busy&&draft.value.length<=10240)
 
@@ -39,13 +92,60 @@ function scrollBottom(){
  if(msgScroller.value) msgScroller.value.scrollTop=msgScroller.value.scrollHeight
 }
 
-function closeTarget(){displayedTarget.value='';autoReadAttempt='';followLatest=true;historyRun++;resolveRun++;historyAbort?.abort();historyAbort=null;confirmation?.abort();confirmation=null;target.value='';other.value=null;messages.value=[];before.value='';hasMore.value=false;historyBusy.value=false;draft.value='';historyError.value='';resolveError.value='';resolveBusy.value=false;changed.value=false}
+function closeTarget(){previewTrigger=null;previewSource.value='';displayedTarget.value='';autoReadAttempt='';followLatest=true;historyRun++;resolveRun++;historyAbort?.abort();historyAbort=null;confirmation?.abort();confirmation=null;target.value='';other.value=null;messages.value=[];before.value='';hasMore.value=false;historyBusy.value=false;draft.value='';historyError.value='';resolveError.value='';resolveBusy.value=false;changed.value=false}
 async function loadList(p=page.value){if(!authenticated.value||listBusy.value)return;const run=++listRun,reader=identity(),owner=account.value!.oId;listBusy.value=true;listError.value='';try{const result=await messageConversations(owner,p);if(run===listRun&&reader===identity()&&authenticated.value){list.value=result.list;page.value=result.p;pages.value=result.pageCount;if(props.autoSelectFirst&&!props.chatroomActive&&!target.value&&!props.initialId&&!props.initialName&&result.list.length>0)select(result.list[0]!.peer)}}catch(e){if(run===listRun&&reader===identity())listError.value=e instanceof Error?e.message:'会话读取失败'}finally{if(run===listRun&&reader===identity())listBusy.value=false}}
 async function loadUnread(){await inbox.refreshUnread()}
-async function loadHistory(older=false){if(!authenticated.value||!target.value||older&&(!hasMore.value||historyBusy.value))return;historyAbort?.abort();const abort=new AbortController();historyAbort=abort;const oldHeight=msgScroller.value?.scrollHeight||0,oldTop=msgScroller.value?.scrollTop||0;const run=++historyRun,reader=identity(),id=target.value,owner=account.value!.oId,cursor=older?before.value:'',event=eventRevision;historyBusy.value=true;historyError.value='';if(!older)displayedTarget.value='';const valid=()=>run===historyRun&&reader===identity()&&id===target.value&&authenticated.value&&!abort.signal.aborted
- try{const result=await messageHistory(owner,id,cursor,abort.signal);if(!valid())return;other.value=result.peer;emit('peer-selected',{id:result.peer.id,userName:result.peer.userName});if(older){const known=new Set(messages.value.map(m=>m.id));messages.value=[...result.list.filter(m=>!known.has(m.id)),...messages.value]}else messages.value=result.list;before.value=result.nextBefore;hasMore.value=result.hasMore;if(!older&&event===eventRevision)changed.value=false;await nextTick();if(!valid())return;if(older){followLatest=false;if(msgScroller.value)msgScroller.value.scrollTop=oldTop+msgScroller.value.scrollHeight-oldHeight}else{scrollBottom();displayedTarget.value=id}}
- catch(e){if(valid()){historyError.value=e instanceof Error?e.message:'历史读取失败';if(!older&&e instanceof ApiError&&[401,403,404].includes(e.status)){messages.value=[];before.value='';hasMore.value=false}}}
- finally{if(valid()){historyBusy.value=false;historyAbort=null}}}
+async function loadHistory(older = false) {
+ if (!authenticated.value || !target.value || older && (!hasMore.value || historyBusy.value)) return
+ historyAbort?.abort()
+ const abort = new AbortController()
+ historyAbort = abort
+ const oldHeight = msgScroller.value?.scrollHeight || 0, oldTop = msgScroller.value?.scrollTop || 0
+ const run = ++historyRun, reader = identity(), id = target.value, owner = account.value!.oId
+ const cursor = older ? before.value : '', event = eventRevision
+ historyBusy.value = true
+ historyError.value = ''
+ if (!older) displayedTarget.value = ''
+ const valid = () => run === historyRun && reader === identity() && id === target.value && authenticated.value && !abort.signal.aborted
+ try {
+  const result = await messageHistory(owner, id, cursor, abort.signal)
+  if (!valid()) return
+  other.value = result.peer
+  emit('peer-selected', { id: result.peer.id, userName: result.peer.userName })
+  if (older) {
+   const known = new Set(messages.value.map(message => message.id))
+   messages.value = [...result.list.filter(message => !known.has(message.id)), ...messages.value]
+  } else messages.value = result.list
+  before.value = result.nextBefore
+  hasMore.value = result.hasMore
+  if (!older && event === eventRevision) changed.value = false
+  await nextTick()
+  if (!valid()) return
+  // 阅读期间重新核对已读状态时保留原图。消息撤回或正文变化后关闭预览。
+  if (previewSource.value && !previewTrigger?.isConnected) previewSource.value = ''
+  if (older) {
+   followLatest = false
+   if (msgScroller.value) msgScroller.value.scrollTop = oldTop + msgScroller.value.scrollHeight - oldHeight
+  } else {
+   if (!previewSource.value) scrollBottom()
+   displayedTarget.value = id
+  }
+ } catch (failure) {
+  if (!valid()) return
+  historyError.value = failure instanceof Error ? failure.message : '历史读取失败'
+  if (!older && failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+   previewSource.value = ''
+   messages.value = []
+   before.value = ''
+   hasMore.value = false
+  }
+ } finally {
+  if (valid()) {
+   historyBusy.value = false
+   historyAbort = null
+  }
+ }
+}
 // Mark only a successfully displayed unread conversation, never a failed/stale history read.
 async function autoMarkRead(){
  if(!authenticated.value||props.chatroomActive||historyBusy.value||historyError.value||changed.value||displayedTarget.value!==target.value||!target.value||writes.busy||writes.pending)return
@@ -167,7 +267,8 @@ onBeforeUnmount(()=>{mounted.value=false;listRun++;closeTarget()})
          <span class="msg-author">{{ m.fromMe?(account?.userNickname||account?.userName||'我'):(other?.userNickname||other?.userName||'对方') }}</span>
          <span class="sr-meta">{{ m.fromMe?'我':'对方' }} · {{ formatDisplayTime(m.sentAt) }}</span>
         </div>
-        <div v-if="m.available&&m.contentHtml" class="message-body" v-community-links v-html="m.contentHtml" />
+        <div v-if="m.available&&m.contentHtml" class="message-body" v-community-links v-message-images v-html="m.contentHtml"
+          @click="openMessageImage" @keydown="openMessageImage" />
         <pre v-else-if="m.available" class="message-pre">{{ m.content }}</pre>
         <p v-else class="message-unavailable">正文不可用</p>
         <div class="msg-meta-foot">
@@ -187,6 +288,7 @@ onBeforeUnmount(()=>{mounted.value=false;listRun++;closeTarget()})
    <div v-else class="conversation-content empty-pane">
     <p class="empty-content">选择会话或查找用户开始私信。</p>
    </div>
+   <ImageLightbox v-if="previewSource" v-model="previewSource" focus-on-open />
   </div>
  </div>
 </template>
@@ -654,6 +756,9 @@ onBeforeUnmount(()=>{mounted.value=false;listRun++;closeTarget()})
     max-width: 100%;
     max-height: 220px;
     border-radius: 6px;
+  }
+  :deep([data-private-image-preview]) {
+    cursor: zoom-in;
   }
 }
 

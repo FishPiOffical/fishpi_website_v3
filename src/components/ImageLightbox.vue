@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
-defineProps<{ compact?: boolean; originalSrc?: string }>()
+const props = defineProps<{ compact?: boolean; originalSrc?: string; focusOnOpen?: boolean }>()
 
 const src = defineModel<string>({ default: '' })
 
@@ -14,6 +14,7 @@ const x = ref(0)
 const y = ref(0)
 const dragging = ref(false)
 const stage = ref<HTMLElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
 
 const drag = reactive({ ox: 0, oy: 0, sx: 0, sy: 0 })
 
@@ -48,7 +49,11 @@ function zoomBy(delta: number, cx?: number, cy?: number) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || !src.value) return
   if (e.key === 'Escape') {
+    // 预览位于会话之上，Escape 只关闭当前层。
+    e.preventDefault()
+    e.stopPropagation()
     src.value = ''
     return
   }
@@ -111,16 +116,21 @@ function onDblClick(e: MouseEvent) {
 
 function hideForWork() { src.value = '' }
 function detach() {
-  window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onKey, true)
   window.removeEventListener('fp:hide-media', hideForWork)
 }
-watch(src, (v) => {
-  resetView()
-  if (v) {
-    window.addEventListener('keydown', onKey)
+function openView() {
+  if (src.value) {
+    window.addEventListener('keydown', onKey, true)
     window.addEventListener('fp:hide-media', hideForWork)
+    if (props.focusOnOpen) closeButton.value?.focus({ preventScroll: true })
   } else detach()
-})
+}
+onMounted(openView)
+watch(src, () => {
+  resetView()
+  openView()
+}, { flush: 'post' })
 onBeforeUnmount(detach)
 </script>
 
@@ -153,7 +163,7 @@ onBeforeUnmount(detach)
         </button>
         <button type="button" class="tool" title="放大 (+)" :disabled="scale >= MAX" @click="zoomBy(STEP)">+</button>
         <a :href="originalSrc || src" target="_blank" rel="noopener" class="tool link">原图</a>
-        <button type="button" class="tool close" title="关闭 (Esc)" @click="src = ''">×</button>
+        <button ref="closeButton" type="button" class="tool close" title="关闭 (Esc)" @click="src = ''">×</button>
       </div>
     </div>
   </Teleport>

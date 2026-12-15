@@ -5,7 +5,7 @@ import { decodeV3RelationUser, type RelationUser } from './v3-user-relations'
 
 export const rankingTitles = {
   checkin: '连签排行', online: '在线时间排行', balance: '积分财富排行', consumption: '积分支出排行',
-  donate: '鱼排续命师', perfect: '优选排行', invite: '邀请成员排行', links: '链接点击排行',
+  donate: '鱼排续命师', perfect: '优选排行', articleViews: '帖子浏览榜', invite: '邀请成员排行', links: '链接点击排行',
   xiaoice: '小冰修仙排行', evolve: '进化 Evolve 排行', adr: '小黑屋 ADR 排行', mofish: '摸鱼大闯关排行',
   pets: '宠物排行榜', smallmofish: '摸鱼小闯关排行', lifeRestart: '人生重开排行', emoji: '真假小黄脸排行',
 } as const
@@ -31,6 +31,7 @@ export function rankingMetricFields(type: RankingType, sub: string) {
     case 'pets': return ['level', 'experience'];
     case 'checkin': return ['streak']; case 'online': return ['minutes']; case 'links': return ['clickCount'];
     case 'invite': case 'perfect': return ['count']; case 'donate': return ['amount', 'count'];
+    case 'articleViews': return ['views', 'articleCount'];
     case 'lifeRestart': return ['times', 'achievement']; case 'evolve': return ['achievement', 'know', 'reset', 'days', 'currentKnow', 'currentDays'];
     case 'xiaoice': return sub === '0' ? ['exp', 'ancestry', 'gongfa'] : [sub === '1' ? 'dieTimes' : sub === '2' ? 'allExTimes' : 'allBsTimes'];
     default: return ['points'];

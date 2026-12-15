@@ -10,6 +10,7 @@ import { useCultivationPortraitVariant } from '@/composables/useCultivationPortr
 import EmojiPacks from '@/components/EmojiPacks.vue'
 import OwnerProfileSettings from '@/components/settings/OwnerProfileSettings.vue'
 import OwnerCardBackground from '@/components/settings/OwnerCardBackground.vue'
+import OwnerNotificationEmail from '@/components/settings/OwnerNotificationEmail.vue'
 import OwnerPreferences from '@/components/settings/OwnerPreferences.vue'
 import OwnerGameSaves from '@/components/settings/OwnerGameSaves.vue'
 import OwnerAppLogin from '@/components/settings/OwnerAppLogin.vue'
@@ -176,6 +177,7 @@ onMounted(() => { mounted.value = true; if (tab.value === 'account') scrollToHas
 
       <div v-if="tab === 'function' && isLoggedIn" class="settings-stack">
         <OwnerPreferences key="functions" resource="functions" title="功能设置" />
+        <OwnerNotificationEmail />
         <OwnerPreferences key="display-modes" resource="display" title="显示设置" :fields="['commentViewMode', 'avatarViewMode']" />
         <RouterLink class="card fp-card emoji-shortcut" to="/settings/emojis">
           管理表情包 <span aria-hidden="true">→</span>

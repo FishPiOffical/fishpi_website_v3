@@ -3,7 +3,7 @@ import { useChatScrollFollow } from '@/composables/useChatScrollFollow'
 import { useUpdateGuard } from '@/updates/drafts'
 import { useScrollPagination } from '@/composables/useScrollPagination'
 import { useSakuraArrivals } from '@/composables/useSakuraArrivals'
-import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch, type ComponentPublicInstance, type Ref } from 'vue'
 import { RouterLink,useRoute,useRouter } from 'vue-router'
 import { CHAT_MENTION, chatMentionText } from '@/chat/mention'
 import { CHAT_QUICK_QUOTE } from '@/chat/messageShortcuts'
@@ -53,7 +53,12 @@ const { notices } = storeToRefs(timeline)
 const chatPreferences = useChatPreferencesStore()
 const { simpleMode } = storeToRefs(chatPreferences)
 const { account, isLoggedIn, accessToken } = storeToRefs(auth)
+// 两个版式均按位置移动同一组节点，组件引用保持为单个实例。
+function sectionRef<T>(target: Ref<T | null>) {
+  return (value: Element | ComponentPublicInstance | null) => { target.value = value as T | null }
+}
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
+const setComposerRef = sectionRef(composerRef)
 provide(CHAT_MENTION, {
   enabled: () => isLoggedIn.value && !!composerRef.value && !publication.pending,
   insert: userName => {
@@ -65,6 +70,7 @@ provide(CHAT_MENTION, {
 })
 const composerReady = ref(false)
 const classicComposerArea = ref<HTMLElement | null>(null)
+const setClassicComposerArea = sectionRef(classicComposerArea)
 const classicComposerAboveView = ref(false)
 
 watch(classicComposerArea, (area, _, onCleanup) => {
@@ -87,16 +93,23 @@ const {
   onlineTotal,
   chatStyle,
 } = storeToRefs(chat)
+const composerAtTop = computed(() => {
+  const position = chatPreferences.inputPosition
+  return position === 'top' || (position !== 'bottom' && chatStyle.value === 'classic')
+})
+const roomSections = computed(() => composerAtTop.value ? ['composer', 'messages'] as const : ['messages', 'composer'] as const)
 const visibleMessages = computed(() => messages.value.filter((line) => chatFilter.modeFor(line) === 'show'))
 
 const route=useRoute(),router=useRouter(),contextId=ref('')
 const room = ref<HTMLElement | null>(null)
 const contextPanel = ref<InstanceType<typeof ChatContextPanel> | null>(null)
+const setContextPanel = sectionRef(contextPanel)
 useChatQuoteNavigation((id, duplicated) => {
   // 编辑器预览、历史列表或浮窗点击同一引用时，路由不变也能再次定位。
   if (duplicated && id === contextId.value) contextPanel.value?.reveal()
 })
 const classicHistoryEnd = ref<HTMLElement | null>(null)
+const setClassicHistoryEnd = sectionRef(classicHistoryEnd)
 useScrollPagination(
   classicHistoryEnd,
   () => chatStyle.value === 'classic' && !contextId.value && !loading.value && !loadingMore.value && !error.value && hasMore.value,
@@ -111,6 +124,7 @@ watch(()=>JSON.stringify([getAuthContextVersion(),!!accessToken.value,account.va
   breezemoonQuotes.value = []
 },{flush:'sync'})
 const scroller = ref<HTMLElement | null>(null)
+const setScroller = sectionRef(scroller)
 const activeTool = ref<''|'packet'|'barrage'|'paint'>('')
 const chatTools = [
   { id: 'packet', label: '红包', title: '发放红包', path: 'M5 3h14v18H5z M5 8l7 4 7-4 M9 15h6' },
@@ -414,17 +428,16 @@ function clearScreen() {
     <!-- ==================== 版本 A: 经典版本 (Classic，对齐现网 chat-room.ftl) ==================== -->
     <div v-else-if="chatStyle === 'classic'" class="cr-classic-layout fp-sidebar-layout">
       <main class="cr-classic-main">
-        <!-- 整合在一个白色大卡片内，输入框在上，消息在下 -->
-        <div class="cr-classic-card">
-          <!-- 1. 顶部输入与控制区域 -->
-          <section ref="classicComposerArea" class="cr-classic-reply" @dragover.capture="onBreezemoonDragOver" @drop.capture="onBreezemoonDrop">
+        <div class="cr-classic-card" :class="{'composer-below': !composerAtTop}">
+          <template v-for="part in roomSections" :key="part">
+          <section v-if="part === 'composer'" :ref="setClassicComposerArea" class="cr-classic-reply" @dragover.capture="onBreezemoonDragOver" @drop.capture="onBreezemoonDrop">
             <ChatPublicationRecovery @confirmed="acceptConfirmed" />
             <ChatRevokeRecovery />
             <ChatComposer
               :height="100"
-              resize-edge="bottom"
+              :resize-edge="composerAtTop ? 'bottom' : 'top'"
               v-if="composerReady && isLoggedIn"
-              ref="composerRef"
+              :ref="setComposerRef"
               v-model="draft"
               :cache-id="account?.oId?`chatContent:${account.oId}`:''"
               placeholder="说点什么吧！"
@@ -470,8 +483,7 @@ function clearScreen() {
             <span v-if="error" class="top-error-tip" role="alert">{{ error }} <button v-if="!messages.length" type="button" :disabled="loading" @click="chat.refreshMessages">重试</button></span>
           </section>
 
-          <!-- 2. 下方消息列表：与输入区在同一个卡片中，自上而下阅读，最新在最上方 -->
-          <ChatContextPanel v-if="contextId" ref="contextPanel" :message-id="contextId" reverse @close="closeContext" @latest="latestFromContext" />
+          <ChatContextPanel v-else-if="contextId" :ref="setContextPanel" :message-id="contextId" reverse @close="closeContext" @latest="latestFromContext" />
           <section v-else class="cr-classic-list">
             <FpLoading v-if="(loading || chat.connecting) && !messages.length" />
             <p v-else-if="messages.length && !timelineEntries.length" class="empty-hint">当前消息已被屏蔽或移入隐藏会话</p>
@@ -526,7 +538,7 @@ function clearScreen() {
             <div class="classic-load-bottom">
               <button
                 v-if="hasMore && messages.length"
-                ref="classicHistoryEnd"
+                :ref="setClassicHistoryEnd"
                 type="button"
                 class="classic-more-btn"
                 :disabled="loadingMore"
@@ -537,6 +549,7 @@ function clearScreen() {
               <span v-else-if="messages.length" class="no-more-tip">已加载全部历史消息</span>
             </div>
           </section>
+          </template>
         </div>
       </main>
 
@@ -558,7 +571,7 @@ function clearScreen() {
             <button
               type="button"
               class="cr-top-btn style-toggle"
-              title="切换到经典版本（输入框在顶部，新消息在最上）"
+              title="切换到经典模式（新消息在最上）"
               @click="toggleChatStyle"
             >
               经典模式
@@ -570,9 +583,9 @@ function clearScreen() {
           </div>
         </header>
 
-        <!-- 现代消息滚动展示区 -->
-        <ChatContextPanel v-if="contextId" ref="contextPanel" :message-id="contextId" contained @close="closeContext" @latest="latestFromContext" />
-        <div v-else ref="scroller" class="chat-messages-scroll" tabindex="0" aria-label="聊天室消息">
+        <template v-for="part in roomSections" :key="part">
+        <ChatContextPanel v-if="part === 'messages' && contextId" :ref="setContextPanel" :message-id="contextId" contained @close="closeContext" @latest="latestFromContext" />
+        <div v-else-if="part === 'messages'" :ref="setScroller" class="chat-messages-scroll" tabindex="0" aria-label="聊天室消息">
           <button
             v-if="hasMore && messages.length"
             type="button"
@@ -636,8 +649,7 @@ function clearScreen() {
 
         </div>
 
-        <!-- 底部吸底输入与工具区 -->
-        <div class="cr-composer-panel" @dragover.capture="onBreezemoonDragOver" @drop.capture="onBreezemoonDrop">
+        <div v-else class="cr-composer-panel" :class="{'composer-above': composerAtTop}" @dragover.capture="onBreezemoonDragOver" @drop.capture="onBreezemoonDrop">
           <button v-if="!followingLatest && !contextId" type="button" class="cr-top-btn jump-latest" @click="scrollBottom">{{ hasNewMessages ? '↓ 查看新消息' : '↓ 回到最新消息' }}</button>
           <div v-if="composerReady && isLoggedIn" class="composer-inner">
             <ChatPublicationRecovery @confirmed="acceptConfirmed" />
@@ -645,8 +657,8 @@ function clearScreen() {
             <ChatComposer
               adaptive-height
               :height="150"
-              resize-edge="top"
-              ref="composerRef"
+              :resize-edge="composerAtTop ? 'bottom' : 'top'"
+              :ref="setComposerRef"
               v-model="draft"
               :cache-id="account?.oId?`chatContent:${account.oId}`:''"
               placeholder="说点什么吧！"
@@ -681,6 +693,7 @@ function clearScreen() {
           </div>
 
         </div>
+        </template>
       </section>
 
       <!-- 现代版右侧侧边栏（内部滚动） -->
@@ -752,6 +765,15 @@ function clearScreen() {
 .cr-classic-reply {
   padding: 16px var(--fp-panel-padding) 12px;
 }
+.composer-below .cr-classic-reply {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  border-top: 1px solid var(--fp-border);
+  background: var(--fp-card);
+  border-radius: 0 0 var(--fp-panel-radius) var(--fp-panel-radius);
+}
+.composer-below .cr-classic-list { border-top: 0; }
 
 .classic-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -1080,7 +1102,8 @@ function clearScreen() {
     border-radius: 0 0 7px 7px;
   }
 }
-.cr-composer-panel :deep(.vditor:not(.vditor--fullscreen) .vditor-toolbar__item > .vditor-panel--arrow) {
+.cr-composer-panel:not(.composer-above) :deep(.vditor:not(.vditor--fullscreen) .vditor-toolbar__item > .vditor-panel--arrow),
+.composer-below .cr-classic-reply :deep(.vditor:not(.vditor--fullscreen) .vditor-toolbar__item > .vditor-panel--arrow) {
   top: auto;
   bottom: 100%;
   margin-bottom: 6px;
@@ -1094,6 +1117,12 @@ function clearScreen() {
   padding: 12px 16px;
   flex-shrink: 0;
 }
+.cr-composer-panel.composer-above {
+  z-index: 1;
+  border-top: 0;
+  border-bottom: 1px solid var(--fp-border);
+}
+.composer-above .jump-latest { top: calc(100% + 8px); bottom: auto; }
 
 .composer-inner {
   display: flex;

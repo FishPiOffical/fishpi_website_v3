@@ -18,6 +18,7 @@ const catalog = [
   { key:'balance', title:'积分财富', desc:'鱼丸积累，记录你的收获', group:'activity', icon:'wallet' },
   { key:'consumption', title:'积分支出', desc:'让积分流动，让社区热闹', group:'activity', icon:'chart' },
   { key:'perfect', title:'优质创作', desc:'用好内容赢得社区认可', group:'community', icon:'pen' },
+  { key:'articleViews', title:'帖子浏览榜', desc:'查看公开署名帖的累计浏览量', group:'community', icon:'chart' },
   { key:'profession', title:'职业成长', desc:'各有所长，探索职业进阶', group:'community', icon:'star' },
   { key:'donate', title:'鱼排续命师', desc:'感谢每一份对摸鱼派的支持', group:'community', icon:'heart' },
   { key:'invite', title:'邀请成员', desc:'好社区，和朋友一起分享', group:'community', icon:'users' },
@@ -72,7 +73,8 @@ const iconPaths:Record<string,string> = {
       <header class="board-header">
         <RouterLink to="/top" class="breadcrumb">全部榜单</RouterLink><span aria-hidden="true"> / </span><span>{{ selected?.title }}</span>
         <h1 class="fp-page-title">{{ rankingTitles[kind] }}</h1>
-        <p>每一份投入，都值得被看见。</p>
+        <p v-if="kind === 'articleViews'">按作者累计浏览量排名，仅统计公开署名帖。</p>
+        <p v-else>每一份投入，都值得被看见。</p>
       </header>
       <RankingBoard :key="kind" :type="kind" :initial="initial" />
     </section>

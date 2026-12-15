@@ -42,7 +42,7 @@ function exactScore(score: number) {
   if (props.type === 'checkin') return '连续签到 ' + amount + ' 天'
   if (props.type === 'online') return '累计在线 ' + amount + ' 分钟'
 }
-const metricLabels: Record<string, string> = { level: '等级', experience: '经验', points: '积分', streak: '连续签到天数', minutes: '在线分钟', clickCount: '点击次数', count: '次数', amount: '赞助金额（元）', times: '重开次数', achievement: '成就', know: '知识', reset: '重置', days: '天数', currentKnow: '当前知识', currentDays: '当前天数', exp: '经验', dieTimes: '死亡次数', allExTimes: '历练次数', allBsTimes: '吐纳次数', ancestry: '出身', gongfa: '功法' }
+const metricLabels: Record<string, string> = { level: '等级', experience: '经验', points: '积分', streak: '连续签到天数', minutes: '在线分钟', clickCount: '点击次数', views: '累计浏览量', articleCount: '帖子数', count: '次数', amount: '赞助金额（元）', times: '重开次数', achievement: '成就', know: '知识', reset: '重置', days: '天数', currentKnow: '当前知识', currentDays: '当前天数', exp: '经验', dieTimes: '死亡次数', allExTimes: '历练次数', allBsTimes: '吐纳次数', ancestry: '出身', gongfa: '功法' }
 function metricName(key: string) { if (key === 'points') return ['balance', 'consumption'].includes(props.type) ? '积分' : '得分'; if (key === 'count') return props.type === 'perfect' ? '优选文章数' : props.type === 'invite' ? '邀请次数' : '赞助次数'; if (props.type === 'evolve' && ['achievement', 'know', 'reset', 'days'].includes(key)) return '历史最高' + metricLabels[key]; return metricLabels[key] || key }
 </script>
 
