@@ -42,10 +42,11 @@ async function verify(width, guest = false) {
       const steps = ['registration', 'profile', 'comment', 'article', 'active3', 'active7'].map((code, i) =>
         ({ code, amount: [100, 50, 50, 100, 100, 100][i], completed: i < 2, granted: i < 2 }))
       return ok({ days: [
-        { date: '20261214', amount: 100, claimed: yesterday, claimable: !yesterday },
-        { date: '20261213', amount: 45, claimed: received, claimable: !received },
+        { date: '20261214', amount: 100, claimed: yesterday, claimable: !yesterday, ...(!yesterday && { score: 100, percent: 100 }) },
+        { date: '20261213', amount: 45, claimed: received, claimable: !received, ...(!received && { score: 60, percent: 75 }) },
         { date: '20261212', amount: 0, claimed: false, claimable: false },
       ], newcomer: { eligible: true, activeDays: 2, earned: 150, total: 500, steps },
+      professionMonth: { month: '2026-12', earned: 5000, limit: 5000 },
       professionWeek: { weekStart: '2026-12-14', weekEnd: '2026-12-20', days: 2, target: 3, amount: 100, granted: false } })
     }
     if (path === '/api/v3/me/point-rewards/claim') {
@@ -68,7 +69,13 @@ async function verify(width, guest = false) {
       assert.equal(await panel.count(), 0)
       return
     }
-    await panel.locator('summary').click()
+    await panel.getByText('60 活跃分 × 75%').waitFor()
+    await panel.getByText(/2026-12 已获 5,000 积分/).waitFor()
+    await panel.getByText('活跃分怎么换积分？').click()
+    assert.equal(await panel.locator('.exchange li').count(), 6)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+    await panel.getByText('活跃分怎么换积分？').click()
+    await panel.locator('summary').filter({ hasText: '新人奖励' }).click()
     await panel.getByText('首次有效评论').waitFor()
     assert.equal(await panel.locator('.day').count(), 3)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
@@ -88,11 +95,20 @@ async function verify(width, guest = false) {
     await panel.getByText(/已领取 100 积分/).waitFor()
     await panel.locator('.day').first().waitFor()
     assert.equal(await panel.locator('.day button').count(), 0)
+    assert.equal(await panel.locator('.quote').count(), 0)
+    await panel.getByText('45 积分', { exact: true }).waitFor()
     assert.equal(await page.locator('.balance-value strong').innerText(), '257')
     assert.equal(calls.length, 2)
     assert.deepEqual(calls[0], calls[1])
     assert.ok(calls[0][2])
     assert.deepEqual(calls[0], ['POST', 'Bearer points-fixture', calls[0][2], { date: '20261213' }])
+    const shortcuts = page.getByRole('navigation', { name: '积分互助与消费' })
+    for (const [label, path] of [['回答问题', '/qna'], ['悬赏提问', '/post?type=5'], ['体验 VIP1', '/vips']]) {
+      assert.equal(await shortcuts.getByRole('link', { name: new RegExp(label) }).getAttribute('href'), path)
+    }
+    assert.ok(await shortcuts.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await shortcuts.getByRole('button', { name: /挑头像框/ }).click()
+    await page.locator('.shop-tabs button[aria-pressed=true]').filter({ hasText: '头像框' }).waitFor()
     assert.deepEqual(errors, [])
   } catch (error) {
     console.log((await page.locator('body').innerText()).slice(0, 350), errors)

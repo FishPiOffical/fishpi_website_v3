@@ -11,7 +11,14 @@ const state=globalThis.__routeBuilderProbe={calls:[],stop:new Error('probe stops
 const http=url(`export class ApiError extends Error{constructor(message,status=0,code){super(message);this.status=status;this.code=code}}export function getAuthContextVersion(){return 1}export function getAccessToken(){return 'synthetic-probe'}export async function request(path,init){globalThis.__routeBuilderProbe.calls.push({path,method:init?.method||'GET'});throw globalThis.__routeBuilderProbe.stop}`),cache=new Map()
 async function moduleURL(file,chain=[]){file=path.resolve(file);if(cache.has(file))return cache.get(file);if(chain.includes(file))throw Error('Unexpected runtime cycle: '+file)
  let code=ts.transpileModule(await fs.readFile(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
- const imports=[...code.matchAll(/from\s*['"]([^'"]+)['"]/g)].map(m=>m[1]);for(const spec of new Set(imports)){const target=spec==='./http'?http:spec.startsWith('.')?await moduleURL(path.resolve(path.dirname(file),spec+'.ts'),[...chain,file]):import.meta.resolve(spec);code=code.replaceAll(`from '${spec}'`,`from '${target}'`).replaceAll(`from "${spec}"`,`from '${target}'`)}
+ const imports=[...code.matchAll(/from\s*['"]([^'"]+)['"]/g)].map(m=>m[1])
+ for(const spec of new Set(imports)){
+   const target = spec === './http' ? http
+     : spec.startsWith('.') ? await moduleURL(path.resolve(path.dirname(file), spec + '.ts'), [...chain, file])
+     : spec.startsWith('@/utils/') ? await moduleURL('src/' + spec.slice(2) + '.ts', [...chain, file])
+     : import.meta.resolve(spec)
+   code=code.replaceAll(`from '${spec}'`,`from '${target}'`).replaceAll(`from "${spec}"`,`from "${target}"`)
+ }
  const value=url(code);cache.set(file,value);return value
 }
 const load=async name=>import(await moduleURL('src/api/'+name+'.ts'))

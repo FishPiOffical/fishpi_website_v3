@@ -11,7 +11,7 @@ import { fpConfirm } from '@/composables/useDialog'
 import { invalidateVipName, parseVipNameConfig, vipNameClass, vipNameStyle } from '@/composables/useVipNickname'
 import { profileOperationKey } from '@/api/v3-profile'
 import { fetchV3Membership, fetchV3MembershipLevels, membershipDisplayFields, membershipEffects, membershipColor, membershipOpening, openV3Membership, saveV3MembershipDisplay,
-  type MembershipState, type MembershipLevel, type MembershipDisplay, type MembershipOpening } from '@/api/v3-membership'
+  type MembershipState, type MembershipLevel, type MembershipDisplay, type MembershipOpening, type MembershipTrial } from '@/api/v3-membership'
 const auth = useAuthStore(), { accessToken, account } = storeToRefs(auth)
 const mounted = ref(false), active = computed(() => mounted.value && !!accessToken.value)
 const levels = ref<MembershipLevel[]>([]), state = ref<MembershipState | null>(null), levelsReady = ref(false)
@@ -36,7 +36,12 @@ const selectedPeriod = ref('')
 const periods = computed(() => [...new Set(levels.value.map(level => level.durationType))])
 const currentPeriod = computed(() => periods.value.includes(selectedPeriod.value) ? selectedPeriod.value : periods.value[0])
 const visibleLevels = computed(() => levels.value.filter(level => level.durationType === currentPeriod.value))
-const currentLevelName = computed(() => levels.value.find(level => level.code === state.value?.levelCode)?.name || state.value?.levelCode)
+const trialLevels = computed(() => levels.value.filter(level => level.trialOptions?.length))
+const currentLevelName = computed(() => {
+  const level = levels.value.find(level => level.code === state.value?.levelCode)
+  // 日卡、周卡和月卡共用 VIP1 权益码，仅凭等级不能判断开通时长。
+  return level?.trialOptions ? 'VIP1' : level?.name || state.value?.levelCode
+})
 const effectNames: Record<string, string> = { rainbow: '彩虹', neon: '霓虹', fire: '火焰', ocean: '海洋', forest: '森林', sunset: '日落', metal: '金属', galaxy: '星空' }
 function benefitText(key: string, value: unknown) {
   // 展示字段的存在表示可配置，false 是默认值，并非不包含该权益。
@@ -92,15 +97,19 @@ async function execute(intent: Intent) {
     if (valid()) { error.value = failure instanceof Error ? failure.message : '会员操作失败'; if (failure instanceof ApiError && failure.status >= 400 && failure.status < 500) pending.value = null }
   } finally { if (valid()) busy.value = false }
 }
-async function buy(level: MembershipLevel) {
+async function buy(level: MembershipLevel, trial?: MembershipTrial) {
   if (disabled.value || !state.value || state.value.active || !levelsReady.value || !accessToken.value) return
+  if (trial && !level.trialOptions?.some(item => item.days === trial.days && item.price === trial.price)) return
   const valid = guard()
   error.value = message.value = ''
   let input: MembershipOpening
-  try { input = membershipOpening(level.id, coupon.value) } catch (failure) { error.value = failure instanceof Error ? failure.message : '优惠券格式不合法'; return }
+  try { input = membershipOpening(level.id, trial ? '' : coupon.value, trial?.days) } catch (failure) { error.value = failure instanceof Error ? failure.message : '优惠券格式不合法'; return }
   confirming.value = true
   try {
-    const accepted = await fpConfirm({ title: '确认积分开通会员', message: `开通「${level.name}」${level.durationType}，${level.durationValue}天，当前显示标价 ${level.price} 积分。${input.couponCode ? '已填写优惠券；' : ''}服务器按提交时档位价格与优惠券校验结果结算，失败不扣积分。是否继续？`, confirmText: '确认开通' })
+    const summary = trial
+      ? `用 ${trial.price} 积分开通 VIP1 体验${trial.days === 1 ? '日卡' : '周卡'}，立即生效，有效期 ${trial.days * 24} 小时。不使用优惠券，不自动续费。`
+      : `开通「${level.name}」${level.durationType}，${level.durationValue}天，当前显示标价 ${level.price} 积分。${input.couponCode ? '已填写优惠券。' : ''}服务器按提交时档位价格与优惠券校验结果结算，失败不扣积分。是否继续？`
+    const accepted = await fpConfirm({ title: '确认积分开通会员', message: summary, confirmText: '确认开通' })
     if (accepted && valid()) await execute({ kind: 'open', input, key: profileOperationKey() })
   } finally { if (valid()) confirming.value = false }
 }
@@ -124,6 +133,9 @@ async function save() {
 }
 function retry() { if (pending.value && !busy.value) void execute(pending.value) }
 onMounted(() => { mounted.value = true; void loadLevels(); void loadState() })
+watch(() => auth.isVip, vip => {
+  if (!vip && active.value && state.value?.active && !busy.value) void loadState()
+})
 watch([accessToken, () => account.value?.oId], () => {
   const current = identity()
   if (current === boundary) return
@@ -197,6 +209,18 @@ onBeforeUnmount(() => { mounted.value = false; reset() })
               <span class="benefit-val">{{ benefit(value) }}</span>
             </li>
           </ul>
+        </div>
+      </section>
+      <section v-for="level in trialLevels" :key="level.id" class="trial">
+        <div>
+          <h2>VIP1 体验卡</h2>
+          <p class="hint">享受 VIP1 月卡权益，开通即生效。体验卡不使用优惠券，到期不自动续费。</p>
+        </div>
+        <div class="trial-actions">
+          <button v-for="option in level.trialOptions" :key="option.days" class="fp-control" type="button"
+            :disabled="disabled || !state || state.active" @click="buy(level, option)">
+            {{ option.days === 1 ? '日卡' : '周卡' }} · {{ option.price }} 积分
+          </button>
         </div>
       </section>
       <section class="plans">

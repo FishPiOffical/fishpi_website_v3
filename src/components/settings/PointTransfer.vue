@@ -20,7 +20,7 @@ onBeforeUnmount(() => { recipient.value = ''; memo.value = '' })
 <template>
   <section class="point-transfer" aria-label="v3积分转账">
     <p>当前账户余额：{{ account?.userPoint ?? '—' }} 积分</p>
-    <p class="hint">总额包含手续费。普通手续费为总额的1%向下取整、最低1分；当前有效VIP4_YEAR/VIP4_MONTH和手续费收款账号本人免手续费。实际到账与费用以回执为准。</p>
+    <p class="hint">转账 2～99 分免手续费，100 分起按总额的 1% 向下取整。有效 VIP4 免手续费。费用已含在总额中，实际到账以回执为准。</p>
     <form @submit.prevent="send">
       <fieldset :disabled="transferBusy || transferConfirming || !!transferPending">
         <label>收款用户名<input class="fp-control" v-model="recipient" aria-label="转账收款用户名" maxlength="64" autocomplete="off" /></label>

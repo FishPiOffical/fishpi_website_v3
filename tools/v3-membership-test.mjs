@@ -87,3 +87,40 @@ const vip=await fs.readFile('src/views/VipView.vue','utf8');assert.match(vip,/<O
 __membershipAPI.fetchV3MembershipLevels=async()=>[plan,{...plan,id:'11',durationType:'年卡'}, {...plan,id:'12',durationType:'特别期限'}];
 view=await component();await tick();assert.deepEqual([...view.vm.periods],['月卡','年卡','特别期限']);assert.equal(view.vm.visibleLevels[0].id,'10');view.vm.selectedPeriod='特别期限';await tick();assert.equal(view.vm.visibleLevels[0].id,'12');assert.equal(view.vm.benefitText('bold',false),'✓');assert.equal(view.vm.benefitText('autoCheckin',false),'—');view.app.unmount();
 console.log('PASS membership 13 period selection preserves every server term and configurable display fields')
+
+const trialPlan = { ...plan, id: '100', code: 'VIP1_MONTH', trialOptions: [{ days: 1, price: 128 }, { days: 7, price: 896 }] }
+__membershipResponses.push(envelope(page([plan, trialPlan])))
+const offers = await api.fetchV3MembershipLevels()
+assert.equal(offers[0].trialOptions, undefined)
+assert.deepEqual(offers[1].trialOptions, trialPlan.trialOptions)
+for (const invalid of [
+  { ...plan, trialOptions: trialPlan.trialOptions },
+  { ...trialPlan, trialOptions: [{ days: 2, price: 256 }] },
+  { ...trialPlan, trialOptions: [{ days: 1, price: 128 }, { days: 1, price: 256 }] },
+]) {
+  __membershipResponses.push(envelope(page([invalid])))
+  await assert.rejects(api.fetchV3MembershipLevels(), /格式/)
+}
+assert.throws(() => api.membershipOpening('100', 'TESTCODE', 1))
+assert.throws(() => api.membershipOpening('100', '', 3))
+__membershipAPI.fetchV3MembershipLevels = async () => offers
+__membershipAPI.fetchV3Membership = async () => inactive
+__membershipAPI.openV3Membership = api.openV3Membership
+__membershipConfirm = async options => { confirmed = options; return true }
+view = await component()
+await tick()
+view.vm.coupon = 'TESTCODE'
+__membershipResponses.push(new ApiError('未收到回执', 0), envelope({ ...receipt, paidPoints: 896, levelCode: 'VIP1_MONTH' }))
+await view.vm.buy(offers[1], offers[1].trialOptions[1])
+assert.match(confirmed.message, /896 积分.*168 小时/)
+assert.equal(view.vm.coupon, 'TESTCODE')
+const trialReq = __membershipRequests.at(-1)
+assert.deepEqual(JSON.parse(trialReq.init.body), { levelId: '100', couponCode: '', trialDays: 7 })
+assert.equal(view.vm.pending.input.trialDays, 7)
+view.vm.retry()
+await tick()
+assert.deepEqual(__membershipRequests.at(-1), trialReq)
+assert.equal(view.vm.pending, null)
+assert.match(view.vm.message, /896/)
+view.app.unmount()
+console.log('PASS 会员原有档位兼容、体验卡白名单、开通确认、优惠券隔离与原键恢复')

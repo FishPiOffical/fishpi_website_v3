@@ -4,7 +4,7 @@ import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { writeArticleInteraction, type ArticleInteractionKind, type VoteState, type ThanksState, type VoteChoice, type InteractionResource } from '@/api/v3-article-interactions'
 import { useAuthStore } from '@/stores/auth'
-type Command = { choice: VoteChoice; key: string; busy: boolean; error: string }
+type Command = { choice: VoteChoice; thankPoint?: number; key: string; busy: boolean; error: string }
 /** Only unresolved explicit commands persist across SPA views; never persist credentials or relationship snapshots. */
 export const useV3ArticleInteractionsStore = defineStore('v3-article-interactions', () => {
   const auth = useAuthStore()
@@ -19,7 +19,7 @@ export const useV3ArticleInteractionsStore = defineStore('v3-article-interaction
     boundary = next; owner = id
   }, {flush:'sync'})
   onScopeDispose(() => { stop(); reset() })
-  async function set(kind:ArticleInteractionKind, targetId: string, choice: VoteChoice, resource:InteractionResource='articles') {
+  async function set(kind:ArticleInteractionKind, targetId: string, choice: VoteChoice, resource:InteractionResource='articles', thankPoint?:number) {
     const current = generation, context = getAuthContextVersion(), actor = account.value?.oId
     const valid = () => !import.meta.env.SSR && !!accessToken.value && !!actor && actor === account.value?.oId && context === getAuthContextVersion() && current === generation
     if (!['articles','comments'].includes(resource) || resource === 'comments' && kind === 'reward' || resource === 'articles' && kind === 'accept') throw new ApiError('互动类型不合法',422)
@@ -27,17 +27,17 @@ export const useV3ArticleInteractionsStore = defineStore('v3-article-interaction
     const identity=(resource === 'comments' ? 'comments:' : '')+kind+':'+targetId
     const previous = commands.value[identity], recovering = !!previous
     if (previous?.busy) return
-    if (previous && previous.choice !== choice) throw new ApiError('请先确认上一次互动操作的结果',409)
+    if (previous && (previous.choice !== choice || previous.thankPoint !== thankPoint)) throw new ApiError('请先确认上一次互动操作的结果',409)
     if (!previous && Object.keys(commands.value).length >= 100) throw new ApiError('请先确认未完成的互动操作',409)
-    const command = previous || { choice, key:profileOperationKey(), busy:false, error:'' }
+    const command = previous || { choice, thankPoint, key:profileOperationKey(), busy:false, error:'' }
     commands.value[identity] = command; command.busy = true; command.error = ''
     // Mutate the reactive proxy so every mounted button observes in-flight and recovery state.
     const stored = commands.value[identity]!
     stored.busy = true; stored.error = ''; balanceError.value = ''
     try {
-      const snapshot = await writeArticleInteraction(kind,targetId,choice,stored.key,resource)
+      const snapshot = await writeArticleInteraction(kind,targetId,choice,stored.key,resource,stored.thankPoint)
       if (valid()) { delete commands.value[identity]; lastChange.value = { targetId, kind, resource, revision:lastChange.value.revision + 1, snapshot }
-        if (kind !== 'vote' && (resource === 'articles' || snapshot === undefined)) {
+        if (kind !== 'vote') {
           try { await auth.reloadAccount() }
           catch { if (valid()) balanceError.value = '操作已确认，当前余额刷新失败，请到积分页核对。' }
         }

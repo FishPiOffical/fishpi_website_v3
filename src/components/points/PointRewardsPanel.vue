@@ -30,12 +30,31 @@ onBeforeUnmount(rewards.cancelRead)
       <div class="days">
         <div v-for="item in rewards.status.days" :key="item.date" class="day">
           <span>{{ shortDate(item.date) }}</span>
-          <strong>{{ item.amount.toLocaleString() }} 分</strong>
+          <strong>{{ item.amount.toLocaleString() }} 积分</strong>
           <button v-if="item.claimable" type="button" class="fp-control" data-tone="primary"
             :aria-label="'领取 ' + shortDate(item.date) + ' 活跃奖励'" :disabled="!!rewards.pendingDate || rewards.loading"
             @click="rewards.claim(item.date)">{{ rewards.busy && rewards.pendingDate === item.date ? '领取中…' : '领取' }}</button>
           <span v-else>{{ item.claimed ? '已领取' : '暂无奖励' }}</span>
+          <span v-if="item.quote" class="quote">{{ item.quote.score }} 活跃分 × {{ item.quote.percent }}%</span>
         </div>
+      </div>
+      <details v-if="rewards.status.days.some(item => item.quote)" class="exchange">
+        <summary>活跃分怎么换积分？</summary>
+        <p>按活跃日及此前 29 天每天结束时的积分余额算平均值。注册不足 30 天就按实际天数算，负余额按 0 算。领取当天花掉积分不会改变过去的比例。</p>
+        <ul aria-label="日均余额与兑换比例">
+          <li><span>不足 1,000</span><strong>100%</strong></li>
+          <li><span>1,000 至不足 5,000</span><strong>90%</strong></li>
+          <li><span>5,000 至不足 10,000</span><strong>75%</strong></li>
+          <li><span>10,000 至不足 50,000</span><strong>50%</strong></li>
+          <li><span>50,000 至不足 100,000</span><strong>30%</strong></li>
+          <li><span>100,000 及以上</span><strong>15%</strong></li>
+        </ul>
+        <p>兑换时舍去小数，有活跃分就至少领 1 积分。旧规则下的待领奖励仍按原额领取。签到和满活奖励不受影响。</p>
+      </details>
+      <div v-if="rewards.status.month" class="week month">
+        <strong>职业升级</strong>
+        <span>{{ rewards.status.month.month }} 已获 {{ rewards.status.month.earned.toLocaleString() }} 积分</span>
+        <span>所有职业每月合计上限 {{ rewards.status.month.limit.toLocaleString() }} 积分，超出部分只记荣誉。</span>
       </div>
       <div class="week">
         <strong>职业贡献</strong>
@@ -66,6 +85,9 @@ button:disabled { opacity: .6; cursor: default; }
 .day { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--fp-border); min-height: 54px; }
 .day strong { flex: 1; font-variant-numeric: tabular-nums; }
 .day button { min-height: 32px; padding: 4px 12px; font: inherit; }
+.quote { flex-basis: 100%; font-size: 12px; }
+.exchange { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--fp-border); }
+.month { margin-bottom: 6px; }
 details { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--fp-border); }
 ul { padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 4px 24px; }
 li { justify-content: space-between; }

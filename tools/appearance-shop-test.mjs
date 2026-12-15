@@ -50,6 +50,24 @@ readFails = true; await store.buy(product, 7)
 assert.equal(deductions, 2); assert.equal(store.pending, null); assert.equal(store.inventory, null)
 readFails = false; await store.load(); assert.equal(deductions, 2)
 console.log('PASS 原键恢复防重复扣款、令牌轮换、未确认阻止新消费、写成功读失败只重读')
+const daily = { ...sakuraFrame, price1: 50 }
+const beforeDaily = state.calls.length
+for (const unsupported of [product, petCover, moonBubble, sakuraFrame]) await store.buy(unsupported, 1)
+assert.equal(state.calls.length, beforeDaily)
+state.dispatch = async (path, init) => {
+  if (init?.method === 'POST') {
+    assert.deepEqual(JSON.parse(init.body), { productId: daily.id, revision: 1, days: 1 })
+    return envelope({ id: '11', productId: daily.id, paidPoints: 50, expiresAt: inventory.serverNow + 86400000 })
+  }
+  if (path.startsWith('/api/v3/appearance-shop')) return envelope({ list: [daily] })
+  return envelope({ ...inventory, balance: inventory.balance - 50 })
+}
+await store.load()
+assert.deepEqual(store.products, [daily])
+await store.buy(store.products[0], 1)
+assert.equal(store.pending, null)
+assert.equal(state.calls.slice(beforeDaily).filter(call => call.init?.method === 'POST').length, 1)
+console.log('PASS 头像框日租沿用服务端报价版本，旧目录及其他商品禁止日租')
 const releases = []; state.dispatch = () => new Promise(resolve => releases.push(resolve))
 const old = store.load(); user.account = { oId: '2' }; await nextTick()
 releases[0](envelope({ list: [product] })); releases[1](envelope(inventory)); await old

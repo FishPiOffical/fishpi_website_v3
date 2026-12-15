@@ -44,6 +44,10 @@ const loggedIn=computed(()=>mounted.value && !!accessToken.value && !!account.va
 const pending=computed(()=>operations.commands[(props.resource === 'comments' ? 'comments:' : '')+props.kind+':'+props.articleId])
 const vote=computed(()=>state.value?.kind === 'vote' ? state.value : null)
 const thanks=computed(()=>state.value?.kind === 'thanks' ? state.value : null)
+const selectedPoint = ref<number>()
+const canChoosePoint = computed(() => !!thanks.value?.thankPointOptions?.length &&
+  !thanks.value.thanked && thanks.value.canThank !== false && !pending.value)
+watch(thanks, value => { selectedPoint.value = value?.thankPoint }, { flush: 'sync' })
 const acceptance=computed(()=>state.value?.kind === 'accept' ? state.value : null)
 const reward=computed(()=>state.value?.kind === 'reward' ? state.value : null)
 const price=computed(()=>reward.value?.rewardPoint ?? props.initialPrice)
@@ -107,20 +111,26 @@ async function load(afterWrite=false){
 async function submit(choice:VoteChoice=null,recover=false){
   if (!loggedIn.value || busy.value || pending.value && !recover || !state.value && !pending.value) return
   const reader=identity(),id=props.articleId,kind=props.kind,current=state.value,recovery=pending.value
+  // 弹窗和提交共用同一个金额。恢复时只认原命令，即使其他视图已刷新过档位。
+  const thankPoint = recovery ? recovery.thankPoint : canChoosePoint.value ? selectedPoint.value : undefined
   const valid=()=>mounted.value && loggedIn.value && reader === identity()
   error.value=''
   try {
     if (!recovery && kind !== 'vote') {
       if (current?.kind === 'thanks' && (current.thanked || current.canThank === false) || current?.kind === 'accept' && (current.accepted || !current.canAccept) || current?.kind === 'reward' && (current.rewarded || current.rewardPoint < 1)) return
-      const cost=current?.kind === 'thanks' ? current.thankPoint : current?.kind === 'reward' ? current.rewardPoint : current?.kind === 'accept' ? current.offerPoint : null
+      if (current?.kind === 'thanks' && canChoosePoint.value && (!thankPoint || !current.thankPointOptions?.includes(thankPoint))) return
+      const cost=current?.kind === 'thanks' ? thankPoint ?? current.thankPoint : current?.kind === 'reward' ? current.rewardPoint : current?.kind === 'accept' ? current.offerPoint : null
       if (cost === null) return
       confirming.value=true
       const controller=new AbortController(); confirmation=controller
-      const confirmed=await fpConfirm({signal:controller.signal,title:`${label.value}确认`,message:`当前${label.value}费用为 ${cost} 积分，实际按提交时平台规则结算。是否继续？`,confirmText:`确认${label.value}`})
+      const message = thankPoint !== undefined
+        ? `将向${props.resource === 'comments' ? '评论' : '文章'}作者支付 ${thankPoint} 积分。每条内容只能感谢一次，确认后无法改金额。`
+        : `当前${label.value}费用为 ${cost} 积分，实际按提交时平台规则结算。是否继续？`
+      const confirmed=await fpConfirm({signal:controller.signal,title:`${label.value}确认`,message,confirmText:`确认${label.value}`})
       if(confirmation === controller) confirmation=null
       if (!valid() || !confirmed || state.value !== current) return
     }
-    if (valid()) await operations.set(kind,id,recovery ? recovery.choice : choice,props.resource)
+    if (valid()) await operations.set(kind,id,recovery ? recovery.choice : choice,props.resource,thankPoint)
   } catch(reason){ if(valid()) error.value=reason instanceof Error ? reason.message : '互动失败' }
   finally { if(valid()) confirming.value=false }
 }
@@ -160,14 +170,19 @@ onBeforeUnmount(()=>{mounted.value=false;clear()})
       <p v-if="loading" class="loading-status" role="status">正在读取{{ label }}状态…</p>
       <template v-if="pending">
         <button type="button" :disabled="busy" @click="submit(null,true)">{{ pending.busy ? '正在提交…' : `重试本次${label}` }}</button>
-        <p v-if="!pending.busy">上次操作结果待确认，请恢复同一次操作；刷新页面或退出会清除本地恢复信息。</p>
+        <p v-if="!pending.busy">上次{{ pending.thankPoint ? `感谢 ${pending.thankPoint} 积分的` : '' }}操作结果待确认，请恢复同一次操作。刷新页面或退出会清除本地恢复信息。</p>
       </template>
       <template v-if="state">
         <template v-if="vote">
           <button type="button" class="act-btn vote-up" :aria-disabled="busy || !!pending" :aria-busy="busy" :aria-pressed="vote.vote === 'up'" @click="submit(vote.vote === 'up' ? null : 'up')">{{ vote.vote === 'up' ? '取消赞同' : '赞同' }} · {{ vote.upCount }}</button>
           <button type="button" class="act-btn vote-down" :aria-disabled="busy || !!pending" :aria-busy="busy" :aria-pressed="vote.vote === 'down'" @click="submit(vote.vote === 'down' ? null : 'down')">{{ vote.vote === 'down' ? '取消反对' : '反对' }} · {{ vote.downCount }}</button>
         </template>
-        <button v-else-if="thanks" type="button" class="act-btn act-thanks" :aria-disabled="busy || !!pending || thanks.thanked || thanks.canThank === false" :aria-busy="busy" @click="submit()">{{ thanks.thanked ? '已感谢' : `感谢（${thanks.thankPoint}积分）` }} · {{ thanks.thankCount }}</button>
+        <span v-else-if="thanks" class="thanks-controls" :class="{ 'with-options': canChoosePoint }">
+          <button type="button" class="act-btn act-thanks" :aria-disabled="busy || !!pending || thanks.thanked || thanks.canThank === false" :aria-busy="busy" @click="submit()">{{ thanks.thanked ? '已感谢' : canChoosePoint || pending ? '感谢' : `感谢（${thanks.thankPoint}积分）` }} · {{ thanks.thankCount }}</button>
+          <select v-if="canChoosePoint" v-model.number="selectedPoint" :disabled="busy" aria-label="感谢积分">
+            <option v-for="point in thanks.thankPointOptions" :key="point" :value="point">{{ point }} 积分</option>
+          </select>
+        </span>
         <template v-else-if="acceptance">
           <p v-if="acceptance.accepted" class="accepted-badge">✓ 已采纳</p>
           <button v-else-if="acceptance.canAccept" type="button" class="act-btn act-accept" :aria-disabled="busy || !!pending" :aria-busy="busy" @click="submit()">采纳（{{ acceptance.offerPoint }}积分）</button>
@@ -198,6 +213,35 @@ onBeforeUnmount(()=>{mounted.value=false;clear()})
   .vote-up::before { content: '▲'; font-size: 10px; opacity: .75; }
   .vote-down::before { content: '▼'; font-size: 10px; opacity: .75; }
   .act-thanks::before { content: '♥'; font-size: 11px; opacity: .8; color: #e05d44; }
+  .thanks-controls {
+    display: inline-flex;
+    align-items: center;
+    &.with-options {
+      border: 1px solid var(--fp-border);
+      border-radius: 999px;
+      background: var(--fp-card);
+      button { height: 26px; border: 0; padding-right: 7px; }
+    }
+    select {
+      height: 22px;
+      padding-inline: 6px 0;
+      margin-right: 6px;
+      border: 0;
+      border-inline-start: 1px solid var(--fp-border);
+      border-radius: 0;
+      color: var(--fp-text);
+      background: transparent;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    option { color: var(--fp-text); background: var(--fp-card); }
+  }
+  &.is-comment .thanks-controls.with-options {
+    border: 0;
+    background: transparent;
+    button { height: 24px; }
+    select { color: var(--fp-muted); margin-right: 0; }
+  }
   .act-accept::before { content: '✓'; font-size: 11px; opacity: .85; }
   .accepted-badge { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #2d8a56; background: rgba(45, 138, 86, 0.12); }
   &.is-comment { gap: 4px; button { height: 24px; padding: 0 7px; border: 0; font-size: 12px; background: transparent; color: var(--fp-muted); &:hover:not(:disabled):not([aria-disabled='true']) { background: var(--fp-hover); color: var(--fp-title); } } }

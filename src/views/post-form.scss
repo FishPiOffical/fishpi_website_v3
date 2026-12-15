@@ -142,6 +142,19 @@
   &::before { content: ''; width: 4px; height: 1em; border-radius: 3px; background: var(--fp-primary); }
 }
 .title-field, .inline-field { display: grid; min-width: 0; gap: 6px; }
+.offer-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+
+  .fp-control { padding-inline: 4px; font-variant-numeric: tabular-nums; }
+  .fp-control[aria-pressed="true"] {
+    color: var(--fp-primary);
+    background: var(--fp-primary-soft);
+    border-color: var(--fp-primary);
+    font-weight: 600;
+  }
+}
 .title-field, .inline-field, .body-toolbar, .visibility-options legend { font-size: 14px; font-weight: 500; }
 .post-composer .title-field .title-input { padding: 10px 14px; font-size: 18px; }
 .body-toolbar, .reward-heading { justify-content: space-between; }

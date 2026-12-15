@@ -18,7 +18,7 @@ const TYPES = [
   { value: 0, label: '帖子', tip: '分享对别人有帮助的经验与见解' },
   { value: 1, label: '机要', tip: '邀请好友在私密空间中进行交流' },
   { value: 2, label: '同城广播', tip: '发起你所在城市的招聘、Meetup 等，需消耗积分' },
-  { value: 5, label: '问答', tip: '总有一个人知道这个问题的答案' },
+  { value: 5, label: '问答', tip: '写清楚遇到的问题，选一个悬赏金额，邀请大家帮忙解答。' },
 ]
 const TYPE_LABELS: Record<number, string> = { 0: '帖子', 1: '机要', 2: '同城广播', 3: '思绪', 4: '历史类型（4）', 5: '问答', 6: '长文章' }
 const STATEMENTS = [
@@ -54,6 +54,8 @@ const scheduledDrafts=computed(()=>drafts.value.filter(d=>!!d.scheduledAt))
 const draftsCountLabel=computed(()=>draftsLoading.value?'读取中…':draftsError.value?'读取失败':`${plainDrafts.value.length} 份`)
 const scheduledCountLabel=computed(()=>draftsLoading.value?'读取中…':draftsError.value?'读取失败':`${scheduledDrafts.value.length} 条`)
 const source=ref<PostSource|null>(null),sourceLoading=ref(false),sourceError=ref(''),error=ref(''),mounted=ref(false),initialDraftResolved=ref(false),sourceTarget=ref(''),loadConfirming=ref(false),published=ref(false),needsReload=ref(false)
+const offerPresets = [20, 50, 100, 200]
+const minimumOffer = computed(() => Math.max(20, source.value?.qnaOfferPoint ?? 0))
 const editorRef=ref<InstanceType<typeof MarkdownEditor>|null>(null),rewardEditorRef=ref<InstanceType<typeof MarkdownEditor>|null>(null),commandOrigin=Symbol('post-view')
 const typeTip=computed(()=>TYPES.find(t=>t.value===type.value)?.tip||''),isLong=computed(()=>type.value===6),allowAnonymous=computed(()=>![2,5,6].includes(type.value))
 const heading=computed(()=>isLong.value?(editId.value?'编辑长文章':'发布长文章'):(editId.value?'编辑帖子':'发帖'))
@@ -114,6 +116,7 @@ async function initialize(skipDraft=false){
   reset();if(!mounted.value||!isLoggedIn.value)return
   if(editId.value){await loadEdit();return}
   if(route.meta.long)type.value=6;else{const q=Number(route.query.type);if(TYPES.some(t=>t.value===q))type.value=q}
+  if (type.value === 5) offer.value = minimumOffer.value
   if(typeof route.query.tags==='string')tags.value=route.query.tags
   const q=!skipDraft&&typeof route.query.draft==='string'?route.query.draft:'';initialDraftResolved.value=!q;initialForm=JSON.stringify(snapshot())
   if(q)void loadDraft(q,true)
@@ -310,10 +313,17 @@ onBeforeUnmount(()=>{mounted.value=false;reset()})
           <section v-else class="settings fp-surface">
             <h2 class="section-title">发布设置</h2>
             <TagInput v-model="tags" />
-            <label v-if="type === 5" class="inline-field">
-              悬赏积分
-              <input class="fp-control" v-model.number="offer" type="number" min="20" max="2147483647" placeholder="采纳答案时奖励给回答者" />
-            </label>
+            <div v-if="type === 5" class="inline-field">
+              <label for="qna-offer">悬赏积分</label>
+              <div class="offer-presets" role="group" aria-label="快速选择悬赏积分">
+                <button v-for="amount in offerPresets" :key="amount" class="fp-control" type="button"
+                  :aria-pressed="offer === amount" :disabled="locked || amount < minimumOffer"
+                  @click="offer = amount">{{ amount }}</button>
+              </div>
+              <input id="qna-offer" class="fp-control" v-model.number="offer" type="number" :min="minimumOffer"
+                max="2147483647" :disabled="locked" aria-describedby="qna-offer-hint" placeholder="自填悬赏积分" />
+              <p id="qna-offer-hint" class="hint">至少 {{ minimumOffer }} 积分，发布后只能增加。采纳署名回答时支付悬赏，匿名回答免付。</p>
+            </div>
             <label class="inline-field">
               创作声明
               <select class="fp-control" v-model.number="statement">

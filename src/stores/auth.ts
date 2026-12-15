@@ -22,6 +22,25 @@ export const useAuthStore = defineStore('auth', () => {
   let restoreFlight: Promise<void> | null = null
   let loginFlight: Promise<void> | null = null
   let membershipRun = 0
+  let membershipTimer: ReturnType<typeof setTimeout> | undefined
+  function scheduleMembershipExpiry(expiresAt?: number) {
+    clearTimeout(membershipTimer)
+    if (!expiresAt || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return
+    const expected = version, id = account.value?.oId
+    const expire = () => {
+      if (expected !== version || id !== account.value?.oId || !isVip.value) return
+      const remaining = expiresAt - Date.now()
+      // 长期会员可能超出浏览器单次定时上限。只有真正到期时才重新读取一次。
+      if (remaining > 0) {
+        membershipTimer = setTimeout(expire, Math.min(remaining, 2_147_483_647))
+        return
+      }
+      membershipChecked.value = false
+      isVip.value = false
+      void refreshMembership()
+    }
+    expire()
+  }
   let pausedMembership: (() => void) | undefined
   function resumeMembership() {
     const resume = pausedMembership
@@ -36,6 +55,7 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken.value = token
     if (!token) {
       membershipRun++
+      clearTimeout(membershipTimer)
       pausedMembership = undefined
       membershipPending.value = false
       membershipChecked.value = false
@@ -44,6 +64,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   })
   onScopeDispose(() => {
+    membershipRun++
+    clearTimeout(membershipTimer)
     unsubscribe()
     if (typeof window !== 'undefined') window.removeEventListener?.('fp:home-reads-resumed', resumeMembership)
     if (sessionTimer !== null) clearTimeout(sessionTimer)
@@ -110,11 +132,12 @@ export const useAuthStore = defineStore('auth', () => {
     const current = () => run === membershipRun && expected === version && account.value?.oId === id
     membershipPending.value = true
     try {
-      const m = await request<{ code: number; data?: { active?: boolean } }>('/api/v3/me/membership')
+      const m = await request<{ code: number; data?: { active?: boolean; expiresAt?: number } }>('/api/v3/me/membership')
       if (m.code !== 0 || typeof m.data?.active !== 'boolean') throw new ApiError('会员状态响应无效', 502)
       if (current()) {
         isVip.value = m.data.active
         membershipChecked.value = true
+        scheduleMembershipExpiry(m.data.active ? m.data.expiresAt : undefined)
       }
     } catch (error) {
       // A failed background read doesn't determine entitlement.

@@ -89,6 +89,7 @@ usePageSeo(() => {
       :count="value ? `共 ${value.total.toLocaleString('zh-CN')} 篇` : undefined"
     >
       <ContentRelationButton v-if="kind === 'tag'" kind="tag" :target="extra" />
+      <RouterLink v-if="kind === 'qna'" class="ask-question" to="/post?type=5">悬赏提问</RouterLink>
       <span v-if="kind === 'search' && keyword" class="search-tag">关键词：{{ keyword }}</span>
       <template v-if="showRecentTabs" #sort>
         <RouterLink class="fp-tab" v-for="tab in RECENT_TABS" :key="tab.to" :to="tab.to">{{ tab.label }}</RouterLink>
@@ -147,6 +148,14 @@ usePageSeo(() => {
 <style scoped lang="scss">
 .list-content { min-width: 0; scroll-margin-top: 80px; }
 .refresh-list { display: none; margin: 8px 16px 16px; }
+.ask-question {
+  padding: 5px 12px;
+  border-radius: var(--fp-control-radius);
+  color: var(--fp-primary);
+  background: var(--fp-primary-soft);
+  font-size: 14px;
+  font-weight: 500;
+}
 .search-tag {
   font-size: 12px;
   color: var(--fp-accent);

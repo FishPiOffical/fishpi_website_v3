@@ -6,7 +6,7 @@ usePageSeo(() => ({ title: '请选择发布类型', path: '/pre-post', robots: '
 
 const OPTIONS = [
   { to: '/post?type=0', icon: '📝', label: '帖子', tip: '分享对别人有帮助的经验与见解' },
-  { to: '/post?type=5', icon: '❓', label: '问答', tip: '总有一个人知道这个问题的答案' },
+  { to: '/post?type=5', icon: '❓', label: '问答', tip: '20 积分起悬赏，邀请大家帮忙解答' },
   { to: '/post?type=1&tags=机要', icon: '🔒', label: '机要', tip: '邀请好友在私密空间中进行交流' },
   { to: '/post?type=2', icon: '📢', label: '同城广播', tip: '发起你所在城市的招聘、Meetup 等，仅需 100 积分' },
   { to: '/post/long', icon: '📖', label: '长文章', tip: '适合创作小说、长篇故事等' },

@@ -10,7 +10,8 @@ import { useV3ChatAppearanceStore } from '@/stores/v3ChatAppearance'
 import { useAuthStore } from '@/stores/auth'
 import { useChatPreferencesStore } from '@/stores/chatPreferences'
 import { getAuthContextVersion } from '@/api/http'
-import type { ShopProduct } from '@/api/v3-appearance-shop'
+import type { ShopProduct, ShopTerm } from '@/api/v3-appearance-shop'
+import { formatDateTime } from '@/utils/time'
 import { mountAssets } from '@/utils/mounts'
 import { findPack } from '@/packs'
 import { bubbleAttributes, isCustomBubbleId } from '@/utils/bubbleStyle'
@@ -19,8 +20,8 @@ import { isLoopingSakura, NIGHT_SAKURA, redPacketSkin } from '@/utils/chatAppear
 const shop = useAppearanceShopStore(), appearance = useV3ChatAppearanceStore(), auth = useAuthStore()
 const chatPreferences = useChatPreferencesStore()
 const { category } = storeToRefs(shop)
-const ownedOnly = ref(false), days = ref<7 | 30>(7)
-const confirmation = ref<{ product: ShopProduct; days: 7 | 30 } | null>(null)
+const ownedOnly = ref(false), days = ref<ShopTerm>(7)
+const confirmation = ref<{ product: ShopProduct; days: ShopTerm } | null>(null)
 const previewId = ref('')
 const clock = ref(Date.now())
 let offset = 0, timer: ReturnType<typeof setInterval> | undefined
@@ -61,14 +62,17 @@ const supported = (product: ShopProduct) => product.version === 1 && (
 )
 const products = computed(() => shop.products.filter(product => supported(product) && product.kind === category.value && (ownedOnly.value ? expiration(product.id) > 0 || canEquip(product) : product.enabled || owned(product.id))))
 const blocked = computed(() => shop.busy || shop.loading || !!shop.pending || appearance.busy || !!appearance.pending || !shop.inventory)
-const duration = computed(() => category.value === 'redPacket' ? 7 : days.value)
-const price = (product: ShopProduct, term = duration.value) => term === 7 ? product.price7 : product.price30
+const durations = computed<ShopTerm[]>(() =>
+  category.value === 'frame' && shop.products.some(product => product.kind === 'frame' && product.price1)
+    ? [1, 7, 30] : [7, 30])
+const duration = computed<ShopTerm>(() => category.value === 'redPacket' || !durations.value.includes(days.value) ? 7 : days.value)
+const price = (product: ShopProduct, term = duration.value) => term === 1 ? product.price1 ?? 0 : term === 7 ? product.price7 : product.price30
 const selected = (product: ShopProduct) => product.kind === 'mount' ? shop.inventory?.mountId === product.styleId : appearance.current?.[product.kind === 'redPacket' ? 'redPacketSkinId' : product.kind === 'bubble' ? 'bubbleId' : 'frameId'] === product.styleId
 function expiryText(product: ShopProduct) {
   const time = expiration(product.id)
   if (!time) return ''
   if (time <= clock.value) return '已到期'
-  return `${new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(time)} 到期`
+  return `${formatDateTime(time)} 到期`
 }
 async function equip(product: ShopProduct) {
   if (blocked.value || !canEquip(product)) return
@@ -96,7 +100,7 @@ async function confirmPurchase() {
     <div class="shop-options">
       <label><input v-model="ownedOnly" type="checkbox"> 我的外观</label>
       <span v-if="category === 'redPacket'">租期 7 天</span>
-      <div v-else class="durations"><button v-for="term in ([7, 30] as const)" :key="term" :aria-pressed="days === term" @click="days = term">{{ term }} 天</button></div>
+      <div v-else class="durations"><button v-for="term in durations" :key="term" :aria-pressed="duration === term" @click="days = term">{{ term }} 天</button></div>
     </div>
     <p v-if="!auth.accessToken" class="muted">登录后可以购买并装备。</p>
     <p v-if="shop.error" role="alert" class="error">{{ shop.error }}</p>
@@ -115,10 +119,10 @@ async function confirmPurchase() {
         </div>
         <div class="product-info">
           <h3>{{ product.name }} <span v-if="selected(product) && canEquip(product)">已装备</span></h3>
-          <p class="expiry">{{ included(product) ? 'VIP 期间免费使用' : expiryText(product) || (product.vipIncluded ? 'VIP 免费 · 积分周租' : '购买后可随时装备') }}</p>
+          <p class="expiry">{{ included(product) ? 'VIP 期间免费使用' : expiryText(product) || (product.vipIncluded ? 'VIP 免费 · 积分租用' : '购买后可随时装备') }}</p>
           <div class="product-actions">
             <button v-if="!included(product) && product.enabled && price(product) > 0" class="purchase" :disabled="blocked || (shop.inventory?.balance ?? 0) < price(product)" @click="confirmation = { product: { ...product }, days: duration }">{{ expiration(product.id) ? '续期' : '购买' }} · {{ price(product) }} 积分</button>
-            <span v-else-if="!included(product) || !product.enabled" class="muted">{{ product.enabled ? '仅提供 7 天档' : '已下架' }}</span>
+            <span v-else-if="!included(product) || !product.enabled" class="muted">{{ product.enabled ? '暂不提供该租期' : '已下架' }}</span>
             <button v-if="canEquip(product)" class="equip" :disabled="blocked || (product.kind !== 'mount' && (!appearance.current || appearance.loading))" @click="equip(product)">{{ selected(product) ? '卸下' : '装备' }}</button>
             <button v-if="chatPreferences.showSakuraEffects && (product.styleId === NIGHT_SAKURA || isLoopingSakura(product.styleId))" class="motion-preview" type="button" @click="preview(product)">{{ isLoopingSakura(product.styleId) && previewId === product.id ? '停止预览' : '预览动效' }}</button>
           </div>
@@ -131,7 +135,7 @@ async function confirmPurchase() {
   </FpDialog>
   <FpDialog :open="!!confirmation && shop.open" title="确认购买" :width="380" layer="top" @update:open="confirmation = null">
     <template v-if="confirmation">
-      <p>{{ confirmation.product.name }} · {{ confirmation.days }} 天</p>
+      <p>{{ confirmation.product.name }} · {{ confirmation.days === 1 ? '24 小时' : confirmation.days + ' 天' }}</p>
       <p>消耗 <strong>{{ price(confirmation.product, confirmation.days) }} 积分</strong></p>
       <button class="purchase confirm" :disabled="blocked" @click="confirmPurchase">确认购买</button>
     </template>

@@ -21,5 +21,6 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === '@/utils/avatar') return { url: new URL('../src/utils/avatar.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/composables/useDialog') return { url: new URL('../src/composables/useDialog.ts', import.meta.url).href, shortCircuit: true }
   if (specifier === '@/utils/time') return { url: time, shortCircuit: true }
+  if (specifier === '@/utils/thankPoints') return { url: new URL('../src/utils/thankPoints.ts', import.meta.url).href, shortCircuit: true }
   return next(specifier, context)
 } })

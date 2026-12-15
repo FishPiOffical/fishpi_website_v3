@@ -1,7 +1,7 @@
 import { defineStore, storeToRefs } from 'pinia'
 import { ref, watch, onScopeDispose } from 'vue'
 import { ApiError, getAuthContextVersion } from '@/api/http'
-import { readShop, readShopInventory, executeShop, type AppearanceKind, type ShopProduct, type ShopInventory, type ShopCommand } from '@/api/v3-appearance-shop'
+import { readShop, readShopInventory, executeShop, type AppearanceKind, type ShopProduct, type ShopInventory, type ShopCommand, type ShopTerm } from '@/api/v3-appearance-shop'
 import { profileOperationKey } from '@/api/v3-profile'
 import { useAuthStore } from './auth'
 
@@ -59,8 +59,9 @@ export const useAppearanceShopStore = defineStore('appearance-shop', () => {
       if (!recovering && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.code !== 'confirmation_required') pending.value = null
     } finally { if (captured === current()) busy.value = false }
   }
-  function buy(product: ShopProduct, days: 7 | 30) {
+  function buy(product: ShopProduct, days: ShopTerm) {
     if (pending.value || busy.value || !inventory.value || !product.enabled || (days === 30 && !product.price30)) return
+    if (days === 1 && (product.kind !== 'frame' || !product.price1)) return
     return execute({ kind: 'buy', productId: product.id, days, revision: product.revision, key: profileOperationKey() })
   }
   function equip(productId: string) {

@@ -1,4 +1,5 @@
 import { ApiError, request } from './http'
+import { thankPrices } from '@/utils/thankPoints'
 import type { ArticleComment, ArticleDetail, ArticleFeedKind, ArticleSummary, DomainItem, TagItem } from './fishpi'
 
 type Row = Record<string, unknown>
@@ -94,7 +95,7 @@ export function adaptV3Comment(value: unknown, interactionReadStarted?: number):
       vote: vote.vote === undefined ? null : { kind: 'vote', id: commentId, vote: vote.vote, upCount, downCount },
       thanks: thanks.thanked === undefined ? null : {
         kind: 'thanks', id: commentId, thanked: bool(thanks.thanked), canThank: bool(thanks.canThank),
-        thankCount, thankPoint: number(thanks.thankPoint),
+        thankCount, ...thankPrices('comments', thanks, invalid),
       },
       reactions: { targetId: commentId, targetType: 'comment', currentUserReaction: selected, summary },
     }
@@ -270,7 +271,7 @@ async function articleInteractions(detail: Row, articleId: string): Promise<Arti
     const thanks = row(snapshot.thanks)
     if (thanks.id !== articleId) throw invalid()
     result.thanks = { kind: 'thanks', id: articleId, thanked: bool(thanks.thanked),
-      thankCount: number(thanks.thankCount), thankPoint: number(thanks.thankPoint) }
+      thankCount: number(thanks.thankCount), ...thankPrices('articles', thanks, invalid) }
   }
   if (snapshot.reactions !== undefined) result.reactions = (await import('./v3-reactions')).decodeReactionSnapshot(snapshot.reactions, 'article', articleId)
   for (const kind of ['collection', 'subscription'] as const) {

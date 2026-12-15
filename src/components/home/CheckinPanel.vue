@@ -37,7 +37,7 @@ async function collect() {
   if (!loggedIn.value || writes.busy || writes.pending || confirming.value || !reward.value.value?.claimable) return
   const original = reward.value.value, reader = identity(), controller = new AbortController(); confirmation = controller; confirming.value = true
   try {
-    const yes = await fpConfirm({ title: '领取活跃奖励', message: `领取服务端日期 ${original.date} 的活跃奖励，当前显示为 ${original.amount} 积分，实际到账以服务端结果为准。是否继续？`, confirmText: '确认领取奖励', signal: controller.signal })
+    const yes = await fpConfirm({ title: '领取活跃奖励', message: `${original.date} 的活跃奖励可领 ${original.amount} 积分。兑换比例按活跃日结束时近 30 天的日均余额确定，旧奖励保留原金额。确认领取吗？`, confirmText: '确认领取奖励', signal: controller.signal })
     if (yes && !controller.signal.aborted && reader === identity() && reward.value.value === original) { const result = await writes.claim(original.date); if (!result && reader === identity()) void reward.read() }
   } finally { if (confirmation === controller) { confirmation = null; confirming.value = false } }
 }

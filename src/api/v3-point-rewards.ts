@@ -26,6 +26,14 @@ function day(value: unknown, compact = false) {
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) throw invalid()
   return value
 }
+function professionMonth(value: unknown) {
+  if (value === undefined) return null
+  const item = row(value)
+  if (typeof item.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(item.month)) throw invalid()
+  const limit = count(item.limit)
+  if (!limit) throw invalid()
+  return { month: item.month, limit, earned: count(item.earned) }
+}
 function result(value: unknown) {
   const body = row(value)
   if (body.code !== 0) throw invalid()
@@ -39,7 +47,11 @@ export async function fetchPointRewards(signal: AbortSignal) {
     const item = row(source)
     const date = day(item.date, true), amount = count(item.amount), claimed = flag(item.claimed), claimable = flag(item.claimable)
     if (claimable && (claimed || amount === 0)) throw invalid()
-    return { date, amount, claimed, claimable }
+    // 已领日期只展示真实入账。旧响应缺少明细时，不从到账额反推活跃分或兑换档位。
+    const hasQuote = item.score !== undefined || item.percent !== undefined
+    const quote = hasQuote ? { score: count(item.score), percent: count(item.percent) } : null
+    if (quote && (!claimable || !quote.score || !quote.percent || quote.percent > 100)) throw invalid()
+    return { date, amount, claimed, claimable, quote }
   })
   if (new Set(days.map(item => item.date)).size !== days.length) throw invalid()
   const eligible = flag(growth.eligible)
@@ -51,6 +63,7 @@ export async function fetchPointRewards(signal: AbortSignal) {
   if (steps.length !== (eligible ? Object.keys(stepNames).length : 0) || new Set(steps.map(s => s.code)).size !== steps.length) throw invalid()
   return {
     days,
+    month: professionMonth(data.professionMonth),
     newcomer: { eligible, steps, earned: count(growth.earned), total: count(growth.total), activeDays: count(growth.activeDays) },
     week: { start: day(week.weekStart), end: day(week.weekEnd), days: count(week.days), target: count(week.target),
       amount: count(week.amount), granted: flag(week.granted) },

@@ -2,9 +2,10 @@ import { ApiError, request } from './http'
 import { decodeBubbleStyle, isCustomBubbleId, type BubbleStyle } from '@/utils/bubbleStyle'
 
 export type AppearanceKind = 'mount' | 'bubble' | 'frame' | 'redPacket'
+export type ShopTerm = 1 | 7 | 30
 export interface ShopProduct {
   id: string; kind: AppearanceKind; styleId: string; name: string
-  version: number; price7: number; price30: number; enabled: boolean; revision: number
+  version: number; price1?: number; price7: number; price30: number; enabled: boolean; revision: number
   bubbleStyle?: BubbleStyle
   vipIncluded?: boolean
 }
@@ -13,7 +14,7 @@ export interface ShopInventory {
   mountId: string; serverNow: number; balance: number
 }
 export type ShopCommand =
-  | { kind: 'buy'; productId: string; days: 7 | 30; revision: number; key: string }
+  | { kind: 'buy'; productId: string; days: ShopTerm; revision: number; key: string }
   | { kind: 'mount'; productId: string; key: string }
 const invalid = () => new ApiError('外观商城数据暂不可用', 502)
 const object = (value: unknown): Record<string, unknown> => {
@@ -36,12 +37,14 @@ export async function readShop(signal?: AbortSignal): Promise<ShopProduct[]> {
   return data.list.map(value => {
     const row = object(value)
     if (!['mount', 'bubble', 'frame', 'redPacket'].includes(String(row.kind)) || typeof row.enabled !== 'boolean') throw invalid()
+    if ('price1' in row && row.kind !== 'frame') throw invalid()
     const vipIncluded = row.kind !== 'mount' && row.vipIncluded === true
     const bubbleStyle = row.kind === 'bubble' ? decodeBubbleStyle(row.bubbleStyle) : undefined
     return {
       id: text(row.id), kind: row.kind as AppearanceKind, styleId: text(row.styleId), name: text(row.name),
       version: number(row.version, 1), price7: number(row.price7, 1), price30: number(row.price30, vipIncluded || row.kind === 'redPacket' || row.kind === 'bubble' && isCustomBubbleId(row.styleId) ? 0 : 1),
       enabled: row.enabled, revision: number(row.revision, 1),
+      ...('price1' in row ? { price1: number(row.price1, 1) } : {}),
       ...(vipIncluded ? { vipIncluded } : {}),
       ...(bubbleStyle ? { bubbleStyle } : {}),
     }

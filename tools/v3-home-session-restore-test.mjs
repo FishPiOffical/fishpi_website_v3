@@ -459,6 +459,39 @@ try {
   console.log('PASS persisted homepage pause permits one shared auth restore, keeps public/membership reads paused and preserves explicit resume')
 
   current = await fixture(false)
+  current.api.setHomeReadsActive(false)
+  current.api.setAccessToken('fixture-user')
+  current.auth.account = { oId: '1' }
+  try {
+    mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 })
+    const day = 86_400_000
+    let reads = 0
+    globalThis.fetch = async () => {
+      const active = ++reads !== 2
+      return Response.json({ code: 0, data: { active, expiresAt: active ? Date.now() + day : 0 } })
+    }
+    await current.auth.refreshMembership()
+    mock.timers.tick(day - 1)
+    assert.equal(reads, 1)
+    assert.equal(current.auth.isVip, true)
+    mock.timers.tick(1)
+    assert.equal(current.auth.isVip, false)
+    await flush()
+    assert.equal(current.auth.membershipChecked, true)
+    mock.timers.tick(day * 2)
+    assert.equal(reads, 2)
+    await current.auth.refreshMembership()
+    current.api.setAccessToken(null)
+    mock.timers.tick(day)
+    assert.equal(reads, 3)
+    console.log('PASS 会员到期只核对一次，退出后不再发起到期读取')
+  } finally {
+    current.auth.$dispose()
+    globalThis.fetch = localFetch
+    mock.timers.reset()
+  }
+
+  current = await fixture(false)
   await assert.rejects(current.api.request('/api/v3/fixture/rate'), paused)
   const runtimePause = current.api.getHomeReadPause()
   await current.auth.restore()

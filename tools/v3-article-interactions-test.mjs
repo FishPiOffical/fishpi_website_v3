@@ -118,3 +118,45 @@ console.log('PASS interactions 18 changing reader while acceptance confirmation 
 acceptanceWrites=[];state.dispatch=async(path,init)=>{if(init?.method){acceptanceWrites.push(init);throw new ApiError('仅支持至少20积分问答',422,'invalid_question')}return env(acceptance())}
 view=mountAcceptance();await tick();click(view,'采纳（20积分）');await tick();assert.equal(acceptanceWrites.length,1);assert.ok(!view.text().includes('重试本次采纳'));assert.match(view.text(),/仅支持至少20积分问答/);assert.equal(useV3ArticleInteractionsStore().commands['comments:accept:2'],undefined);view.app.unmount()
 console.log('PASS interactions 19 definitive fresh question-eligibility failure shows validation and leaves no unresolved paid acceptance command')
+
+state.dispatch = null
+for (const [resource, options, price] of [['articles', [5,10,20,50], 20], ['comments', [3,5,15], 15]]) {
+  const current = { ...thanks(), thankPoint:price, ...(resource === 'comments' ? {canThank:true} : {}) }
+  state.responses.push(env({...current, thankPointOptions:options}))
+  assert.deepEqual((await api.readArticleInteraction('thanks','2',resource)).thankPointOptions, options)
+  for (const amount of options) {
+    state.responses.push(env({id:'2',thanked:true}))
+    await api.writeArticleInteraction('thanks','2',null,'key',resource,amount)
+    assert.deepEqual(JSON.parse(state.requests.at(-1).init.body), {thankPoint:amount})
+  }
+  for (const invalid of [0, -1, 5.5, '5', null, resource === 'articles' ? 15 : 20]) {
+    const count = state.requests.length
+    await assert.rejects(api.writeArticleInteraction('thanks','2',null,'key',resource,invalid), e=>e.status===422)
+    assert.equal(state.requests.length,count)
+    state.responses.push(env({...current, thankPointOptions:[price, invalid]}))
+    await assert.rejects(api.readArticleInteraction('thanks','2',resource))
+  }
+  for (const malformed of [{thankPoint:0,thankPointOptions:options},{thankPointOptions:[price,price]},{thankPointOptions:[]}]) {
+    state.responses.push(env({...current,...malformed}))
+    await assert.rejects(api.readArticleInteraction('thanks','2',resource))
+  }
+}
+await assert.rejects(api.writeArticleInteraction('reward','2',null,'key','articles',20),e=>e.status===422)
+console.log('PASS interactions 20 all seven amounts, invalid inputs, malformed or cross-resource options, reward isolation')
+
+pinia = createPinia()
+owner = auth(pinia)
+store = useV3ArticleInteractionsStore(pinia)
+state.responses.push(Error('lost'))
+await assert.rejects(store.set('thanks','2',null,'comments',3))
+const firstThanks = state.requests.at(-1).init
+owner.accessToken = 'B'
+for (const amount of [undefined,5,15]) {
+  await assert.rejects(store.set('thanks','2',null,'comments',amount), e=>e.status===409)
+  assert.equal(state.requests.at(-1).init,firstThanks)
+}
+state.responses.push(env({id:'2',thanked:true}))
+await store.set('thanks','2',null,'comments',3)
+assert.deepEqual(state.requests.at(-1).init,firstThanks)
+assert.equal(store.commands['comments:thanks:2'],undefined)
+console.log('PASS interactions 21 token rotation retains the unresolved amount and key, refuses amount changes, retries exactly')

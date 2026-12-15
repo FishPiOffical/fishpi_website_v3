@@ -3,8 +3,9 @@ export const membershipEffects = ['rainbow','neon','fire','ocean','forest','suns
 export type MembershipConfig = { bold?: boolean; underline?: boolean; color?: string; autoCheckin?: boolean; checkinCard?: number; metal?: boolean; jointVip?: boolean }
 export type MembershipDisplay = Pick<MembershipConfig, 'bold' | 'underline' | 'color'>
 export type MembershipState = { active: boolean; levelCode: string; expiresAt: number; config: MembershipConfig }
-export type MembershipLevel = { id: string; code: string; name: string; price: number; durationType: string; durationValue: number; benefits: MembershipConfig }
-export type MembershipOpening = { levelId: string; couponCode: string }
+export type MembershipTrial = { days: 1 | 7; price: number }
+export type MembershipLevel = { id: string; code: string; name: string; price: number; durationType: string; durationValue: number; benefits: MembershipConfig; trialOptions?: MembershipTrial[] }
+export type MembershipOpening = { levelId: string; couponCode: string; trialDays?: MembershipTrial['days'] }
 export type MembershipReceipt = { id: string; levelCode: string; paidPoints: number; expiresAt: number }
 type Row = Record<string, unknown>
 const invalid = () => new ApiError('会员响应格式不正确', 502, 'invalid_response')
@@ -34,6 +35,17 @@ export async function fetchV3Membership(): Promise<MembershipState> {
   if (value.active ? !levelCode : levelCode !== '' || expiresAt !== 0 || Object.keys(configuration).length > 0) throw invalid()
   return { active: value.active, levelCode, expiresAt, config: configuration }
 }
+function trialOptions(row: Row): MembershipTrial[] | undefined {
+  if (!('trialOptions' in row)) return
+  if (row.code !== 'VIP1_MONTH' || !Array.isArray(row.trialOptions) || row.trialOptions.length > 2) throw invalid()
+  const seen = new Set<number>()
+  return row.trialOptions.map(value => {
+    const option = object(value), days = number(option.days), price = number(option.price)
+    if (days !== 1 && days !== 7 || seen.has(days) || !price || price > 2147483647) throw invalid()
+    seen.add(days)
+    return { days, price }
+  })
+}
 export async function fetchV3MembershipLevels(): Promise<MembershipLevel[]> {
   const result: MembershipLevel[] = [], seen = new Set<string>()
   let total: number | undefined, pages: number | undefined
@@ -47,7 +59,9 @@ export async function fetchV3MembershipLevels(): Promise<MembershipLevel[]> {
       const row = object(item), key = id(row.id), duration = number(row.durationValue), price = number(row.price)
       if (seen.has(key) || duration < 1 || duration > 2147483647 || price > 2147483647) throw invalid()
       seen.add(key)
-      result.push({ id: key, code: text(row.code, 32), name: text(row.name, 64), price, durationType: text(row.durationType, 16), durationValue: duration, benefits: config(row.benefits) })
+      const options = trialOptions(row)
+      result.push({ id: key, code: text(row.code, 32), name: text(row.name, 64), price, durationType: text(row.durationType, 16), durationValue: duration, benefits: config(row.benefits),
+        ...(options?.length ? { trialOptions: options } : {}) })
     }
   }
   if (result.length !== total) throw invalid()
@@ -69,14 +83,18 @@ export async function saveV3MembershipDisplay(changes: MembershipDisplay, key: s
   const result = await data('/api/v3/me/membership/config', { method: 'PUT', headers: headers(key), body: JSON.stringify(body) })
   return config(result.config, true)
 }
-export function membershipOpening(levelId: string, rawCoupon: string): MembershipOpening {
+export function membershipOpening(levelId: string, rawCoupon: string, trialDays?: MembershipTrial['days']): MembershipOpening {
   if (!/^[1-9][0-9]{0,18}$/.test(levelId) || typeof rawCoupon !== 'string' || rawCoupon.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(rawCoupon)) throw new ApiError('档位或优惠券格式不合法', 422)
   const couponCode = rawCoupon.replace(/^ +| +$/g, '')
+  if (trialDays !== undefined) {
+    if (trialDays !== 1 && trialDays !== 7 || couponCode) throw new ApiError('体验卡期限或优惠券不合法', 422)
+    return { levelId, couponCode, trialDays }
+  }
   if (couponCode && (couponCode.length < 8 || couponCode.length > 32 || Array.from(couponCode).some(char => char.length === 1 && /[\ud800-\udfff]/.test(char)))) throw new ApiError('优惠券应为8至32个字符', 422)
   return { levelId, couponCode }
 }
 export async function openV3Membership(input: MembershipOpening, key: string): Promise<MembershipReceipt> {
-  const body = membershipOpening(input.levelId, input.couponCode)
+  const body = membershipOpening(input.levelId, input.couponCode, input.trialDays)
   const result = await data('/api/v3/me/membership', { method: 'POST', headers: headers(key), body: JSON.stringify(body) })
   const expiresAt = number(result.expiresAt)
   if (!expiresAt) throw invalid()

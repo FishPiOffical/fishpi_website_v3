@@ -39,7 +39,7 @@ onBeforeUnmount(() => { mounted = false; reset() })
       <ul v-if="guide.rewards.length"><li v-for="(reward, index) in guide.rewards" :key="index">{{ reward.rewardType === 'POINT' ? `${reward.amount} 积分` : '勋章奖励' }}</li></ul>
       <p v-else>暂无等级奖励概要。</p>
       </div>
-      <p class="hint">这里只说明成长来源与奖励类型，不保证每次操作都会增加经验或发放奖励。</p>
+      <p class="hint">首次升级积分按月计算，所有职业共享额度。超出部分只记荣誉，周奖和勋章不受影响。实际到账和本月进度见<RouterLink to="/points">积分页</RouterLink>。</p>
     </div>
     <button type="button" class="refresh-guide-btn fp-control" :class="{ 'is-hidden': guide && !error }" :disabled="loading || !accessToken" @click="load" title="刷新成长指南" aria-label="重新读取成长提示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg></button>
   </section>
