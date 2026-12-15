@@ -17,7 +17,6 @@ import '@/components/contests/contests.css'
 const route = useRoute()
 const auth = useAuthStore()
 const writes = useV3ContestsStore()
-const adminUrl = new URL('/admin/vote', import.meta.env.VITE_BROWSER_API_ORIGIN || import.meta.env.VITE_API_TARGET || 'https://fishpi.cn').href
 const phase = computed<Filter>(() => {
   const value = route.query.phase
   return typeof value === 'string' && Object.hasOwn(phases, value) ? value as Filter : 'ALL'
@@ -32,6 +31,14 @@ const id = computed(() => {
   const raw = route.query.id
   if (raw === undefined) return ''
   return typeof raw === 'string' && /^[1-9]\d{0,18}$/.test(raw) ? raw : null
+})
+const adminUrl = computed(() => {
+  const url = new URL('/admin/vote', import.meta.env.VITE_BROWSER_API_ORIGIN || import.meta.env.VITE_API_TARGET || 'https://fishpi.cn')
+  if (id.value) {
+    url.searchParams.set('id', id.value)
+    url.searchParams.set('section', 'entries')
+  }
+  return url.href
 })
 
 const events = shallowRef<ContestPage | null>(null)

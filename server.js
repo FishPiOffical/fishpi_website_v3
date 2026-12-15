@@ -1,4 +1,5 @@
 import { v3Only } from './server/v3-only.ts'
+import { contestAdminRedirect } from './server/contest-admin.ts'
 import fs from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
@@ -153,6 +154,7 @@ async function createServer() {
   const app = express()
   app.set('trust proxy', 'loopback')
   app.use(v3Only)
+  app.use(contestAdminRedirect(process.env.VITE_BROWSER_API_ORIGIN || env.VITE_BROWSER_API_ORIGIN || apiTarget))
   // Forward Rhythm credentials only for the dedicated feedback moderation endpoints.
   app.use((req, res, next) => {
     if (!/^\/feedback-api(?:\/|$)/.test(req.url || '')) return next()

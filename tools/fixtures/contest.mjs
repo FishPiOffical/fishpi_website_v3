@@ -49,6 +49,10 @@ function samples() {
       rank: [1, 1, 3, 4][i], winner: i < 2,
     })),
   }
+  events[1].showcase = []
+  events[5].showcase = candidates.map(work => ({ ...work, content: '' }))
+  events[6].showcase = [...candidates, { ...candidates[1], title: '风中的海螺' }]
+  events[6].eligible = false
   events[7].eligible = false
   return events
 }

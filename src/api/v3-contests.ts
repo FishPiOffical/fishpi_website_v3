@@ -68,6 +68,7 @@ export interface ContestDetail {
   contest: ContestSummary
   eligible: boolean
   myEntry: ContestEntry | null
+  showcase?: ContestWork[]
   ballot: ContestBallot | null
   results: ContestResults | null
 }
@@ -213,8 +214,13 @@ export async function fetchContest(id: string, signal?: AbortSignal): Promise<Co
   const eligible = bool(response.eligible)
   if (contest.id !== id || (!eligible && response.ballot !== null) ||
       (contest.phase === 'PUBLISHED') !== (response.results !== null)) throw invalid()
+  // 旧版服务端未提供展览时隐藏该区，不能把缺字段解释为零件作品。
+  const preview = contest.format !== 'OPTION' && (contest.phase === 'SUBMIT' || contest.phase === 'REVIEW')
+  const items = preview ? response.showcase : undefined
+  if (items !== undefined && (!Array.isArray(items) || items.length > 200)) throw invalid()
   return {
     contest, eligible,
+    ...(items === undefined ? {} : { showcase: items.map(item => work(row(item), contest.format)) }),
     myEntry: response.myEntry === null ? null : entry(row(response.myEntry), contest.format),
     ballot: response.ballot === null ? null : ballot(row(response.ballot), contest),
     results: response.results === null ? null : results(row(response.results), contest.format),

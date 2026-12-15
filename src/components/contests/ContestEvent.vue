@@ -11,6 +11,8 @@ const emit = defineEmits<{ submit: [command: ContestCommand]; refresh: [] }>()
 const event = computed(() => props.detail.contest)
 const entryStatus = { PENDING: '待审核', APPROVED: '审核通过', REJECTED: '未通过' }
 const canEnter = computed(() => event.value.phase === 'SUBMIT' && event.value.format !== 'OPTION')
+const visibleWorks = ref(4)
+const submission = ref<HTMLElement>()
 const copied = ref(false)
 const copyFallback = ref('')
 async function copyLink() {
@@ -74,9 +76,31 @@ async function copyLink() {
       {{ detail.eligible ? '你已获得本次投票资格。' : '公告时未满足投票条件。' }}
       {{ event.phase === 'REVIEW' ? '等待开票，' + time(event.voteFrom) + ' 开始投票。' : !detail.eligible ? '你仍可投稿。' : '' }}
       <button v-if="event.phase === 'REVIEW'" type="button" class="ct-link" :disabled="disabled" @click="emit('refresh')">刷新状态</button>
+      <button v-if="canEnter && detail.showcase?.length" type="button" class="ct-link" @click="submission?.focus()">
+        {{ detail.myEntry ? '查看我的投稿' : '我要投稿' }} ↓
+      </button>
     </p>
 
-    <section v-if="canEnter || detail.myEntry" class="contest-panel submission">
+    <section v-if="detail.showcase" aria-label="作品展示" class="showcase">
+      <div class="ct-line ct-inset">
+        <h2>作品展示</h2>
+        <span v-if="detail.showcase.length">{{ detail.showcase.length }} 件 · 匿名展示</span>
+      </div>
+      <p v-if="!detail.showcase.length" class="ct-inset">作品审核通过后会显示在这里。</p>
+      <template v-else>
+        <p v-if="canEnter" class="ct-inset">{{ time(event.voteFrom) }} 开始投票，现在可以先看作品。</p>
+        <div class="ct-works">
+          <article v-for="(item, index) in detail.showcase.slice(0, visibleWorks)" :key="index" class="contest-panel work-card">
+            <ContestWork :work="item" />
+          </article>
+        </div>
+        <button v-if="visibleWorks < detail.showcase.length" type="button" class="ct-button" @click="visibleWorks += 8">
+          查看更多作品（剩余 {{ detail.showcase.length - visibleWorks }} 件）
+        </button>
+      </template>
+    </section>
+
+    <section v-if="canEnter || detail.myEntry" ref="submission" tabindex="-1" class="contest-panel submission">
       <div class="ct-line">
         <h2>我的投稿</h2>
         <strong v-if="detail.myEntry" :class="{ 'contest-warn': detail.myEntry.status === 'REJECTED' }">
@@ -132,12 +156,15 @@ async function copyLink() {
 .rules li { flex: 1 1 175px; color: var(--fp-muted); }
 .rules time { display: block; color: var(--fp-title); }
 .rules p { margin: 6px 0; }
-.submission { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.showcase { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.showcase span, .showcase p { margin: 0; font-size: 14px; color: var(--fp-muted); line-height: 1.7; }
+.showcase > button { justify-self: center; }
+.submission { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); scroll-margin-top: 100px; }
 .submission-copy summary { cursor: pointer; color: var(--contest-ink); }
 .eligibility button { margin-left: 8px; }
 .eligibility, .result-note { font-size: 14px; color: var(--fp-muted); margin: 0; line-height: 1.7; }
 .result-note { margin: 6px 0 14px; }
-.result { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.result, .work-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .result > .ct-line { padding: 12px 18px; }
 .winner > .ct-line { background: #fff0cd; color: #754605; }
 .result-data { padding: 0 18px 18px; color: var(--fp-muted); font-size: 13px; }

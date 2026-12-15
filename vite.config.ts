@@ -1,4 +1,5 @@
 import { v3Only } from './server/v3-only.ts'
+import { contestAdminRedirect } from './server/contest-admin.ts'
 import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite'
@@ -31,6 +32,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
       name: 'feedback-deployment-switch',
       configureServer(server) {
         server.middlewares.use(v3Only)
+        server.middlewares.use(contestAdminRedirect(env.VITE_BROWSER_API_ORIGIN || target))
         server.middlewares.use((req, res, next) => {
           if (/^\/feedback-api(?:\/|$)/.test(req.url || '') && env.VITE_FEEDBACK_ENABLED !== 'true') {
             res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })

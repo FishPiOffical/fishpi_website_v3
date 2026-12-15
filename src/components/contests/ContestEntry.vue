@@ -138,7 +138,7 @@ onBeforeUnmount(clearImage)
     <button v-if="draft" type="button" :disabled="disabled" @click="changeMode(true, draft)">用草稿继续编辑</button>
   </div>
   <form v-else-if="available && editing" class="entry-form" aria-label="作品投稿" method="post" novalidate @submit.prevent="submit">
-    <p class="entry-note">每人限投一件。请去掉署名、水印和联系方式，揭榜后会展示作者。</p>
+    <p class="entry-note">每人限投一件。请去掉署名、水印和联系方式。<template v-if="detail.showcase">审核通过后会在开票前匿名展示，</template>揭榜后会展示作者。</p>
     <div class="entry-field">
       <div class="field-head">
         <label :for="uid + '-title'">作品名称</label>

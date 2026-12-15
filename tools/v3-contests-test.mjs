@@ -2,6 +2,29 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { createPinia, defineStore } from 'pinia'
 import { ref } from 'vue'
+import { contestAdminRedirect } from '../server/contest-admin.ts'
+
+const redirect = contestAdminRedirect('https://fishpi.cn')
+function destination(url, method = 'GET') {
+  let result
+  redirect({ url, method, headers: { host: 'new.fishpi.cn' } }, {
+    writeHead(status, headers) {
+      assert.equal(status, 302)
+      assert.equal(headers['Referrer-Policy'], 'no-referrer')
+      result = headers.Location
+    },
+    end() {},
+  }, () => { result = 'next' })
+  return result
+}
+const adminPage = 'https://fishpi.cn/admin/vote'
+assert.equal(destination('/admin/vote?id=123&section=entries&redirect=//invalid.test&token=private'), adminPage + '?id=123&section=entries')
+assert.equal(destination('/admin/vote?id=123&section=audit&p=2', 'HEAD'), adminPage + '?id=123&section=audit&p=2')
+assert.equal(destination('/admin/vote/?new=1'), adminPage + '?new=1')
+assert.equal(destination('/admin/vote?id=123&id=456&section=entries&new=1'), adminPage)
+assert.equal(destination('/admin/vote/other'), 'next')
+assert.equal(destination('/admin/vote', 'POST'), 'next')
+console.log('PASS 管理地址跳转只保留评选参数，不转发凭据或提交')
 
 // 使用真实 API 解码器、命令和 Pinia store，仅隔离登录身份、传输与 SSR 开关。
 const fixture = globalThis.contestFixture = {
@@ -85,6 +108,20 @@ const ballot = {
 }
 const entry = { ...work, id: '9', version: 2, status: 'REJECTED', reason: '缺少说明' }
 const detail = { contest, eligible: true, myEntry: entry, ballot, results: null }
+const preview = { ...detail, contest: { ...contest, phase: 'SUBMIT' }, eligible: false, ballot: null }
+ok(preview)
+assert.equal((await fetchContest('123')).showcase, undefined)
+ok({ ...preview, showcase: [] })
+assert.deepEqual((await fetchContest('123')).showcase, [])
+ok({ ...preview, showcase: ballot.items })
+assert.deepEqual((await fetchContest('123')).showcase, [work, second])
+for (const showcase of [null, {}, [null], [{ ...work, imageUrl: 'https://invalid.example/a' }], Array(201).fill(work)]) {
+  ok({ ...preview, showcase })
+  await assert.rejects(fetchContest('123'), invalid)
+}
+ok({ ...detail, showcase: [work] })
+assert.equal((await fetchContest('123')).showcase, undefined)
+console.log('PASS 投稿期匿名展示、数量与图片校验、旧服务端兼容及开票隔离')
 ok(detail)
 assert.deepEqual(await fetchContest('123'), { ...detail, ballot: { ...ballot, items: [work, second] } })
 await assert.rejects(fetchContest('124'), invalid)
