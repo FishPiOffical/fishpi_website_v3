@@ -634,7 +634,7 @@ function chapterTitle(c: LongArticleChapter) {
           v-community-links v-html="displayArticleHtml"
         />
 
-        <ArticleReadRegistration v-if="article.articleContent" :key="article.oId" :article-id="article.oId" :author-id="article.articleAuthorId || ''" />
+        <ArticleReadRegistration v-if="!preview && article.articleContent" :key="article.oId" :article-id="article.oId" :author-id="article.articleAuthorId || ''" />
         <slot name="reward" />
 
         <nav v-if="column && (column.previous || column.next)" class="la-adjacent" aria-label="章节导航">

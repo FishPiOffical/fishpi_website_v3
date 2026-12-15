@@ -14,4 +14,42 @@ for(const actor of ['', '1']){before=state.calls.length;v=mount(actor);await tic
 state.dispatch=async()=>{throw new ApiError('network503',503)};v=mount();await tick();assert.match(v.text(),/network503/);const retry=find(v.root,n=>n.tag==='button');assert.ok(retry);state.dispatch=async path=>env(path.split('/')[4],false);retry.props.onClick();await tick();assert.ok(!v.text().includes('network503'));v.app.unmount();console.log('PASS article read client 4 failure is explicit and manual retry accepts deduplicated false without blocking body')
 for(const status of [403,404]){state.dispatch=async()=>{throw new ApiError('not permitted',status)};v=mount();await tick();assert.equal(all(v.root,n=>n.tag==='button').length,0);if(status===403)assert.match(v.text(),/当前授权未包含阅读登记权限/);else assert.equal(v.text().trim(),'');v.app.unmount()}console.log('PASS article read client 5 insufficient scope is explicit, ineligible target is not a success and neither auto-loops')
 let release;state.dispatch=()=>new Promise(resolve=>release=resolve);v=mount();await tick();const old=release;v.user.accessToken=null;v.user.account=null;state.version++;await tick();old(env());await tick();assert.equal(v.text().trim(),'');v.app.unmount();console.log('PASS article read client 6 logout invalidates in-flight feedback; delayed old identity cannot return')
-state.dispatch=async path=>env(path.split('/')[4]);before=state.calls.length;const ssr=createSSRApp(Component,{articleId:'10',authorId:'1'});ssr.use(createPinia());await renderToString(ssr);assert.equal(state.calls.length,before);const full=await fs.readFile('src/components/articles/LongArticleReader.vue','utf8');assert.ok(full.includes('<ArticleReadRegistration v-if="article.articleContent"'));assert.ok(full.indexOf('v-html="article.articleContent')<full.indexOf('<ArticleReadRegistration'));assert.ok(!source.includes('localStorage'));console.log('PASS article read client 7 SSR sends no POST and actual full reader only mounts registration after successful body, no storage')
+state.dispatch=async path=>env(path.split('/')[4]);before=state.calls.length;const ssr=createSSRApp(Component,{articleId:'10',authorId:'1'});ssr.use(createPinia());await renderToString(ssr);assert.equal(state.calls.length,before);const full=await fs.readFile('src/components/articles/LongArticleReader.vue','utf8');assert.ok(full.includes('<ArticleReadRegistration v-if="!preview && article.articleContent"'));assert.ok(full.indexOf('v-html="article.articleContent')<full.indexOf('<ArticleReadRegistration'));assert.ok(!source.includes('localStorage'));console.log('PASS article read client 7 SSR sends no POST and actual full reader only mounts registration after successful body, no storage')
+
+// Read progress uses only foreground time, the visible article and the identity that registered the read.
+{
+  const oldClock = globalThis.performance, originalCount = state.calls.length
+  const pending = new AbortController()
+  let clock = 0, top = 0, timer, focused = true
+  const body = { isConnected: true, getBoundingClientRect: () => ({ height: 3000, top, bottom: top + 3000 }) }
+  const events = new EventTarget()
+  globalThis.document = Object.assign(events, { hidden: false, querySelector: () => body, hasFocus: () => focused })
+  globalThis.window = Object.assign(new EventTarget(), { innerHeight: 1000,
+    setInterval: fn => { timer = fn; return 1 }, clearInterval: () => { timer = undefined } })
+  globalThis.performance = { now: () => clock }
+  const tick = times => { while (times--) { clock += 500; timer?.() } }
+  state.dispatch = async () => ({ code: 0 })
+  try {
+    api.observeLongRead('10', pending.signal, () => true)
+    document.hidden = true; top = -500; tick(40)
+    document.hidden = false; focused = false; tick(40)
+    focused = true; top = 0; tick(36)
+    assert.equal(state.calls.length, originalCount)
+    top = -500; tick(1); tick(40)
+    assert.equal(state.calls.length, originalCount + 1)
+    const { path, init } = state.calls.at(-1)
+    assert.equal(path, '/api/v3/articles/10/reading-progress')
+    assert.deepEqual(JSON.parse(init.body), { visibleSeconds: 18, progress: 25 })
+    api.observeLongRead('10', pending.signal, () => true)
+    pending.abort(); tick(40)
+    api.observeLongRead('11', new AbortController().signal, () => false)
+    tick(40)
+    assert.equal(state.calls.length, originalCount + 1)
+    assert.equal(timer, undefined)
+    console.log('PASS article read client 8 foreground progress only, single submission and reader lifetime')
+  } finally {
+    globalThis.performance = oldClock
+    delete globalThis.document
+    delete globalThis.window
+  }
+}

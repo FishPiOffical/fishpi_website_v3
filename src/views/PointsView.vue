@@ -7,6 +7,7 @@ import { getAuthContextVersion } from '@/api/http'
 import { fetchV3PointBalance, fetchV3PointPage, pointChange, pointTime, type PointEntry } from '@/api/v3-points'
 import { useAuthStore } from '@/stores/auth'
 import { usePageSeo } from '@/composables/usePageSeo'
+import PointRewardsPanel from '@/components/points/PointRewardsPanel.vue'
 import FpLoading from '@/components/FpLoading.vue'
 defineProps<{ embedded?: boolean }>()
 const { accessToken, account } = storeToRefs(useAuthStore())
@@ -45,6 +46,7 @@ function direction(row: PointEntry) {
   const change = row.operation === '-' ? -row.amount : row.amount
   return change > 0 ? 'income' : change < 0 ? 'expense' : 'neutral'
 }
+function afterClaim() { if (page.value === 1) void loadRecords(); else page.value = 1; void loadBalance() }
 function refresh() { void loadRecords(); void loadBalance() }
 </script>
 
@@ -58,6 +60,7 @@ function refresh() { void loadRecords(); void loadBalance() }
         <div class="balance-info"><span class="balance-label">当前可用积分</span><div class="balance-value"><span class="currency-icon">💠</span><strong>{{ balance !== null ? balance.toLocaleString() : balanceLoading ? '读取中…' : '—' }}</strong></div><p v-if="balanceError" role="alert" class="err fp-state">{{ balanceError }} <button class="fp-control" type="button" @click="loadBalance">重试余额读取</button></p></div>
         <div class="balance-actions"><RouterLink to="/charge/point" class="action-btn primary">💰 充值积分</RouterLink><RouterLink to="/settings/point" class="action-btn">💸 积分转账</RouterLink><RouterLink to="/activity" class="action-btn">📅 活动签到</RouterLink></div>
       </section>
+      <PointRewardsPanel @claimed="afterClaim" />
       <section class="card records-section fp-card">
         <header class="section-header"><div class="section-title"><h2 v-if="!embedded">积分流水</h2><span v-if="!loading && !error" class="record-count">共 {{ total.toLocaleString() }} 条</span></div><button type="button" class="refresh-points-btn" :disabled="loading || balanceLoading" :aria-busy="loading || balanceLoading" aria-label="刷新余额与流水" title="刷新余额与流水" @click="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg><span>{{ loading || balanceLoading ? '刷新中' : '刷新' }}</span></button></header>
         <FpLoading v-if="loading" class="loading-wrap" />

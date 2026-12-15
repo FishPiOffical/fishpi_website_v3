@@ -3,7 +3,7 @@ import {nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {storeToRefs} from 'pinia'
 import {useAuthStore} from '@/stores/auth'
 import {ApiError,getAuthContextVersion} from '@/api/http'
-import {registerArticleRead} from '@/api/v3-article-reads'
+import {observeLongRead,registerArticleRead} from '@/api/v3-article-reads'
 const props=defineProps<{articleId:string;authorId:string}>(),{accessToken,account}=storeToRefs(useAuthStore())
 const error=ref(''),retryable=ref(false),busy=ref(false)
 let mounted=false,generation=0,bound='',attempted=false,abort:AbortController|null=null
@@ -20,7 +20,10 @@ async function register(retry=false){
  // The full reader/body must have been mounted, never SSR/prefetch or a Markdown preview.
  await nextTick()
  if(!current())return
- try{await registerArticleRead(target,signal)}
+ try{
+  await registerArticleRead(target,signal)
+  if(current())observeLongRead(target,signal,current)
+ }
  catch(e){if(current()){
   if(e instanceof ApiError&&(e.status===404||e.status===409&&e.code==='own_article'))return
   error.value=e instanceof ApiError&&e.status===403?'当前授权未包含阅读登记权限':e instanceof Error?e.message:'阅读登记失败'

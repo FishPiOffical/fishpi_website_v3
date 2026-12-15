@@ -13,6 +13,9 @@ const focus = computed(() => balance.value.days[selected.value])
 const scale = computed(() => Math.max(1, ...balance.value.days.flatMap(day => [day.income, day.expense])))
 const sum = computed(() => balance.value.sources.reduce((a, item) => a + item.amount, 0))
 const labels: Record<string, string> = {
+  'classic-handle': '汉兜', 'classic-emoji': '表情配对', 'classic-adr': '小黑屋',
+  'classic-snake': '贪吃蛇结算',
+  'classic-snake-start': '贪吃蛇开局', 'classic-gobang': '五子棋结算', 'classic-gobang-start': '五子棋开局',
   'pet-migration': '宠物币换算', 'pet-adoption': '首次领养', 'pet-readoption': '重新领养',
   'pet-purchase': '宠物商店', 'pet-courtyard': '宠物庭院', 'pet-work': '宠物兼职', 'pet-craft': '宠物制作',
   'pet-activity-start': '宠物活动', 'parking-buy': '购入车辆', 'parking-paint': '解锁车漆', 'parking-income': '停车收入',

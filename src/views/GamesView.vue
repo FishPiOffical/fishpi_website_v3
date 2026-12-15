@@ -34,8 +34,8 @@ const official = [
 ]
 
 const activities = [
-  { href: '/activity/eating-snake', icon: '/images/games/snake.png', title: '贪吃蛇', tip: '积分开局' },
-  { href: '/activity/gobang', icon: '/images/games/gobang.png', title: '五子棋', tip: '对战' },
+  { href: '/activity/eating-snake', icon: '/images/games/snake.png', title: '贪吃蛇', tip: '游园币开局' },
+  { href: '/activity/gobang', icon: '/images/games/gobang.png', title: '五子棋', tip: '游园币对战' },
   { href: '/activity/catch-the-cat', icon: '/images/games/cat.jpg', title: '围住小猫', tip: '益智' },
   { href: '/activity/daxigua', icon: '/images/games/daxigua.png', title: '合成大西瓜', tip: '休闲' },
   { href: '/activity/character', icon: '/images/games/character.png', title: '写字', tip: '认字活动' },
