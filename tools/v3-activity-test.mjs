@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import ts from 'typescript';import{parse,compileScript}from'@vue/compiler-sfc';import{createRenderer,createSSRApp,h,ref,nextTick}from'vue';import{createPinia,defineStore}from'pinia';import{renderToString}from'@vue/server-renderer'
 const compile=s=>ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64'),replace=(s,pairs)=>{for(const[a,b]of pairs)s=s.replaceAll(`from '${a}'`,`from '${b}'`).replaceAll(`from "${a}"`,`from '${b}'`);return s}
 const state=globalThis.__activity={context:1,calls:[],dispatch:null,ssr:false,key:0,confirmation:async()=>true}
-const http=url(`export class ApiError extends Error{constructor(m,status=0,code=''){super(m);this.status=status;this.code=code}}export function getAuthContextVersion(){return globalThis.__activity.context}export async function request(path,init){globalThis.__activity.calls.push({path,init});return globalThis.__activity.dispatch(path,init)}`),{ApiError}=await import(http),apiURL=url(replace(compile(await fs.readFile('src/api/v3-activity.ts','utf8')),[['./http',http]])),api=await import(apiURL)
+const http=url(`export function onConfirmedWrite(cb){globalThis.__activity.onWrite=cb;return ()=>{}} export class ApiError extends Error{constructor(m,status=0,code=''){super(m);this.status=status;this.code=code}}export function getAuthContextVersion(){return globalThis.__activity.context}export async function request(path,init){globalThis.__activity.calls.push({path,init});return globalThis.__activity.dispatch(path,init)}`),{ApiError}=await import(http),apiURL=url(replace(compile(await fs.readFile('src/api/v3-activity.ts','utf8')),[['./http',http]])),api=await import(apiURL)
 const auth=defineStore('activity-auth',()=>({accessToken:ref('A'),account:ref({oId:'1'})}));globalThis.__activityAuth=auth;const authURL=url('export const useAuthStore=globalThis.__activityAuth')
 const storeURL=url(replace(compile((await fs.readFile('src/stores/v3Activity.ts','utf8')).replaceAll('import.meta.env.SSR','globalThis.__activity.ssr')),[['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['@/api/http',http],['@/stores/auth',authURL],['@/api/v3-activity',apiURL],['@/api/v3-profile',url('export function profileOperationKey(){return "reward-k-"+(++globalThis.__activity.key)}')]])),{useV3ActivityStore}=await import(storeURL)
 const feedURL=url(replace(compile((await fs.readFile('src/composables/useActivityStatus.ts','utf8')).replaceAll('import.meta.env.SSR','globalThis.__activity.ssr')),[['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['@/api/http',http],['@/api/v3-activity',apiURL],['@/stores/auth',authURL],['@/stores/v3Activity',storeURL]])),routerURL=url(`import{h}from '${import.meta.resolve('vue')}';export const RouterLink={props:['to'],setup(p,{slots}){return()=>h('a',{href:p.to},slots.default?.())}}`)
@@ -89,3 +89,95 @@ try {
 } finally { Date.now=originalNow }
 a.app.unmount()
 console.log('PASS 签到与奖励合并并发、跨页面缓存命中、跨日失效和手动刷新')
+
+reset()
+const expanded = { ...checkin, liveness: 10.14, threshold: 10, points: 90, maxPoints: 888, gamePoints: 15, gameLimit: 60 }
+for (const extra of [{points: -1}, {points: 1000}, {maxPoints: 0}, {gamePoints: 70}, {gameLimit: 5.5}]) {
+  state.dispatch = async () => env({ ...expanded, ...extra })
+  await assert.rejects(api.fetchCheckinState(), error => error.status === 502)
+}
+state.dispatch = async () => env({ ...expanded, actor: 'excluded' })
+assert.deepEqual(await api.fetchCheckinState(), expanded)
+for (const path of ['pet/activities/claim', 'pet/brawl/matches', 'pet/brawl/pvp', 'cultivation/explore',
+  'cultivation/refine', 'cultivation/guild-craft', 'cultivation/guild-contribute', 'parking/collect',
+  'partners/hire', 'partners/stall-serve', 'garden/commission-deliver']) {
+  assert.equal(api.affectsActivity('POST', '/api/v3/me/' + path), 'game')
+}
+for (const path of ['garden/envelope-send', 'garden/envelope-claim', 'garden/market-buy', 'parking/buy',
+  'parking/ticket', 'partners/release', 'pet/brawl/orders', 'pet/activities']) {
+  assert.equal(api.affectsActivity('POST', '/api/v3/me/' + path), null)
+}
+assert.equal(api.affectsActivity('GET', '/api/v3/articles/41/comments'), null)
+assert.equal(api.affectsActivity('POST', '/api/v3/articles/41/comments'), 'community')
+assert.equal(api.affectsActivity('PUT', '/api/v3/comments/41/vote'), 'community')
+assert.equal(api.affectsActivity('DELETE', '/api/v3/comments/41/vote'), null)
+const proof = new AbortController()
+state.dispatch = async () => env({ articleId: '41' })
+await api.recordArticleView('41', 'test-article-key', proof.signal)
+const view = state.calls.at(-1)
+assert.equal(view.path, '/api/v3/me/activity/article-views')
+assert.deepEqual(JSON.parse(view.init.body), { articleId: '41' })
+assert.equal(view.init.__backgroundReport, true)
+assert.equal(view.init.headers['Idempotency-Key'], 'test-article-key')
+await assert.rejects(api.recordArticleView('42', 'other', proof.signal), error => error.status === 502)
+console.log('PASS 活跃分与游园额度校验、旧接口兼容、游戏及互动失效范围、正文阅读单次上报')
+
+const pendingRead = {}
+let currentScore = expanded
+state.dispatch = async (path, init) => {
+  if (path !== checkinPath) return dispatch(path, init)
+  if (pendingRead.block) return new Promise(resolve => { pendingRead.finish = resolve })
+  return env(currentScore)
+}
+const focusWindow = globalThis.window
+const callbacks = new Map()
+globalThis.window = new EventTarget()
+globalThis.setTimeout = (fn, delay, ...args) => {
+  if (delay === 65000) { const id = Symbol('settlement'); callbacks.set(id, fn); return id }
+  return realSetTimeout(fn, delay, ...args)
+}
+const clearTimer = globalThis.clearTimeout
+globalThis.clearTimeout = id => { if (!callbacks.delete(id)) clearTimer(id) }
+try {
+  const same = createPinia()
+  const start = state.calls.length
+  const first = mount(same), second = mount(same)
+  await tick()
+  assert.equal(callbacks.size, 1)
+  assert.equal(state.calls.length - start, 2)
+  assert.match(first.text(), /90\s*\/\s*888/)
+  assert.match(first.text(), /等待自动签到/)
+  assert.equal(find(first.root, n => n.props?.role === 'progressbar').props['aria-valuenow'], 10.14)
+  currentScore = { ...expanded, checkedIn: true, streak: 4 }
+  callbacks.values().next().value()
+  callbacks.clear()
+  await tick()
+  assert.match(second.text(), /已签到/)
+  assert.equal(state.calls.length - start, 3)
+  pendingRead.block = true
+  click(first, '刷新签到状态')
+  await tick()
+  state.onWrite('POST', '/api/v3/me/parking/collect')
+  currentScore = { ...currentScore, gamePoints: 30, points: 105, liveness: 11.82 }
+  pendingRead.block = false
+  pendingRead.finish(env(expanded))
+  await tick()
+  assert.match(first.text(), /11\.82%/)
+  assert.match(second.text(), /30\s*\/\s*60/)
+  assert.equal(state.calls.length - start, 6)
+  first.app.unmount()
+  second.app.unmount()
+  state.onWrite('POST', '/api/v3/articles/41/comments')
+  await tick()
+  assert.equal(state.calls.length - start, 6)
+  const opened = mount(same)
+  await tick()
+  assert.equal(state.calls.length - start, 7)
+  opened.app.unmount()
+  opened.store.$dispose()
+} finally {
+  globalThis.setTimeout = realSetTimeout
+  globalThis.clearTimeout = clearTimer
+  globalThis.window = focusWindow
+}
+console.log('PASS 两卡片共用一次自动签到复查、在途旧读取失效、无可见卡片时只清缓存')

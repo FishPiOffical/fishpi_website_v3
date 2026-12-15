@@ -576,7 +576,7 @@ onUnmounted(() => {
 
 watch(()=>[props.article.oId,props.column?.column.oId],()=>{if(readerMounted.value&&props.column)rememberChapter(props.column.column.oId,props.article.oId)},{flush:'post'})
 watch(commentingEnabled,()=>updateParagraphButtons())
-defineExpose({ openComments, openComposer, scrollCommentsTop, refreshParagraphComments })
+defineExpose({ openComments, openComposer, scrollCommentsTop, refreshParagraphComments, contentEl })
 
 function chapterTitle(c: LongArticleChapter) {
   return articleTitle(c)

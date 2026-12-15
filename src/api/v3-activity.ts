@@ -1,5 +1,14 @@
 import { ApiError, request } from './http'
-export interface CheckinState { checkedIn: boolean; liveness: number; threshold: number; streak: number }
+export interface CheckinState {
+  checkedIn: boolean
+  liveness: number
+  threshold: number
+  streak: number
+  points?: number
+  maxPoints?: number
+  gamePoints?: number
+  gameLimit?: number
+}
 export interface RewardState { date: string; amount: number; claimed: boolean; claimable: boolean }
 export interface RewardReceipt { date: string; amount: number; claimed: true }
 export interface RewardCommand { date: string; key: string }
@@ -17,7 +26,42 @@ function date(value: unknown) { try { return rewardDate(value as string) } catch
 async function data(path: string, init?: RequestInit) { const envelope = row(await request(path, { cache: 'no-store', ...init })); if (envelope.code !== 0) throw bad(); return row(envelope.data) }
 export async function fetchCheckinState(): Promise<CheckinState> {
   const d = await data('/api/v3/me/checkin'); if (typeof d.checkedIn !== 'boolean') throw bad()
-  return { checkedIn: d.checkedIn, liveness: count(d.liveness, false), threshold: count(d.threshold, false), streak: count(d.streak) }
+  const result: CheckinState = { checkedIn: d.checkedIn, liveness: count(d.liveness, false), threshold: count(d.threshold, false), streak: count(d.streak) }
+  // 保留旧站点响应。缺少上限时只显示原百分比，不把缺省值当作零。
+  for (const key of ['points', 'maxPoints', 'gamePoints', 'gameLimit'] as const) {
+    if (key in d) result[key] = count(d[key])
+  }
+  if (result.maxPoints === 0 || result.points !== undefined && result.maxPoints !== undefined && result.points > result.maxPoints
+    || result.gamePoints !== undefined && result.gameLimit !== undefined && result.gamePoints > result.gameLimit) throw bad()
+  return result
+}
+
+const gameActions = new Set([
+  '/api/v3/me/pet/activities/claim', '/api/v3/me/pet/brawl/matches', '/api/v3/me/pet/brawl/pvp',
+  '/api/v3/me/cultivation/explore', '/api/v3/me/cultivation/refine',
+  '/api/v3/me/cultivation/guild-craft', '/api/v3/me/cultivation/guild-contribute',
+  '/api/v3/me/parking/collect', '/api/v3/me/partners/hire', '/api/v3/me/partners/stall-serve',
+  '/api/v3/me/garden/commission-deliver',
+])
+
+/** 明确的本人写操作仅用于失效通知。业务加分、封顶及去重由服务端判定。 */
+export function affectsActivity(method: string, path: string): 'game' | 'community' | null {
+  if (method === 'PUT' && /^\/api\/v3\/(?:articles|comments)\/\d+\/vote$/.test(path)) return 'community'
+  if (method !== 'POST') return null
+  if (gameActions.has(path)) return 'game'
+  if (path === '/api/v3/me/activity/article-views' || path === '/api/v3/articles' ||
+      /^\/api\/v3\/(?:articles\/\d+\/(?:comments|thanks|reward)|comments\/\d+\/(?:thanks|accept))$/.test(path) ||
+      /^\/api\/v3\/chat\/(?:messages|music|weather|red-packets|barrager)$/.test(path)) return 'community'
+  return null
+}
+
+export async function recordArticleView(articleId: string, key: string, signal: AbortSignal) {
+  if (!/^\d{1,32}$/.test(articleId) || !/^[A-Za-z0-9._:-]{1,128}$/.test(key)) throw bad()
+  const envelope = row(await request('/api/v3/me/activity/article-views', {
+    method: 'POST', cache: 'no-store', signal, __backgroundReport: true,
+    headers: { 'Idempotency-Key': key }, body: JSON.stringify({ articleId }),
+  }))
+  if (envelope.code !== 0 || row(envelope.data).articleId !== articleId) throw bad()
 }
 export async function fetchRewardState(): Promise<RewardState> {
   const d = await data('/api/v3/me/activity/yesterday-reward'), amount = count(d.amount)

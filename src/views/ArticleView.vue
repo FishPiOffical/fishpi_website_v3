@@ -41,6 +41,7 @@ import LongArticleReader from '@/components/articles/LongArticleReader.vue'
 import { useLayoutStore } from '@/stores/layout'
 import { createReusableTemplate } from '@/utils/reusableTemplate'
 import { preloadMarkdownEditor } from '@/utils/markdownEditorAssets'
+import { useArticleViewActivity } from '@/composables/useArticleViewActivity'
 
 const reactionEvents=useV3ReactionsStore()
 const route = useRoute(), router = useRouter()
@@ -244,6 +245,11 @@ watch([id, viewerIdentity], () => {
 })
 const composerRef = ref<InstanceType<typeof CommentComposer> | null>(null)
 const readerRef = ref<InstanceType<typeof LongArticleReader> | null>(null)
+useArticleViewActivity(() => id.value, () => viewerIdentity.value, () => {
+  if (!routeMounted.value || !isLoggedIn.value || publicPreview.value || loading.value ||
+    article.value?.oId !== id.value || !article.value.articleContent) return null
+  return isLong.value ? readerRef.value?.contentEl ?? null : bodyEl.value
+})
 const [DefineOwnerActions, ReuseOwnerActions] = createReusableTemplate()
 const [DefineAdminActions, ReuseAdminActions] = createReusableTemplate()
 const [DefineReward, ReuseReward] = createReusableTemplate()

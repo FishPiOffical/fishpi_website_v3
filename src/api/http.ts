@@ -43,6 +43,14 @@ let refreshRejected = false
 let refreshFlight: { version: number; promise: Promise<boolean> } | null = null
 let credentialQueue: Promise<unknown> = Promise.resolve()
 const tokenListeners = new Set<(token: string | null) => void>()
+type WriteListener = (method: string, path: string) => void
+const writeListeners = new Set<WriteListener>()
+
+/** 仅通知当前账号已确认写入的路径，用于使相关读缓存失效。不传请求、凭据或回执内容。 */
+export function onConfirmedWrite(listener: WriteListener) {
+  if (!import.meta.env.SSR) writeListeners.add(listener)
+  return () => { writeListeners.delete(listener) }
+}
 // These Rhythm GET endpoints each report their own quota using the same business error code.
 const limitedReadResources = new Map<string, number>()
 
@@ -380,12 +388,12 @@ export function isOfflineError(e: unknown) {
   return e instanceof ApiError && (e.code === 'offline' || (e.status === 0 && e.code !== 'aborted'))
 }
 
-type RequestIdentity = { version: number; authenticated: boolean; homeGeneration?: number }
+type RequestIdentity = { version: number; authenticated: boolean; homeGeneration?: number; backgroundReport?: boolean }
 function requestIdentity(): RequestIdentity {
   return { version: getAuthContextVersion(), authenticated: Boolean(getAccessToken()) }
 }
 function notifyOffline(identity: RequestIdentity) {
-  if (import.meta.env.SSR || typeof window === 'undefined' || identity.version !== authVersion ||
+  if (identity.backgroundReport || import.meta.env.SSR || typeof window === 'undefined' || identity.version !== authVersion ||
     identity.authenticated !== Boolean(accessToken)) return
   if (identity.homeGeneration !== undefined && identity.homeGeneration !== homeReadGeneration) return
   window.dispatchEvent(new CustomEvent('fp:api-offline', { detail: { homeRead: identity.homeGeneration !== undefined } }))
@@ -458,6 +466,8 @@ export async function pingApi(timeoutMs = 8000, signal?: AbortSignal): Promise<b
 }
 
 type RequestInitExtra = RequestInit & {
+  /** 非关键的后台上报失败时不导航离线页、不弹窗、不重发。 */
+  __backgroundReport?: boolean
   /** 内部：人机验证通过后已重试过，避免死循环 */
   __captchaRetried?: boolean
   /** Internal: an expired v3 access token has already been refreshed once. */
@@ -581,7 +591,7 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
 
-  const { __captchaRetried: _, __v3Retried: __, __authVersion: ___, __zip: ____, __svg: _____, ...fetchInit } = init
+  const { __captchaRetried: _, __v3Retried: __, __authVersion: ___, __zip: ____, __svg: _____, __backgroundReport: ______, ...fetchInit } = init
   const ssrRead = import.meta.env.SSR && ssrReadGate && (init.method || 'GET').toUpperCase() === 'GET'
   let res: Response
   captchaDiagnostic('http.dispatch', { ...diagnosticRequestFields(path, init, trace), authorizationAttached: headers.has('Authorization') })
@@ -679,6 +689,16 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
 
   if (init.__zip || init.__svg) throw new ApiError('接口未返回预期文件', 502, 'invalid_response')
 
+  if (writeListeners.size && identity.authenticated && accessToken && identity.version === authVersion &&
+    headers.has('Idempotency-Key') && headers.has('Authorization') && isV3Path(path) && !isCredentialPath(path) &&
+    data && typeof data === 'object' && 'code' in data && data.code === 0) {
+    const method = init.method?.toUpperCase()
+    if (method && method !== 'GET') {
+      for (const listener of writeListeners) {
+        try { listener(method, path.split('?')[0]!) } catch { /* 刷新失败不能改变已确认的写入结果。 */ }
+      }
+    }
+  }
   return data
 }
 
@@ -708,6 +728,7 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
     : undefined
   if (timeout) init = { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout }
   const identity = requestIdentity()
+  if (init.__backgroundReport) identity.backgroundReport = true
   const version = identity.version
   let sentToken: string | null = null
   const failureRevision = captchaFailureRevision
@@ -749,7 +770,7 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
     const revision = captchaRevision
     try { return await transport() }
     catch (error) {
-      if (import.meta.env.SSR || !isCaptchaRequired(error) || init.__captchaRetried || isRiskCaptchaPath(path)) throw error
+      if (import.meta.env.SSR || init.__backgroundReport || !isCaptchaRequired(error) || init.__captchaRetried || isRiskCaptchaPath(path)) throw error
       captchaDiagnostic('challenge.received', { ...diagnosticRequestFields(path, init, trace), ...captchaDiagnosticError(error), flowId: captchaFlowId })
       valid()
       // 验证前发出的迟到响应只重试，不再次打开已经完成的验证。
@@ -791,7 +812,7 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
     }
     return await run()
   } catch (e) {
-    if (isCaptchaRequired(e)) throw e
+    if (init.__backgroundReport || isCaptchaRequired(e)) throw e
     // A guest 401 can come from the anonymous shield. Session restore owns refresh-cookie probing.
     if (!import.meta.env.SSR && isV3Path(path) && !isCredentialPath(path) && init.credentials !== 'omit' && !explicitAuthorization &&
       (sentToken || getAccessToken()) && e instanceof ApiError && e.status === 401 && !init.__v3Retried && version === authVersion) {

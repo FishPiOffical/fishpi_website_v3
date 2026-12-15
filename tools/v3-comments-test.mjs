@@ -106,6 +106,7 @@ const splitContentURL=url(`
   export async function v3ArticleAnchors() { throw Error('unexpected long article') }
 `)
 const parentPairs=[['@/api/v3-content',splitContentURL],['@/api/v3-realtime',articleRealtimeURL],['@/api/v3-article-heat',articleHeatURL],['@/api/http',http],['@/stores/v3Reactions',reactionStoreURL],['@/components/user/VipNickname.vue',nicknameFixtureURL],['vue-router',routerURL],['@/utils/text',textURL],['@/api/fishpi',fishpiURL],['@/stores/auth',authURL],['@/stores/v3Comments',storeURL],['@/seo/site',seoURL],['@/composables/usePageSeo',pageSeoURL],['@/seo/payload',payloadURL],['@/stores/layout',layoutURL],['@/utils/reusableTemplate',reusableURL],['@/utils/swr',cacheURL],['@/components/CommentItem.vue',itemURL],['@/components/articles/CommentComposer.vue',composerURL]]
+parentPairs.push(['@/composables/useArticleViewActivity',url('export function useArticleViewActivity() {}')])
 parentPairs.push(['@/utils/markdownEditorAssets',url(compile(await fs.readFile('src/utils/markdownEditorAssets.ts','utf8')))])
 for(const name of ['articles/ArticleCommentLocation','discovery/RandomArticles','articles/ArticleOwnerActions','articles/RevisionHistory','articles/ContentRelationButton','articles/ArticleInteraction','medal/MedalList','V3ReactionBar','ReportDialog','FpLoading','ArticleSkeleton','ImageLightbox','articles/LongArticleReader'])parentPairs.push(['@/components/'+name+'.vue',noopURL])
 // 浏览器验证弹窗和焦点。这里仅替代自定义渲染器不支持的 body Teleport。

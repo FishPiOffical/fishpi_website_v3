@@ -8,18 +8,15 @@ import { useActivityStatus } from '@/composables/useActivityStatus'
 import { fpConfirm } from '@/composables/useDialog'
 withDefaults(defineProps<{ dashboard?: boolean }>(), { dashboard: false })
 const emit = defineEmits<{ summary: [text: string] }>()
-const auth = useAuthStore(), writes = useV3ActivityStore(), { checkin, reward } = useActivityStatus(), mounted = ref(false), confirming = ref(false)
+const panel = ref<HTMLElement | null>(null)
+const auth = useAuthStore(), writes = useV3ActivityStore(), { checkin, reward } = useActivityStatus(panel), mounted = ref(false), confirming = ref(false)
 const loggedIn = computed(() => mounted.value && !!auth.accessToken && !!auth.account?.oId)
 const today = computed(() => checkin.value.value)
 watch([today, checkin.error], ([state, failure]) => {
   emit('summary', failure ? '暂不可用' : state ? `${state.liveness}% · ${state.checkedIn ? '已签到' : '待签到'}` : '读取中')
 }, { immediate: true })
-const goalProgress = computed(() => {
-  const state = today.value
-  if (!state) return 0
-  if (!state.threshold) return state.checkedIn ? 100 : 0
-  return Math.min(100, state.liveness / state.threshold * 100)
-})
+const progress = computed(() => Math.min(100, today.value?.liveness ?? 0))
+const awaitingCheckin = computed(() => today.value && !today.value.checkedIn && today.value.liveness >= today.value.threshold)
 const rewardNotice = ref('')
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 let confirmation: AbortController | null = null
@@ -49,37 +46,43 @@ onMounted(() => { mounted.value = true })
 onBeforeUnmount(() => { cancel(); clearNotice() })
 </script>
 <template>
-  <div v-if="loggedIn" class="checkin-panel" :class="{ 'checkin-panel--dashboard': dashboard }">
+  <div v-if="loggedIn" ref="panel" class="checkin-panel" :class="{ 'checkin-panel--dashboard': dashboard }">
     <section class="checkin-section" aria-label="今日签到活跃状态">
       <div class="checkin-head">
         <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></svg>每日签到</h3>
-        <button type="button" class="refresh-btn" aria-label="刷新签到状态" title="刷新签到状态" :disabled="checkin.loading.value || reward.loading.value" @click="checkin.read(); reward.read()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg></button>
       </div>
-      <p v-if="checkin.loading.value" role="status">读取中…</p>
+      <p v-if="!today && !checkin.error.value" role="status">读取中…</p>
       <div v-else-if="checkin.error.value" role="alert"><p class="fp-retry-copy">{{ checkin.error.value }}</p><button class="fp-retry-icon" type="button" @click="checkin.read()" title="重试签到状态">重试签到状态</button></div>
-      <div v-else-if="today" class="activity-meter" :class="{ 'is-done': today.checkedIn }">
-        <div class="activity-ring" role="progressbar" aria-label="今日活跃目标进度" :aria-valuenow="Math.round(goalProgress)"
+      <div v-else-if="today" class="activity-meter" :class="{ 'is-done': progress === 100 }">
+        <div class="activity-ring" role="progressbar" aria-label="今日活跃目标进度" :aria-valuenow="progress"
           :aria-valuetext="`当前活跃 ${today.liveness}%，自动签到门槛 ${today.threshold}%`">
           <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <circle class="ring-track" cx="32" cy="32" r="28" />
             <circle class="ring-fill" cx="32" cy="32" r="28" pathLength="100"
-              :style="{ '--ring-offset': 100 - goalProgress }" />
+              :style="{ '--ring-offset': 100 - progress }" />
           </svg>
-          <svg v-if="today.checkedIn" class="ring-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+          <svg v-if="progress === 100" class="ring-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
           <svg v-else class="ring-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 3-8 11h6l-1 7 9-11h-6l1-7Z" /></svg>
         </div>
         <div class="activity-details">
           <p class="activity-value"><strong>{{ today.liveness }}%</strong><span>今日活跃</span></p>
-          <p v-if="!today.checkedIn" class="activity-target">达 {{ today.threshold }}% 自动签到</p>
-          <p v-else class="activity-target">今日签到已完成</p>
+          <p v-if="today.points !== undefined && today.maxPoints !== undefined" class="activity-score">{{ today.points }} / {{ today.maxPoints }} 活跃分</p>
         </div>
         <div v-if="dashboard" class="activity-streak"><strong>{{ today.streak }}<small> 天</small></strong><span>连续签到</span></div>
       </div>
+      <div v-if="today" class="activity-goals">
+        <span v-if="today.gamePoints !== undefined && today.gameLimit !== undefined && today.gameLimit > 0" class="game-score">
+          游园活跃 <strong>{{ today.gamePoints }} / {{ today.gameLimit }}</strong> 分
+        </span>
+        <span v-if="awaitingCheckin">已达 {{ today.threshold }}%，等待自动签到</span>
+        <span v-else-if="!today.checkedIn">达 {{ today.threshold }}% 自动签到</span>
+        <span v-if="progress === 100 || today.checkedIn">{{ progress === 100 ? '今日已满活' : '活跃度达 100%' }}，奖励一张单日免签卡</span>
+      </div>
       <div v-if="today || reward.value.value?.claimable" class="checkin-footer">
-        <span v-if="today" class="checkin-status" role="status" :class="{ 'is-done': today.checkedIn }">{{ today.checkedIn ? '已签到' : '待签到' }}</span>
-        <span v-if="today && dashboard && !today.checkedIn" class="dashboard-goal">达 {{ today.threshold }}% 自动签到</span>
+        <span v-if="today" class="checkin-status" role="status" :class="{ 'is-done': today.checkedIn }">{{ today.checkedIn ? '已签到' : awaitingCheckin ? '签到中' : '待签到' }}</span>
         <span v-if="today && !dashboard" class="checkin-streak">连续 <strong>{{ today.streak }}</strong> 天</span>
-        <button v-if="reward.value.value?.claimable" type="button" class="claim-reward-btn" aria-label="领取昨日活跃奖励" :disabled="writes.busy || !!writes.pending || confirming" @click="collect()">{{ writes.busy ? '领取中…' : confirming ? '待确认…' : '领昨日奖励' }}</button>
+        <button type="button" class="refresh-btn" aria-label="刷新签到状态" title="刷新签到状态" :disabled="checkin.loading.value || reward.loading.value" @click="checkin.read(); reward.read()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg></button>
+        <button v-if="reward.value.value?.claimable" type="button" class="claim-reward-btn" aria-label="领取昨日活跃奖励" :disabled="writes.busy || !!writes.pending || confirming" @click="collect()">{{ writes.busy ? '领取中…' : confirming ? '待确认…' : '领昨日 ' + reward.value.value.amount + ' 积分' }}</button>
       </div>
       <div v-if="reward.error.value" role="alert"><p class="fp-retry-copy">{{ reward.error.value }}</p><button class="fp-retry-icon" type="button" @click="reward.read()" title="重试奖励状态">重试奖励状态</button></div>
       <ActivityRecovery />
@@ -126,13 +129,15 @@ p { margin:2px 0; color:var(--fp-muted); line-height:1.4; overflow-wrap:anywhere
   display:flex; align-items:baseline; flex-wrap:wrap; gap:0 6px; margin:0; font-size:11px;
   strong { color:var(--fp-title); font-size:20px; line-height:1.15; font-variant-numeric:tabular-nums; }
 }
-.activity-target { margin:3px 0 0; font-size:11px; }
+.activity-score { margin:3px 0 0; font-size:11px; font-variant-numeric:tabular-nums; }
+.activity-goals { display:flex; flex-wrap:wrap; gap:3px 14px; margin:6px 0; font-size:11px; line-height:1.5; color:var(--fp-muted); }
+.game-score strong { color:var(--fp-title); font-variant-numeric:tabular-nums; }
 .checkin-footer { display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:4px 8px; min-height:20px; margin-top:5px; }
 .checkin-streak { color:var(--fp-muted); font-size:11px; strong { color:var(--fp-title); font-variant-numeric:tabular-nums; } }
 @keyframes ring-enter { from { stroke-dashoffset:100; } }
 @keyframes check-enter { from { opacity:0; transform:scale(.65); } }
 button { padding:3px 8px; border:1px solid var(--fp-border); border-radius:5px; background:var(--fp-card); color:var(--fp-text); font:inherit; font-size:11px; line-height:1.4; cursor:pointer; &:hover:not(:disabled) { background:var(--fp-hover); } &:disabled { cursor:default; opacity:.5; } &:focus-visible { outline:2px solid var(--fp-primary); outline-offset:2px; } }
-.refresh-btn { display:none; place-items:center; flex:none; width:22px; height:22px; padding:3px; border-color:transparent; background:transparent; color:var(--fp-muted); svg { width:13px; height:13px; } }
+.refresh-btn { display:grid; place-items:center; flex:none; width:24px; height:24px; padding:3px; border-color:transparent; background:transparent; color:var(--fp-muted); svg { width:14px; height:14px; } }
 .claim-reward-btn { margin-left:auto; border-color:transparent; background:var(--fp-accent-soft); color:var(--fp-accent); font-weight:600; &:hover:not(:disabled) { background:color-mix(in srgb,var(--fp-accent) 18%,transparent); } }
 [role='alert'] p { color:var(--fp-danger); }
 .reward-notice { margin-top:5px; color:var(--fp-success); font-size:11px; }

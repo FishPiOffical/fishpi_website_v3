@@ -39,13 +39,11 @@
 .tool-module--checkin :deep(.activity-details) { flex: 1; }
 .tool-module--checkin :deep(.activity-value) { display: flex; flex-direction: column; gap: 3px; }
 .tool-module--checkin :deep(.activity-value strong) { font-size: 24px; }
-.tool-module--checkin :deep(.activity-target) { display: none; }
 .tool-module--checkin :deep(.activity-streak) { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--fp-muted); font-size: 11px; }
 .tool-module--checkin :deep(.activity-streak strong) { color: var(--fp-title); font-size: 22px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .tool-module--checkin :deep(.activity-streak small) { color: var(--fp-muted); font-size: 11px; font-weight: 400; }
 .tool-module--checkin :deep(.checkin-footer) { min-height: 38px; margin: 0; padding: 6px 0; border-top: 1px solid var(--fp-border); gap: 6px; }
 .tool-module--checkin :deep(.claim-reward-btn) { margin-left: auto; }
-.tool-module--checkin :deep(.dashboard-goal) { color: var(--fp-muted); font-size: 11px; }
 .tool-module--checkin :deep(.checkin-status) { padding: 2px 8px; }
 @container tool-module (max-width: 310px) {
   .tool-module--profile :deep(.person-avatar) { width: 32px; height: 32px; }
