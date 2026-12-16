@@ -5,6 +5,12 @@ import type { Router } from 'vue-router'
 const origins = new Set(['https://fishpi.cn', 'http://fishpi.cn', 'https://new.fishpi.cn'])
 const publicRoute = /^\/(?:article\/[1-9]\d{0,18}|(?:member|tag|domain)\/[^/]+|column\/[1-9]\d{0,18}|cr|recent(?:\/(?:hot|good|reply|long))?|hot|qna|good|perfect|domains|tags|column|breezemoons|repeater|milestones|games|activity|vote|watch(?:\/(?:users|breezemoons))?)?\/?$/
 
+// 只把已确认两版共用的地址交给主站。查询和锚点作为 next 的一部分整体编码。
+export function classicSwitchHref(fullPath: string): string {
+  const next = /^\/(?:article\/[1-9]\d{0,18}\/?)?(?:[?#]|$)/.test(fullPath) ? fullPath : '/'
+  return 'https://fishpi.cn/__frontend/classic?next=' + encodeURIComponent(next)
+}
+
 export function communityPath(href: string): string | null {
   if (!/^(?:https?:\/\/|\/)/i.test(href) || /[\s\\\u0000-\u001f\u007f]/.test(href)) return null
   try {

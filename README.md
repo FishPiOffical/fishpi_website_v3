@@ -41,6 +41,24 @@ VITE_SITE_ORIGIN=https://fishpi.cn
 
 本站优先请求 Rhythm JSON，不抓取现网 HTML。文章列表、搜索、领域、标签、文章/评论读取与通知HTTP/实时订阅已改用 v3，合法空结果保留为空，错误不会回退到假帖子。其他尚未迁移模块仍需逐项清理旧接口与历史占位数据；[缺口清单](docs/MISSING_APIS.md)包含历史记录，以[v3迁移记录](docs/V3_MIGRATION.md)为当前状态。广告位仅保留入口，不拉素材。
 
+### 双域名与新旧版分流
+
+同一份新版构建可服务两个域名。`new.fishpi.cn` 的页面始终走新版，`fishpi.cn` 的页面由 Nginx 选版。登录使用当前站内路径回跳，前端不按域名跳站、不写选版 Cookie。生产构建继续设置 `VITE_BROWSER_API_ORIGIN` 和 `VITE_API_TARGET` 为 `https://fishpi.cn`。
+
+「切换旧版」约定整页打开 `https://fishpi.cn/__frontend/classic?next=...`，主站入口待实现。仅 `/` 和 `/article/<正整数 ID>` 保留路径、查询和锚点，其他页面取 `/`。将整个相对地址用 `encodeURIComponent` 编码一次。主站应独立校验 `next`，拒绝外站地址。
+
+Nginx 先匹配以下路径，再对普通页面分流。不要把接口、脚本或更新清单回退成 HTML。
+
+| 路径 | 固定去向 |
+| --- | --- |
+| 主站 `/__frontend/classic` | 主站切换处理器，保留查询参数 |
+| 主站 `/api/v3/**`、`/admin`、`/admin/**` | Rhythm，保留认证和跨域预检，`/api/v3/realtime` 支持 WebSocket Upgrade |
+| `/captcha`、`/captcha/**`、`/test`、`/validateCaptcha`、`/gen`、`/gen/**` | 既有 Rhythm 验证及生成资源服务 |
+| 主站 `/games/**`、`/activity/**` 下的经典小游戏、`/activities/**`、`/images/clients/**` | 既有经典服务。保留 `/games` 和 `/activity` 页面分流 |
+| 两站 `/__fp/home`、`/__fp/version.json`、`/sw.js` | 新版服务。首页数据保留流式响应，后两项使用 `no-store` |
+| 两站新版构建的 `/assets/**`、`/images/` 下的实际文件、`/logo.png`、`/logo-dark.png`、`/logo-data.json`、`/icons.svg`、`/nav-icons.svg`、`/favicon.png`、`/favicon.svg` | 按 `dist/client` 文件匹配，保留上一版哈希资源，避免覆盖经典站其他资源 |
+| 两站 `/feedback-api/**`、`/rhypic-upload/api/v1/files` | 分别走新版反馈代理和图床上传代理，图床不转发站点 Cookie |
+
 ### 新旧站使用人数
 
 后台首页按北京时间展示近七天每天使用新版、经典版的已登录账号。每个账号在同一站一天只计一次；同时使用两站会计入两栏和「两边都用」，合计按账号去重。新版仅在页面可见且已取得本人身份时向 Rhythm 的 `PUT /api/v3/me/frontend-usage` 报到，跨日后再次操作、切页或回到标签页可以记录新的一天。服务端从首次实际记录日起统计。

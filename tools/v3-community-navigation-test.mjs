@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { communityPath, navigateCommunityLink, vCommunityLinks } from '../src/router/communityLinks.ts'
+import { classicSwitchHref, communityPath, navigateCommunityLink, vCommunityLinks } from '../src/router/communityLinks.ts'
 
 const dom = new JSDOM('<div id="app"></div>', {url:'https://new.fishpi.cn/'})
 const { window } = dom
@@ -24,6 +24,18 @@ for (const path of ['/games/adarkroom/', '/activity/gobang', '/admin', '/api/v3/
   '//elsewhere.test/article/1','https://fishpi.cn//example.com','/tag/%2F','/member/%5c%5cevil','/article/not-an-id',
   'data:text/html,test','javascript:void(0)','blob:https://fishpi.cn/cr','/member/%zz']) assert.equal(communityPath(path),null,path)
 console.log('PASS 1 migrated routes preserve queries and anchors, unrelated origins and classic resources untouched')
+
+for (const path of ['/', '/?q=%E9%B1%BC&tab=1#items', '/article/123?comment=23&x=a%2Bb#comment23', '/article/123/']) {
+  const href = classicSwitchHref(path)
+  assert.equal(href, 'https://fishpi.cn/__frontend/classic?next=' + encodeURIComponent(path))
+  assert.equal(new URL(href).searchParams.get('next'), path)
+  assert.equal(communityPath(href), null)
+}
+for (const path of ['/cr#chatroom9', '/login?redirect=/article/7', '/reset-pwd?token=test', '/article/0',
+  '/article/abc', '/article/123/edit', '/article/123%2Fedit', '//example.org', '/\\example.org', 'https://fishpi.cn/']) {
+  assert.equal(classicSwitchHref(path), 'https://fishpi.cn/__frontend/classic?next=%2F', path)
+}
+console.log('PASS classic switch keeps only home and article locations and bypasses SPA routing')
 
 const router = createRouter({history:createMemoryHistory(), routes:['/login','/reset-pwd','/cr','/recent','/article/:id'].map(path=>({path,component:{}}))})
 await router.push('/cr?mode=full#chatroom45')
