@@ -10,8 +10,25 @@ RySSH「摸鱼派」使用 Nginx 和 `fishpi-website.service`。玩家站发布�
 
 1. 发布前根据上次上线以来的实际变化更新根目录 `release-notes.json`。每个新版本递增 `version`，同日第二次发布的序号用 2。将用户能看到的变更逐条写入 `changes`。检查是否仍沿用了上次发布的说明。原样回滚直接使用旧发布目录。
 2. 用同一次 `npm run build` 产出的客户端和 SSR 整体切换。保留上一版带哈希的静态资源，避免选择「稍后再说」的用户打开其他页面时缺少脚本。不要从旧目录补拷 `sw.js` 或 `__fp/version.json`。
-3. 用 HTTPS 检查 `/sw.js` 返回 JavaScript，`/__fp/version.json` 返回 JSON，版本清单中的 `id` 与网页源代码中 `meta[name="fp-release"]` 的 `content` 和脚本中的版本标识一致。三者都应返回 `Cache-Control: no-store`，Nginx 或 CDN 不得覆盖。切换前后各保留一个标签页，确认旧页提示正确，延后不刷新，点击后保留路径、参数和锚点。
-4. 首次接入前已经打开的旧页面还没有检查代码，首次访问新版后才能收到后续提示。回滚到接入前的构建时，清单可能返回 404，页面保留原状态。此 Worker 没有请求拦截逻辑，不会用缓存阻挡回滚。
+3. **切换前执行[权限预检](#切换前权限预检)**。通过后核对 `current` 仍指向预期旧版，再原子切换并只重启 `fishpi-website.service`。如果启动或健康检查失败，立即把链接切回旧版并重启网站，核对服务状态和线上版本。
+4. 用 HTTPS 检查 `/sw.js` 返回 JavaScript，`/__fp/version.json` 返回 JSON，版本清单中的 `id` 与网页源代码中 `meta[name="fp-release"]` 的 `content` 和脚本中的版本标识一致。三者都应返回 `Cache-Control: no-store`，Nginx 或 CDN 不得覆盖。切换前后各保留一个标签页，确认旧页提示正确，延后不刷新，点击后保留路径、参数和锚点。
+5. 首次接入前已经打开的旧页面还没有检查代码，首次访问新版后才能收到后续提示。回滚到接入前的构建时，清单可能返回 404，页面保留原状态。此 Worker 没有请求拦截逻辑，不会用缓存阻挡回滚。
+
+## 切换前权限预检
+
+**2026-12-16 故障记录**　发布 `2026.12.16.2` 时，解包后的 `package.json` 和 `package-lock.json` 属于 `yui`，权限都是 `600`。部署账号 `yui` 试启动成功，实际服务账号 `fishpi-web` 却读不到 `package.json`。Node 报 `ERR_INVALID_PACKAGE_CONFIG` 和 `permission denied`，网站短暂不可用。健康检查触发回滚。仅将候选目录中这两个文件恢复为 `644`，再用 `fishpi-web` 试启动，二次发布成功。
+
+**每次发布都要检查最终解包目录**。先备好依赖、旧哈希资源和其他运行文件，再在新机上运行仓库中的 [preflight.sh](preflight.sh)。将脚本单独上传到站点目录外，或在服务器上用标准输入传入脚本。以下命令中的 `next` 是候选目录绝对路径，`release_id` 取自本次本地构建的 `dist/client/__fp/version.json` 中的 `id`，不要从待验目录反推。
+
+```bash
+set -euo pipefail
+test "$(systemctl show fishpi-website.service -p User --value)" = fishpi-web
+sudo -u fishpi-web -- /bin/bash -s -- "${next:?}" "${release_id:?}" < deploy/yui/preflight.sh
+```
+
+脚本检查目录访问权限、两个包清单、服务入口、构建文件和依赖链接，并用正式 Node 在随机回环端口试启动。它核对首页、Worker 和版本清单，退出时停止试跑进程。脚本不会切换链接、改权限或重启线上服务。**非零退出就停止发布**，必须将此检查与切换命令放在同一个遇错即停的流程中。
+
+若复现上述问题，先用 `namei -l "$next/package.json"` 核对父目录和文件归属。确认是候选目录中这两个普通文件的权限问题后，以文件所有者执行 `chmod 644 "$next/package.json" "$next/package-lock.json"`，再完整运行预检。其他文件按报错单独排查。不要递归放宽权限，也不要修改共享依赖、凭据或线上目录。
 
 ## 旧机部署记录
 

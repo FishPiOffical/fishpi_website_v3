@@ -136,6 +136,7 @@
 - Git 提交禁止包含 Cursor 的 Co-authored-by 标记，
   包括 Co-authored-by: Cursor <cursoragent@cursor.com>。
 - 提交后核对实际提交信息及工作区状态。
+- 部署 new.fishpi.cn 前按 `deploy/yui/README.md` 的「切换前权限预检」执行。候选目录准备好后，必须以网站服务账号 `fishpi-web` 运行 `deploy/yui/preflight.sh`，通过后才可切换 `current`。不能用部署账号或 root 的试跑代替。失败时保留旧版运行，修复候选目录后重新预检。
 
 ## 进一步参考
 
