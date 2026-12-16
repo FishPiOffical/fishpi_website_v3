@@ -254,6 +254,8 @@ QQ与标签不在现有v3资料白名单，已询问是否纳入及规则；当�
 账号页背包/四卡/积分改名已接v3：真实数量、确认与实际结果，历史回执不覆盖后来状态；未知消费/key跨SPA保留、普通token刷新保持，退出/换号清理。删旧mockUserBag与无消费者改名/卡片入口；免签增加剩余天数而非立即签到。6组专项、财务7/积分5回归、双构建及本地四卡/单次1000积分改名夹具通过，真实任务/事务/缓存/移动/风控未验。完整文件/步骤见Rhythm docs/api-v3-client-inventory-work.md；敏感账号设置/APP码/导出等仍待迁移。
 
 
+授权应用入口为 `/settings/account#authorizations`。OwnerAuthorizations 在当前账号打开面板时读取 `GET /api/v3/me/security/authorizations`，由服务端归并同一应用的授权。确认后 `DELETE /api/v3/me/security/authorizations/{id}`，使用列表原样返回的本次编号。遇到 409 只刷新并重新确认，其他未确认的结果由用户刷新核对。切换账号或离开面板会取消确认和在途请求。网页设备管理与授权管理彼此独立。回归入口为 `node tools/v3-security-test.mjs`。
+
 账号安全（密码/MFA/手机/邮箱）已接既有v3九入口：每步当前证明、本地MFA手动准备及十分钟清理，成功/未知敏感变更重新登录核实。新密码6..128 UTF16、不trim、Unicode/无控制或无效代理，当前密码保持原样。删除旧敏感包装；确认可取消本人、极验初始化/成功回调隔离旧身份并支持脚本失败重试。7组真实TS/Vue、3组共享生命周期、财务7/背包6回归及双构建通过；IAB仅合成准备/非法手机/错误证明/未知改密重新登录。没有真实改密/极验/SMS/邮箱/TOTP操作，真实撤权/风控/设备仍需验收。完整文件与人工步骤见Rhythm docs/api-v3-client-security-work.md；APP扫码、导出、认证等未随之迁移。
 
 

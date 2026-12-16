@@ -38,8 +38,14 @@ let devicesCode=compile(compileScript(devicesDescriptor,{id:'devices-test',inlin
 for (const [from,to] of [['vue',import.meta.resolve('vue')],['@/stores/auth',authPort],['@/api/http',http],['@/api/v3-login-devices',devicesApi],['@/composables/useDialog',dialogPort],['@/utils/time',timePort]]) {
   devicesCode=devicesCode.replaceAll(`from '${from}'`,`from '${to}'`).replaceAll(`from "${from}"`,`from '${to}'`)
 }
+const grantsApi = url(compile(await fs.readFile('src/api/v3-authorizations.ts', 'utf8')).replace("from './http'", `from '${http}'`))
+const grantsDescriptor=parse(await fs.readFile('src/components/settings/OwnerAuthorizations.vue','utf8')).descriptor
+let grantsCode=compile(compileScript(grantsDescriptor,{id:'grants-test',inlineTemplate:true}).content)
+for (const [from,to] of [['vue',import.meta.resolve('vue')],['@/stores/auth',authPort],['@/api/http',http],['@/api/v3-authorizations',grantsApi],['@/composables/useDialog',dialogPort],['@/utils/time',timePort]]) {
+  grantsCode=grantsCode.replaceAll(`from '${from}'`,`from '${to}'`).replaceAll(`from "${from}"`,`from '${to}'`)
+}
 const descriptor=parse(await fs.readFile('src/components/settings/OwnerSecurity.vue','utf8')).descriptor;let componentCode=compile(compileScript(descriptor,{id:'security-test',inlineTemplate:true}).content)
-for(const[from,to]of [['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['vue-router',routerPort],['@/utils/time',timePort],['./OwnerLoginDevices.vue',url(devicesCode)],['@/api/v3-login-devices',devicesApi],['@/api/http',http],['@/api/v3-security',apiPort],['@/api/v3-profile',keyPort],['@/stores/auth',authPort],['@/composables/useDialog',dialogPort],['@/composables/useGeetest4',captchaPort]])componentCode=componentCode.replace(new RegExp(`from ['"]${from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}['"]`,'g'),`from '${to}'`)
+for(const[from,to]of [['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['vue-router',routerPort],['@/utils/time',timePort],['./OwnerLoginDevices.vue',url(devicesCode)],['./OwnerAuthorizations.vue',url(grantsCode)],['@/api/v3-login-devices',devicesApi],['@/api/http',http],['@/api/v3-security',apiPort],['@/api/v3-profile',keyPort],['@/stores/auth',authPort],['@/composables/useDialog',dialogPort],['@/composables/useGeetest4',captchaPort]])componentCode=componentCode.replace(new RegExp(`from ['"]${from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}['"]`,'g'),`from '${to}'`)
 const component=(await import(url(componentCode))).default
 const insert=(n,p,a)=>{if(n.parent){const i=n.parent.children.indexOf(n);if(i>=0)n.parent.children.splice(i,1)}const i=a?p.children.indexOf(a):-1;p.children.splice(i<0?p.children.length:i,0,n);n.parent=p}
 globalThis.Document=class {};globalThis.ShadowRoot=class {};
@@ -89,6 +95,68 @@ function changeVisibility(hidden) {
 }
 const focusWindow = () => pageEvents.dispatchEvent(new Event('focus'))
 const blurWindow = () => pageEvents.dispatchEvent(new Event('blur'))
+
+const grantPath = '/api/v3/me/security/authorizations'
+const grant = {id: 'app_' + deviceId('g'), name: '测试应用', scopes: ['profile.basic', 'points.balance.read'], lastActiveAt: Date.now()}
+const grants = await import(grantsApi)
+const signal = new AbortController().signal
+for (const list of [[grant, grant], [{...grant, id: '../bad'}], [{...grant, scopes: []}]]) {
+  state.responses.push(env({list}))
+  await assert.rejects(grants.fetchAuthorizations(signal), e => e.code === 'invalid_response')
+}
+await assert.rejects(grants.revokeAuthorization('../bad', signal))
+view = mount()
+await tick()
+state.responses.push(env({list: [grant]}))
+view.click('授权应用')
+await tick()
+assert.equal(state.requests.at(-1).path, grantPath)
+assert.equal(state.requests.at(-1).init.cache, 'no-store')
+assert.match(view.text(), /测试应用/)
+assert.match(view.text(), /积分余额/)
+assert.doesNotMatch(view.text(), /会员状态|points.balance.read/)
+const beforeCancel = state.requests.length
+state.confirm = async () => false
+view.click('解除')
+await tick()
+assert.equal(state.requests.length, beforeCancel)
+state.confirm = async () => true
+const latest = {...grant, id: 'app_' + deviceId('h')}
+state.responses.push(new ApiError('changed', 409), env({list: [latest]}))
+view.click('解除')
+await tick()
+assert.equal(state.requests.at(-2).path, grantPath + '/' + grant.id)
+assert.equal(state.requests.at(-2).init.method, 'DELETE')
+assert.equal(state.requests.at(-1).path, grantPath)
+assert.match(view.text(), /请重新确认/)
+state.responses.push(env({revoked: true}), env({list: []}))
+view.click('解除')
+await tick()
+assert.equal(state.requests.at(-2).path, grantPath + '/' + latest.id)
+assert.match(view.text(), /暂无授权应用/)
+assert.ok(view.user.accessToken)
+view.app.unmount()
+
+view = mount()
+await tick()
+state.responses.push(env({list: [grant]}))
+view.click('授权应用')
+await tick()
+let confirmGrant
+state.confirm = () => new Promise(resolve => { confirmGrant = resolve })
+view.click('解除')
+await tick()
+const beforeChange = state.requests.length
+state.context++
+state.responses.push(env({list: []}))
+view.user.accessToken = 'another-account'
+confirmGrant(true)
+await tick()
+assert.equal(state.requests.length, beforeChange + 1)
+assert.equal(state.requests.at(-1).path, grantPath)
+assert.doesNotMatch(view.text(), /测试应用/)
+view.app.unmount()
+console.log('PASS security applications: validate, cancel, stale grant, revoke and switch account')
 
 view = mount()
 await tick()

@@ -10,10 +10,11 @@ import { securityProof, passwordDigest, fetchV3MfaState, changeV3Password, prepa
 import { profileOperationKey } from '@/api/v3-profile'
 import { useGeetest4 } from '@/composables/useGeetest4'
 import { fpConfirm } from '@/composables/useDialog'
+import OwnerAuthorizations from './OwnerAuthorizations.vue'
 import OwnerLoginDevices from './OwnerLoginDevices.vue'
 const auth = useAuthStore(), { accessToken, account } = storeToRefs(auth), router = useRouter(), route = useRoute()
-type Mode = 'password' | 'mfa' | 'phone' | 'email' | 'devices'
-const mode = ref<Mode>('password'), labels = { password: '修改密码', mfa: '两步验证', phone: '修改手机', email: '修改邮箱', devices: '登录设备' }
+type Mode = 'password' | 'mfa' | 'phone' | 'email' | 'devices' | 'apps'
+const mode = ref<Mode>('password'), labels = { password: '修改密码', mfa: '两步验证', phone: '修改手机', email: '修改邮箱', devices: '登录设备', apps: '授权应用' }
 const currentPassword = ref(''), currentTotp = ref(''), newPassword = ref(''), repeatPassword = ref(''), newTotp = ref(''), target = ref(''), contactCode = ref('')
 const enabled = ref<boolean | null>(null), loading = ref(false), busy = ref(false), error = ref(''), message = ref(''), preparation = ref<MfaPreparation | null>(null)
 const captchaEl = ref<HTMLElement | null>(null), challenge = ref(false), codeTarget = ref(''), codeExpiresAt = ref(0), now = ref(Date.now())
@@ -27,15 +28,15 @@ function clear() { generation++; statusRead++; clearSecrets(); enabled.value = n
 function capture() { const g = generation, context = getAuthContextVersion(), id = account.value?.oId; return () => mounted && !!accessToken.value && !!id && id === account.value?.oId && context === getAuthContextVersion() && generation === g }
 watch([accessToken, () => account.value?.oId], () => { const context = getAuthContextVersion(), id = account.value?.oId; if (!accessToken.value || context !== boundary || id !== owner) clear(); boundary = context; owner = id }, { flush: 'sync' })
 function select(value: Mode) {
-  if (busy.value || (loading.value && value !== 'devices') || value === mode.value) return
+  if (busy.value || (loading.value && value !== 'devices' && value !== 'apps') || value === mode.value) return
   generation++
   clearSecrets()
   loading.value = false
   error.value = message.value = ''
   mode.value = value
-  if (value !== 'devices' && enabled.value === null && mounted) void loadStatus()
+  if (value !== 'devices' && value !== 'apps' && enabled.value === null && mounted) void loadStatus()
 }
-function hashMode() { const next = route.hash === '#bind-phone' ? 'phone' : route.hash === '#bind-email' ? 'email' : route.hash === '#mfaCode' ? 'mfa' : route.hash === '#login-devices' ? 'devices' : null; if (next) select(next) }
+function hashMode() { const next = route.hash === '#bind-phone' ? 'phone' : route.hash === '#bind-email' ? 'email' : route.hash === '#mfaCode' ? 'mfa' : route.hash === '#login-devices' ? 'devices' : route.hash === '#authorizations' ? 'apps' : null; if (next) select(next) }
 watch(() => route.hash, hashMode)
 async function loadStatus() { const valid = capture(), read = ++statusRead; if (!valid() || busy.value) return; enabled.value = null; loading.value = true; error.value = ''; try { const result = await fetchV3MfaState(); if (valid() && read === statusRead) { enabled.value = result; if (result) { preparation.value = null; newTotp.value = '' } } } catch (e) { if (valid() && read === statusRead) error.value = e instanceof Error ? e.message : '安全状态读取失败' } finally { if (valid() && read === statusRead) loading.value = false } }
 async function reauthenticate(reason: 'security-updated' | 'security-unconfirmed') { clearSecrets(); void auth.logout(); await router.replace({ path: '/login', query: { redirect: '/settings/account', reason } }) }
@@ -96,14 +97,15 @@ async function applyContact() {
     contactCode.value = ''; await run(() => changeV3Contact(kind, frozen, p, code), true)
   } catch (e) { localFailure(e) }
 }
-onMounted(() => { mounted = true; hashMode(); if (mode.value !== 'devices' && !loading.value) void loadStatus(); timer = setInterval(() => { now.value = Date.now(); if (preparation.value && preparation.value.expiresAt <= now.value) { preparation.value = null; newTotp.value = ''; message.value = '绑定资料已过期，请重新准备。' } if (codeExpiresAt.value && codeExpiresAt.value <= now.value) { codeTarget.value = ''; codeExpiresAt.value = 0; contactCode.value = ''; message.value = '绑定验证码可能已过期，请重新申请。' } }, 1000) })
+onMounted(() => { mounted = true; hashMode(); if (mode.value !== 'devices' && mode.value !== 'apps' && !loading.value) void loadStatus(); timer = setInterval(() => { now.value = Date.now(); if (preparation.value && preparation.value.expiresAt <= now.value) { preparation.value = null; newTotp.value = ''; message.value = '绑定资料已过期，请重新准备。' } if (codeExpiresAt.value && codeExpiresAt.value <= now.value) { codeTarget.value = ''; codeExpiresAt.value = 0; contactCode.value = ''; message.value = '绑定验证码可能已过期，请重新申请。' } }, 1000) })
 onBeforeUnmount(() => { mounted = false; if (timer) clearInterval(timer); clear() })
 </script>
 <template>
   <section class="owner-security" aria-label="账号安全设置">
-    <h2>账号安全</h2><p v-if="mode !== 'devices'" class="hint">每次操作需当前密码；已启用两步验证时还需当前验证器码。密码、手机、邮箱或两步验证修改成功后，所有设备与应用需要重新登录授权。</p>
-    <nav aria-label="安全设置类型"><button class="fp-control" v-for="(label, value) in labels" :key="value" type="button" :disabled="busy || (loading && value !== 'devices')" :aria-pressed="mode === value" @click="select(value)">{{ label }}</button></nav>
-    <OwnerLoginDevices v-if="mode === 'devices'" />
+    <h2>账号安全</h2><p v-if="mode !== 'devices' && mode !== 'apps'" class="hint">每次操作需当前密码；已启用两步验证时还需当前验证器码。密码、手机、邮箱或两步验证修改成功后，所有设备与应用需要重新登录授权。</p>
+    <nav aria-label="安全设置类型"><button class="fp-control" v-for="(label, value) in labels" :key="value" type="button" :disabled="busy || (loading && value !== 'devices' && value !== 'apps')" :aria-pressed="mode === value" @click="select(value)">{{ label }}</button></nav>
+    <OwnerAuthorizations v-if="mode === 'apps'" />
+    <OwnerLoginDevices v-else-if="mode === 'devices'" />
     <template v-else>
     <p v-if="loading">正在读取安全状态…</p><p v-else-if="enabled !== null">两步验证：{{ enabled ? '已启用' : '未启用' }}</p><button class="fp-control settings-refresh" type="button" :disabled="busy || loading" @click="loadStatus" title="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg><span class="settings-visually-hidden">重新读取安全状态</span></button>
     <fieldset :disabled="blocked"><label>当前密码<input class="fp-control" v-model="currentPassword" aria-label="安全设置当前密码" type="password" autocomplete="current-password" /></label><label>当前验证器码（已启用时必填）<input class="fp-control" v-model="currentTotp" aria-label="安全设置当前验证器码" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></label></fieldset>
