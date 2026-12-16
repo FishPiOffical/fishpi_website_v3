@@ -97,7 +97,7 @@ const focusWindow = () => pageEvents.dispatchEvent(new Event('focus'))
 const blurWindow = () => pageEvents.dispatchEvent(new Event('blur'))
 
 const grantPath = '/api/v3/me/security/authorizations'
-const grant = {id: 'app_' + deviceId('g'), name: '测试应用', scopes: ['profile.basic', 'points.balance.read'], lastActiveAt: Date.now()}
+const grant = {id: 'app_' + deviceId('g'), name: '测试应用', scopes: ['profile.basic', 'points.balance.read', 'points.history.read', 'checkin.read', 'articles.read', 'comments.read', 'chat.read', 'notifications.read'], lastActiveAt: Date.now()}
 const grants = await import(grantsApi)
 const signal = new AbortController().signal
 for (const list of [[grant, grant], [{...grant, id: '../bad'}], [{...grant, scopes: []}]]) {
@@ -114,6 +114,7 @@ assert.equal(state.requests.at(-1).path, grantPath)
 assert.equal(state.requests.at(-1).init.cache, 'no-store')
 assert.match(view.text(), /测试应用/)
 assert.match(view.text(), /积分余额/)
+for (const label of ['签到情况', '积分记录', '文章', '评论', '聊天记录', '查看通知']) assert.ok(view.text().includes(label))
 assert.doesNotMatch(view.text(), /会员状态|points.balance.read/)
 const beforeCancel = state.requests.length
 state.confirm = async () => false

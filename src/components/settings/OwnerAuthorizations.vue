@@ -8,6 +8,8 @@ import { formatDateTime, timeISO } from '@/utils/time'
 
 const labels = new Map([
   ['profile.basic', '编号、昵称和头像'], ['membership.read', '会员状态和等级'], ['points.balance.read', '积分余额'],
+  ['articles.read', '文章'], ['comments.read', '评论'], ['chat.read', '聊天记录'],
+  ['checkin.read', '签到情况'], ['points.history.read', '积分记录'],
   ['profile.read', '账号资料'], ['content.read', '查看内容'], ['activity.read', '查看活动'],
   ['content.write', '发布内容'], ['comments.write', '发表评论'], ['reactions.write', '参与互动'],
   ['follows.write', '管理关注'], ['notifications.read', '查看通知'], ['notifications.write', '管理通知'],
