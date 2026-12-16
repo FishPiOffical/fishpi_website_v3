@@ -2,6 +2,7 @@
 import { useChatFilterStore } from '@/stores/chatFilter'
 import { useLoginLink } from '@/composables/useLoginLink'
 import HomeArticleList from '@/components/home/HomeArticleList.vue'
+import HomeCardSwitcher from '@/components/home/HomeCardSwitcher.vue'
 import HomeContestCard from '@/components/home/HomeContestCard.vue'
 import HomeSectionIcon from '@/components/home/HomeSectionIcon.vue'
 import { useFunctionPreferencesStore } from '@/stores/functionPreferences'
@@ -52,7 +53,7 @@ const boot = consumeHomeReadsPayload()
 const activeLongShelf = ref<'recent' | 'hot'>('recent')
 const readPause = ref<ReturnType<typeof getHomeReadPause>>(null)
 const recentModule = computed(() => {
-  const names = layout.visibleRows.flatMap(row => row.cells).flatMap(cell => cell.modules.map(mod => mod.id))
+  const names = layout.visibleRows.flatMap(row => row.cells).flatMap(cell => cell.modules.flatMap(mod => mod.slides?.map(m => m.id) ?? [mod.id]))
   if (names.includes('recentA')) return 'recentA'
   if (names.includes('recentB')) return 'recentB'
   return null
@@ -244,195 +245,199 @@ function scrollShelf(id: string, dir: -1 | 1, automatic = false) {
         @drop="onDrop"
       ><span>＋ 放在这里，新建一行</span></div>
       <div class="board" :class="{ bare: isBareRow(row), 'board--aligned': row.cells.every(cell => cell.modules.length === 1) || row.cells[0]?.modules[0]?.id === 'recentA' }" :style="{ gridTemplateColumns: row.columns }">
-        <div v-for="cell in row.cells" :key="cell.key" class="cell" :class="{ 'cell--narrow': cell.narrow, 'cell--feed': cell.modules.some(m => m.id === 'recentA') }">
+        <div v-for="cell in row.cells" :key="cell.key" class="cell" :class="{ 'cell--narrow': cell.narrow, 'cell--feed': cell.modules.some(m => (m.slides ?? [m]).some(card => card.id === 'recentA')) }">
           <div
-            v-for="mod in cell.modules"
-            :key="mod.id"
+            v-for="item in cell.modules"
+            :key="item.id"
             class="mod"
-            :class="[edgeOf(mod.id) ? `drop-${edgeOf(mod.id)}` : '', { dragging: dragging === mod.id, 'tool-module': ['side:profile', 'side:income', 'checkin'].includes(mod.id), 'tool-module--profile': mod.id === 'side:profile', 'tool-module--income': mod.id === 'side:income', 'tool-module--checkin': mod.id === 'checkin' }]"
-            :data-home-module="mod.id"
-            :data-home-title="mod.title"
-            @dragover="onModuleOver($event, mod.id)"
+            :class="[edgeOf(item.id) ? `drop-${edgeOf(item.id)}` : '', { dragging: dragging === item.id }]"
+            :data-home-module="item.id"
+            :data-home-title="item.title"
+            @dragover="onModuleOver($event, item.id)"
             @drop="onDrop"
           >
             <button v-if="editing" type="button" class="mod-drag-bar" draggable="true"
-              :aria-label="`移动${mod.title}，方向键调整位置，Escape 取消拖动`"
-              title="拖动调整布局，或用方向键移动" @dragstart="onDragStart($event, mod.id)"
-              @dragend="onDragEnd" @keydown="onHandleKeydown($event, mod.id)">
-              <DragGrip /><span>{{ mod.title }}</span><small>移动</small>
+              :aria-label="`移动${item.title}，方向键调整位置，Escape 取消拖动`"
+              title="拖动调整布局，或用方向键移动" @dragstart="onDragStart($event, item.id)"
+              @dragend="onDragEnd" @keydown="onHandleKeydown($event, item.id)">
+              <DragGrip /><span>{{ item.title }}</span><small>移动</small>
             </button>
-            <span v-if="edgeOf(mod.id)" class="drop-caption" aria-hidden="true">{{ dropLabel(mod.id) }}</span>
-            <section v-if="mod.id === 'recentA' || mod.id === 'recentB'" class="mod-body recent-body">
-              <div class="index-head">
-                <h2 v-if="mod.id === recentModule"><HomeSectionIcon name="latest" />最新帖子</h2>
-                <h2 v-else><HomeSectionIcon name="more" />更多新帖</h2>
-                <span v-if="mod.id === recentModule" aria-live="polite">
-                  <button v-if="newRecentCount && !editing" type="button" class="recent-update" @click="showRecent">有 {{ newRecentCount }} 条新内容</button>
-                </span>
-                <RouterLink v-if="mod.id === recentModule" to="/recent">全部帖子</RouterLink>
-                <RouterLink v-else to="/pre-post">发帖</RouterLink>
-              </div>
-              <HomeReadStatus :label="mod.id === recentModule ? '最新文章' : '最新文章（续）'" :loading="recentRead.loading"
-                :error="recentRead.error" :ready="recentRead.data !== null" :empty="!(mod.id === 'recentA' ? left : right).length"
-                :empty-text="mod.id !== recentModule && left.length ? '本列暂无文章。' : '暂无可见文章。'" @retry="recentRead.read" />
-              <HomeArticleList :items="mod.id === 'recentA' ? left : right" />
-            </section>
-
-            <HomeContestCard v-else-if="mod.id === 'contests'" />
-
-            <aside v-else-if="mod.id === 'rank'" class="mod-body">
-              <HomeModuleDisclosure v-if="compactHome && homeReady" class="home-person" module-key="rank:profile" module-id="profile" title="我的资料">
-                <PersonInfoCard :avatar-size="34" />
-              </HomeModuleDisclosure>
-              <div class="index-head">
-                <h2><HomeSectionIcon name="checkin" />今日连签排行</h2>
-                <RouterLink to="/top/checkin">更多</RouterLink>
-              </div>
-              <RankingBoard type="checkin" :initial="homeRanks.checkin" :initial-expires="homeRanks.expires?.checkin ?? 0" compact />
-            </aside>
-
-            <section v-else-if="mod.id === 'checkin'" class="mod-body home-tool home-checkin-tool">
-              <HomeModuleDisclosure v-if="homeReady && isLoggedIn" class="home-checkin" fixed-open module-key="rank:checkin" module-id="checkin" title="今日活跃与签到">
-                <template #default="{ reportSummary }">
-                  <CheckinPanel dashboard @summary="reportSummary" />
-                </template>
-              </HomeModuleDisclosure>
-              <div v-else class="home-checkin-guest">
-                <h2><HomeSectionIcon name="checkin" />活跃与签到</h2>
-                <p>登录后查看今日活跃与签到奖励</p>
-                <RouterLink :to="loginLink">登录</RouterLink>
-              </div>
-            </section>
-            <section v-else-if="mod.id === 'download'" class="mod-body home-download-tool">
-              <ClientDownloadCard />
-            </section>
-            <section v-else-if="mod.id === 'onlineRank'" class="mod-body">
-              <div class="index-head">
-                <h2><HomeSectionIcon name="online" />在线时间排行</h2>
-                <RouterLink to="/top/online">更多</RouterLink>
-              </div>
-              <RankingBoard type="online" :initial="homeRanks.online" :initial-expires="homeRanks.expires?.online ?? 0" compact />
-            </section>
-
-            <section v-else-if="mod.id === 'long'" class="long-zone">
-              <div class="long-head">
-                <h2><HomeSectionIcon name="books" />长篇专区</h2>
-                <RouterLink to="/column">全部专栏</RouterLink>
-              </div>
-
-              <div class="long-tabs" role="tablist" aria-label="长篇专栏分类">
-                <button
-                  type="button"
-                  role="tab"
-                  :aria-selected="activeLongShelf === 'recent'"
-                  :class="{ active: activeLongShelf === 'recent' }"
-                  @click="activeLongShelf = 'recent'"
-                >最近更新</button>
-                <button
-                  type="button"
-                  role="tab"
-                  :aria-selected="activeLongShelf === 'hot'"
-                  :class="{ active: activeLongShelf === 'hot' }"
-                  @click="activeLongShelf = 'hot'"
-                >热门专栏</button>
-                <div class="long-nav">
-                  <button type="button" aria-label="向左滚动专栏" :disabled="!activeColumnsShelf.length || activeColumnsRead.loading" @click="scrollShelf('long-active', -1)">‹</button>
-                  <button type="button" aria-label="向右滚动专栏" :disabled="!activeColumnsShelf.length || activeColumnsRead.loading" @click="scrollShelf('long-active', 1)">›</button>
-                </div>
-              </div>
-              <div class="long-read-state"><HomeReadStatus :label="activeLongShelf === 'recent' ? '最近更新专栏' : '热门专栏'" :loading="activeColumnsRead.loading" :error="activeColumnsRead.error" :ready="activeColumnsRead.data !== null" :empty="!activeColumnsShelf.length" empty-text="暂无可见专栏。" @retry="activeColumnsRead.read" /></div>
-              <div id="long-active" class="long-shelf">
-                <article v-for="col in activeColumnsShelf" :key="activeLongShelf + '-' + col.id" class="long-card column">
-                  <RouterLink class="long-cover" :to="`/column/${col.id}`" :aria-label="`阅读专栏：${decodeEntities(col.title)}`">
-                    <img v-if="col.coverURL && !failedCovers.has(col.id)" :src="imageThumbnail(col.coverURL, 68, 91)" alt="" loading="lazy" @error="failedCovers.add(col.id)"><span v-else class="column-cover-placeholder" aria-hidden="true">卷</span>
-                  </RouterLink>
-                  <div class="long-copy">
-                    <RouterLink class="long-title" :to="`/column/${col.id}`">{{ decodeEntities(col.title) }}</RouterLink>
-                    <RouterLink v-if="col.chapters[0]" class="long-summary" :to="`/article/${col.chapters[0]!.id}`">{{ decodeEntities(col.chapters[0]!.preview || col.chapters[0]!.title) }}</RouterLink>
-                    <div class="long-meta"><span>{{ activeLongShelf === 'recent' ? '最近更新' : '热门专栏' }}</span><span>{{ col.articleCount }} 章</span></div>
+            <span v-if="edgeOf(item.id)" class="drop-caption" aria-hidden="true">{{ dropLabel(item.id) }}</span>
+            <HomeCardSwitcher :key="item.slides?.map(m => m.id).join('|') || item.id" :items="item.slides ?? [item]" v-slot="{ mod }">
+              <div class="module-card" :class="{ 'tool-module': ['side:profile', 'side:income', 'checkin'].includes(mod.id), 'tool-module--profile': mod.id === 'side:profile', 'tool-module--income': mod.id === 'side:income', 'tool-module--checkin': mod.id === 'checkin' }" :data-card="mod.id">
+                <section v-if="mod.id === 'recentA' || mod.id === 'recentB'" class="mod-body recent-body">
+                  <div class="index-head">
+                    <h2 v-if="mod.id === recentModule"><HomeSectionIcon name="latest" />最新帖子</h2>
+                    <h2 v-else><HomeSectionIcon name="more" />更多新帖</h2>
+                    <span v-if="mod.id === recentModule" aria-live="polite">
+                      <button v-if="newRecentCount && !editing" type="button" class="recent-update" @click="showRecent">有 {{ newRecentCount }} 条新内容</button>
+                    </span>
+                    <RouterLink v-if="mod.id === recentModule" to="/recent">全部帖子</RouterLink>
+                    <RouterLink v-else to="/pre-post">发帖</RouterLink>
                   </div>
-                </article>
-              </div>
-            </section>
-            <section v-else-if="mod.id === 'chat'" v-chat-preview class="mod-body" @focusin="activateChatPreview" @pointerdown="activateChatPreview">
-              <div class="index-head">
-                <h2><HomeSectionIcon name="chat" />聊天室
-                  <span v-if="onlineChatCnt != null" class="chat-online">(本次可见{{ onlineChatCnt }}人)</span>
-                </h2>
-                <RouterLink to="/cr">进入聊天室</RouterLink>
-              </div>
-              <p v-if="discussing" class="discuss">当前话题：{{ discussing }}</p>
-              <div v-if="isLoggedIn" class="chat-form">
-                <input
-                  v-model="chatDraft"
-                  type="text"
-                  aria-label="聊天室消息"
-                  maxlength="512"
-                  placeholder="说点什么…"
-                  :disabled="chatBusy || !!publication.pending"
-                  @keydown.enter.prevent="postChat"
-                />
-                <button type="button" class="green" :disabled="chatBusy || !!publication.pending || !chatDraft.trim()" @click="postChat">
-                  发送
-                </button>
-              </div>
-              <div v-else class="chat-guest">
-                <HomeSectionIcon name="chat" />
-                <p>登录后查看消息，和鱼友一起聊天。</p>
-                <RouterLink :to="loginLink">登录参与聊天</RouterLink>
-              </div>
-              <ChatPublicationRecovery @confirmed="acceptHomeChat" />
-              <p v-if="chatPreviewActive && isLoggedIn && chat.error" role="alert">{{ chat.error }} <button type="button" :disabled="chat.loading" @click="chat.refreshMessages">重读聊天室消息</button></p>
-              <p v-if="chatMsg" class="hint">{{ chatMsg }}</p>
-              <ol class="module-list chat-list">
-                <li v-for="m in chatLines" :key="m.oId" class="chat-item">
-                  <HomeChatPreview :message="m" :blur-images="imagePreferencesMounted && functionPreferences.blurChatImages" @preview="chatImagePreview = $event" />
-                </li>
-                <li v-if="isLoggedIn && !chatLines.length && (!chatPreviewActive || !chat.error)" class="hint-li">
-                  {{ !chatPreviewActive || chat.loading || chat.connecting ? '正在读取聊天室消息…' : '暂无消息，去聊天室看看' }}
-                </li>
-              </ol>
-            </section>
+                  <HomeReadStatus :label="mod.id === recentModule ? '最新文章' : '最新文章（续）'" :loading="recentRead.loading"
+                    :error="recentRead.error" :ready="recentRead.data !== null" :empty="!(mod.id === 'recentA' ? left : right).length"
+                    :empty-text="mod.id !== recentModule && left.length ? '本列暂无文章。' : '暂无可见文章。'" @retry="recentRead.read" />
+                  <HomeArticleList :items="mod.id === 'recentA' ? left : right" />
+                </section>
 
-            <section v-else-if="mod.id === 'hotQna'" class="mod-body">
-              <div class="index-head">
-                <div class="hot-switch">
-                  <HomeSectionIcon name="hot" />
-                  <button type="button" :aria-pressed="hotMode === 'hot'" @click="hotMode = 'hot'">热议</button>
-                  <button type="button" :aria-pressed="hotMode === 'column'" @click="hotMode = 'column'">专栏</button>
-                </div>
-                <RouterLink :to="hotMode === 'hot' ? '/hot' : '/column'">更多</RouterLink>
+                <HomeContestCard v-else-if="mod.id === 'contests'" />
+
+                <aside v-else-if="mod.id === 'rank'" class="mod-body">
+                  <HomeModuleDisclosure v-if="compactHome && homeReady" class="home-person" module-key="rank:profile" module-id="profile" title="我的资料">
+                    <PersonInfoCard :avatar-size="34" />
+                  </HomeModuleDisclosure>
+                  <div class="index-head">
+                    <h2><HomeSectionIcon name="checkin" />今日连签排行</h2>
+                    <RouterLink to="/top/checkin">更多</RouterLink>
+                  </div>
+                  <RankingBoard type="checkin" :initial="homeRanks.checkin" :initial-expires="homeRanks.expires?.checkin ?? 0" compact />
+                </aside>
+
+                <section v-else-if="mod.id === 'checkin'" class="mod-body home-tool home-checkin-tool">
+                  <HomeModuleDisclosure v-if="homeReady && isLoggedIn" class="home-checkin" fixed-open module-key="rank:checkin" module-id="checkin" title="今日活跃与签到">
+                    <template #default="{ reportSummary }">
+                      <CheckinPanel dashboard @summary="reportSummary" />
+                    </template>
+                  </HomeModuleDisclosure>
+                  <div v-else class="home-checkin-guest">
+                    <h2><HomeSectionIcon name="checkin" />活跃与签到</h2>
+                    <p>登录后查看今日活跃与签到奖励</p>
+                    <RouterLink :to="loginLink">登录</RouterLink>
+                  </div>
+                </section>
+                <section v-else-if="mod.id === 'download'" class="mod-body home-download-tool">
+                  <ClientDownloadCard />
+                </section>
+                <section v-else-if="mod.id === 'onlineRank'" class="mod-body">
+                  <div class="index-head">
+                    <h2><HomeSectionIcon name="online" />在线时间排行</h2>
+                    <RouterLink to="/top/online">更多</RouterLink>
+                  </div>
+                  <RankingBoard type="online" :initial="homeRanks.online" :initial-expires="homeRanks.expires?.online ?? 0" compact />
+                </section>
+
+                <section v-else-if="mod.id === 'long'" class="long-zone">
+                  <div class="long-head">
+                    <h2><HomeSectionIcon name="books" />长篇专区</h2>
+                    <RouterLink to="/column">全部专栏</RouterLink>
+                  </div>
+
+                  <div class="long-tabs" role="tablist" aria-label="长篇专栏分类">
+                    <button
+                      type="button"
+                      role="tab"
+                      :aria-selected="activeLongShelf === 'recent'"
+                      :class="{ active: activeLongShelf === 'recent' }"
+                      @click="activeLongShelf = 'recent'"
+                    >最近更新</button>
+                    <button
+                      type="button"
+                      role="tab"
+                      :aria-selected="activeLongShelf === 'hot'"
+                      :class="{ active: activeLongShelf === 'hot' }"
+                      @click="activeLongShelf = 'hot'"
+                    >热门专栏</button>
+                    <div class="long-nav">
+                      <button type="button" aria-label="向左滚动专栏" :disabled="!activeColumnsShelf.length || activeColumnsRead.loading" @click="scrollShelf('long-active', -1)">‹</button>
+                      <button type="button" aria-label="向右滚动专栏" :disabled="!activeColumnsShelf.length || activeColumnsRead.loading" @click="scrollShelf('long-active', 1)">›</button>
+                    </div>
+                  </div>
+                  <div class="long-read-state"><HomeReadStatus :label="activeLongShelf === 'recent' ? '最近更新专栏' : '热门专栏'" :loading="activeColumnsRead.loading" :error="activeColumnsRead.error" :ready="activeColumnsRead.data !== null" :empty="!activeColumnsShelf.length" empty-text="暂无可见专栏。" @retry="activeColumnsRead.read" /></div>
+                  <div id="long-active" class="long-shelf">
+                    <article v-for="col in activeColumnsShelf" :key="activeLongShelf + '-' + col.id" class="long-card column">
+                      <RouterLink class="long-cover" :to="`/column/${col.id}`" :aria-label="`阅读专栏：${decodeEntities(col.title)}`">
+                        <img v-if="col.coverURL && !failedCovers.has(col.id)" :src="imageThumbnail(col.coverURL, 68, 91)" alt="" loading="lazy" @error="failedCovers.add(col.id)"><span v-else class="column-cover-placeholder" aria-hidden="true">卷</span>
+                      </RouterLink>
+                      <div class="long-copy">
+                        <RouterLink class="long-title" :to="`/column/${col.id}`">{{ decodeEntities(col.title) }}</RouterLink>
+                        <RouterLink v-if="col.chapters[0]" class="long-summary" :to="`/article/${col.chapters[0]!.id}`">{{ decodeEntities(col.chapters[0]!.preview || col.chapters[0]!.title) }}</RouterLink>
+                        <div class="long-meta"><span>{{ activeLongShelf === 'recent' ? '最近更新' : '热门专栏' }}</span><span>{{ col.articleCount }} 章</span></div>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+                <section v-else-if="mod.id === 'chat'" v-chat-preview class="mod-body" @focusin="activateChatPreview" @pointerdown="activateChatPreview">
+                  <div class="index-head">
+                    <h2><HomeSectionIcon name="chat" />聊天室
+                      <span v-if="onlineChatCnt != null" class="chat-online">(本次可见{{ onlineChatCnt }}人)</span>
+                    </h2>
+                    <RouterLink to="/cr">进入聊天室</RouterLink>
+                  </div>
+                  <p v-if="discussing" class="discuss">当前话题：{{ discussing }}</p>
+                  <div v-if="isLoggedIn" class="chat-form">
+                    <input
+                      v-model="chatDraft"
+                      type="text"
+                      aria-label="聊天室消息"
+                      maxlength="512"
+                      placeholder="说点什么…"
+                      :disabled="chatBusy || !!publication.pending"
+                      @keydown.enter.prevent="postChat"
+                    />
+                    <button type="button" class="green" :disabled="chatBusy || !!publication.pending || !chatDraft.trim()" @click="postChat">
+                      发送
+                    </button>
+                  </div>
+                  <div v-else class="chat-guest">
+                    <HomeSectionIcon name="chat" />
+                    <p>登录后查看消息，和鱼友一起聊天。</p>
+                    <RouterLink :to="loginLink">登录参与聊天</RouterLink>
+                  </div>
+                  <ChatPublicationRecovery @confirmed="acceptHomeChat" />
+                  <p v-if="chatPreviewActive && isLoggedIn && chat.error" role="alert">{{ chat.error }} <button type="button" :disabled="chat.loading" @click="chat.refreshMessages">重读聊天室消息</button></p>
+                  <p v-if="chatMsg" class="hint">{{ chatMsg }}</p>
+                  <ol class="module-list chat-list">
+                    <li v-for="m in chatLines" :key="m.oId" class="chat-item">
+                      <HomeChatPreview :message="m" :blur-images="imagePreferencesMounted && functionPreferences.blurChatImages" @preview="chatImagePreview = $event" />
+                    </li>
+                    <li v-if="isLoggedIn && !chatLines.length && (!chatPreviewActive || !chat.error)" class="hint-li">
+                      {{ !chatPreviewActive || chat.loading || chat.connecting ? '正在读取聊天室消息…' : '暂无消息，去聊天室看看' }}
+                    </li>
+                  </ol>
+                </section>
+
+                <section v-else-if="mod.id === 'hotQna'" class="mod-body">
+                  <div class="index-head">
+                    <div class="hot-switch">
+                      <HomeSectionIcon name="hot" />
+                      <button type="button" :aria-pressed="hotMode === 'hot'" @click="hotMode = 'hot'">热议</button>
+                      <button type="button" :aria-pressed="hotMode === 'column'" @click="hotMode = 'column'">专栏</button>
+                    </div>
+                    <RouterLink :to="hotMode === 'hot' ? '/hot' : '/column'">更多</RouterLink>
+                  </div>
+                  <HomeReadStatus :label="hotMode === 'hot' ? '热议文章' : '专栏列表'" :loading="hotState.loading" :error="hotState.error" :ready="hotState.data !== null" :empty="!hotState.data?.length" :empty-text="hotMode === 'hot' ? '暂无可见热议文章。' : '暂无可见专栏。'" @retry="hotState.read" />
+                  <HomeArticleList v-if="hotMode === 'hot'" :items="hot" replies />
+                  <ol v-else class="module-list"><li v-for="col in columnsRecentRead.data || []" :key="col.id"><RouterLink class="title fn-ellipsis" :to="`/column/${col.id}`">{{ decodeEntities(col.title) }}</RouterLink><span class="count">{{ col.articleCount }} 章</span></li></ol>
+                </section>
+
+                <aside v-else-if="mod.id === 'community'" class="mod-body community-body">
+                  <HomeModuleDisclosure class="home-moons" fixed-open module-key="community:breezemoons" module-id="breezemoons" title="清风明月">
+                    <template #action>
+                      <RouterLink to="/breezemoons" title="清风明月是什么？" class="home-moons-more">更多</RouterLink>
+                    </template>
+                    <BreezemoonPanel :size="8" :preview-limit="compactHome ? 3 : undefined" compact avatar-only ssr-scope="home" />
+                  </HomeModuleDisclosure>
+                  <HomeRepeaterStation :initial="repeaterItems" />
+
+                  <RecentMembers :initial="boot.recentMembers" />
+
+                  <div class="index-head spaced">
+                    <h2><HomeSectionIcon name="tags" />标签</h2>
+                    <RouterLink to="/tags">更多</RouterLink>
+                  </div>
+                  <HomeReadStatus label="标签" :loading="tagsRead.loading" :error="tagsRead.error" :ready="tagsRead.data !== null" :empty="!tags.length" empty-text="暂无标签。" @retry="tagsRead.read" />
+                  <div class="tags">
+                    <RouterLink v-for="t in tags" :key="t.tagURI || t.tagTitle" :to="tagPath(t)">
+                      <span class="tag-mark" aria-hidden="true">#</span>
+                      <span class="tag-name">{{ t.tagTitle }}</span>
+                    </RouterLink>
+                  </div>
+
+                </aside>
+                <HomeSideWidgets v-else-if="mod.sidebarId" :modules="[mod]" />
               </div>
-              <HomeReadStatus :label="hotMode === 'hot' ? '热议文章' : '专栏列表'" :loading="hotState.loading" :error="hotState.error" :ready="hotState.data !== null" :empty="!hotState.data?.length" :empty-text="hotMode === 'hot' ? '暂无可见热议文章。' : '暂无可见专栏。'" @retry="hotState.read" />
-              <HomeArticleList v-if="hotMode === 'hot'" :items="hot" replies />
-              <ol v-else class="module-list"><li v-for="col in columnsRecentRead.data || []" :key="col.id"><RouterLink class="title fn-ellipsis" :to="`/column/${col.id}`">{{ decodeEntities(col.title) }}</RouterLink><span class="count">{{ col.articleCount }} 章</span></li></ol>
-            </section>
-
-            <aside v-else-if="mod.id === 'community'" class="mod-body community-body">
-              <HomeModuleDisclosure class="home-moons" fixed-open module-key="community:breezemoons" module-id="breezemoons" title="清风明月">
-                <template #action>
-                  <RouterLink to="/breezemoons" title="清风明月是什么？" class="home-moons-more">更多</RouterLink>
-                </template>
-                <BreezemoonPanel :size="8" :preview-limit="compactHome ? 3 : undefined" compact avatar-only ssr-scope="home" />
-              </HomeModuleDisclosure>
-              <HomeRepeaterStation :initial="repeaterItems" />
-
-              <RecentMembers :initial="boot.recentMembers" />
-
-              <div class="index-head spaced">
-                <h2><HomeSectionIcon name="tags" />标签</h2>
-                <RouterLink to="/tags">更多</RouterLink>
-              </div>
-              <HomeReadStatus label="标签" :loading="tagsRead.loading" :error="tagsRead.error" :ready="tagsRead.data !== null" :empty="!tags.length" empty-text="暂无标签。" @retry="tagsRead.read" />
-              <div class="tags">
-                <RouterLink v-for="t in tags" :key="t.tagURI || t.tagTitle" :to="tagPath(t)">
-                  <span class="tag-mark" aria-hidden="true">#</span>
-                  <span class="tag-name">{{ t.tagTitle }}</span>
-                </RouterLink>
-              </div>
-
-            </aside>
-            <HomeSideWidgets v-else-if="mod.sidebarId" :modules="[mod]" />
+            </HomeCardSwitcher>
           </div>
         </div>
       </div>
@@ -559,31 +564,32 @@ html[data-theme='classic-dark'] .home {
   /* 普通模块保持自然高度；等高行由每列末张卡片承接留白，不拉开列表条目。 */
   .board:not(.bare) .cell > .mod { flex: 0 0 auto; }
   .board--aligned:not(.bare) .cell > .mod:last-child { flex: 1; display: flex; flex-direction: column; }
-  .board--aligned:not(.bare) .cell > .mod:last-child > .mod-body { flex: 1; }
-  .board--aligned:not(.bare) .cell > .mod:last-child > .mod-body:has(.chat-guest) { flex: none; }
+  .board--aligned:not(.bare) .cell > .mod:last-child > .module-card { flex: 1; display: flex; flex-direction: column; }
+  .board--aligned:not(.bare) .cell > .mod:last-child > .module-card > .mod-body { flex: 1; }
+  .board--aligned:not(.bare) .cell > .mod:last-child > .module-card > .mod-body:has(.chat-guest) { flex: none; }
 }
 /* 首页只负责工具卡的等高与固定展开，共享内容排版见 tool-module.css。 */
 .home-tool { min-height: 0; }
 /* 签到的标题和正文由同一个展开容器负责留白。 */
 .home-checkin-tool { --home-module-padding: 0px; }
-.home [data-home-module="side:profile"].mod,
-.home [data-home-module="side:income"].mod,
-.home [data-home-module="checkin"].mod { container: tool-module / inline-size; }
-.board--aligned [data-home-module="side:income"] :deep(.home-side-widget),
-.board--aligned [data-home-module="side:profile"] :deep(.home-side-widget) { flex: 1; min-height: 0; }
-.home [data-home-module="side:profile"] :deep(.home-side-widget),
-.home [data-home-module="side:income"] :deep(.home-side-widget) { border-radius: var(--fp-panel-radius); }
-.home [data-home-module="side:profile"] :deep(.home-disclosure),
-.home [data-home-module="side:income"] :deep(.home-disclosure),
+.board--aligned [data-card="side:income"] :deep(.home-side-widget),
+.board--aligned [data-card="side:profile"] :deep(.home-side-widget) { flex: 1; min-height: 0; }
+.home [data-card="side:profile"] :deep(.home-side-widget),
+.home [data-card="side:income"] :deep(.home-side-widget) { border-radius: var(--fp-panel-radius); }
+.home [data-card="side:profile"] :deep(.home-disclosure),
+.home [data-card="side:income"] :deep(.home-disclosure),
 .home .home-checkin-tool > .home-disclosure { display: flex; flex-direction: column; height: 100%; margin: 0; }
-.home [data-home-module="side:profile"] :deep(.disclosure-body),
-.home [data-home-module="side:income"] :deep(.disclosure-body),
+.home [data-card="side:profile"] :deep(.disclosure-body),
+.home [data-card="side:income"] :deep(.disclosure-body),
 .home .home-checkin-tool :deep(.disclosure-body) { flex: 1; display: flex; }
 .home .home-checkin-tool :deep(.checkin-section) { height: 100%; }
 .home-checkin-guest { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: var(--fp-module-inset); }
 .home-checkin-guest h2 { display: flex; gap: 7px; align-items: center; width: 100%; margin: 0; color: var(--fp-title); font-size: 14px; }
 .home-checkin-guest p { flex: 1; color: var(--fp-muted); font-size: 12px; }
 .home-checkin-guest a { padding: 7px 12px; background: var(--home-tint); border-radius: 8px; font-size: 13px; text-decoration: none; }
+.switcher .module-card { container-type: inline-size; }
+.switcher :deep(.contest-scene), .switcher .home-download-tool { min-height: clamp(132px, 34cqi, 162px); }
+.switcher :deep(.contest-scene:focus-visible) { outline-offset: -3px; }
 .home-download-tool { display: flex; align-items: center; padding-block: 13px; }
 .home-download-tool :deep(.download-action) { background: var(--home-tint); color: var(--home-ink); }
 .home-download-tool :deep(.download-copy strong) { font-size: 14px; }

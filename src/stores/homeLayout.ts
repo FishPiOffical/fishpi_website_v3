@@ -9,6 +9,7 @@ import {
   HOME_MODULES,
   defaultHomeLayout,
   migrateHomeLayout,
+  normalizeHomeGroups,
   type HomeLayoutState,
   type HomeModuleId,
   type HomeModuleMeta,
@@ -27,7 +28,7 @@ export type HomeDropTarget =
 
 export interface HomeCellView {
   key: string
-  modules: HomeModuleMeta[]
+  modules: (HomeModuleMeta & { slides?: HomeModuleMeta[] })[]
   narrow: boolean
 }
 
@@ -47,7 +48,7 @@ function read(): HomeLayoutState {
     const raw = localStorage.getItem(HOME_LAYOUT_STORAGE)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<HomeLayoutState>
-      return migrateHomeLayout({ rows: parsed.rows || [], hidden: { ...base.hidden, ...parsed.hidden } }, 'classic')
+      return migrateHomeLayout({ rows: parsed.rows || [], hidden: { ...base.hidden, ...parsed.hidden }, groups: parsed.groups }, 'classic')
     }
     const v1 = localStorage.getItem(HOME_LAYOUT_STORAGE_V1)
     if (v1) {
@@ -94,7 +95,9 @@ export const useHomeLayoutStore = defineStore('homeLayout', () => {
         const saved = JSON.parse(raw)
         for (const variant of ['compact', 'classic'] as const) {
           const value = saved.layouts?.[variant]
-          if (value && Array.isArray(value.rows) && value.hidden && typeof value.hidden === 'object' && !Array.isArray(value.hidden)) layouts[variant] = migrateHomeLayout({ rows: value.rows, hidden: { ...defaultHomeLayout(variant).hidden, ...value.hidden } }, variant)
+          if (value && Array.isArray(value.rows) && value.hidden && typeof value.hidden === 'object' && !Array.isArray(value.hidden)) {
+            layouts[variant] = migrateHomeLayout({ rows: value.rows, hidden: { ...defaultHomeLayout(variant).hidden, ...value.hidden }, groups: value.groups }, variant)
+          }
         }
         if (saved.mode === 'classic' || saved.mode === 'compact') mode.value = saved.mode
         state.value = copy(layouts[mode.value] || defaultHomeLayout(mode.value))
@@ -132,12 +135,45 @@ export const useHomeLayoutStore = defineStore('homeLayout', () => {
     state.value.rows.flat(2).map((id) => metaById.get(id)!).filter(Boolean),
   )
 
-  const visibleRows = computed<HomeRowView[]>(() =>
-    state.value.rows
+  function setGroup(index: number, ids: HomeModuleId[]) {
+    const { groups, hidden } = state.value
+    if (index < 0 || index > groups.length) return
+    const previous = groups[index] || []
+    const next = groups.slice()
+    if (ids.length) next[index] = ids
+    else next.splice(index, 1)
+    const valid = normalizeHomeGroups(next)
+    if (valid.length !== next.length || valid.some((group, i) => group.length !== next[i].length)) return
+    for (const id of ids) {
+      if (!previous.includes(id) && hidden[id]) hidden[id] = false
+    }
+    state.value.groups = valid
+  }
+
+  const visibleRows = computed<HomeRowView[]>(() => {
+    const { rows, groups, hidden } = state.value
+    const grouped = new Map<HomeModuleId, HomeModuleMeta[]>()
+    for (const ids of groups) {
+      const slides = ids.filter(id => !hidden[id]).map(id => metaById.get(id)!)
+      if (slides.length < 2) continue
+      for (const id of ids) grouped.set(id, id === ids[0] ? slides : [])
+    }
+    return rows
       .map((row) => {
         const cells = row
           .map((cell) => {
-            const modules = cell.filter((id) => !state.value.hidden[id]).map((id) => metaById.get(id)!)
+            const modules: HomeCellView['modules'] = []
+            for (const id of cell) {
+              const slides = grouped.get(id)
+              if (!slides) {
+                if (!hidden[id]) modules.push(metaById.get(id)!)
+              } else if (slides.length) {
+                modules.push({
+                  id, slides, title: slides.map(m => m.title).join(' / '),
+                  width: slides.every(m => m.width === 'narrow') ? 'narrow' : 'wide',
+                })
+              }
+            }
             return { key: cell.join('|'), modules, narrow: modules.every((m) => m.width === 'narrow') }
           })
           .filter((c) => c.modules.length)
@@ -148,8 +184,8 @@ export const useHomeLayoutStore = defineStore('homeLayout', () => {
           columns: cells.length === 3 ? 'repeat(3, minmax(0, 1fr))' : cells.map((c) => mode.value === 'classic' ? (c.narrow && cells.length > 1 ? 'minmax(0, 0.95fr)' : 'minmax(0, 1fr)') : (cells.length > 1 && c.modules.some(m => m.id === 'recentA') && c.modules.some(m => m.id === 'recentB') ? 'minmax(0, 1.5fr)' : c.narrow && cells.length > 1 ? 'minmax(0, 0.85fr)' : 'minmax(0, 1fr)')).join(' '),
         }
       })
-      .filter((r) => r.cells.length),
-  )
+      .filter((r) => r.cells.length)
+  })
 
   function moveTo(id: HomeModuleId, target: HomeDropTarget) {
     if (target.anchor === id) return
@@ -229,6 +265,7 @@ export const useHomeLayoutStore = defineStore('homeLayout', () => {
     toggleCollapsed,
     orderedModules,
     visibleRows,
+    setGroup,
     moveTo,
     canAddCell,
     toggle,

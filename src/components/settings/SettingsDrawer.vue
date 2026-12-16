@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HomeGroupSettings from './HomeGroupSettings.vue'
 import DragGrip from '@/components/home/DragGrip.vue'
 import { siteShortcuts, useWorkModeStore } from '@/stores/workMode'
 import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
@@ -199,6 +200,7 @@ onMounted(() => { mounted.value = true })
               <button type="button" @click="home.applyPreset(99)">全部显示</button>
               <button type="button" @click="home.reset()">恢复默认</button>
             </div>
+            <HomeGroupSettings />
             <p class="group">首页</p>
             <ul class="rows">
               <li v-for="m in homeCore" :key="m.id">

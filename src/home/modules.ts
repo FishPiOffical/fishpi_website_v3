@@ -60,6 +60,22 @@ export const HOME_VARIANTS_STORAGE = 'fishpi.home.variants.v1'
 export interface HomeLayoutState {
   hidden: Record<string, boolean>
   rows: HomeRow[]
+  /** 每组占用首张卡片的位置，其余卡片在 rows 中保留独立位置。 */
+  groups: HomeModuleId[][]
+}
+
+export function normalizeHomeGroups(input: unknown): HomeModuleId[][] {
+  const groups: HomeModuleId[][] = []
+  const used = new Set<HomeModuleId>()
+  if (!Array.isArray(input)) return groups
+  for (const group of input) {
+    if (!Array.isArray(group)) continue
+    const ids = [...new Set(group.filter((id): id is HomeModuleId => HOME_MODULE_IDS.has(id) && !used.has(id)))]
+    if (ids.length < 2) continue
+    groups.push(ids)
+    ids.forEach(id => used.add(id))
+  }
+  return groups
 }
 
 /** 首页默认三列独立堆叠，最新与聊天优先进入首屏。 */
@@ -90,6 +106,7 @@ export function defaultHomeLayout(variant: HomeVariant = 'classic'): HomeLayoutS
   return {
     hidden: Object.fromEntries(HOME_MODULES.filter((m) => m.defaultHidden && !(variant === 'classic' && ['side:income', 'side:profile'].includes(m.id))).map((m) => [m.id, true])),
     rows: defaultHomeRows(variant),
+    groups: variant === 'classic' ? [['contests', 'download']] : [],
   }
 }
 
@@ -128,11 +145,18 @@ export function normalizeRows(input: unknown, variant: HomeVariant = 'classic'):
 }
 
 /** 只迁移完整的旧经典默认排序，用户拖动后的布局保持原样。 */
-export function migrateHomeLayout(input: HomeLayoutState, variant: HomeVariant): HomeLayoutState {
+export function migrateHomeLayout(input: Omit<HomeLayoutState, 'groups'> & { groups?: unknown }, variant: HomeVariant): HomeLayoutState {
   const hidden = { ...input.hidden }
+  function withGroups(rows: HomeRow[]): HomeLayoutState {
+    // 旧布局只在默认位置已有相邻入口时合并，显式拆分的空数组也要保留。
+    const pair = variant === 'classic' && rows[0]?.[2]?.[0] === 'contests' && rows[0][2][1] === 'download'
+    const groups = input.groups === undefined && pair && !hidden.contests && !hidden.download
+      ? defaultHomeLayout(variant).groups : normalizeHomeGroups(input.groups)
+    return { rows, hidden, groups }
+  }
   if (variant === 'classic' && JSON.stringify(input.rows) === JSON.stringify(previousClassicRows)) {
     if (!isPreviousDefaultLayout(input.rows, hidden)) hidden.contests ??= true
-    return { hidden, rows: defaultHomeRows('classic') }
+    return withGroups(defaultHomeRows('classic'))
   }
   const rows = input.rows.map(row => row.map(cell => [...cell]))
   const present = new Set(rows.flat(2))
@@ -149,5 +173,5 @@ export function migrateHomeLayout(input: HomeLayoutState, variant: HomeVariant):
       if (!present.has(id)) rankCell.push(id)
     }
   }
-  return { hidden, rows: normalizeRows(rows, variant) }
+  return withGroups(normalizeRows(rows, variant))
 }
