@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { siteShortcut, useWorkModeStore } from '@/stores/workMode'
-import { navigateCommunityLink } from '@/router/communityLinks'
+import { classicSwitchHref, navigateCommunityLink } from '@/router/communityLinks'
 import { useLoginLink } from '@/composables/useLoginLink'
 import { avatarThumbnail } from '@/utils/avatar'
 import { EXTENSION_MARKET_URL, EXTENSION_PURCHASES_URL } from '@/utils/extensionMarket'
@@ -166,6 +166,8 @@ const loginLink = useLoginLink()
 const route = useRoute()
 /** 私有页面首帧保持 SSR 占位；挂载并恢复当前认证后才渲染子页面。 */
 const mounted = ref(false)
+// SSR 看不到锚点，挂载后再补上评论位置。
+const classicHref = computed(() => classicSwitchHref(mounted.value ? route.fullPath : route.fullPath.replace(/#.*$/, '')))
 const startup = useClientStartupStore()
 const ssrAuthShell = computed(() => Boolean(route.meta.auth) && (!mounted.value || !auth.isLoggedIn))
 const router = useRouter()
@@ -424,6 +426,13 @@ onUnmounted(() => {
         <LogoMark v-else />
         <span v-if="branding.name" class="custom-site-name">{{ branding.name }}</span>
       </RouterLink>
+      <a class="classic-switch" :href="classicHref" referrerpolicy="no-referrer" rel="nofollow">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+          stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8h16l-4.5-4.5M20 16H4l4.5 4.5" />
+        </svg>
+        切换旧版
+      </a>
       <nav class="nav-tabs">
         <WebsiteUpdate v-if="mounted && !work.active" />
         <RouterLink
@@ -739,6 +748,24 @@ onUnmounted(() => {
 .logo :deep(.logo-animate) {
   display: block;
 }
+.classic-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--fp-border-strong);
+  border-radius: 18px;
+  background: var(--fp-nav);
+  color: var(--fp-nav-text);
+  font-size: 13px;
+  line-height: 1.3;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  text-decoration: none;
+}
 .nav-tabs {
   display: flex;
   align-items: center;
@@ -762,6 +789,7 @@ onUnmounted(() => {
   flex: none;
   scroll-margin-inline: 4px;
 }
+.classic-switch:hover,
 .nav-tabs a:hover {
   background: var(--fp-hover);
 }
@@ -769,6 +797,7 @@ onUnmounted(() => {
   color: var(--fp-primary-ink);
   background: var(--fp-primary-soft);
 }
+.classic-switch:focus-visible,
 .nav-tabs a:focus-visible {
   outline: 2px solid var(--fp-primary);
   outline-offset: -2px;
@@ -1263,15 +1292,23 @@ html[data-theme='classic-dark'] .partner {
 @media (max-width: 960px) {
   .nav {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-rows: minmax(0, 1fr) 36px;
     gap: 2px 8px;
     padding-block: 4px;
   }
   .logo { min-width: 0; justify-self: start; max-width: 100%; }
-  .user { grid-column: 2; grid-row: 1; }
+  .user { grid-column: 2 / -1; grid-row: 1; }
+  .classic-switch {
+    grid-column: 3;
+    grid-row: 2;
+    height: 30px;
+    padding-inline: 9px;
+    gap: 4px;
+    font-size: 12px;
+  }
   .nav-tabs {
-    grid-column: 1 / -1;
+    grid-column: 1 / 3;
     grid-row: 2;
     justify-content: flex-start;
     align-self: stretch;
