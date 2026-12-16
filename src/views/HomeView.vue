@@ -3,7 +3,7 @@ import { useChatFilterStore } from '@/stores/chatFilter'
 import { useLoginLink } from '@/composables/useLoginLink'
 import HomeArticleList from '@/components/home/HomeArticleList.vue'
 import HomeCardSwitcher from '@/components/home/HomeCardSwitcher.vue'
-import HomeContestCard from '@/components/home/HomeContestCard.vue'
+import HomeBannerCard from '@/components/home/HomeBannerCard.vue'
 import HomeSectionIcon from '@/components/home/HomeSectionIcon.vue'
 import { useFunctionPreferencesStore } from '@/stores/functionPreferences'
 import ImageLightbox from '@/components/ImageLightbox.vue'
@@ -263,7 +263,8 @@ function scrollShelf(id: string, dir: -1 | 1, automatic = false) {
               <DragGrip /><span>{{ item.title }}</span><small>移动</small>
             </button>
             <span v-if="edgeOf(item.id)" class="drop-caption" aria-hidden="true">{{ dropLabel(item.id) }}</span>
-            <HomeCardSwitcher :key="item.slides?.map(m => m.id).join('|') || item.id" :items="item.slides ?? [item]" v-slot="{ mod }">
+            <HomeCardSwitcher :key="item.slides?.map(m => m.id).join('|') || item.id" :items="item.slides ?? [item]"
+              :overlay="item.slides?.every(m => m.id === 'contests' || m.id === 'download')" v-slot="{ mod }">
               <div class="module-card" :class="{ 'tool-module': ['side:profile', 'side:income', 'checkin'].includes(mod.id), 'tool-module--profile': mod.id === 'side:profile', 'tool-module--income': mod.id === 'side:income', 'tool-module--checkin': mod.id === 'checkin' }" :data-card="mod.id">
                 <section v-if="mod.id === 'recentA' || mod.id === 'recentB'" class="mod-body recent-body">
                   <div class="index-head">
@@ -281,7 +282,7 @@ function scrollShelf(id: string, dir: -1 | 1, automatic = false) {
                   <HomeArticleList :items="mod.id === 'recentA' ? left : right" />
                 </section>
 
-                <HomeContestCard v-else-if="mod.id === 'contests'" />
+                <HomeBannerCard v-else-if="mod.id === 'contests' || (mod.id === 'download' && item.slides)" :kind="mod.id" />
 
                 <aside v-else-if="mod.id === 'rank'" class="mod-body">
                   <HomeModuleDisclosure v-if="compactHome && homeReady" class="home-person" module-key="rank:profile" module-id="profile" title="我的资料">
@@ -587,9 +588,6 @@ html[data-theme='classic-dark'] .home {
 .home-checkin-guest h2 { display: flex; gap: 7px; align-items: center; width: 100%; margin: 0; color: var(--fp-title); font-size: 14px; }
 .home-checkin-guest p { flex: 1; color: var(--fp-muted); font-size: 12px; }
 .home-checkin-guest a { padding: 7px 12px; background: var(--home-tint); border-radius: 8px; font-size: 13px; text-decoration: none; }
-.switcher .module-card { container-type: inline-size; }
-.switcher :deep(.contest-scene), .switcher .home-download-tool { min-height: clamp(132px, 34cqi, 162px); }
-.switcher :deep(.contest-scene:focus-visible) { outline-offset: -3px; }
 .home-download-tool { display: flex; align-items: center; padding-block: 13px; }
 .home-download-tool :deep(.download-action) { background: var(--home-tint); color: var(--home-ink); }
 .home-download-tool :deep(.download-copy strong) { font-size: 14px; }
