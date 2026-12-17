@@ -224,10 +224,20 @@ async function check(width) {
     assert.equal(writes.length, beforeEdit + 2)
     assert.deepEqual(writes.at(-1).body, { ...conflicted.body, version: 2 })
     assert.notEqual(writes.at(-1).key, conflicted.key)
+    const works = fixture.data.find(row => row.contest.id === '1007').showcase
+    works.splice(4, 0, ...Array.from({ length: 6 }, (_, i) => ({ ...works[i % 4], title: '参赛作品 ' + (i + 5) })))
     await open('1007')
     const beforePreview = writes.length
     const showcase = page.getByRole('region', { name: '作品展示' })
-    assert.equal(await showcase.getByRole('article').count(), 4)
+    const entries = showcase.getByRole('article')
+    const columns = () => entries.evaluateAll(cards => cards.filter(card => card.offsetTop === cards[0].offsetTop).length)
+    assert.equal(await entries.count(), 10)
+    assert.equal(await columns(), mobile ? 2 : 5)
+    if (!mobile) {
+      await page.setViewportSize({ ...viewport, width: 900 })
+      assert.equal(await columns(), 4)
+      await page.setViewportSize(viewport)
+    }
     assert.equal(await choices.count(), 0)
     assert.equal(await button('领取选票').count(), 0)
     assert.equal(await showcase.locator('a[href*="/member/"],progress,input').count(), 0)
@@ -240,6 +250,8 @@ async function check(width) {
     await page.keyboard.press('Escape')
     await showcase.getByRole('button', { name: /查看更多作品/ }).click()
     await text('风中的海螺').waitFor()
+    assert.equal(await entries.count(), 11)
+    assert.equal(await showcase.getByRole('button', { name: /查看更多作品/ }).count(), 0)
     assert.equal(writes.length, beforePreview)
     await page.getByRole('button', { name: /我要投稿/ }).click()
     assert.ok(await page.locator('.submission').evaluate(el => document.activeElement === el))

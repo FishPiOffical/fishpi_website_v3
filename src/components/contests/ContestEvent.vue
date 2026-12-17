@@ -11,7 +11,8 @@ const emit = defineEmits<{ submit: [command: ContestCommand]; refresh: [] }>()
 const event = computed(() => props.detail.contest)
 const entryStatus = { PENDING: '待审核', APPROVED: '审核通过', REJECTED: '未通过' }
 const canEnter = computed(() => event.value.phase === 'SUBMIT' && event.value.format !== 'OPTION')
-const visibleWorks = ref(4)
+const showcaseBatch = 10
+const visibleWorks = ref(showcaseBatch)
 const submission = ref<HTMLElement>()
 const copied = ref(false)
 const copyFallback = ref('')
@@ -89,12 +90,12 @@ async function copyLink() {
       <p v-if="!detail.showcase.length" class="ct-inset">作品审核通过后会显示在这里。</p>
       <template v-else>
         <p v-if="canEnter" class="ct-inset">{{ time(event.voteFrom) }} 开始投票，现在可以先看作品。</p>
-        <div class="ct-works">
+        <div class="showcase-grid">
           <article v-for="(item, index) in detail.showcase.slice(0, visibleWorks)" :key="index" class="contest-panel work-card">
-            <ContestWork :work="item" />
+            <ContestWork :work="item" compact />
           </article>
         </div>
-        <button v-if="visibleWorks < detail.showcase.length" type="button" class="ct-button" @click="visibleWorks += 8">
+        <button v-if="visibleWorks < detail.showcase.length" type="button" class="ct-button" @click="visibleWorks += showcaseBatch">
           查看更多作品（剩余 {{ detail.showcase.length - visibleWorks }} 件）
         </button>
       </template>
@@ -157,6 +158,11 @@ async function copyLink() {
 .rules time { display: block; color: var(--fp-title); }
 .rules p { margin: 6px 0; }
 .showcase { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.showcase-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, (100% - 12px) / 2), 1fr));
+}
 .showcase span, .showcase p { margin: 0; font-size: 14px; color: var(--fp-muted); line-height: 1.7; }
 .showcase > button { justify-self: center; }
 .submission { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); scroll-margin-top: 100px; }
