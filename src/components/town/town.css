@@ -95,19 +95,20 @@
   .town-pet { width: 27%; bottom: 21%; }
   .town-gift, .town-adopt, .town-speech { font-size: 12px; padding: 6px 8px; gap: 4px; }
   .town-yard .town-adopt .farm-art, .town-yard .town-gift .town-art { width: 25px; }
-  .town-gift { left: 23%; top: 32%; }
+  .town-gift { left: 23%; top: min(32%, calc(51% - 80px)); }
   .town-chime { width: 18%; top: 16%; left: 74%; }
   .town-chime span:last-child { padding: 2px 7px; }
   .town-boat { width: 16%; left: 17%; bottom: 23%; }
   .town-boat.across { left: 12%; bottom: 30%; }
   .town-frame { width: 14%; left: 79%; }
-  .town-mill { left: 24%; width: 16%; height: 25%; bottom: 43%; }
+  .town-mill { left: 19%; width: 16%; height: 25%; bottom: 45%; }
   .town-location { bottom: 30%; }
   .town-yard .town-tool { width: min(16.3cqw, 68px); }
 }
 @media (max-width: 360px) {
   .town-yard .town-hud { inset: 9px 9px auto; }
   .town-sign h1 { font-size: 15px; }
+  .town-chime { left: 82%; }
   .town-yard .town-tool { gap: 0; font-size: 11px; }
   .town-yard .town-tools { gap: 6px; }
   .town-speech { max-width: 40cqw; font-size: 11px; }

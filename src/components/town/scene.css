@@ -108,8 +108,9 @@ html[data-theme="classic-dark"] .town-play {
   .town-badge { border-radius: 11px; font-size: 12px; }
   .town-badge h1 { font-size: 17px; }
   .town-badge svg { width: 16px; height: 16px; }
-  .town-tools { gap: 8px; }
-  .town-tool { width: min(18vw, 74px); border-radius: 11px; font-size: 12px; }
+  /* 给页面左侧固定的设置和会话入口留出点击空间。 */
+  .town-tools { gap: 8px; padding-inline: 20px; }
+  .town-tool { width: min(18vw, 74px); min-width: 44px; min-height: 44px; border-radius: 11px; font-size: 12px; }
   .town-book { padding: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
