@@ -1,0 +1,130 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useFarmStore } from '@/stores/farm'
+import type { CropId, Farm } from '@/api/v3-farm'
+import FarmArt from './FarmArt.vue'
+import FarmMarket from './FarmMarket.vue'
+import FarmFriends from './FarmFriends.vue'
+import { duration, remaining, tasks, weatherNames, type FarmTab } from './farm'
+import PetIcon from '@/components/pets/PetIcon.vue'
+
+const props = defineProps<{ farm: Farm; now: number; selected: number }>()
+const tab = defineModel<FarmTab>('tab', { required: true })
+const emit = defineEmits<{ pick: [number] }>()
+const store = useFarmStore()
+const chosen = ref<CropId>()
+const focus = computed(() => props.farm.beds[props.selected - 1])
+const current = computed(() => tasks(props.farm, props.now))
+const available = computed(() => props.farm.crops.filter(c => c.plots <= props.farm.tier.plots))
+const crop = computed(() => available.value.find(c => c.id === (focus.value?.crop ?? chosen.value))
+  ?? available.value.find(c => c.seeds) ?? available.value[0]!)
+const amount = computed(() => props.selected ? 1 : current.value.empty)
+const next = computed(() => props.farm.tiers.find(t => t.plots > props.farm.tier.plots))
+const tabs = [
+  ['field', '种植', 'sow'], ['warehouse', '仓库', 'warehouse'], ['shop', '商店', 'shop'],
+  ['expand', '扩建', 'expand'], ['friends', '好友', 'friends'],
+] as const
+async function sow() {
+  if (await store.submit('sow', { crop: crop.value.id, plot: props.selected })) emit('pick', 0)
+}
+function expand() {
+  const tier = next.value
+  if (tier) void store.submit('expand', { plots: tier.plots, price: tier.price }, {
+    title: '确认扩建', message: '花费 ' + tier.price + ' 游园币扩建到 ' + tier.plots + ' 块地。' + tier.benefit + '。',
+  })
+}
+</script>
+
+<template>
+  <div v-if="!farm.revision" class="farm-start town-col">
+    <FarmArt name="harvest" />
+    <span class="town-kicker">溪畔农场 · 初来乍到</span>
+    <h2>从六块田开始</h2>
+    <p>小葱十分钟就能收。准备离开一会儿？种一茬水稻，八小时后再回来。</p>
+    <div class="farm-gifts town-line">
+      <span v-for="c in available" :key="c.id"><FarmArt :name="c.id" />{{ c.name }} × {{ c.seeds }}</span>
+    </div>
+    <button type="button" class="town-cta" :disabled="store.blocked" @click="store.submit('open')">免费开垦 6 块地</button>
+    <small>送 {{ farm.fertilizer }} 袋肥料和上面的种子，成熟的作物不会枯萎。</small>
+  </div>
+  <template v-else>
+    <nav class="farm-tabs" aria-label="农场功能">
+      <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="tab === id"
+        @click="tab = id; if (id === 'field') emit('pick', 0)">
+        <FarmArt :name="art" />{{ label }}
+      </button>
+    </nav>
+    <FarmMarket v-if="tab === 'shop' || tab === 'warehouse'" :farm="farm" :buy="tab === 'shop'" />
+    <FarmFriends v-else-if="tab === 'friends'" />
+    <template v-else-if="tab === 'expand'">
+      <div class="town-row"><h2>农场扩建</h2><small>{{ farm.level }} 级 · {{ farm.beds.length }} 块地</small></div>
+      <div class="farm-tiers">
+        <div v-for="tier in farm.tiers" :key="tier.plots" :class="{ next: tier === next }">
+          <span>{{ tier.level }} 级</span>
+          <div><strong>{{ tier.plots }} 块田 · 仓库 {{ tier.capacity }} 份</strong><p class="town-small">{{ tier.benefit }}</p></div>
+          <PetIcon v-if="tier.plots <= farm.beds.length" name="check" /><span v-else>{{ tier.price }} 币</span>
+        </div>
+      </div>
+      <button v-if="next" type="button" class="town-cta" :disabled="store.blocked || farm.level < next.level || (farm.balance ?? 0) < next.price" @click="expand">
+        {{ farm.level < next.level ? '达到 ' + next.level + ' 级可扩建' : (farm.balance ?? 0) < next.price ? '扩建需要 ' + next.price + ' 币' : '扩建至 ' + next.plots + ' 块地 · ' + next.price + ' 币' }}
+      </button>
+      <small v-else>庄园已经全部建成，金穗稻种子在商店里等你。</small>
+    </template>
+    <template v-else-if="focus">
+      <div class="town-row"><h2>第 {{ selected }} 块地</h2><button type="button" class="town-link" @click="emit('pick', 0)">看全部</button></div>
+      <div class="farm-selected">
+        <FarmArt :name="crop.id" />
+        <div><h3>{{ crop.name }}</h3><p class="town-small">收获后 +{{ focus.xp }} 经验</p></div>
+      </div>
+      <div class="town-row"><strong>{{ remaining(focus.readyAt - now) }}</strong><small>{{ focus.readyAt <= now ? '可放心留在地里' : '生长时间 ' + duration(crop.minutes) }}</small></div>
+      <progress :value="now - focus.plantedAt" :max="focus.readyAt - focus.plantedAt || 1" aria-label="生长进度"></progress>
+      <p class="town-small">{{ focus.watered ? '已浇水' : '未浇水' }} · {{ focus.fertilized ? '已施肥' : '未施肥' }}{{ focus.weeded ? ' · 好友已除草' : '' }}</p>
+      <div v-if="focus.readyAt > now" class="town-col">
+        <button type="button" class="town-cta" :disabled="store.blocked || focus.watered" @click="store.submit('water', { plot: selected })">
+          {{ focus.watered ? '已浇水' : '浇水 · 缩短 ' + farm.waterPercent + '%' }}
+        </button>
+        <button type="button" class="town-secondary" :disabled="store.blocked || focus.fertilized || !farm.fertilizer"
+          @click="store.submit('fertilize', { plot: selected })">{{ focus.fertilized ? '已施肥' : '施肥 · 消耗 1 袋，缩短 ' + farm.boostPercent + '%' }}</button>
+      </div>
+      <button v-else type="button" class="town-cta" :disabled="store.blocked || farm.used >= farm.tier.capacity" @click="store.submit('harvest', { plot: selected })">
+        {{ farm.used >= farm.tier.capacity ? '仓库已满' : '收获' + crop.name }}
+      </button>
+    </template>
+    <template v-else>
+      <div class="town-row">
+        <h2>{{ selected ? '第 ' + selected + ' 块地' : current.empty ? '种子袋' : '田间手记' }}</h2>
+        <button v-if="selected" type="button" class="town-link" @click="emit('pick', 0)">看全部</button>
+        <small v-else>空地 {{ current.empty }} / {{ farm.beds.length }}</small>
+      </div>
+      <template v-if="current.empty">
+        <div class="farm-items" role="group" aria-label="选择种子">
+          <button v-for="c in available" :key="c.id" class="farm-option" type="button" :aria-pressed="crop.id === c.id" @click="chosen = c.id">
+            <FarmArt :name="c.id" /><span>{{ c.name }}<small>{{ duration(c.minutes) }}</small></span><b>×{{ c.seeds }}</b>
+          </button>
+        </div>
+        <div class="town-col town-line farm-yield">
+          <div class="town-row"><strong>{{ crop.name }} <span v-if="crop.inSeason">当季</span></strong><small>每块 +{{ crop.xp }} 经验</small></div>
+          <p class="town-small">每块地消耗 1 份种子，成熟后可卖 {{ crop.sell }} 币。{{ selected ? '' : '也可以点选单块田地。' }}</p>
+        </div>
+        <button v-if="farm.relief" type="button" class="town-cta" :disabled="store.blocked" @click="store.submit('relief')">免费领 6 份应急葱种</button>
+        <button v-else-if="crop.seeds < amount" type="button" class="town-cta" @click="tab = 'shop'">种子不足，去商店</button>
+        <button v-else type="button" class="town-cta" :disabled="store.blocked" @click="sow">
+          {{ selected ? '种下' + crop.name : '一键播种 · ' + amount + ' 块空地' }}
+        </button>
+      </template>
+      <template v-else>
+        <div class="farm-list" aria-label="作物进度">
+          <button v-for="(bed, i) in farm.beds" :key="i" type="button" class="town-row" @click="emit('pick', i + 1)">
+            <span class="town-inline"><small>{{ i + 1 }}</small><FarmArt v-if="bed" :name="bed.crop" />{{ available.find(c => c.id === bed?.crop)?.name }}</span>
+            <span class="town-inline">{{ bed && remaining(bed.readyAt - now) }}<PetIcon name="chevron" /></span>
+          </button>
+        </div>
+        <button v-if="current.harvest && farm.used + current.harvest <= farm.tier.capacity" type="button" class="town-cta"
+          :disabled="store.blocked" @click="store.submit('harvest', { plot: 0 })">收获 {{ current.harvest }} 块田</button>
+        <button v-else-if="current.harvest" type="button" class="town-cta" @click="tab = 'warehouse'">空间不足，去仓库整理</button>
+        <p v-else-if="Number.isFinite(current.next)" class="town-label"><PetIcon name="clock" />还有 {{ remaining(current.next - now) }} 可以收获</p>
+      </template>
+      <small>明日{{ weatherNames[farm.tomorrow] }} · {{ farm.weather === 'rain' ? '今天下雨，田地已自动浇水' : '浇水可缩短 ' + farm.waterPercent + '% 生长时间' }}。成熟后不会枯萎。</small>
+    </template>
+  </template>
+</template>

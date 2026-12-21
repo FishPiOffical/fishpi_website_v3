@@ -184,6 +184,8 @@ print('你好')
 
 闲聊室 `/idle-talk` 现网 404，**明确不做**。管理后台不在本站范围（继续用 Rhythm FTL `/admin`）。
 游戏入口：`/games`（官方小游戏跳转 Rhythm + 鱼游投稿）；VIP：`/vips`（v3 本人会员及原子积分开通）。
+`/farm` 溪畔农场可独立开垦、离线生长、收菜、交易、扩建和好友照料。复用账号游园币钱包，详见[农场玩法与验收](docs/farm.md)。
+
 `pet` 分支新增 `/pets` 宠物家园第一批：免费领养、日常照顾、账号游园币钱包、口粮及桌宠。依赖配套 Rhythm 迁移和接口；规则、验证与后续批次见 [宠物家园工作记录](docs/pets-phase-one.md)。
 
 搭子可从 `/partners?tab=stall` 进入夜市鱼丸摊，交接客单并收藏两人署名的菜谱。在 `/pets#pet-courtyard` 可摆上已有收藏、与宠物互动或给它留一张小像。[玩法与本地验收](docs/park-night-market-courtyard.md)

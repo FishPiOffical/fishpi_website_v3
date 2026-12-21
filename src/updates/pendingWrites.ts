@@ -18,6 +18,7 @@ const writeAreas: [string, string[]][] = [
   ['聊天室操作', ['v3-chat-publication', 'v3-chat-revoke', 'v3-chat-topic-write', 'v3-chat-barrage-write',
     'v3-chat-music', 'v3-chat-weather', 'v3-chat-appearance', 'v3-chat-tail', 'chatGameDisplaySetting']],
   ['游园币操作', ['garden']],
+  ['农场操作', ['farm']],
   ['宠物操作', ['pets']],
   ['修仙操作', ['cultivation']],
   ['抢车位操作', ['parking']],

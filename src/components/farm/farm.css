@@ -1,0 +1,93 @@
+.farm-meadow { min-height: 550px; }
+.farm-meadow::before { content: ""; display: block; width: 100%; aspect-ratio: 1.41; }
+.farm-landscape { position: absolute; inset: 0; background: url(/images/farm/meadow.webp) center center / cover no-repeat; z-index: -2; }
+.farm-meadow[data-weather='rain'] .farm-landscape { filter: saturate(.83) brightness(.87); }
+.farm-meadow[data-weather='cloud'] .farm-landscape { filter: saturate(.86); }
+.farm-meadow[data-weather='rain']::after {
+  content: ""; position: absolute; pointer-events: none; inset: -80px; z-index: -1; opacity: .4;
+  background-image: repeating-linear-gradient(110deg, transparent 0 31px, #effaff 32px, transparent 33px 96px);
+  mask-image: repeating-linear-gradient(55deg, #000 0 10px, transparent 10px 64px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .farm-meadow[data-weather='rain']::after { animation: farm-rain 1.1s linear infinite; }
+}
+@keyframes farm-rain { to { transform: translate(-35px, 72px); } }
+.farm-heading p { display: flex; align-items: center; gap: 8px; color: #745528; font-size: 12px; }
+.farm-page progress { display: block; height: 7px; width: 100%; border: none; border-radius: 10px; overflow: hidden; background: #c9b38a66; accent-color: #4b9648; }
+.farm-page progress::-webkit-progress-bar { background: #c9b38a33; }
+.farm-page progress::-webkit-progress-value { background: #4b9648; border-radius: 10px; }
+.farm-heading progress { width: 65px; height: 6px; }
+.farm-tools { position: absolute; inset: auto 0 21px; z-index: 14; }
+.farm-tools b {
+  position: absolute; right: -4px; top: -5px; padding: 0 6px; font-size: 12px; border-radius: 12px;
+  color: white; background: #1b6750; border: 2px solid #fff3d0; line-height: 19px;
+}
+.farm-tools button:disabled { filter: saturate(.55); color: #876e4a; }
+.farm-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; border-bottom: 1px dashed var(--town-line); padding-bottom: 14px; }
+.farm-tabs button {
+  display: flex; flex-direction: column; align-items: center; padding: 5px 0; gap: 3px;
+  border-radius: 10px; color: var(--town-muted); font-weight: 650; font-size: 13px;
+}
+.farm-tabs button[aria-pressed=true], .farm-tabs button:hover { color: var(--town-green); background: var(--town-tint); }
+.farm-tabs .farm-art { width: 33px; }
+.farm-start { align-self: center; width: 100%; margin: auto 0; padding: 8px 0; gap: 15px; }
+.farm-start > .farm-art { width: 100px; align-self: center; transform: rotate(-6deg); }
+.farm-start h2 { margin-top: -9px; }
+.farm-start p { line-height: 1.85; }
+.farm-gifts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 6px; }
+.farm-gifts > span { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13px; }
+.farm-gifts .farm-art { width: 32px; }
+.farm-items { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; max-height: 280px; overflow: auto; padding: 2px; }
+.farm-option {
+  display: flex; align-items: center; text-align: left; gap: 7px; padding: 9px 7px; min-height: 64px;
+  border: 1px solid var(--town-line); border-radius: 11px; background: var(--town-plain);
+  font-size: 14px; font-weight: 700; line-height: 1.42;
+}
+.farm-option .farm-art { width: clamp(31px, 2.7vw, 40px); }
+.farm-option b { margin-left: auto; color: var(--town-muted); font-size: 12px; }
+.farm-option small { display: block; font-size: 12px; font-weight: normal; white-space: nowrap; }
+.farm-option:hover, .farm-option[aria-pressed=true] { border-color: var(--town-green); }
+.farm-option[aria-pressed=true] { background: var(--town-tint); box-shadow: inset 0 0 0 1px var(--town-green); }
+.farm-yield span { color: var(--town-amber); font-size: 12px; }
+.farm-summary { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; font-size: 13px; color: var(--fp-muted); padding: 14px 0; }
+.farm-summary > span { display: flex; align-items: center; gap: 5px; }
+.farm-summary .farm-art { width: 22px; }
+.farm-selected { display: flex; align-items: center; gap: 20px; padding: 10px; }
+.farm-selected .farm-art { width: 88px; }
+.farm-list, .farm-tiers { overflow: auto; max-height: 325px; }
+.farm-list button { width: 100%; padding: 7px 0; border-bottom: 1px dashed var(--town-line); }
+.farm-list button:hover { color: var(--town-green); }
+.farm-list small { min-width: 20px; }
+.farm-list .farm-art { width: 32px; }
+.farm-tiers > div { display: grid; align-items: start; gap: 7px; grid-template-columns: 44px 1fr auto; padding: 9px 3px; }
+.farm-tiers > .next { color: var(--town-green); background: var(--town-tint); border-radius: 8px; }
+.farm-tiers span { font-size: 13px; font-weight: 600; }
+@media (max-width: 940px) {
+  .farm-meadow { min-height: unset; }
+  .farm-items, .farm-gifts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .farm-tabs .farm-art { width: 29px; }
+  .farm-tabs { padding-bottom: 9px; }
+  .farm-start > .farm-art { display: none; }
+}
+@media (max-width: 660px) {
+  .farm-meadow::before { aspect-ratio: 1.23; }
+  .farm-meadow:has(.farm-tools) { padding-bottom: 81px; }
+  .farm-meadow:has(.farm-tools) .farm-landscape { bottom: 81px; }
+  .farm-meadow:has(.farm-tools) .farm-grid { top: calc((100% - 81px) * .535); }
+  .farm-meadow:has(.farm-tools) .farm-paging { bottom: 88px; }
+  .farm-tools { bottom: 0; height: 81px; background: var(--town-paper); border-bottom: 1px dashed var(--town-line); }
+  .farm-tools .town-tool { flex-direction: row; width: min(20vw, 100px); height: 50px; border-radius: 12px; }
+  .farm-tools .farm-art { width: 40%; }
+  .farm-tools b { font-size: 10px; right: -5px; top: -8px; line-height: 16px; padding: 0 4px; }
+  .farm-items, .farm-gifts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .farm-option { min-height: 55px; padding: 6px; gap: 6px; }
+  .farm-heading progress { width: 45px; }
+  .farm-summary { gap: 6px 10px; }
+  .farm-page .town-book { border-top: 0; }
+}
+@media (max-width: 370px) {
+  .farm-page .town-book { padding: 11px; gap: 11px; }
+  .farm-option { padding: 5px 3px; gap: 3px; font-size: 13px; }
+  .farm-option .farm-art { width: 26px; }
+  .farm-option b { font-size: 11px; }
+}

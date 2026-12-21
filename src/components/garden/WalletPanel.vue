@@ -18,6 +18,7 @@ const labels: Record<string, string> = {
   'classic-snake-start': '贪吃蛇开局', 'classic-gobang': '五子棋结算', 'classic-gobang-start': '五子棋开局',
   'pet-migration': '宠物币换算', 'pet-adoption': '首次领养', 'pet-readoption': '重新领养',
   'pet-purchase': '宠物商店', 'pet-courtyard': '宠物庭院', 'pet-work': '宠物兼职', 'pet-craft': '宠物制作',
+  'farm-expand': '农场扩建', 'farm-buy': '购买种子', 'farm-sell': '农场收购',
   'pet-activity-start': '宠物活动', 'parking-buy': '购入车辆', 'parking-paint': '解锁车漆', 'parking-income': '停车收入',
   'partner-income': '搭子营业', 'partner-slot': '搭子扩位', 'partner-hire': '邀请搭子', 'partner-share': '搭子分红',
   'partner-return': '搭子结算', 'partner-stall-lantern': '鱼丸摊装饰', 'supply-buy': '修仙补给',

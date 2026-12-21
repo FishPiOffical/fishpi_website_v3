@@ -19,6 +19,7 @@ watch(()=>store.completed,c=>{if(c?.kind==='comment'&&c.id===selected.value&&c.c
 async function sendComment(){if(!game.value||store.pending||store.busy)return;submitted.value=comment.value;await store.comment(game.value.id,comment.value)}
 onMounted(()=>{mounted.value=true})
 const parkGames = [
+  { to: '/farm', theme: 'farm', title: '溪畔农场', description: '种菜收获，扩建农场，和好友互相照料。', image: '/images/farm/meadow.webp', symbol: '田' },
   { to: '/cultivation', theme: 'cultivation', title: '灵宠修仙', description: '携宠巡猎，炼丹破境，渡劫飞升。', symbol: '丹', image: 'https://file.fishpi.cn/yui/files/2026/11/30/275018.webp' },
   { to: '/pets', theme: 'pet', title: '宠物家园', description: '领养、喂养，陪宠物一起长大。', image: petPortrait('hexiaotun'), symbol: '🌿' },
   { to: '/partners', theme: 'partner', title: '抢搭子', description: '请鱼友搭班，一起赚游园币。', symbol: '🤝' },
@@ -127,7 +128,8 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   color: var(--fp-title);
   text-decoration: none;
 }
-.park-entry.garden-center { grid-column: 1 / -1; --park-color: #dc9429; }
+.park-entry[data-theme-color='farm'] img { border-radius: 50%; object-fit: cover; }
+.park-entry.garden-center { --park-color: #dc9429; }
 .park-entry[data-theme-color='partner'] { --park-color: #cb925e; }
 .park-entry[data-theme-color='parking'] { --park-color: #518eb2; }
 .park-art {

@@ -1,0 +1,133 @@
+import { computed, ref, shallowRef, watch } from 'vue'
+import { ApiError, getAuthContextVersion } from '@/api/http'
+import { profileOperationKey } from '@/api/v3-profile'
+import { sendGameCommand, type GameArea, type GameInput } from '@/api/town-game'
+import { fpConfirm } from '@/composables/useDialog'
+import { useAuthStore } from './auth'
+
+type Command = { action: string; input: GameInput; key: string }
+type Confirmation = { title: string; message: string }
+
+/** 农场和小镇各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
+export function townGame<T extends { revision: number; serverNow: number }>(area: GameArea, read: () => Promise<T>) {
+  const auth = useAuthStore()
+  const identity = computed(() => !import.meta.env.SSR && auth.accessToken && auth.account?.oId
+    ? getAuthContextVersion() + ':' + auth.account.oId : '')
+  const state = shallowRef<T | null>(null)
+  const receivedAt = ref(0)
+  const busy = ref(false), loading = ref(false), confirming = ref(false)
+  const pending = shallowRef<Command | null>(null)
+  const error = ref(''), notice = ref(''), stale = ref(false)
+  const blocked = computed(() => !state.value || !identity.value || !!pending.value || busy.value
+    || confirming.value || loading.value || stale.value)
+  let active = false, epoch = 0, sequence = 0
+  let confirmation: AbortController | null = null
+
+  function clear() {
+    ++sequence
+    confirmation?.abort()
+    confirmation = null
+    confirming.value = false
+    state.value = null
+    receivedAt.value = 0
+    loading.value = stale.value = false
+    error.value = notice.value = ''
+  }
+
+  function leave() {
+    active = false
+    clear()
+  }
+
+  watch(identity, () => {
+    ++epoch
+    clear()
+    pending.value = null
+    busy.value = false
+    if (active && identity.value) void reload()
+  }, { flush: 'sync' })
+
+  async function reload() {
+    if (!active || !identity.value || confirming.value) return
+    const serial = ++sequence
+    loading.value = true
+    error.value = ''
+    try {
+      const next = await read()
+      if (serial !== sequence) return
+      state.value = next
+      receivedAt.value = Date.now()
+      stale.value = false
+    } catch (reason) {
+      if (serial !== sequence) return
+      if (reason instanceof ApiError && [401, 403].includes(reason.status)) state.value = null
+      stale.value = true
+      error.value = reason instanceof Error ? reason.message : '当前进度读取失败'
+    } finally {
+      if (serial === sequence) loading.value = false
+    }
+  }
+
+  function enter() {
+    active = true
+    return reload()
+  }
+
+  async function execute(command: Command, recovering: boolean) {
+    const generation = epoch
+    busy.value = true
+    pending.value = command
+    notice.value = error.value = ''
+    try {
+      const result = await sendGameCommand(area, command.action, command.input, command.key)
+      if (epoch !== generation) return false
+      pending.value = null
+      notice.value = result.message
+      if (active) await reload()
+      return epoch === generation
+    } catch (reason) {
+      if (epoch !== generation) return false
+      if (!recovering && reason instanceof ApiError && reason.status >= 400 && reason.status < 500
+        && reason.status !== 408 && reason.code !== 'operation_outcome_unknown') {
+        pending.value = null
+        if ([401, 403, 409].includes(reason.status)) stale.value = true
+      }
+      error.value = reason instanceof Error ? reason.message : '操作尚未确认'
+      return false
+    } finally {
+      if (epoch === generation) busy.value = false
+    }
+  }
+
+  async function submit(action: string, input: GameInput = {}, confirm?: Confirmation) {
+    if (!active || blocked.value || !state.value) return false
+    const current = state.value
+    // 帮好友时校验对方的版本，其他写入均绑定当前显示的存档。
+    const revision = action === 'help' ? input.revision : current.revision
+    if (typeof revision !== 'number') return false
+    const command = { action, input: Object.freeze({ ...input, revision }), key: profileOperationKey() }
+    if (confirm) {
+      const controller = new AbortController()
+      confirmation = controller
+      confirming.value = true
+      try {
+        const accepted = await fpConfirm({ ...confirm, confirmText: confirm.title, signal: controller.signal })
+        if (!accepted || controller.signal.aborted || state.value !== current) return false
+      } finally {
+        if (confirmation === controller) {
+          confirmation = null
+          confirming.value = false
+        }
+      }
+    }
+    return blocked.value ? false : execute(command, false)
+  }
+
+  async function recover() {
+    if (!active || !identity.value || busy.value || loading.value || !pending.value) return false
+    return execute(pending.value, true)
+  }
+
+  return { identity, state, receivedAt, busy, pending, confirming, blocked, loading, error, notice, stale,
+    enter, leave, reload, submit, recover }
+}

@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import { usePageSeo } from '@/composables/usePageSeo'
+import { useGameClock } from '@/composables/useGameClock'
+import { useFarmStore } from '@/stores/farm'
+import FarmArt from '@/components/farm/FarmArt.vue'
+import FarmField from '@/components/farm/FarmField.vue'
+import FarmBook from '@/components/farm/FarmBook.vue'
+import { tasks, weatherNames, type FarmTab } from '@/components/farm/farm'
+import GameStatus from '@/components/town/GameStatus.vue'
+import PetIcon from '@/components/pets/PetIcon.vue'
+import '@/components/town/scene.css'
+import '@/components/farm/farm.css'
+
+usePageSeo(() => ({ title: '溪畔农场', path: '/farm', robots: 'noindex' }))
+const store = useFarmStore()
+const now = useGameClock(store)
+const farm = computed(() => store.state)
+const tab = ref<FarmTab>('field')
+const selected = ref(0)
+const book = ref<HTMLElement>()
+const ready = computed(() => farm.value ? tasks(farm.value, now.value) : null)
+const tools = [
+  ['sow', '播种'], ['water', '浇水'], ['fertilize', '施肥'], ['harvest', '收获'],
+] as const
+type Tool = typeof tools[number][0]
+function pick(plot: number) {
+  selected.value = plot
+  tab.value = 'field'
+}
+function showControls(plot: number) {
+  pick(plot)
+  void nextTick(() => {
+    if (!book.value) return
+    const control = book.value.querySelector<HTMLButtonElement>('.farm-items [aria-pressed="true"], .town-cta:not(:disabled)')
+    control?.focus({ preventScroll: true })
+    if (control && (control.getBoundingClientRect().bottom > window.innerHeight || control.getBoundingClientRect().top < 0)) {
+      book.value.scrollIntoView({ block: 'nearest' })
+    }
+  })
+}
+function count(tool: Tool) {
+  return ready.value?.[tool === 'sow' ? 'empty' : tool] ?? 0
+}
+function use(tool: Tool) {
+  const data = farm.value
+  if (!data || store.blocked) return
+  if (tool === 'sow') return showControls(0)
+  pick(0)
+  if ((tool === 'fertilize' && count(tool) > data.fertilizer) || (tool === 'harvest' && data.used + count(tool) > data.tier.capacity)) {
+    tab.value = 'warehouse'
+    store.notice = tool === 'fertilize' ? '肥料不足，可以堆肥或点选单块田地。' : '仓库空间不足，请先卖出或加工一些作物。'
+    return
+  }
+  void store.submit(tool, { plot: 0 }, tool === 'fertilize'
+    ? { title: '全部施肥', message: '用 ' + count(tool) + ' 袋肥料，为所有未施肥的作物缩短 ' + data.boostPercent + '% 生长时间。' }
+    : undefined)
+}
+watch(() => store.identity, () => pick(0), { flush: 'sync' })
+onMounted(() => void store.enter())
+onBeforeUnmount(store.leave)
+</script>
+
+<template>
+  <main class="town-play farm-page">
+    <nav class="town-path" aria-label="农场导航">
+      <RouterLink to="/games" class="town-return"><PetIcon name="chevron" />游戏大厅</RouterLink>
+      <RouterLink to="/garden" class="town-purse"><PetIcon name="coin" />{{ farm?.balance == null ? '游园钱包' : farm.balance.toLocaleString('zh-CN') + ' 游园币' }}</RouterLink>
+      <button type="button" :disabled="store.loading || store.busy" @click="store.reload()"><PetIcon name="refresh" />刷新</button>
+    </nav>
+    <div v-if="farm" class="town-board" :aria-busy="store.loading || store.busy">
+      <section class="town-scene farm-meadow" :data-weather="farm.weather" aria-label="溪畔田地">
+        <div class="farm-landscape" aria-hidden="true"></div>
+        <div class="town-hud">
+          <div class="town-badge farm-heading">
+            <div><h1>溪畔农场</h1><p v-if="farm.revision">{{ farm.level }} 级 <progress :value="farm.nextXp ? farm.xp - farm.startXp : 1" :max="(farm.nextXp ?? farm.xp) - farm.startXp || 1" aria-label="农场等级进度"></progress></p></div>
+          </div>
+          <div class="town-badge"><PetIcon :name="farm.weather === 'rain' ? 'water' : 'wake'" />{{ farm.season }} · {{ weatherNames[farm.weather] }}</div>
+        </div>
+        <FarmField :farm="farm" :now="now" :selected="selected" @pick="showControls" @reset="pick(0)" />
+        <div v-if="farm.revision" class="town-tools farm-tools" role="group" aria-label="全部田地操作">
+          <button v-for="[id, name] in tools" :key="id" type="button" class="town-tool"
+            :disabled="store.blocked || !count(id)" :aria-label="'全部田地' + name + '，' + count(id) + ' 块'" @click="use(id)">
+            <FarmArt :name="id" />{{ name }}<b v-if="count(id)">{{ count(id) }}</b>
+          </button>
+        </div>
+      </section>
+      <aside ref="book" class="town-book" aria-label="农场手记">
+        <GameStatus :game="store" />
+        <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="selected" @pick="pick" />
+      </aside>
+    </div>
+    <GameStatus v-else-if="store.error || store.pending" :game="store" />
+    <p v-else class="town-empty" role="status">正在打开农场…</p>
+    <div v-if="farm?.revision" class="farm-summary">
+      <span><PetIcon name="growth" />{{ farm.nextXp ? farm.xp + ' / ' + farm.nextXp + ' 经验' : '农场满级' }}</span>
+      <span><FarmArt name="fertilize" />肥料 {{ farm.fertilizer }}</span>
+      <span><FarmArt name="warehouse" />仓库 {{ farm.used }} / {{ farm.tier.capacity }}</span>
+      <span v-if="ready?.harvest">成熟 {{ ready.harvest }} 块</span>
+    </div>
+  </main>
+</template>
