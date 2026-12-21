@@ -12,7 +12,7 @@ const useFarmWrites = defineStore('farmWrites', () => ({ farm: ref(false), town:
 type Command = { action: string; input: GameInput; key: string }
 type Confirmation = { title: string; message: string }
 
-/** 农场和小镇各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
+/** 农场、小镇和池塘各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
 export function townGame<T extends { revision: number; serverNow: number }>(area: GameArea, read: () => Promise<T>) {
   const auth = useAuthStore()
   const identity = computed(() => !import.meta.env.SSR && auth.accessToken && auth.account?.oId
@@ -23,9 +23,10 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
   const pending = shallowRef<Command | null>(null)
   const writes = useFarmWrites()
   watch(pending, command => {
+    if (area === 'town/pond') return
     writes[area] = !!command && (area === 'farm' ? command.action !== 'help' : 'farmRevision' in command.input)
   }, { flush: 'sync' })
-  const crossPending = computed(() => area === 'farm' ? writes.town : writes.farm)
+  const crossPending = computed(() => area === 'farm' ? writes.town : area === 'town' && writes.farm)
   const error = ref(''), notice = ref(''), stale = ref(false)
   const blocked = computed(() => !state.value || !identity.value || !!pending.value || busy.value
     || confirming.value || loading.value || stale.value || (area === 'farm' && crossPending.value))
@@ -58,6 +59,8 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
 
   async function reload() {
     if (!active || !identity.value || confirming.value) return
+    // 写后重读时保留刚收到的提示。下次主动查收时，好友可能已应答，旧回执不能再描述现状。
+    if (!busy.value) notice.value = ''
     const serial = ++sequence
     loading.value = true
     error.value = ''

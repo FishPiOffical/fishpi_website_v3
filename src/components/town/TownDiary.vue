@@ -2,12 +2,22 @@
 import { computed } from 'vue'
 import { cultivationImage } from '@/utils/cultivationImages'
 import PetIcon from '@/components/pets/PetIcon.vue'
+import { useTownPond } from '@/stores/townPond'
+import PondArt from './pond/PondArt.vue'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { remaining } from '@/components/farm/farm'
 import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
 
 const props = defineProps<{ state: Town; now: number; path: ValleyRoute }>()
 const emit = defineEmits<{ open: [panel: TownPanel] }>()
+const pond = useTownPond()
+const pondTitle = computed(() => {
+  if (pond.pending) return '核对操作'
+  if (pond.error) return '重试池塘'
+  if (pond.state?.draft?.offer) return '查看灯笺'
+  if (pond.state?.draft) return '查看灯船'
+  return pond.state?.lamps.length ? '我的池塘' : '池塘来信'
+})
 const next = computed(() => nextTask(props.state, props.now))
 const farmLink = computed(() => props.state.farm?.space === 0 ? '/farm?from=town&tab=warehouse' : '/farm?from=town')
 const today = computed(() => dayNotes(props.state, props.now))
@@ -27,10 +37,17 @@ const entry = computed(() => {
 </script>
 
 <template>
-  <button type="button" class="town-postcard" aria-label="去青竹谷看路线" @click="emit('open', 'valley')">
-    <img :src="cultivationImage('page-0-' + (state.tune || state.mountain?.pages[0]?.route || path) + '.webp')" alt="青竹谷" />
-    <span>山海<br />驿站</span>
-  </button>
+  <nav class="town-stories" aria-label="小院故事">
+    <button type="button" class="town-postcard" aria-label="去青竹谷看路线" @click="emit('open', 'valley')">
+      <img :src="cultivationImage('page-0-' + (state.tune || state.mountain?.pages[0]?.route || path) + '.webp')" alt="" />
+      <span>青竹谷</span>
+    </button>
+    <button type="button" class="town-postcard pond-post" aria-label="第二章，池塘来信" @click="emit('open', 'pond')">
+      <img src="/images/town/pond.webp" alt="" />
+      <PondArt :name="pond.state?.placed || 'letter'" />
+      <span>{{ pondTitle }}</span>
+    </button>
+  </nav>
   <div class="town-col">
     <span class="town-kicker">小院故事　·　{{ state.tune ? '风从山里来' : '第一章' }}</span>
     <h2>{{ state.tune ? routes[state.tune].sound : '把山风挂在窗前' }}</h2>
@@ -58,16 +75,22 @@ const entry = computed(() => {
 </template>
 
 <style scoped>
+.town-stories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .town-postcard {
   display: block; position: relative; width: calc(100% - 6px); margin: 5px 3px;
   background: #fffef3; padding: 6px; border: 1px solid #91692b30; box-shadow: 0 3px 6px #8343121c; rotate: -1.4deg;
 }
 .town-postcard::before { content: ""; position: absolute; height: 17px; width: 30%; left: 34%; top: -7px; background: #e6d696c9; rotate: 3deg; }
-.town-postcard span {
+.town-postcard span:last-child {
   position: absolute; bottom: -5px; right: -5px; color: #bb4026; border-radius: 5px; border: 3px double;
   background: #fff5da; rotate: 9deg; line-height: 1; font: 900 15px/1.08 var(--town-title); padding: 4px;
 }
-.town-postcard img { width: 100%; object-fit: cover; height: clamp(128px, 11vw, 164px); display: block; }
+.town-postcard img { width: 100%; object-fit: cover; height: clamp(90px, 8vw, 116px); display: block; }
+.town-postcard:hover { translate: 0 -2px; }
+.pond-post { rotate: 2deg; }
+.pond-post::before { rotate: -6deg; background: #a3c5b5db; }
+.pond-post span:last-child { color: #196451; rotate: -5deg; }
+.pond-post .pond-art { width: 37%; bottom: 12%; left: 23%; position: absolute; padding: 0; border: 0; rotate: -6deg; }
 .town-col p { color: var(--town-muted); }
 .town-steps { display: grid; padding-block: 8px; border-bottom: 1px dashed var(--town-line); }
 .town-steps :is(button, a) {
@@ -86,7 +109,11 @@ const entry = computed(() => {
 .town-steps button:not(.done):first-of-type span { color: white; background: #1d6755; }
 .town-steps + .town-cta { margin-top: auto; }
 @media (max-width: 940px) {
-  .town-postcard { display: none; }
+  .town-postcard { padding: 3px; }
+  .town-postcard img { height: 65px; }
+  .town-postcard span:last-child { font-size: 13px; }
+  .pond-post .pond-art { width: 48px; left: 14%; }
+  .town-stories { max-width: 440px; width: 100%; align-self: center; }
   .town-steps { order: 1; }
   .town-steps :is(button, a) { min-height: 45px; }
   .town-steps + .town-cta { margin-top: 0; }

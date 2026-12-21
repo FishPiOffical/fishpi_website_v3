@@ -13,7 +13,7 @@ watch(() => props.game.notice, (message, _, clear) => {
   if (!message) return
   const timer = setTimeout(() => { visible.value = false }, 3200)
   clear(() => clearTimeout(timer))
-}, { immediate: true })
+})
 </script>
 
 <template>
@@ -37,6 +37,9 @@ watch(() => props.game.notice, (message, _, clear) => {
   position: fixed; z-index: 30; width: max-content; max-width: calc(100vw - 40px);
   left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   border: 1px solid var(--town-line); box-shadow: 0 3px 12px #3a302038; pointer-events: none;
+}
+@media (max-width: 940px) {
+  .town-home .town-notice { top: calc(var(--fp-nav-h, 88px) + 8px); bottom: auto; }
 }
 .town-issue { color: var(--town-danger); background: color-mix(in srgb, var(--town-danger) 9%, var(--town-paper)); }
 .town-issue button { padding: 6px 12px; border-radius: 8px; background: var(--town-paper); border: 1px solid; color: inherit; }

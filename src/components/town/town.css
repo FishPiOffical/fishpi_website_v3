@@ -1,7 +1,10 @@
 .town-home .town-board { align-items: stretch; }
+/* 高度交给网格，避免尺寸容器在布局时把子元素用到的 cqh 算成零。 */
+@media (min-width: 941px) {
+  .town-home .town-board { grid-template-rows: minmax(clamp(615px, 47vw, 710px), auto); }
+}
 .town-yard {
   container-type: size;
-  min-height: clamp(615px, 47vw, 710px);
   background: #c8d79d;
 }
 .town-yard img { width: 100%; display: block; user-select: none; }
@@ -33,9 +36,14 @@
   padding: 9px 14px; border: 1px solid #9d672f; border-radius: 15px; font-size: clamp(12px, 1.6cqw, 15px);
   color: #50371c; font-weight: 700; background: #fffbef; box-shadow: 0 2px 0 #915d27a8, 0 5px 14px #47301530;
 }
-.town-adopt, .town-gift { display: flex; align-items: center; gap: 5px; }
+.town-adopt, .town-gift { display: flex; align-items: center; gap: 5px; min-height: 44px; }
 .town-adopt { left: 53%; bottom: 26%; }
 .town-gift { left: 22%; top: 41%; }
+.town-beds ~ .town-gift { top: 31%; }
+.town-beds ~ .town-mill { bottom: 47%; }
+.town-beds ~ .town-boat.across { left: 10%; bottom: 20%; }
+.town-blessing { left: 67%; top: 20%; width: min(17%, 24cqh); }
+.town-blessing .town-fixture { transform-origin: 50% top; animation: town-sway 3s ease-in-out infinite alternate; }
 .town-yard .town-adopt .farm-art, .town-yard .town-gift .town-art { width: 33px; }
 .town-gift:hover, .town-adopt:hover, .town-pet:hover .town-speech { background: #ffe7af; }
 .town-mill { left: 23%; bottom: 41%; width: 13%; height: 31%; filter: drop-shadow(2px 3px 2px #5f2e146b); }
@@ -60,6 +68,18 @@
 .town-boat::before { position: absolute; content: ""; inset: 71% -6% 4%; border-block: 2px solid #e9ffefb0; border-radius: 50%; z-index: -1; }
 .town-boat.across { left: 9%; bottom: 27%; }
 .town-boat img { animation: town-row 4s ease-in-out infinite alternate; }
+.town-yard .town-pond-entry {
+  left: 15%; bottom: 20%; width: max(44px, 13cqw); min-height: 44px;
+  display: grid; place-items: center; filter: drop-shadow(0 4px 5px #04292963);
+}
+.town-pond-entry::before {
+  content: ""; position: absolute; inset: 68% -3% 8%; border-block: 2px solid #fff9daac; border-radius: 50%;
+}
+.town-pond-entry .pond-art { width: 100%; animation: town-row 4s ease-in-out alternate infinite; }
+.town-yard .town-pond-entry.lit { filter: drop-shadow(0 3px 7px #fff2a58f); }
+.town-yard .town-companion { position: absolute; width: 67%; bottom: -13%; left: -31%; filter: drop-shadow(0 1px 5px #ffefaf); }
+.town-boat.across .town-companion { left: 72%; bottom: -41%; }
+.town-pond { outline: none; scroll-margin-top: calc(var(--fp-nav-h, 64px) + 15px); }
 .town-frame { left: 81%; bottom: 34%; width: 11%; rotate: 3deg; filter: drop-shadow(1px 5px 2px #42180055); }
 .town-frame img.town-photo { position: absolute; z-index: -1; left: 9%; top: 19%; height: 53%; width: 82%; background: #fff1cb; object-fit: contain; border-radius: 3px; }
 .town-chime { left: 76%; top: 14%; width: min(17%, 24cqh); filter: drop-shadow(2px 4px 2px #461f124d); }
@@ -79,6 +99,8 @@
 @keyframes town-ring { 15% { transform: rotate(24deg); } 36% { transform: rotate(-18deg); } 55% { transform: rotate(12deg); } 74% { transform: rotate(-6deg); } }
 @keyframes town-rotate { to { transform: rotate(360deg); } }
 @media (max-width: 940px) {
+  /* 单列时子元素都绝对定位，WebKit 需要明确宽度才能按比例算出场景高度。 */
+  .town-home .town-scene { width: 100%; }
   .town-yard { min-height: 0; aspect-ratio: 1.45; }
   .town-yard .town-tool { font-size: 12px; }
   .town-yard .town-tools { bottom: 3.5%; }
@@ -100,10 +122,15 @@
   .town-chime span:last-child { padding: 2px 7px; }
   .town-boat { width: 16%; left: 17%; bottom: 23%; }
   .town-boat.across { left: 12%; bottom: 30%; }
-  .town-frame { width: 14%; left: 79%; }
+  .town-frame { width: max(44px, 14%); left: 79%; }
   .town-mill { left: 19%; width: 16%; height: 25%; bottom: 45%; }
   .town-location { bottom: 30%; }
   .town-yard .town-tool { width: min(16.3cqw, 68px); }
+  .town-beds ~ .town-gift { top: 22%; }
+  .town-beds ~ .town-mill { bottom: 54%; }
+  .town-beds ~ .town-pet { left: 56%; }
+  .town-beds ~ .town-pet .town-speech { left: 74%; max-width: 31cqw; }
+  .town-beds ~ .town-boat.across { left: 12%; bottom: 22%; }
 }
 @media (max-width: 360px) {
   .town-yard .town-hud { inset: 9px 9px auto; }

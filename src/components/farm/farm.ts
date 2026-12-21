@@ -45,7 +45,7 @@ export function remaining(ms: number) {
 export function duration(minutes: number) {
   return minutes % 60 === 0 ? minutes / 60 + ' 小时' : minutes + ' 分钟'
 }
-export function stage(bed: Bed, now: number) {
+export function stage(bed: Pick<NonNullable<Bed>, 'plantedAt' | 'readyAt'> | null | undefined, now: number) {
   if (!bed) return 'empty'
   if (now >= bed.readyAt) return 'ripe'
   const progress = (now - bed.plantedAt) / (bed.readyAt - bed.plantedAt)

@@ -1,6 +1,6 @@
 import { ApiError, request } from './http'
 
-export type GameArea = 'farm' | 'town'
+export type GameArea = 'farm' | 'town' | 'town/pond'
 export type GameInput = Readonly<Record<string, string | number | boolean>>
 
 export function invalid(): never {

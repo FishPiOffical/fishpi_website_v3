@@ -5,6 +5,7 @@ import type { ValleyRoute } from '@/api/v3-town'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGameClock } from '@/composables/useGameClock'
 import { useTownStore } from '@/stores/town'
+import { useTownPond } from '@/stores/townPond'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
 import TownYard from '@/components/town/TownYard.vue'
@@ -14,6 +15,8 @@ import TownMarket from '@/components/town/TownMarket.vue'
 import TownValley from '@/components/town/TownValley.vue'
 import TownDelivery from '@/components/town/TownDelivery.vue'
 import TownCollection from '@/components/town/TownCollection.vue'
+import TownPond from '@/components/town/pond/TownPond.vue'
+import type { PondTab } from '@/components/town/pond/pond'
 import { farmNote, panelName, panels, petNote, townTrail, tripNote, type TownPanel } from '@/components/town/town'
 import '@/components/town/scene.css'
 import '@/components/town/town.css'
@@ -22,10 +25,15 @@ usePageSeo(() => ({ title: '摸鱼小镇', path: '/town', robots: 'noindex' }))
 const route = useRoute()
 const router = useRouter()
 const game = useTownStore()
+const pond = useTownPond()
 const now = useGameClock(game)
 const town = computed(() => game.state)
 const book = ref<HTMLElement>()
 const panel = computed(() => panelName(route.query.page))
+const decorations = computed(() => panel.value === 'home' || panel.value === 'market')
+const board = computed(() => panel.value === 'pond' ? pond : game)
+const pondScene = ref<HTMLElement>()
+const pondTab = ref<PondTab>('story')
 const path = ref<ValleyRoute>('foot')
 watch(town, (s, previous) => {
   if (!previous && s) path.value = townTrail(route.query.trail) || s.tune || s.mountain?.pages[0]?.route || 'foot'
@@ -34,11 +42,25 @@ watch(() => route.query.trail, value => {
   const trail = townTrail(value)
   if (trail) path.value = trail
 })
-watch(() => game.identity, () => { path.value = 'foot' }, { flush: 'sync' })
-async function open(page: TownPanel) {
-  if (game.confirming) return
+watch(() => game.identity, () => {
+  path.value = 'foot'
+  pondTab.value = 'story'
+}, { flush: 'sync' })
+async function open(page: TownPanel, initial: PondTab = 'story') {
+  if (game.confirming || pond.confirming) return
+  pondTab.value = initial
   if (page !== panel.value) await router.replace({ path: '/town', query: page === 'home' ? {} : { page } })
   await nextTick()
+  if (page === 'pond') {
+    pondScene.value?.focus({ preventScroll: true })
+    pondScene.value?.scrollIntoView({ block: matchMedia('(max-width: 940px)').matches ? 'start' : 'nearest' })
+    return
+  }
+  if (!game.state && townRead) {
+    await townRead
+    await nextTick()
+  }
+  if (page !== panel.value) return
   const target = book.value
   if (!target) return
   target.scrollTop = 0
@@ -48,8 +70,32 @@ async function open(page: TownPanel) {
     else target.scrollIntoView({ block: 'start' })
   }
 }
-onMounted(() => void game.enter())
-onBeforeUnmount(game.leave)
+// 直达第二章只读池塘。小院和夜市先显示原有内容，再读可选的船与祝福灯。
+let townRead: Promise<void> | undefined
+let visit = 0
+async function show(page: TownPanel, previous?: TownPanel) {
+  const current = ++visit
+  if (page === 'pond') {
+    if (!pond.loading) void pond.enter()
+    return
+  }
+  if (!decorations.value) pond.leave()
+  townRead ??= game.enter()
+  await townRead
+  if (current === visit && decorations.value && previous !== 'pond' && !pond.loading) void pond.enter()
+}
+async function refresh() {
+  const current = visit
+  await board.value.reload()
+  if (current === visit && decorations.value && !pond.loading && !pond.busy) await pond.reload()
+}
+watch(panel, show)
+onMounted(() => show(panel.value))
+onBeforeUnmount(() => {
+  ++visit
+  pond.leave()
+  game.leave()
+})
 </script>
 
 <template>
@@ -59,9 +105,13 @@ onBeforeUnmount(game.leave)
       <RouterLink to="/garden?from=town" class="town-purse">
         <PetIcon name="coin" />{{ town?.balance == null ? '游园钱包' : town.balance.toLocaleString('zh-CN') + ' 游园币' }}
       </RouterLink>
-      <button type="button" :disabled="game.loading || game.busy || game.confirming" @click="game.reload()"><PetIcon name="refresh" />刷新</button>
+      <button type="button" :disabled="board.loading || board.busy || board.confirming || (decorations && pond.loading)"
+        @click="refresh"><PetIcon name="refresh" />刷新</button>
     </nav>
-    <template v-if="town">
+    <section v-if="panel === 'pond'" ref="pondScene" aria-label="池塘来信" class="town-pond" tabindex="-1">
+      <TownPond :key="pond.identity" :initial="pondTab" @home="open('home')" />
+    </section>
+    <template v-else-if="town">
       <div :key="game.identity" class="town-board" :aria-busy="game.loading || game.busy">
         <TownYard :state="town" :now="now" :panel="panel" :path="path" @open="open" />
         <aside class="town-book" :class="{ detail: panel !== 'home' }" ref="book" tabindex="-1" :aria-label="panels[panel]">

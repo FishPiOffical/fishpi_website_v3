@@ -3,6 +3,7 @@ import { remaining } from '@/components/farm/farm'
 
 export const panels = {
   home: '小院手记', valley: '青竹谷', market: '夜市鱼丸摊', delivery: '溪畔驿站', pet: '院里的伙伴', book: '我的收藏',
+  pond: '池塘来信',
 }
 export type TownPanel = keyof typeof panels
 export function panelName(value: unknown): TownPanel {

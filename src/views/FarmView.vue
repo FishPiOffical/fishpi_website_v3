@@ -68,6 +68,12 @@ function use(tool: Tool) {
     : undefined)
 }
 watch(() => store.identity, () => pick(0), { flush: 'sync' })
+// 仅从小院定位真实田地，不触发播种或收获。换号、刷新存档后不重复选中。
+watch(farm, (current, previous) => {
+  const plot = route.query.plot
+  if (!previous && current?.revision && route.query.from === 'town' && route.query.tab == null
+    && typeof plot === 'string' && /^[123]$/.test(plot)) pick(Number(plot))
+}, { once: true })
 onMounted(() => void store.enter())
 onBeforeUnmount(store.leave)
 </script>

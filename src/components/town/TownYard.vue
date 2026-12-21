@@ -10,13 +10,19 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import FarmArt from '@/components/farm/FarmArt.vue'
 import { weatherNames } from '@/components/farm/farm'
 import { useTownStore } from '@/stores/town'
+import { useTownPond } from '@/stores/townPond'
+import PondArt from './pond/PondArt.vue'
+import { lamps, type PondTab } from './pond/pond'
+import TownFixture from './TownFixture.vue'
+import TownBeds from './TownBeds.vue'
 import { panels, petNote, routes, type TownPanel } from './town'
 import TownArt from './TownArt.vue'
 import { useWindChime } from './useWindChime'
 
 const props = defineProps<{ state: Town; now: number; panel: TownPanel; path: ValleyRoute }>()
-const emit = defineEmits<{ open: [panel: TownPanel] }>()
+const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab] }>()
 const store = useTownStore()
+const pond = useTownPond()
 const scene = computed(() => props.panel === 'market' ? gameScene('stall')
   : props.panel === 'valley' ? cultivationImage('page-0-' + props.path + '.webp')
     : gameScene(props.state.pet?.rain ? 'rain' : 'yard'))
@@ -64,8 +70,17 @@ function ring() {
       </div>
     </div>
     <template v-if="atHome">
+      <TownBeds v-if="panel === 'home' && state.farm?.preview" :farm="state.farm" :now="now" />
       <button v-if="pet?.placed.includes('reed-boat')" type="button" class="town-boat" :class="{ across: boatAcross }"
-        aria-label="拨动芦苇小舟" @click="boatAcross = !boatAcross"><img :src="gameScene('boat')" alt="" /></button>
+        aria-label="拨动芦苇小舟" @click="boatAcross = !boatAcross">
+        <img :src="gameScene('boat')" alt="" />
+        <PondArt v-if="panel === 'home' && pond.state?.placed" class="town-companion" :name="pond.state.placed" />
+      </button>
+      <button v-else-if="panel === 'home' && pond.state && (pond.state.placed || !pond.state.lamps.length)"
+        type="button" class="town-pond-entry" :class="{ lit: !!pond.state.placed }"
+        aria-label="去池塘看灯船" @click="emit('open', 'pond')">
+        <PondArt :name="pond.state.placed || 'letter'" />
+      </button>
       <button v-if="pet?.placed.includes('shell-frame')" type="button" class="town-frame" aria-label="翻开院里的收藏" @click="emit('open', 'book')">
         <img v-if="picture" :src="picture" alt="" class="town-photo" /><img :src="gameScene('frame')" alt="" />
       </button>
@@ -93,6 +108,10 @@ function ring() {
       <span v-if="ringing && !pet" class="town-sound" role="status">{{ silent ? '浏览器暂时不能播放声音' : state.tune && routes[state.tune].sound }}</span>
     </template>
     <template v-else>
+      <button v-if="panel === 'market' && pond.state?.stall" type="button" class="town-blessing"
+        :aria-label="'摊前的' + lamps[pond.state.stall] + '，回池塘看祝福'" @click="emit('open', 'pond', 'album')">
+        <TownFixture :name="pond.state.stall" />
+      </button>
       <div v-if="panel === 'market' && state.market.lantern" class="town-lantern">鱼灯</div>
       <div class="town-location">
         <span>{{ panel === 'market' ? '河畔夜市' : '山海驿站' }}</span>

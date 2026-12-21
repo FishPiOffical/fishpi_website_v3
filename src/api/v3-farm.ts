@@ -12,14 +12,17 @@ function decodeCrop(value: unknown) {
     inSeason: flag(c.inSeason), plots: count(c.plots, 1, 24), seeds: count(c.seeds, 0, 999), stock: count(c.stock, 0, 999),
   }
 }
-function decodeBed(value: unknown) {
-  if (value === null) return null
-  const b = row(value)
+export function bedPreview(b: Record<string, unknown>) {
   const plantedAt = count(b.plantedAt, 1)
   return {
     crop: option(b.crop, cropIds), plantedAt, readyAt: count(b.readyAt, plantedAt, plantedAt + 86400000),
-    watered: flag(b.watered), fertilized: flag(b.fertilized), weeded: flag(b.weeded), xp: count(b.xp, 1),
+    watered: flag(b.watered),
   }
+}
+function decodeBed(value: unknown) {
+  if (value === null) return null
+  const b = row(value)
+  return { ...bedPreview(b), fertilized: flag(b.fertilized), weeded: flag(b.weeded), xp: count(b.xp, 1) }
 }
 function decodeTier(value: unknown) {
   const t = row(value)

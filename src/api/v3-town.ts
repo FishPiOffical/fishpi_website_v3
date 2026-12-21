@@ -1,5 +1,5 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
-import { cropIds } from './v3-farm'
+import { bedPreview, cropIds } from './v3-farm'
 
 export const valleyRoutes = ['foot', 'pet', 'cart'] as const
 export const dishes = ['clear-cup', 'pepper-skewer', 'kelp-pot'] as const
@@ -48,7 +48,7 @@ function readMarket(value: unknown) {
   return { recipes, joined: flag(m.joined), partners: count(m.partners), order: option(m.order, ['', 'invited', 'accepted']), lantern: flag(m.lantern) }
 }
 
-function readFarm(value: unknown) {
+function readFarm(value: unknown, now: number) {
   const f = row(value)
   const goods = list(f.goods, cropIds.length, 6).map(item => {
     const g = row(item)
@@ -56,8 +56,12 @@ function readFarm(value: unknown) {
   })
   unique(goods.map(g => g.id))
   const plots = count(f.plots, 6, 24)
-  return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods,
-    dates: list(f.dates, plots).map(t => count(t, 1)), space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
+  const dates = list(f.dates, plots).map(t => count(t, 1))
+  // 旧版小镇没有菜畦预览，保留农场入口，不把缺失的预览画成空田。
+  const preview = f.preview === undefined ? undefined : list(f.preview, 3, 3).map(v => v === null ? null : bedPreview(row(v)))
+  if (preview?.some(b => b && (b.plantedAt > now || !dates.includes(b.readyAt) || !goods.some(g => g.id === b.crop)))) return invalid()
+  return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods, dates, preview,
+    space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
 }
 
 export function decodeTown(value: unknown) {
@@ -68,7 +72,7 @@ export function decodeTown(value: unknown) {
   const delivery = s.delivery === null ? null : row(s.delivery)
   const tune = option(s.tune, ['', ...valleyRoutes])
   const souvenirs = unique(list(s.souvenirs, 3).map(r => option(r, valleyRoutes)))
-  const farm = s.farm === null ? null : readFarm(s.farm)
+  const farm = s.farm === null ? null : readFarm(s.farm, serverNow)
   if (!/^\d{4}-\d\d-\d\d$/.test(day) || (tune && !souvenirs.includes(tune)) || (!farm && delivery)) return invalid()
   return {
     revision: count(s.revision), serverNow, day, nextDay: count(s.nextDay, serverNow + 1),

@@ -173,6 +173,15 @@ const home = decodeTown({
 assert.equal(panelName('constructor'), 'home')
 assert.equal(panelName(['pet']), 'home')
 assert.equal(panelName('delivery'), 'delivery')
+assert.equal(panelName('pond'), 'pond')
+const plant = { crop: 'scallion', plantedAt: now - 1000, readyAt: now, watered: true }
+const withBeds = preview => decodeTown({ ...home, farm: { ...home.farm, preview } }).farm
+assert.equal(home.farm.preview, undefined)
+assert.deepEqual(withBeds([null, plant, null]).preview, [null, plant, null])
+for (const preview of [[plant], [null, null, null, null], [null, { ...plant, readyAt: now + 2 }, null],
+  [null, { ...plant, crop: 'unknown' }, null], [{ ...plant, watered: 1 }, null, null]]) {
+  assert.throws(() => withBeds(preview), ApiError)
+}
 assert.equal(townTrail('cart'), 'cart')
 assert.equal(townTrail('__proto__'), undefined)
 assert.equal(nextTask(decodeTown(empty), now).panel, 'valley')
@@ -256,3 +265,82 @@ assert.equal(store.pending, null)
 assert.equal(town.crossPending, false)
 assert.equal(town.state, null)
 console.log('小镇手记、旧画页、单人和联名菜谱、收款时点及跨页核单验证通过')
+
+const pondApi = await moduleFrom('src/api/v3-town-pond.ts', { './town-game': common })
+const { decodePond, decodePondFriends, getPondFriends } = await import(pondApi)
+const { useTownPond } = await import(await moduleFrom('src/stores/townPond.ts', {
+  './townGame': storeBase, '@/api/v3-town-pond': pondApi,
+}))
+const pond = useTownPond()
+const ferry = { nextWeek: now + 86400000, goals: [1, 2, 4], contributed: true, stage: 2, total: 3, thisWeek: 1 }
+const light = { color: 'moon', car: '', carName: '' }
+const memory = { color: 'sun', role: 'host', at: now, wish: 'wind' }
+const pondState = {
+  revision: 8, serverNow: now, nextDay: now + 3600000, visits: true, pattern: false,
+  spots: ['willow', 'bridge', 'lotus'], dryMs: 60000, car: null, bank: 'lotus', placed: 'moon', stall: 'sun',
+  lamps: [{ ...light, at: now }], memories: [memory], draft: null, ferry, contributions: 2,
+}
+const invite = { color: 'moon', wish: 'dream', ticket: 11, expiresAt: now + 86400000 }
+const friend = { id: '3', name: '小满', placed: '', bank: 'willow', stall: '', wave: null, invite, canWave: true, canInvite: true }
+const page = { items: [friend], more: false, page: 1 }
+assert.deepEqual(decodePond({ ...pondState, wallet: 1 }), pondState)
+const previous = { ...light, readyAt: now, returned: false, offer: { active: false, name: '旧称' } }
+assert.deepEqual(decodePond({ ...pondState, draft: previous }).draft.offer, { active: false })
+for (const patch of [
+  { draft: { ...previous, readyAt: now + 5 } }, { placed: 'sun' }, { car: { id: 'x' } },
+  { spots: ['willow', 'willow', 'lotus'] }, { spots: [] }, { visits: 0 }, { stall: 'moon' },
+  { ferry: { ...ferry, goals: [1, 2, 2] } }, { ferry: { ...ferry, total: 1 } }, { ferry: { ...ferry, thisWeek: 0 } },
+  { memories: [memory, memory] }, { memories: [{ ...memory, role: 'guest' }] },
+]) assert.throws(() => decodePond({ ...pondState, ...patch }), ApiError)
+assert.deepEqual(decodePondFriends({ ...page, items: [{ ...friend, crops: [], balance: 2 }] }, 1, '3'), page)
+for (const patch of [{ page: 2 }, { more: true }, { items: [] }, { items: [friend, friend] },
+  { items: [{ ...friend, id: '1' }] }, { items: [{ ...friend, invite: { ...invite, wish: 'other' } }] },
+  { items: [{ ...friend, invite: { ...invite, ticket: 0 } }] }]) {
+  assert.throws(() => decodePondFriends({ ...page, ...patch }, 1, '3'), ApiError)
+}
+await assert.rejects(() => getPondFriends(0), ApiError)
+await assert.rejects(() => getPondFriends(1, ''), ApiError)
+await assert.rejects(() => getPondFriends(2, '3'), ApiError)
+await assert.rejects(() => getPondFriends(1, '3&p=7'), ApiError)
+
+// 池塘的未知回复只影响本章。不能借原灯笺再接一次，也不应拦住农场。
+town.leave()
+store.leave()
+auth.accessToken = 'pond'
+read = () => answer(pondState)
+await pond.enter()
+write = () => { throw new ApiError('回执中断', 0) }
+const reply = { peerId: friend.id, ticket: invite.ticket }
+await pond.submit('accept', reply)
+const original = writes.at(-1)
+assert.equal(original.path, '/api/v3/me/town/pond/accept')
+assert.deepEqual(JSON.parse(original.body), { ...reply, revision: 8 })
+reply.ticket++
+pond.leave()
+auth.accessToken = 'rotated'
+assert.equal(store.crossPending || town.crossPending, false)
+await pond.enter()
+assert.equal(await pond.submit('decline', reply), false)
+write = () => answer({ action: 'accept', message: '已挂灯' })
+read = () => { throw new ApiError('暂时无法读取', 503) }
+await pond.recover()
+assert.deepEqual(writes.at(-1), original)
+assert.equal(pond.pending, null)
+assert.equal(pond.stale, true)
+assert.equal(pond.notice, '已挂灯')
+assert.equal(await pond.submit('accept', reply), false)
+const length = writes.length
+read = () => answer({ ...pondState, revision: 9 })
+await pond.reload()
+assert.equal(pond.state.revision, 9)
+assert.equal(pond.notice, '')
+assert.equal(writes.length, length)
+const stale = Promise.withResolvers()
+read = () => stale.promise
+const loading = pond.reload()
+auth.accessToken = null
+stale.resolve(answer(pondState))
+await loading
+assert.equal(pond.state, null)
+assert.equal(pond.notice, '')
+console.log('池塘手记、互关来访、灯笺恢复与共建进度验证通过')
