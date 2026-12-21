@@ -415,12 +415,12 @@ function clearScreen() {
 
 <template>
   <div ref="room" class="cr-page" :class="`theme-${chatStyle}`">
-    <p v-if="isLoggedIn && chat.topicError" role="alert">{{ chat.topicError }} <button type="button" @click="timeline.readTopic">重试话题</button></p>
+    <p v-if="isLoggedIn && chat.topicError" role="alert">{{ chat.topicError }} <button type="button" class="btn small" @click="timeline.readTopic">重试话题</button></p>
     <p v-if="quoteErr" role="alert">{{ quoteErr }}</p>
     <div v-if="!isLoggedIn" class="chat-login-hint" role="status">
       <template v-if="startup.error">
         {{ startup.error }}
-        <button type="button" :disabled="startup.pending" @click="startup.start(router)">重试恢复登录</button>
+        <button type="button" class="btn small" :disabled="startup.pending" @click="startup.start(router)">重试恢复登录</button>
       </template>
       <span v-else-if="!composerReady || !auth.initialized">正在恢复登录状态…</span>
       <RouterLink v-else :to="loginLink" class="login-link">登录后查看消息并参与聊天</RouterLink>
@@ -457,7 +457,7 @@ function clearScreen() {
               </template>
               <template #inline-context>
                 <div class="classic-topic-pill" :title="discuss">
-                  <button type="button" class="topic-quote" title="引用话题" aria-label="引用话题" :disabled="!discuss" @click="useTopic">
+                  <button type="button" class="topic-quote" :title="discuss || '引用话题'" aria-label="引用话题" :aria-description="discuss" :disabled="!discuss" @click="useTopic">
                     <span class="topic-hash" aria-hidden="true">#</span>
                     <span class="topic-text">{{ discuss || '聊点什么？' }}</span>
                   </button>
@@ -480,7 +480,7 @@ function clearScreen() {
             <div v-if="isLoggedIn" class="classic-online-bar" aria-label="在线成员" role="region">
               <ChatOnlineList avatars-only />
             </div>
-            <span v-if="error" class="top-error-tip" role="alert">{{ error }} <button v-if="!messages.length" type="button" :disabled="loading" @click="chat.refreshMessages">重试</button></span>
+            <span v-if="error" class="top-error-tip" role="alert">{{ error }} <button v-if="!messages.length" class="cr-top-btn" type="button" :disabled="loading" @click="chat.refreshMessages">重试</button></span>
           </section>
 
           <ChatContextPanel v-else-if="contextId" :ref="setContextPanel" :message-id="contextId" reverse @close="closeContext" @latest="latestFromContext" />
@@ -677,7 +677,7 @@ function clearScreen() {
               </template>
               <template #inline-context>
                 <div class="classic-topic-pill" :title="discuss">
-                  <button type="button" class="topic-quote" title="引用话题" aria-label="引用话题" :disabled="!discuss" @click="useTopic">
+                  <button type="button" class="topic-quote" :title="discuss || '引用话题'" aria-label="引用话题" :aria-description="discuss" :disabled="!discuss" @click="useTopic">
                     <span class="topic-hash" aria-hidden="true">#</span>
                     <span class="topic-text">{{ discuss || '聊点什么？' }}</span>
                   </button>
@@ -818,7 +818,7 @@ function clearScreen() {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 2px; border: 0;
   background: transparent; font: inherit; color: var(--fp-text); cursor: pointer; text-align: left;
   .topic-hash { color: var(--fp-accent); font-size: 15px; font-weight: 600; flex: none; }
-  .topic-text { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
+  .topic-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
   &:hover { color: var(--fp-accent); }
   &:disabled { cursor: default; }
 }

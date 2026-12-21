@@ -43,9 +43,38 @@ scanStart=state.calls.length
 assert.deepEqual(await Promise.all([contentAPI.resolveV3TagId('early-tag'),contentAPI.resolveV3TagId('early-tag')]),['98','98'])
 assert.equal(await contentAPI.resolveV3TagId('early-tag'),'98')
 assert.equal(state.calls.length-scanStart,1)
-scanStart=state.calls.length
-await assert.rejects(contentAPI.resolveV3TagId('unresolved'),e=>e.code==='directory_alias_unresolved')
-assert.equal(state.calls.length-scanStart,4)
+const eventTag = '年终征文2026'
+const scanned = []
+state.dispatch = async (path, init) => {
+  assert.equal(init.credentials, 'omit')
+  const url = new URL(path, 'https://x')
+  if (url.pathname === '/api/v3/tags/96/articles') return env(page())
+  assert.equal(url.pathname, '/api/v3/tags')
+  const p = Number(url.searchParams.get('p'))
+  scanned.push(p)
+  const list = Array.from({length:50}, (_, i) => {
+    const title = 'tag-' + p + '-' + i
+    return {id:String(1000 + p * 50 + i), uri:title, title}
+  })
+  if (p === 6) list[0] = {id:'96', uri:encodeURIComponent(eventTag).toLowerCase(), title:eventTag}
+  if (p === 10) list[0] = {id:'97', uri:'later-tag', title:'更晚的标签'}
+  return env({list,pagination:{p,size:50,total:2500,pageCount:50}})
+}
+await api.fetchArticleListing('tag', eventTag, 'recent', 1, 'omit')
+assert.equal(await contentAPI.resolveV3TagId(eventTag), '96')
+assert.deepEqual(scanned, [1,2,3,4,5,6])
+scanned.length = 0
+await assert.rejects(contentAPI.resolveV3TagId('unresolved'), e => e.code === 'directory_alias_unresolved')
+assert.deepEqual(scanned, [1,2,3,4,5,6,7,8])
+scanned.length = 0
+globalThis.window = {}
+try {
+  await assert.rejects(contentAPI.resolveV3TagId('later-tag'), e => e.code === 'directory_alias_unresolved')
+  assert.deepEqual(scanned, [1,2,3,4,5,6,7,8])
+  scanned.length = 0
+  assert.equal(await contentAPI.resolveV3TagId('later-tag'), '97')
+  assert.deepEqual(scanned, [9,10])
+} finally { delete globalThis.window }
 state.dispatch=dispatch
 console.log('PASS article listing legacy aliases avoid a catalogue scan for announcement, share early matches and bound unknown lookups')
 state.dispatch=async()=>env(page(1,1,30));await assert.rejects(api.fetchArticleListing('recent'),e=>e.status===502);state.dispatch=async()=>env({...page(),list:[article(1),article(1)]});await assert.rejects(api.fetchArticleListing('recent'),e=>e.status===502);state.dispatch=dispatch;await assert.rejects(api.fetchArticleListing('unsupported'),e=>e.status===422);await assert.rejects(api.fetchArticleListing('recent','','recent',42949673),e=>e.status===422);console.log('PASS article listing 4 wrong requested pagination duplicate IDs and invalid targets fail explicitly')

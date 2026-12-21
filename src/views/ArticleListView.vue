@@ -88,7 +88,7 @@ usePageSeo(() => {
       :title="heading"
       :count="value ? `共 ${value.total.toLocaleString('zh-CN')} 篇` : undefined"
     >
-      <ContentRelationButton v-if="kind === 'tag'" kind="tag" :target="extra" />
+      <ContentRelationButton v-if="kind === 'tag' && value" kind="tag" :target="extra" />
       <RouterLink v-if="kind === 'qna'" class="ask-question" to="/post?type=5">悬赏提问</RouterLink>
       <span v-if="kind === 'search' && keyword" class="search-tag">关键词：{{ keyword }}</span>
       <template v-if="showRecentTabs" #sort>

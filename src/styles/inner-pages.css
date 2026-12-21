@@ -81,8 +81,18 @@
   cursor: not-allowed;
 }
 .fp-ui textarea.fp-control { resize: vertical; }
+/* 仅为显式标记的按钮提供默认外观，保留各页面的专用按钮样式。 */
+:where(.fp-ui button.fp-control) {
+  appearance: none;
+  color: var(--fp-text);
+  background: var(--fp-card);
+  border: 1px solid var(--fp-border);
+}
 .fp-ui button.fp-control { cursor: pointer; font-weight: 500; }
-.fp-ui button.fp-control:hover:not(:disabled, [aria-disabled='true']) { border-color: var(--fp-border-strong); }
+:where(.fp-ui button.fp-control:hover:not(:disabled, [aria-disabled='true'])) {
+  background: var(--fp-hover);
+  border-color: var(--fp-border-strong);
+}
 .fp-ui button.fp-control:disabled { opacity: .5; cursor: default; box-shadow: none; }
 .fp-ui button.fp-control:focus-visible, .fp-ui a:focus-visible { outline: 2px solid var(--fp-primary); outline-offset: 3px; }
 .fp-ui button.fp-control[aria-busy='true'] { cursor: progress; }
@@ -264,6 +274,7 @@
 }
 @media (pointer: coarse) {
   .fp-ui .fp-pagination button.fp-control,
+  .fp-ui .fp-state-actions button.fp-control,
   .fp-tab,
   .fp-page--auth .fp-control { min-height: 44px; }
   .fp-ui :is(input, textarea, select).fp-control { font-size: 16px; }
@@ -277,6 +288,17 @@
 .fp-ui .fp-card > :first-child { margin-top: 0; }
 .fp-ui .fp-card > :last-child { margin-bottom: 0; }
 .fp-ui .fp-state-actions .fp-control { margin: 0; }
+.fp-ui .fp-state-actions button.fp-control:first-of-type:not([data-tone]) {
+  color: var(--fp-primary-ink);
+  background: var(--fp-primary-soft);
+  border-color: color-mix(in srgb, var(--fp-primary) 32%, var(--fp-border));
+  font-weight: 600;
+}
+.fp-ui .fp-state-actions button.fp-control:first-of-type:not([data-tone], :disabled, [aria-disabled='true']):hover {
+  color: #fff;
+  background: var(--fp-primary-fill);
+  border-color: var(--fp-primary-fill);
+}
 
 .fp-ui a.fp-link-action { display: inline-flex; align-items: center; justify-content: center; min-height: var(--fp-control-height); padding: 7px 12px; font-size: 13px; border-radius: var(--fp-control-radius); text-decoration: none; }
 .fp-ui a.fp-link-action:hover { text-decoration: none; filter: brightness(.97); }

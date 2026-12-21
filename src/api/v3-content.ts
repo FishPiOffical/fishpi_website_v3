@@ -144,14 +144,17 @@ async function directory(kind: 'tags' | 'domains', credentials?: RequestCredenti
 }
 // Published system-announcement tag ID. Keep old permalinks working without a directory read.
 const ANNOUNCEMENT_TAG_ID = '1630398858319'
-const ALIAS_PAGE_LIMIT = 4
+const ALIAS_TTL = 300_000
+const ALIAS_BATCH_PAGES = { tags: 8, domains: 4 }
 const aliasCache = new Map<string, { id: string; expires: number }>()
 const aliasFlights = new Map<string, Promise<string>>()
+// 标签目录按引用次数排序。一次只查一批，浏览器重试时接着查，避免每个旧链接都扫完整个目录。
+const tagSearches = new Map<string, { next: number; titles: Set<string>; expires: number }>()
 
 function saveAlias(key: string, target: string) {
   aliasCache.delete(key)
   if (aliasCache.size >= 256) aliasCache.delete(aliasCache.keys().next().value!)
-  aliasCache.set(key, { id: target, expires: Date.now() + 300_000 })
+  aliasCache.set(key, { id: target, expires: Date.now() + ALIAS_TTL })
 }
 
 // 链接参数已经由路由解码。只有标签名称和服务端路径相互印证时才复用这条映射。
@@ -177,8 +180,12 @@ function canonicalTagIds(rows: Row[]) {
 }
 
 async function findDirectoryId(kind: 'tags' | 'domains', value: string) {
-  const titleMatches = new Set<string>()
-  for (let p = 1; p <= ALIAS_PAGE_LIMIT; p++) {
+  const previous = kind === 'tags' ? tagSearches.get(value) : undefined
+  const resume = previous && previous.expires > Date.now() ? previous : undefined
+  const titleMatches = new Set(resume?.titles)
+  const start = resume?.next ?? 1
+  const end = start + ALIAS_BATCH_PAGES[kind]
+  for (let p = start; p < end; p++) {
     const page = decodeV3ContentPage(await get(`/api/v3/${kind}?${params(p, 50)}`, 'omit'))
     if (page.pagination.p !== p || page.pagination.size !== 50) throw invalid()
     const verified = kind === 'tags' ? canonicalTagIds(page.list).get(value) : undefined
@@ -189,10 +196,17 @@ async function findDirectoryId(kind: 'tags' | 'domains', value: string) {
     if (verified) throw new ApiError('目录名称不唯一，请从目录重新进入', 409)
     for (const item of page.list) if (item.title === value) titleMatches.add(pathId(id(item.id)))
     if (p >= page.pagination.pageCount) {
+      if (kind === 'tags') tagSearches.delete(value)
       if (titleMatches.size === 1) return [...titleMatches][0]!
       if (titleMatches.size > 1) throw new ApiError('目录名称不唯一，请从目录重新进入', 409)
       throw new ApiError('目录不存在', 404, 'not_found')
     }
+  }
+  if (kind === 'tags' && typeof window !== 'undefined') {
+    tagSearches.delete(value)
+    if (tagSearches.size >= 32) tagSearches.delete(tagSearches.keys().next().value!)
+    tagSearches.set(value, { next: end, titles: titleMatches, expires: Date.now() + ALIAS_TTL })
+    throw new ApiError('还未找到这个标签，请重试以继续查找。', 422, 'directory_alias_unresolved')
   }
   throw new ApiError('无法快速解析旧目录链接，请从标签或领域目录重新进入', 422, 'directory_alias_unresolved')
 }
@@ -206,6 +220,7 @@ async function resolveDirectoryId(kind: 'tags' | 'domains', value: string) {
   let flight = aliasFlights.get(key)
   if (!flight) {
     flight = findDirectoryId(kind, value).then(id => {
+      if (kind === 'tags') tagSearches.delete(value)
       saveAlias(key, id)
       return id
     }).finally(() => aliasFlights.delete(key))
