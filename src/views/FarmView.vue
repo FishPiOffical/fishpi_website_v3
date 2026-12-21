@@ -42,6 +42,14 @@ function showControls(plot: number) {
     }
   })
 }
+async function showExpansion(plots: number) {
+  selected.value = 0
+  tab.value = 'expand'
+  await nextTick()
+  const tier = book.value?.querySelector<HTMLElement>(`[data-farm-plots="${plots}"]`)
+  tier?.focus({ preventScroll: true })
+  tier?.scrollIntoView({ block: 'nearest' })
+}
 function count(tool: Tool) {
   return ready.value?.[tool === 'sow' ? 'empty' : tool] ?? 0
 }
@@ -81,7 +89,7 @@ onBeforeUnmount(store.leave)
           </div>
           <div class="town-badge"><PetIcon :name="farm.weather === 'rain' ? 'water' : 'wake'" />{{ farm.season }} · {{ weatherNames[farm.weather] }}</div>
         </div>
-        <FarmField :farm="farm" :now="now" :selected="selected" @pick="showControls" @reset="pick(0)" />
+        <FarmField :farm="farm" :now="now" :selected="selected" @pick="showControls" @reset="pick(0)" @expand="showExpansion" />
         <div v-if="farm.revision" class="town-tools farm-tools" role="group" aria-label="全部田地操作">
           <button v-for="[id, name] in tools" :key="id" type="button" class="town-tool"
             :disabled="store.blocked || !count(id)" :aria-label="'全部田地' + name + '，' + count(id) + ' 块'" @click="use(id)">

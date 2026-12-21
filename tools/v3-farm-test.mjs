@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { reactive, nextTick } from 'vue'
+import { h, reactive, nextTick } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { JSDOM } from 'jsdom'
 import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 
@@ -24,7 +26,9 @@ const storeBase = await moduleFrom('src/stores/townGame.ts', {
 const { useFarmStore } = await import(await moduleFrom('src/stores/farm.ts', {
   './townGame': storeBase, '@/api/v3-farm': api,
 }))
-const { tasks, stage } = await import(await moduleFrom('src/components/farm/farm.ts'))
+const farmUtils = await moduleFrom('src/components/farm/farm.ts')
+const { tasks, stage, fieldLayout } = await import(farmUtils)
+const { default: FarmField } = await import(await moduleFrom('src/components/farm/FarmField.vue', { './farm': farmUtils }))
 setActivePinia(createPinia())
 const store = useFarmStore()
 const now = Date.now()
@@ -49,6 +53,37 @@ assert.equal(stage(decoded.beds[0], now + 500000), 'growing')
 assert.equal(stage(decoded.beds[0], now + 600000), 'ripe')
 assert.equal(tasks(decoded, now + 600000).harvest, 1)
 assert.equal(tasks(decoded, now + 600000).water, 0)
+
+// 全景预留的草地不进存档、空地数或批量操作。扩建后原田块的编号和位置不变。
+const slots = fieldLayout(6, null)
+assert.equal(new Set(slots.map(({ style }) => style.left + ':' + style.top)).size, 24)
+for (const { plots } of decoded.tiers) {
+  assert.deepEqual(fieldLayout(plots, null), slots)
+  const expected = Array.from({ length: plots }, (_, i) => i + 1)
+  const pages = plots <= 9 ? 1 : Math.ceil(plots / 6)
+  const closeUp = Array.from({ length: pages }, (_, p) => fieldLayout(plots, p)).flat()
+  assert.deepEqual(closeUp.map(slot => slot.id).filter(id => id <= plots), expected)
+  const state = decodeFarm({ ...farm, balance: 60, beds: Array(plots).fill(null) })
+  const view = JSDOM.fragment(await renderToString(h(FarmField, { farm: state, now, selected: 0 })))
+  assert.equal(view.querySelectorAll('.farm-wild').length, 24 - plots)
+  assert.equal(view.querySelectorAll('.farm-sign.ready').length, plots === 24 ? 0 : 1)
+  assert.equal(view.querySelectorAll('.farm-wild[tabindex="0"]').length, plots === 24 ? 0 : 1)
+  assert.deepEqual([...view.querySelectorAll('.farm-hit')].map(el => el.getAttribute('aria-label')),
+    expected.map(id => '第 ' + id + ' 块地，空地'))
+  assert.equal(tasks(state, now).empty, plots)
+}
+const preview = decodeFarm({ ...farm, revision: 0, balance: null, beds: Array(6).fill(null),
+  tiers: farm.tiers.map((t, i) => ({ ...t, level: [1, 5, 10, 20, 30, 50][i] })) })
+const field = JSDOM.fragment(await renderToString(h(FarmField, { farm: preview, now, selected: 0 })))
+assert.equal(field.querySelectorAll('.farm-hit:disabled').length, 6)
+assert.equal(field.querySelectorAll('.farm-cell.upcoming').length, 3)
+assert.equal(field.querySelector('.farm-sign').textContent.trim(), '5 级')
+assert.match(field.querySelector('.farm-wild[tabindex="0"]').getAttribute('aria-label'), /60 游园币扩建到 9 块田/)
+assert.equal(field.querySelectorAll('.farm-overview').length, 0)
+const short = JSDOM.fragment(await renderToString(h(FarmField, { farm: decoded, now, selected: 0 })))
+assert.equal(short.querySelector('.farm-sign').textContent.trim(), '60 币')
+assert.equal(short.querySelector('.farm-sign.ready'), null)
+
 const answer = data => ({ code: 0, data })
 const writes = []
 let read = () => answer(farm)

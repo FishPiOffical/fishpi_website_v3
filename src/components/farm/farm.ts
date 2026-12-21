@@ -2,6 +2,39 @@ import type { Bed, Farm } from '@/api/v3-farm'
 
 export const weatherNames = { sun: '晴', rain: '雨', cloud: '多云' }
 export type FarmTab = 'field' | 'warehouse' | 'shop' | 'expand' | 'friends'
+
+// 按开垦顺序从中间向外生长。数字是服务端地号，扩建不挪动原有作物。
+const fieldMap = [
+  17, 13, 14, 15, 16, 21,
+  18,  1,  2,  3, 10, 22,
+  19,  4,  5,  6, 11, 23,
+  20,  7,  8,  9, 12, 24,
+]
+
+export function nextExpansion(farm: Farm) {
+  return farm.tiers.find(t => t.plots > farm.beds.length)
+}
+
+export function fieldLayout(plots: number, page: number | null) {
+  const full = page === null
+  const start = full ? 0 : page * 6
+  // 分片只展示已开垦的田。开局额外展示即将开放的一排，保留适合触屏的尺寸。
+  const count = full ? fieldMap.length : plots <= 9 ? 9 : Math.min(6, plots - start)
+  const columns = full ? 6 : count <= 4 ? 2 : 3
+  const rows = Math.ceil(count / columns)
+  const unit = Math.min(32, 154 / (columns + rows))
+  return Array.from({ length: count }, (_, i) => {
+    const id = start + i + 1
+    const pos = full ? fieldMap.indexOf(id) : i
+    const col = pos % columns, row = Math.floor(pos / columns)
+    const x = col - (columns - 1) / 2, y = row - (rows - 1) / 2
+    return { id, style: {
+      width: unit + '%', left: 50 + (x - y) * unit / 2 + '%',
+      top: 50 + (x + y) * unit * .26 + '%', '--depth': row + col + 1,
+    } }
+  })
+}
+
 export function remaining(ms: number) {
   if (ms <= 0) return '已成熟'
   const seconds = Math.ceil(ms / 1000)

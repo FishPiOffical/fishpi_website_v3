@@ -5,7 +5,7 @@ import type { CropId, Farm } from '@/api/v3-farm'
 import FarmArt from './FarmArt.vue'
 import FarmMarket from './FarmMarket.vue'
 import FarmFriends from './FarmFriends.vue'
-import { duration, remaining, tasks, weatherNames, type FarmTab } from './farm'
+import { duration, nextExpansion, remaining, tasks, weatherNames, type FarmTab } from './farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
 const props = defineProps<{ farm: Farm; now: number; selected: number }>()
@@ -19,7 +19,7 @@ const available = computed(() => props.farm.crops.filter(c => c.plots <= props.f
 const crop = computed(() => available.value.find(c => c.id === (focus.value?.crop ?? chosen.value))
   ?? available.value.find(c => c.seeds) ?? available.value[0]!)
 const amount = computed(() => props.selected ? 1 : current.value.empty)
-const next = computed(() => props.farm.tiers.find(t => t.plots > props.farm.tier.plots))
+const next = computed(() => nextExpansion(props.farm))
 const tabs = [
   ['field', '种植', 'sow'], ['warehouse', '仓库', 'warehouse'], ['shop', '商店', 'shop'],
   ['expand', '扩建', 'expand'], ['friends', '好友', 'friends'],
@@ -36,19 +36,22 @@ function expand() {
 </script>
 
 <template>
-  <div v-if="!farm.revision" class="farm-start town-col">
+  <div v-if="!farm.revision && tab !== 'expand'" class="farm-start town-col">
     <FarmArt name="harvest" />
     <span class="town-kicker">溪畔农场 · 初来乍到</span>
     <h2>从六块田开始</h2>
-    <p>小葱十分钟就能收。准备离开一会儿？种一茬水稻，八小时后再回来。</p>
+    <p>小葱十分钟就能收，水稻八小时成熟。作物不会枯萎。点一点草地，看看几级能开垦。</p>
     <div class="farm-gifts town-line">
       <span v-for="c in available" :key="c.id"><FarmArt :name="c.id" />{{ c.name }} × {{ c.seeds }}</span>
     </div>
     <button type="button" class="town-cta" :disabled="store.blocked" @click="store.submit('open')">免费开垦 6 块地</button>
-    <small>送 {{ farm.fertilizer }} 袋肥料和上面的种子，成熟的作物不会枯萎。</small>
+    <div class="town-row">
+      <small>另送 {{ farm.fertilizer }} 袋肥料</small>
+      <button type="button" class="town-link" @click="tab = 'expand'">查看扩建条件</button>
+    </div>
   </div>
   <template v-else>
-    <nav class="farm-tabs" aria-label="农场功能">
+    <nav v-if="farm.revision" class="farm-tabs" aria-label="农场功能">
       <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="tab === id"
         @click="tab = id; if (id === 'field') emit('pick', 0)">
         <FarmArt :name="art" />{{ label }}
@@ -57,15 +60,21 @@ function expand() {
     <FarmMarket v-if="tab === 'shop' || tab === 'warehouse'" :farm="farm" :buy="tab === 'shop'" />
     <FarmFriends v-else-if="tab === 'friends'" />
     <template v-else-if="tab === 'expand'">
-      <div class="town-row"><h2>农场扩建</h2><small>{{ farm.level }} 级 · {{ farm.beds.length }} 块地</small></div>
+      <div class="town-row">
+        <h2>农场扩建</h2>
+        <small v-if="farm.revision">{{ farm.level }} 级 · 已开垦 {{ farm.beds.length }} / {{ farm.tiers.at(-1)?.plots }}</small>
+        <button v-else type="button" class="town-link" @click="tab = 'field'">返回开垦</button>
+      </div>
       <div class="farm-tiers">
-        <div v-for="tier in farm.tiers" :key="tier.plots" :class="{ next: tier === next }">
+        <div v-for="tier in farm.tiers" :key="tier.plots" :class="{ next: tier === next }" :data-farm-plots="tier.plots" tabindex="-1">
           <span>{{ tier.level }} 级</span>
           <div><strong>{{ tier.plots }} 块田 · 仓库 {{ tier.capacity }} 份</strong><p class="town-small">{{ tier.benefit }}</p></div>
-          <PetIcon v-if="tier.plots <= farm.beds.length" name="check" /><span v-else>{{ tier.price }} 币</span>
+          <PetIcon v-if="farm.revision && tier.plots <= farm.beds.length" name="check" />
+          <span v-else>{{ tier.price ? tier.price + ' 币' : '免费' }}</span>
         </div>
       </div>
-      <button v-if="next" type="button" class="town-cta" :disabled="store.blocked || farm.level < next.level || (farm.balance ?? 0) < next.price" @click="expand">
+      <small v-if="!farm.revision">从 6 块田开始，达到相应等级后可按顺序扩建。</small>
+      <button v-else-if="next" type="button" class="town-cta" :disabled="store.blocked || farm.level < next.level || (farm.balance ?? 0) < next.price" @click="expand">
         {{ farm.level < next.level ? '达到 ' + next.level + ' 级可扩建' : (farm.balance ?? 0) < next.price ? '扩建需要 ' + next.price + ' 币' : '扩建至 ' + next.plots + ' 块地 · ' + next.price + ' 币' }}
       </button>
       <small v-else>庄园已经全部建成，金穗稻种子在商店里等你。</small>

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Farm } from '@/api/v3-farm'
-import { remaining, stage } from './farm'
+import { fieldLayout, nextExpansion, remaining, stage } from './farm'
 import FarmArt from './FarmArt.vue'
+import PetIcon from '@/components/pets/PetIcon.vue'
 
 const props = defineProps<{ farm: Farm; now: number; selected: number }>()
-const emit = defineEmits<{ pick: [number]; reset: [] }>()
+const emit = defineEmits<{ pick: [number]; reset: []; expand: [plots: number] }>()
 const small = ref(false)
+const overview = ref(false)
 const page = ref(0)
 let size: MediaQueryList | undefined
 function resize() {
@@ -20,26 +22,40 @@ onMounted(() => {
 onBeforeUnmount(() => size?.removeEventListener('change', resize))
 
 // 小屏分区后地块仍按原编号提交；一键操作始终覆盖整座农场。
-const pageSize = computed(() => small.value && props.farm.beds.length > 9 ? 6 : props.farm.beds.length)
+const compact = computed(() => small.value && props.farm.revision > 0 && !overview.value)
+const pageSize = computed(() => props.farm.beds.length > 9 ? 6 : 9)
 const pages = computed(() => Math.ceil(props.farm.beds.length / pageSize.value))
-watch([pageSize, () => props.selected], () => {
+watch([pages, () => props.selected], () => {
   if (props.selected) page.value = Math.floor((props.selected - 1) / pageSize.value)
   else page.value = Math.min(pages.value - 1, page.value)
+}, { immediate: true })
+const next = computed(() => nextExpansion(props.farm))
+const sign = computed(() => {
+  const { farm } = props
+  const tier = next.value
+  if (!tier) return null
+  const levelMet = farm.level >= tier.level
+  const ready = levelMet && (farm.balance ?? 0) >= tier.price
+  return {
+    id: farm.beds.length + 2, ready,
+    label: !levelMet ? tier.level + ' 级' : ready ? '可扩建' : tier.price + ' 币',
+    text: '查看扩建条件，' + tier.level + ' 级可花 ' + tier.price + ' 游园币扩建到 ' + tier.plots + ' 块田',
+  }
 })
+const layout = computed(() => fieldLayout(props.farm.beds.length, compact.value ? page.value : null))
 const cells = computed(() => {
-  const start = page.value * pageSize.value
-  const beds = props.farm.beds.slice(start, start + pageSize.value)
-  const columns = ({ 2: 2, 4: 2, 6: 3, 9: 3, 12: 4, 16: 4, 20: 5, 24: 6 } as Record<number, number>)[beds.length] ?? 3
-  const rows = Math.ceil(beds.length / columns)
-  const unit = Math.min(32, 154 / (columns + rows))
-  return beds.map((bed, i) => {
-    const x = i % columns - (columns - 1) / 2, y = Math.floor(i / columns) - (rows - 1) / 2
-    const id = start + i + 1
+  const { farm } = props
+  return layout.value.map(({ id, style }) => {
+    if (id > farm.beds.length) {
+      const tier = farm.tiers.find(t => t.plots >= id)!
+      return { id, style, state: 'wild' as const, tier, upcoming: tier === next.value,
+        text: '第 ' + id + ' 块地，未开垦，' + tier.level + ' 级扩建至 ' + tier.plots + ' 块田' }
+    }
+    const bed = farm.beds[id - 1]
     const state = stage(bed, props.now)
-    const crop = props.farm.crops.find(c => c.id === bed?.crop)
+    const crop = farm.crops.find(c => c.id === bed?.crop)
     const text = '第 ' + id + ' 块地，' + (bed && crop ? crop.name + '，' + remaining(bed.readyAt - props.now) : '空地')
-    return { bed, id, state, text, style: { width: unit + '%', left: 50 + (x - y) * unit / 2 + '%',
-      top: 50 + (x + y) * unit * .26 + '%', zIndex: Math.floor(i / columns) + i % columns + 1 } }
+    return { bed, id, state, text, style }
   })
 })
 
@@ -50,22 +66,34 @@ function turn(delta: number) {
 </script>
 
 <template>
-  <div class="farm-grid" role="group" aria-label="田地">
+  <div class="farm-grid" role="group" :class="{ compact }"
+    :aria-label="compact && pages > 1 ? '田地，第 ' + (page + 1) + ' 片，共 ' + pages + ' 片' : '田地'">
     <div v-for="cell in cells" :key="cell.id" class="farm-cell" :data-state="cell.state" :style="cell.style"
-      :class="{ active: selected === cell.id, wet: cell.bed?.watered }">
-      <div class="farm-bed" aria-hidden="true"></div>
-      <div class="field-crops" aria-hidden="true">
-        <template v-if="cell.bed">
-          <template v-if="cell.state === 'ripe'">
-            <FarmArt v-for="i in (cell.bed.crop === 'apple' ? 1 : 3)" :key="i" :name="cell.bed.crop" class="field-plant" />
+      :class="{ active: selected === cell.id, wet: cell.bed?.watered, upcoming: cell.upcoming }">
+      <template v-if="cell.tier">
+        <button type="button" class="farm-wild" :title="cell.text" :tabindex="sign?.id === cell.id ? 0 : -1"
+          :aria-label="sign?.id === cell.id ? sign.text : cell.text + '，查看扩建条件'" @click="emit('expand', cell.tier.plots)">
+          <span class="farm-turf" :data-patch="(cell.id + Math.floor(cell.id / 5)) % 4" aria-hidden="true"></span>
+          <span v-if="sign?.id === cell.id" class="farm-sign" :class="{ ready: sign.ready }" aria-hidden="true">
+            <PetIcon :name="sign.ready ? 'growth' : 'lock'" />{{ sign.label }}
+          </span>
+        </button>
+      </template>
+      <template v-else>
+        <div class="farm-bed" aria-hidden="true"></div>
+        <div class="field-crops" aria-hidden="true">
+          <template v-if="cell.bed">
+            <template v-if="cell.state === 'ripe'">
+              <FarmArt v-for="i in (cell.bed.crop === 'apple' ? 1 : 3)" :key="i" :name="cell.bed.crop" class="field-plant" />
+            </template>
+            <i v-else v-for="i in 3" :key="i" class="field-plant"></i>
+            <span v-if="cell.state === 'ripe'" class="farm-glint">✦</span>
           </template>
-          <i v-else v-for="i in 3" :key="i" class="field-plant"></i>
-          <span v-if="cell.state === 'ripe'" class="farm-glint">✦</span>
-        </template>
-        <span v-else class="farm-plus">＋</span>
-      </div>
-      <button type="button" class="farm-hit" :aria-label="cell.text" :title="cell.text" :aria-pressed="selected === cell.id"
-        :disabled="!farm.revision" @click="emit('pick', selected === cell.id ? 0 : cell.id)"></button>
+          <span v-else class="farm-plus"></span>
+        </div>
+        <button type="button" class="farm-hit" :aria-label="cell.text" :title="cell.text" :aria-pressed="selected === cell.id"
+          :disabled="!farm.revision" @click="emit('pick', selected === cell.id ? 0 : cell.id)"></button>
+      </template>
     </div>
     <div v-if="farm.beds.length === 24" class="estate" aria-hidden="true">
       <svg viewBox="0 0 60 88"><path fill="#865125" d="M28 32h5l2 55h-9z"/><g><path v-for="n in 4" :key="n"
@@ -74,7 +102,10 @@ function turn(delta: number) {
         <circle cx="30" cy="30" r="4" fill="#fff2b7" stroke="#95471a"/></svg>
     </div>
   </div>
-  <div v-if="pages > 1" class="farm-paging">
+  <button v-if="small && farm.revision" type="button" class="farm-overview" :aria-pressed="overview" @click="overview = !overview">
+    {{ overview ? '放大田地' : '全景' }}
+  </button>
+  <div v-if="compact && pages > 1" class="farm-paging">
     <button type="button" aria-label="上片田地" @click="turn(-1)">‹</button>
     <span>{{ page + 1 }} / {{ pages }}</span>
     <button type="button" aria-label="下片田地" @click="turn(1)">›</button>
@@ -83,17 +114,53 @@ function turn(delta: number) {
 
 <style scoped>
 .farm-grid { position: absolute; width: 93%; aspect-ratio: 1; top: 50.5%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.farm-cell { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); container-type: inline-size; }
-.farm-bed, .field-crops, .farm-hit { position: absolute; inset: 0; width: 100%; height: 100%; }
+.farm-cell { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); container-type: inline-size; z-index: var(--depth); }
+.farm-cell:has(.farm-sign) { z-index: 10; }
+.farm-bed, .field-crops, .farm-hit, .farm-turf { position: absolute; inset: 0; width: 100%; height: 100%; }
 .farm-bed {
   background: url(/images/farm/soil.webp) no-repeat 0 0 / 200% 200%;
   filter: drop-shadow(1px 4px 2px #58431169);
   transition: filter .15s, transform .15s;
 }
 .wet .farm-bed { background-position: 100% 0; }
-.farm-hit {
+.farm-hit, .farm-turf {
   pointer-events: auto; clip-path: polygon(50% 22%, 99% 48%, 50% 74%, 1% 48%);
   border: 0; background: transparent; padding: 0; appearance: none; touch-action: manipulation;
+}
+/* 草皮图集的四个菱形与翻好的田埂共用同一中心和点击轮廓。 */
+.farm-turf {
+  background: url(/images/farm/meadow-tiles.webp) no-repeat 4% -6% / 218% 154%;
+}
+.farm-turf[data-patch="1"] { background-position-x: 96%; }
+.farm-turf[data-patch="2"] { background-position-y: 126%; }
+.farm-turf[data-patch="3"] { background-position: 96% 126%; }
+.farm-cell[data-state="wild"] {
+  display: grid; place-items: center;
+  filter: saturate(.95) drop-shadow(0 2px 1px #36461369);
+}
+.farm-cell.upcoming { filter: brightness(1.08) drop-shadow(0 2px 2px #53320285); }
+.farm-cell:has(.farm-wild:is(:hover, :focus-visible)) {
+  filter: brightness(1.16) drop-shadow(0 0 3px #fffce5) drop-shadow(0 0 2px #69460d);
+}
+.farm-wild { pointer-events: none; width: 100%; height: 100%; }
+.farm-wild:has(.farm-sign) { width: max-content; height: auto; margin-bottom: 8cqw; border-radius: 6px; }
+.farm-wild:focus-visible { outline: 3px solid #073c31; outline-offset: 3px; }
+.farm-sign {
+  position: relative; pointer-events: auto; white-space: nowrap;
+  display: flex; align-items: center; gap: .24em; padding: .22em .5em; border-radius: .4em;
+  font-size: clamp(11px, 10cqw, 14px); font-weight: 750; line-height: 1.35;
+  color: #563412; border: 1px solid #99602c; background: linear-gradient(#ffedb9,#ffc870);
+  box-shadow: inset 0 1px #fff8d4, 0 2px #814a21, 0 4px 5px #3e260d66;
+}
+.farm-sign::after {
+  content: ''; position: absolute; top: calc(100% + 2px); left: calc(50% - 3px); width: 6px; height: .6em;
+  background: linear-gradient(90deg,#945827,#d0904d 45%,#78451e 60%); border-radius: 0 0 2px 2px;
+}
+.farm-sign svg { width: 1.05em; height: 1.05em; }
+.farm-sign.ready { color: #fff9df; background: linear-gradient(#358459,#14604b); border-color: #174d35; box-shadow: 0 2px #114532, 0 4px 5px #26381966; }
+@media (prefers-reduced-motion: no-preference) {
+  .farm-sign { transition: transform .15s; }
+  .farm-wild:is(:hover, :focus-visible) .farm-sign { transform: translateY(-2px); }
 }
 .farm-hit:not(:disabled) { cursor: pointer; }
 .farm-hit:disabled { cursor: default; }
@@ -104,9 +171,11 @@ function turn(delta: number) {
 .farm-cell:focus-within .farm-bed { transform: translateY(-2%); }
 .field-crops { display: grid; place-items: center; }
 .farm-plus {
-  display: grid; place-items: center; width: 17%; aspect-ratio: 1; background: #6b391d75; border: 1px solid #ffe6afbd;
-  color: #ffedc9; border-radius: 50%; line-height: 1; font-size: 13cqw; transform: translate(-4%,-15%);
+  display: grid; place-items: center; width: 17%; aspect-ratio: 1; background: #683b20; border: 1px solid #ffdfaa;
+  color: #fff8dd; border-radius: 50%; transform: translate(-4%,-15%);
 }
+.farm-plus::before, .farm-plus::after { content: ''; grid-area: 1 / 1; width: 56%; height: max(1.5px, 1.5cqw); background: currentColor; border-radius: 1px; }
+.farm-plus::after { transform: rotate(90deg); }
 .active .farm-plus { background: #fff4c7; color: #8c511a; }
 .field-plant {
   display: block; position: absolute; width: 31%; aspect-ratio: 1; bottom: 59%; left: 34%;
@@ -122,16 +191,24 @@ i.field-plant { background: url(/images/farm/soil.webp) no-repeat 100% 100% / 20
 }
 .farm-glint { position: absolute; right: 16%; top: 16%; color: #fff7b4; font-size: 16cqw; text-shadow: 0 0 3px #e97900; }
 .estate { position: absolute; width: 8%; right: 8%; top: 30%; }
-.farm-paging {
-  display: flex; align-items: center; position: absolute; z-index: 10; right: 10px; bottom: 10px; color: #58371a;
+.farm-paging, .farm-overview {
+  display: flex; align-items: center; position: absolute; z-index: 10; bottom: 10px; color: #58371a;
   background: #fff5dded; border-radius: 20px; font-size: 12px; font-weight: 700;
 }
-.farm-paging button { padding: 0; height: 36px; width: 36px; font-size: 23px; border: none; background: none; color: inherit; }
+.farm-overview { left: 10px; min-width: 48px; justify-content: center; height: 44px; padding: 0 12px; }
+.farm-paging { right: 10px; }
+.farm-paging button { padding: 0; height: 44px; width: 44px; font-size: 23px; border: none; background: none; color: inherit; }
 @media (prefers-reduced-motion: no-preference) {
   .farm-glint { animation: field-sparkle 2.6s ease-in-out infinite; }
   .estate g { transform-origin: 30px 30px; animation: field-turn 10s linear infinite; }
 }
 @keyframes field-sparkle { 50% { opacity: .6; transform: scale(.74); } }
 @keyframes field-turn { to { transform: rotate(360deg); } }
-@media (max-width: 660px) { .farm-grid { width: 105%; top: 54%; } .farm-plus { min-width: 17px; font-size: max(13px, 13cqw); } }
+@media (max-width: 660px) {
+  .farm-grid { width: 105%; top: 54%; }
+  .farm-plus { min-width: 17px; }
+  .farm-grid:not(.compact) .farm-plus { min-width: 13px; }
+  .farm-grid:not(.compact) .farm-sign { gap: .1em; padding: .12em .28em; }
+  .farm-grid:not(.compact) .farm-sign.ready svg { display: none; }
+}
 </style>
