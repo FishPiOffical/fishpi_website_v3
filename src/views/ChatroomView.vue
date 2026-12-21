@@ -818,7 +818,7 @@ function clearScreen() {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 2px; border: 0;
   background: transparent; font: inherit; color: var(--fp-text); cursor: pointer; text-align: left;
   .topic-hash { color: var(--fp-accent); font-size: 15px; font-weight: 600; flex: none; }
-  .topic-text { min-width: 0; white-space: nowrap; line-height: 1.6; }
+  .topic-text { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
   &:hover { color: var(--fp-accent); }
   &:disabled { cursor: default; }
 }
@@ -831,7 +831,6 @@ function clearScreen() {
 @media(max-width:600px){.composer-tool-btn { padding: 6px 10px; gap: 0; span { display: none; } }}
 @container chat-composer (max-width: 600px) {
   .classic-topic-pill { gap: 6px; }
-  .topic-quote .topic-text { white-space: normal; overflow-wrap: anywhere; }
 }
 
 .classic-online-bar {
