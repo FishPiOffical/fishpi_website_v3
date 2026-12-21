@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
+import TownReturn from '@/components/town/TownReturn.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGameClock } from '@/composables/useGameClock'
 import { useFarmStore } from '@/stores/farm'
@@ -14,10 +15,11 @@ import '@/components/town/scene.css'
 import '@/components/farm/farm.css'
 
 usePageSeo(() => ({ title: '溪畔农场', path: '/farm', robots: 'noindex' }))
+const route = useRoute()
 const store = useFarmStore()
 const now = useGameClock(store)
 const farm = computed(() => store.state)
-const tab = ref<FarmTab>('field')
+const tab = ref<FarmTab>(route.query.from === 'town' && route.query.tab === 'warehouse' ? 'warehouse' : 'field')
 const selected = ref(0)
 const book = ref<HTMLElement>()
 const ready = computed(() => farm.value ? tasks(farm.value, now.value) : null)
@@ -65,7 +67,8 @@ onBeforeUnmount(store.leave)
 <template>
   <main class="town-play farm-page">
     <nav class="town-path" aria-label="农场导航">
-      <RouterLink to="/games" class="town-return"><PetIcon name="chevron" />游戏大厅</RouterLink>
+      <TownReturn v-if="route.query.from === 'town'" class="town-return"><PetIcon name="chevron" /></TownReturn>
+      <RouterLink v-else to="/games" class="town-return"><PetIcon name="chevron" />游戏大厅</RouterLink>
       <RouterLink to="/garden" class="town-purse"><PetIcon name="coin" />{{ farm?.balance == null ? '游园钱包' : farm.balance.toLocaleString('zh-CN') + ' 游园币' }}</RouterLink>
       <button type="button" :disabled="store.loading || store.busy" @click="store.reload()"><PetIcon name="refresh" />刷新</button>
     </nav>
@@ -88,6 +91,7 @@ onBeforeUnmount(store.leave)
       </section>
       <aside ref="book" class="town-book" aria-label="农场手记">
         <GameStatus :game="store" />
+        <RouterLink v-if="store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
         <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="selected" @pick="pick" />
       </aside>
     </div>
@@ -98,6 +102,8 @@ onBeforeUnmount(store.leave)
       <span><FarmArt name="fertilize" />肥料 {{ farm.fertilizer }}</span>
       <span><FarmArt name="warehouse" />仓库 {{ farm.used }} / {{ farm.tier.capacity }}</span>
       <span v-if="ready?.harvest">成熟 {{ ready.harvest }} 块</span>
+      <RouterLink class="town-link" to="/town?page=delivery">去驿站送货</RouterLink>
+      <RouterLink class="town-link" to="/town?page=pet">找种子、换口粮</RouterLink>
     </div>
   </main>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TownReturn from '@/components/town/TownReturn.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { GardenTab } from '@/api/v3-garden'
@@ -110,7 +111,9 @@ onBeforeUnmount(() => { ready.value = false; store.leave() })
     <header class="gp-mast">
       <WalletScene />
       <div class="gp-heading">
-        <RouterLink to="/games">游戏大厅</RouterLink>
+        <RouterLink to="/games">鱼游</RouterLink>
+        <PetIcon name="chevron" />
+        <TownReturn />
         <PetIcon name="chevron" />
         <h1>游园币</h1>
         <button type="button" :disabled="store.loading || store.busy || confirming || selected === null" @click="load()">

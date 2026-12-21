@@ -111,3 +111,113 @@ await nextTick()
 assert.equal(store.state, null)
 assert.equal(store.blocked, true)
 console.log('农场目录、成长、断线核单、切页和换号验证通过')
+
+const townApi = await moduleFrom('src/api/v3-town.ts', { './town-game': common, './v3-farm': api })
+const { decodeTown } = await import(townApi)
+const { useTownStore } = await import(await moduleFrom('src/stores/town.ts', {
+  './townGame': storeBase, '@/api/v3-town': townApi,
+}))
+const { nextTask, canHang, panelName, townTrail, farmNote, petCanSearch, petNote, tripNote, dayNotes } = await import(
+  await moduleFrom('src/components/town/town.ts', { '@/components/farm/farm': await moduleFrom('src/components/farm/farm.ts') }))
+const empty = {
+  revision: 0, serverNow: now, day: '2026-12-21', nextDay: now + 3600000, balance: null, season: '冬', weather: 'sun',
+  pinwheel: false, tune: '', souvenirs: [], recipes: [], pet: null, parking: null, mountain: null, farm: null, delivery: null,
+  market: { joined: false, partners: 0, recipes: [], order: '', lantern: false },
+  sentToday: false, exchangedToday: false, searchedToday: false, boxSize: 3, riceCost: 2, seeds: 2, walkMinutes: 20, carMinutes: 5,
+}
+const home = decodeTown({
+  ...empty, balance: 7, revision: 4,
+  mountain: { dye: true, hasSeed: false, inValley: true, plot: null,
+    pages: [{ route: 'cart', story: '溪边', completedAt: null, carName: '皮卡', petName: '', guestName: '', hostName: '' }] },
+  pet: { id: '100', name: '小禾', species: 'hexiaotun', activity: 'work', endsAt: now, food: 3,
+    placed: ['shell-frame'], pose: 'idle', rain: false, forestChime: true },
+  parking: { id: 'creek', name: '皮卡', paint: '', parkedUntil: now },
+  farm: { revision: 2, level: 1, plots: 6, space: 20, remaining: 353, bonus: 1, dates: [now, now+1],
+    goods: cropIds.slice(0, 6).map(id => ({ id, name: id, stock: 3, total: 8 })) },
+})
+assert.equal(panelName('constructor'), 'home')
+assert.equal(panelName(['pet']), 'home')
+assert.equal(panelName('delivery'), 'delivery')
+assert.equal(townTrail('cart'), 'cart')
+assert.equal(townTrail('__proto__'), undefined)
+assert.equal(nextTask(decodeTown(empty), now).panel, 'valley')
+assert.equal(nextTask(home, now).panel, 'market')
+assert.equal(home.mountain.pages[0].completedAt, null)
+assert.equal(farmNote(home.farm, now), '1 块可收')
+assert.equal(petNote(home.pet, now), '可以领取成果')
+assert.equal(petCanSearch(home.pet, now), false)
+assert.equal(petCanSearch({ ...home.pet, activity: 'rest' }, now-1), false)
+assert.equal(petCanSearch({ ...home.pet, activity: 'rest' }, now), true)
+assert.equal(tripNote(home, now), '停车收益已满')
+assert.equal(canHang(home, 'cart'), false)
+const solo = decodeTown({ ...home, recipes: ['clear-cup'] })
+assert.equal(canHang(solo, 'cart'), true)
+assert.equal(canHang(solo, 'foot'), false)
+const shared = decodeTown({ ...home, market: { ...home.market, recipes: [
+  { dish: 'kelp-pot', runnerName: '小满', cookName: '小禾', stars: 3 },
+] } })
+assert.equal(canHang(shared, 'cart'), true)
+assert.equal(nextTask(shared, now).panel, 'book')
+const growing = { ...solo, mountain: { ...solo.mountain, dye: false, plot: { region: 0, readyAt: now } } }
+assert.equal(nextTask(growing, now).text, '收取青竹霜')
+const box = { crop: 'scallion', name: '小葱', count: 3, total: 8, car: 'creek', readyAt: now }
+assert.equal(nextTask(decodeTown({ ...growing, delivery: box }), now).panel, 'delivery')
+const completed = decodeTown({ ...solo, tune: 'cart', souvenirs: ['cart'] })
+assert.equal(nextTask(completed, now).panel, 'farm')
+assert.equal(nextTask({ ...completed, farm: { ...home.farm, space: 0 } }, now).text, '去农场整理仓库')
+assert.equal(nextTask({ ...completed, delivery: box }, now).text, '去驿站收款')
+const idle = { ...completed, farm: { ...home.farm, dates: [] } }
+assert.equal(nextTask(idle, now).panel, 'pet')
+const limited = { ...idle, pet: null, delivery: box, farm: { ...idle.farm, remaining: 7 } }
+assert.equal(tripNote(limited, now), '送达，待额度恢复')
+assert.notEqual(nextTask(limited, now).text, '去驿站收款')
+assert.equal(dayNotes(idle, now).filter(row => row.ready).length, 2)
+assert.equal(nextTask({ ...idle, parking: null, pet: null }, now).panel, 'book')
+for (const patch of [{ balance: null }, { day: 4 }, { revision: -1 }, { tune: 'cart' }, { souvenirs: ['cart','cart'] },
+  { mountain: { ...home.mountain, pages: [...home.mountain.pages, ...home.mountain.pages] } },
+  { farm: { ...home.farm, goods: [] } }, { delivery: { ...box, total: 0 } }, { farm: null, delivery: box },
+  { pet: { ...home.pet, endsAt: 0 } }, { market: { ...empty.market, order: 'unknown' } }]) {
+  assert.throws(() => decodeTown({ ...home, ...patch }), ApiError)
+}
+
+// 切页时不能把一次未确认的发货变成卖菜。已核实后只重读，换号时要解除两边的限制。
+store.leave()
+auth.accessToken = 'second'
+const town = useTownStore()
+read = () => answer(home)
+await town.enter()
+const dispatch = { farmRevision: 2, crop: 'scallion', total: 8, count: 3, car: '', day: home.day }
+write = () => answer({ action: 'collect', message: '不是本次操作' })
+await town.submit('dispatch', dispatch)
+assert.equal(town.pending.action, 'dispatch')
+const sent = writes.at(-1)
+assert.equal(sent.path, '/api/v3/me/town/dispatch')
+assert.deepEqual(JSON.parse(sent.body), { ...dispatch, revision: 4 })
+town.leave()
+read = () => answer(farm)
+await store.enter()
+assert.equal(store.crossPending, true)
+assert.equal(await store.submit('sell', { crop: 'rice', count: 1, price: 25 }), false)
+assert.equal(writes.at(-1), sent)
+store.leave()
+read = () => answer(home)
+auth.accessToken = 'renewed'
+await town.enter()
+write = () => answer({ action: 'dispatch', message: '已发货' })
+read = () => answer({ ...home, revision: 5, delivery: box })
+await town.recover()
+assert.deepEqual(writes.at(-1), sent)
+assert.equal(town.state.delivery.total, 8)
+assert.equal(store.crossPending, false)
+read = () => answer(farm)
+await store.enter()
+write = () => { throw new ApiError('未知', 503) }
+await store.submit('harvest', { plot: 0 })
+assert.equal(town.crossPending, true)
+assert.equal(await town.submit('collect', { day: home.day, farmRevision: 2 }), false)
+assert.equal(town.pending, null)
+auth.accessToken = null
+assert.equal(store.pending, null)
+assert.equal(town.crossPending, false)
+assert.equal(town.state, null)
+console.log('小镇手记、旧画页、单人和联名菜谱、收款时点及跨页核单验证通过')

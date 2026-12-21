@@ -425,6 +425,7 @@ const routes = [
     component: () => import('@/views/CultivationPortraitStudy.vue'), meta: { robots: 'noindex' },
   }] : []),
   { path: '/partners', name: 'partners', component: () => import('@/views/PartnersView.vue'), meta: { auth: true, robots: 'noindex' } },
+  { path: '/town', name: 'town', component: () => import('@/views/TownView.vue'), meta: { auth: true, robots: 'noindex' } },
   { path: '/farm', name: 'farm', component: () => import('@/views/FarmView.vue'), meta: { auth: true, robots: 'noindex' } },
   { path: '/garden', name: 'garden', component: () => import('@/views/GardenView.vue'), meta: { auth: true, robots: 'noindex' } },
   { path: '/parking', name: 'parking', component: () => import('@/views/ParkingView.vue'), meta: { auth: true, robots: 'noindex' } },
@@ -475,6 +476,7 @@ export function createAppRouter(history?: RouterHistory) {
     routes,
     scrollBehavior(to, from, savedPosition) {
       // 引用由聊天室按 ID 读取小窗口后定位，不能先滚到旧列表里同名的节点。
+      if (to.path === '/town' && from.path === to.path && !savedPosition) return false
       if (to.path === '/cr' && /^#chatroom\d{1,32}$/.test(to.hash)) return false
       if (savedPosition) {
         // 缓存未命中时占位列表比原页短，等真实内容渲染完再恢复路由保存的位置。

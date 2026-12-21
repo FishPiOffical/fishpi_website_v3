@@ -1,9 +1,13 @@
 import { computed, ref, shallowRef, watch } from 'vue'
+import { defineStore } from 'pinia'
 import { ApiError, getAuthContextVersion } from '@/api/http'
 import { profileOperationKey } from '@/api/v3-profile'
 import { sendGameCommand, type GameArea, type GameInput } from '@/api/town-game'
 import { fpConfirm } from '@/composables/useDialog'
 import { useAuthStore } from './auth'
+
+// 只在同一个 Pinia 实例内提示跨页面未核对的仓库写入。换号时由 pending 的同步观察清除。
+const useFarmWrites = defineStore('farmWrites', () => ({ farm: ref(false), town: ref(false) }))
 
 type Command = { action: string; input: GameInput; key: string }
 type Confirmation = { title: string; message: string }
@@ -17,9 +21,14 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
   const receivedAt = ref(0)
   const busy = ref(false), loading = ref(false), confirming = ref(false)
   const pending = shallowRef<Command | null>(null)
+  const writes = useFarmWrites()
+  watch(pending, command => {
+    writes[area] = !!command && (area === 'farm' ? command.action !== 'help' : 'farmRevision' in command.input)
+  }, { flush: 'sync' })
+  const crossPending = computed(() => area === 'farm' ? writes.town : writes.farm)
   const error = ref(''), notice = ref(''), stale = ref(false)
   const blocked = computed(() => !state.value || !identity.value || !!pending.value || busy.value
-    || confirming.value || loading.value || stale.value)
+    || confirming.value || loading.value || stale.value || (area === 'farm' && crossPending.value))
   let active = false, epoch = 0, sequence = 0
   let confirmation: AbortController | null = null
 
@@ -101,6 +110,7 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
 
   async function submit(action: string, input: GameInput = {}, confirm?: Confirmation) {
     if (!active || blocked.value || !state.value) return false
+    if (crossPending.value && 'farmRevision' in input) return false
     const current = state.value
     // 帮好友时校验对方的版本，其他写入均绑定当前显示的存档。
     const revision = action === 'help' ? input.revision : current.revision
@@ -120,7 +130,7 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
         }
       }
     }
-    return blocked.value ? false : execute(command, false)
+    return blocked.value || (crossPending.value && 'farmRevision' in input) ? false : execute(command, false)
   }
 
   async function recover() {
@@ -128,6 +138,6 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
     return execute(pending.value, true)
   }
 
-  return { identity, state, receivedAt, busy, pending, confirming, blocked, loading, error, notice, stale,
+  return { identity, state, receivedAt, busy, pending, confirming, blocked, crossPending, loading, error, notice, stale,
     enter, leave, reload, submit, recover }
 }

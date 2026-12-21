@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { cultivationImage } from '@/utils/cultivationImages'
+import PetIcon from '@/components/pets/PetIcon.vue'
+import type { Town, ValleyRoute } from '@/api/v3-town'
+import { remaining } from '@/components/farm/farm'
+import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
+
+const props = defineProps<{ state: Town; now: number; path: ValleyRoute }>()
+const emit = defineEmits<{ open: [panel: TownPanel] }>()
+const next = computed(() => nextTask(props.state, props.now))
+const farmLink = computed(() => props.state.farm?.space === 0 ? '/farm?from=town&tab=warehouse' : '/farm?from=town')
+const today = computed(() => dayNotes(props.state, props.now))
+const entry = computed(() => {
+  const s = props.state
+  const m = s.mountain
+  const plot = m?.plot
+  const tone = s.tune || m?.pages[0]?.route
+  return [
+    { name: '游青竹谷，收一张画页', panel: 'valley', done: !!m?.pages.length, hint: tone ? routes[tone].name : '选路线' },
+    { name: '种下霜竹，收青竹霜', panel: 'valley', done: !!m?.dye, hint: m?.dye ? '已掌握'
+      : plot ? plot.region !== 0 ? '灵圃已占用' : remaining(plot.readyAt - props.now) : m?.hasSeed ? '待播种' : '采染种' },
+    { name: '夜市掌勺，换风铃线', panel: 'market', done: hasThread(s), hint: hasThread(s) ? '已拿到' : '去做菜' },
+    { name: '给风铃选一段声音', panel: 'book', done: !!s.tune, hint: s.tune ? routes[s.tune].sound : '挑音色' },
+  ] as const
+})
+</script>
+
+<template>
+  <button type="button" class="town-postcard" aria-label="去青竹谷看路线" @click="emit('open', 'valley')">
+    <img :src="cultivationImage('page-0-' + (state.tune || state.mountain?.pages[0]?.route || path) + '.webp')" alt="青竹谷" />
+    <span>山海<br />驿站</span>
+  </button>
+  <div class="town-col">
+    <span class="town-kicker">小院故事　·　{{ state.tune ? '风从山里来' : '第一章' }}</span>
+    <h2>{{ state.tune ? routes[state.tune].sound : '把山风挂在窗前' }}</h2>
+    <p v-if="state.tune">青竹染了细绳，风把山里的声音也带来了。点点窗前的风铃，听一听。</p>
+    <p v-else>在青竹谷听一段山风，带回一抹竹青，再去夜市帮个忙。哪一步都可以先来。</p>
+  </div>
+  <div v-if="state.tune" class="town-steps town-today town-line" aria-label="今天的进度">
+    <template v-for="item in today" :key="item.panel">
+      <RouterLink v-if="item.panel === 'farm'" :to="farmLink" :class="{ ready: item.ready }">
+        <PetIcon :name="item.icon" />{{ item.name }}<small>{{ item.hint }}</small>
+      </RouterLink>
+      <button v-else type="button" :class="{ ready: item.ready }" @click="emit('open', item.panel)">
+        <PetIcon :name="item.icon" /><b>{{ item.name }}</b><small>{{ item.hint }}</small>
+      </button>
+    </template>
+  </div>
+  <div v-else class="town-steps town-line">
+    <button v-for="(item, i) in entry" :key="item.name" type="button" :class="{ done: item.done }" @click="emit('open', item.panel)">
+      <span><PetIcon v-if="item.done" name="check" /><template v-else>{{ i + 1 }}</template></span>
+      {{ item.name }}<small>{{ item.hint }}</small>
+    </button>
+  </div>
+  <RouterLink v-if="next.panel === 'farm'" :to="farmLink" class="town-cta">{{ next.text }} <PetIcon name="chevron" /></RouterLink>
+  <button v-else type="button" class="town-cta" @click="emit('open', next.panel)">{{ next.text }} <PetIcon name="chevron" /></button>
+</template>
+
+<style scoped>
+.town-postcard {
+  display: block; position: relative; width: calc(100% - 6px); margin: 5px 3px;
+  background: #fffef3; padding: 6px; border: 1px solid #91692b30; box-shadow: 0 3px 6px #8343121c; rotate: -1.4deg;
+}
+.town-postcard::before { content: ""; position: absolute; height: 17px; width: 30%; left: 34%; top: -7px; background: #e6d696c9; rotate: 3deg; }
+.town-postcard span {
+  position: absolute; bottom: -5px; right: -5px; color: #bb4026; border-radius: 5px; border: 3px double;
+  background: #fff5da; rotate: 9deg; line-height: 1; font: 900 15px/1.08 var(--town-title); padding: 4px;
+}
+.town-postcard img { width: 100%; object-fit: cover; height: clamp(128px, 11vw, 164px); display: block; }
+.town-col p { color: var(--town-muted); }
+.town-steps { display: grid; padding-block: 8px; border-bottom: 1px dashed var(--town-line); }
+.town-steps :is(button, a) {
+  display: grid; grid-template-columns: 25px minmax(0, 1fr) auto; text-decoration: none; text-align: left; min-height: 43px; padding: 5px 0; align-items: center;
+  gap: 8px; color: var(--town-ink); font-weight: 600;
+}
+.town-steps :is(button, a):hover, .town-today .ready small { color: var(--town-green); }
+.town-today svg { justify-self: center; color: var(--town-muted); }
+.town-today b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
+.town-today .ready small { background: var(--town-tint); padding: 2px 8px; border-radius: 7px; }
+.town-steps span { position: relative; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; color: var(--town-muted); font-size: 12px; border: 1px solid var(--town-line); }
+.town-steps button:not(:last-child) span::after { content: ""; border-left: 1px dashed var(--town-line); height: 16px; position: absolute; top: 24px; }
+.town-steps .done span { color: var(--town-green); border-color: currentColor; background: var(--town-tint); }
+.town-steps .done small { color: var(--town-green); }
+.town-steps small { font-size: 12px; text-align: right; }
+.town-steps button:not(.done):first-of-type span { color: white; background: #1d6755; }
+.town-steps + .town-cta { margin-top: auto; }
+@media (max-width: 940px) {
+  .town-postcard { display: none; }
+  .town-steps { order: 1; }
+  .town-steps :is(button, a) { min-height: 45px; }
+  .town-steps + .town-cta { margin-top: 0; }
+}
+@media (max-width: 360px) {
+  .town-steps :is(button, a) { font-size: 13px; gap: 5px; }
+  .town-steps small { font-size: 11px; }
+}
+</style>

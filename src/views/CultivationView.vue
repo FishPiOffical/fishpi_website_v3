@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TownReturn from '@/components/town/TownReturn.vue'
 import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
@@ -379,6 +380,10 @@ function routeTarget() {
     tab.value = '大地图'
     return
   }
+  if (query?.tab === 'valley' && query.from === 'town') {
+    openMap(0, undefined, 'resources')
+    return
+  }
   if (query?.tab === 'sect') {
     tab.value = '宗门'
     return
@@ -591,7 +596,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="cultivation fp-page fp-page--wide fp-ui" aria-labelledby="cultivation-title">
     <header class="cult-header">
-      <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><h1 id="cultivation-title">灵宠修仙</h1></div>
+      <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><TownReturn page="valley" /><span aria-hidden="true">／</span><h1 id="cultivation-title">灵宠修仙</h1></div>
       <nav v-if="mounted && game.state && game.catalog" class="abode-links" aria-label="洞府">
         <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'shop' })"><CultivationNavIcon kind="shop" />积分坊市</button>
         <button v-if="game.state.artifacts && game.catalog.artifacts" type="button" aria-haspopup="dialog" @click="openArtifact('bottle')"><CultivationNavIcon kind="artifact" />洞府神器</button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TownReturn from '@/components/town/TownReturn.vue'
 import { petSpeciesChoices as choices } from '@/components/pets/species'
 import { petPortrait } from '@/components/pets/animations'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -155,7 +156,7 @@ onMounted(() => {
 <template>
   <div ref="page" class="pets-page fp-page fp-page--wide fp-ui">
     <header class="page-heading">
-      <div><RouterLink to="/games" class="back-link">游戏 / 鱼游</RouterLink><h1>宠物家园</h1>
+      <div><RouterLink to="/games" class="back-link">鱼游</RouterLink> · <TownReturn page="pet" class="back-link" /><h1>宠物家园</h1>
         <StationReturn route="pet" class="back-link">山海驿站 · 灵宠引路</StationReturn></div>
       <RouterLink to="/garden" v-if="loggedIn && pets.state" class="pet-wallet" :title="pets.currencyName + '余额'"><PetIcon name="coin" /><strong>{{ pets.coins?.toLocaleString() }}</strong><span>{{ pets.currencyName }}</span></RouterLink>
     </header>

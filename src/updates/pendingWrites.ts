@@ -19,6 +19,7 @@ const writeAreas: [string, string[]][] = [
     'v3-chat-music', 'v3-chat-weather', 'v3-chat-appearance', 'v3-chat-tail', 'chatGameDisplaySetting']],
   ['游园币操作', ['garden']],
   ['农场操作', ['farm']],
+  ['小镇操作', ['town']],
   ['宠物操作', ['pets']],
   ['修仙操作', ['cultivation']],
   ['抢车位操作', ['parking']],

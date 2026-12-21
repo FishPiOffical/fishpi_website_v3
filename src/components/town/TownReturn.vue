@@ -1,0 +1,19 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { panelName, townTrail, type TownPanel } from './town'
+
+const props = defineProps<{ page?: TownPanel }>()
+const route = useRoute()
+const back = computed(() => route.query.from === 'town')
+const target = computed(() => {
+  if (!back.value) return '/town'
+  const page = panelName(route.query.back ?? props.page)
+  if (page === 'home') return '/town'
+  return { path: '/town', query: { page, trail: townTrail(route.query.trail) } }
+})
+</script>
+
+<template>
+  <RouterLink :to="target"><slot />{{ back ? '回小镇' : '摸鱼小镇' }}</RouterLink>
+</template>

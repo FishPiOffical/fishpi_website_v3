@@ -50,7 +50,7 @@ const useAuthStore = defineStore('pet-ui-auth', () => ({ accessToken: ref('token
 const useLayoutStore = defineStore('pet-ui-layout', () => ({ immersive: ref(false) }))
 class ApiError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code } }
 let context = 1, serial = 0, handler
-const calls = [], route = reactive({ path: '/pets' })
+const calls = [], route = reactive({ path: '/pets', query: {} })
 const RouterLink = { props: ['to'], setup(props, { slots }) { return () => h('a', { href: typeof props.to === 'string' ? props.to : props.to.path }, slots.default?.()) } }
 globalThis.__petUITest = { ApiError, getAuthContextVersion: () => context, useAuthStore, useLayoutStore, RouterLink, useRoute: () => route,
   profileOperationKey: () => `pet-ui:${++serial}`, usePageSeo: () => {},
@@ -256,6 +256,12 @@ try {
   const showHome = ref(true)
   app = createApp({ render: () => h('div', [showHome.value ? h(viewModule.default) : null, h(desktopModule.default)]) })
   app.use(pinia).mount('#app'); await settle()
+  assert.equal(document.querySelector('a[href="/town"]')?.textContent.trim(), '摸鱼小镇')
+  route.query = { from: 'town', back: 'valley', trail: 'pet' }
+  await settle()
+  assert.equal(document.querySelector('a[href="/town"]')?.textContent.trim(), '回小镇')
+  route.query = {}
+  await settle()
   assert.equal(document.querySelectorAll('.species-options input').length, 4)
   assert.equal(calls.length, 2, '家园和桌宠应合并初始化请求')
   const radios = document.querySelectorAll('.species-options input')
