@@ -5,6 +5,7 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import { useTownPond } from '@/stores/townPond'
 import PondArt from './pond/PondArt.vue'
 import type { Town, ValleyRoute } from '@/api/v3-town'
+import { guestReady } from '@/api/v3-town-harvest'
 import { remaining } from '@/components/farm/farm'
 import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
 
@@ -18,6 +19,7 @@ const pondTitle = computed(() => {
   if (pond.state?.draft) return '查看灯船'
   return pond.state?.lamps.length ? '我的池塘' : '池塘来信'
 })
+const ready = computed(() => guestReady(props.state.harvest, props.now))
 const next = computed(() => nextTask(props.state, props.now))
 const farmLink = computed(() => props.state.farm?.space === 0 ? '/farm?from=town&tab=warehouse' : '/farm?from=town')
 const today = computed(() => dayNotes(props.state, props.now))
@@ -47,6 +49,11 @@ const entry = computed(() => {
       <PondArt :name="pond.state?.placed || 'letter'" />
       <span>{{ pondTitle }}</span>
     </button>
+    <button v-if="state.harvest" type="button" class="town-postcard harvest-post" :class="{ ready }"
+      :aria-label="ready ? '第三章，丰收夜市，有客人到了' : '第三章，丰收夜市'" @click="emit('open', 'harvest')">
+      <img src="/images/town/harvest/postcard.webp" alt="" />
+      <span>丰收夜市</span>
+    </button>
   </nav>
   <div class="town-col">
     <span class="town-kicker">小院故事　·　{{ state.tune ? '风从山里来' : '第一章' }}</span>
@@ -75,7 +82,7 @@ const entry = computed(() => {
 </template>
 
 <style scoped>
-.town-stories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.town-stories { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .town-postcard {
   display: block; position: relative; width: calc(100% - 6px); margin: 5px 3px;
   background: #fffef3; padding: 6px; border: 1px solid #91692b30; box-shadow: 0 3px 6px #8343121c; rotate: -1.4deg;
@@ -87,6 +94,12 @@ const entry = computed(() => {
 }
 .town-postcard img { width: 100%; object-fit: cover; height: clamp(90px, 8vw, 116px); display: block; }
 .town-postcard:hover { translate: 0 -2px; }
+.harvest-post::before { background: #dfa17ed9; rotate: -4deg; }
+.harvest-post span:last-child { color: #974b12; rotate: 5deg; }
+.harvest-post.ready::after {
+  content: ""; position: absolute; right: 0; top: 0; width: 11px; height: 11px;
+  border: 2px solid white; border-radius: 50%; background: #d33d22;
+}
 .pond-post { rotate: 2deg; }
 .pond-post::before { rotate: -6deg; background: #a3c5b5db; }
 .pond-post span:last-child { color: #196451; rotate: -5deg; }
@@ -119,6 +132,8 @@ const entry = computed(() => {
   .town-steps + .town-cta { margin-top: 0; }
 }
 @media (max-width: 360px) {
+  .town-stories { gap: 4px; }
+  .town-postcard span:last-child { font-size: 12px; padding: 3px; }
   .town-steps :is(button, a) { font-size: 13px; gap: 5px; }
   .town-steps small { font-size: 11px; }
 }

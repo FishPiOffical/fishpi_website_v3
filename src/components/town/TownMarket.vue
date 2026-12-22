@@ -66,6 +66,9 @@ async function cook() {
     <button v-if="remaining" type="button" class="town-cta" @click="dish = remaining">招呼下一位客人</button>
     <button type="button" :class="remaining ? 'town-secondary' : 'town-cta'" @click="emit('open', 'book')">翻开收藏</button>
   </div>
+  <button v-if="state.harvest" type="button" class="town-row town-line town-link" @click="emit('open', 'harvest')">
+    去丰收夜市摆餐车<PetIcon name="chevron" />
+  </button>
   <RouterLink to="/partners?tab=stall&from=town" class="town-row town-line town-link">
     {{ state.market.order ? '去搭子摊位查看客单' : '和搭子做联名菜谱' }}<PetIcon name="chevron" />
   </RouterLink>

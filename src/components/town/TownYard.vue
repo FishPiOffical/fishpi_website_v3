@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Town, ValleyRoute } from '@/api/v3-town'
+import { guestReady } from '@/api/v3-town-harvest'
 import { gameScene } from '@/utils/parkGameArt'
 import { cultivationImage } from '@/utils/cultivationImages'
 import { parkingCarArt } from '@/utils/parkingPaint'
@@ -15,6 +16,7 @@ import PondArt from './pond/PondArt.vue'
 import { lamps, type PondTab } from './pond/pond'
 import TownFixture from './TownFixture.vue'
 import TownBeds from './TownBeds.vue'
+import HarvestBanner from './harvest/HarvestBanner.vue'
 import { panels, petNote, routes, type TownPanel } from './town'
 import TownArt from './TownArt.vue'
 import { useWindChime } from './useWindChime'
@@ -41,6 +43,7 @@ const talk = computed(() => {
   if (s.pet?.activity) return petNote(s.pet, props.now)
   if (s.delivery && s.delivery.readyAt <= props.now) return '货送到啦！'
   if (ready.value) return '田里的菜熟啦！'
+  if (guestReady(s.harvest, props.now)) return '夜市来客人啦！'
   if (!s.mountain?.pages.length) return '今天去青竹谷吗？'
   if (s.tune) return '听听窗前的风铃吧'
   return s.pet?.name + '在等你'
@@ -70,6 +73,9 @@ function ring() {
       </div>
     </div>
     <template v-if="atHome">
+      <button v-if="state.harvest?.banner" class="town-flag" type="button" aria-label="点摊旗去丰收夜市" @click="emit('open', 'harvest')">
+        <HarvestBanner :name="state.harvest.banner" />
+      </button>
       <TownBeds v-if="panel === 'home' && state.farm?.preview" :farm="state.farm" :now="now" />
       <button v-if="pet?.placed.includes('reed-boat')" type="button" class="town-boat" :class="{ across: boatAcross }"
         aria-label="拨动芦苇小舟" @click="boatAcross = !boatAcross">

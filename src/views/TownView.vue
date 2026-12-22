@@ -22,6 +22,7 @@ import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
 usePageSeo(() => ({ title: '摸鱼小镇', path: '/town', robots: 'noindex' }))
+const TownHarvest = defineAsyncComponent(() => import('@/components/town/harvest/TownHarvest.vue'))
 const TownWalk = defineAsyncComponent(() => import('@/components/town/walk/TownWalk.vue'))
 const route = useRoute()
 const router = useRouter()
@@ -34,10 +35,11 @@ const panel = computed(() => panelName(route.query.page))
 const walking = computed(() => panel.value === 'walk')
 const lastStop = ref<TownStop>()
 const walletLink = computed(() => walking.value
-  ? { path: '/garden', query: { from: 'town', back: 'walk', stop: lastStop.value } } : '/garden?from=town')
+  ? { path: '/garden', query: { from: 'town', back: 'walk', stop: lastStop.value } } : panel.value === 'harvest' ? '/garden?from=town&back=harvest' : '/garden?from=town')
 const decorations = computed(() => panel.value === 'home' || panel.value === 'market')
 const board = computed(() => panel.value === 'pond' ? pond : game)
 const pondScene = ref<HTMLElement>()
+const harvestScene = ref<HTMLElement>()
 const pondTab = ref<PondTab>('story')
 const path = ref<ValleyRoute>('foot')
 watch(town, (s, previous) => {
@@ -61,9 +63,10 @@ async function open(page: TownPanel, initial: PondTab = 'story') {
   }
   await nextTick()
   if (page === 'walk') return
-  if (page === 'pond') {
-    pondScene.value?.focus({ preventScroll: true })
-    pondScene.value?.scrollIntoView({ block: matchMedia('(max-width: 940px)').matches ? 'start' : 'nearest' })
+  if (page === 'pond' || page === 'harvest') {
+    const scene = page === 'pond' ? pondScene.value : harvestScene.value
+    scene?.focus({ preventScroll: true })
+    scene?.scrollIntoView({ block: matchMedia('(max-width: 940px)').matches ? 'start' : 'nearest' })
     return
   }
   if (!game.state && townRead) {
@@ -126,6 +129,14 @@ onBeforeUnmount(() => {
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity + (townStop(route.query.stop) ?? '')"
       :initial="townStop(route.query.stop)" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
+    <section v-else-if="town && panel === 'harvest'" ref="harvestScene" class="town-harvest" tabindex="-1" aria-label="丰收夜市">
+      <TownHarvest v-if="town.harvest" :key="game.identity" :state="town" :market="town.harvest" :now="now" @open="open" />
+      <div v-else class="town-col town-empty">
+        <GameStatus :game="game" />
+        <p>当前版本还没开放丰收夜市。</p>
+        <button type="button" class="town-secondary" @click="open('home')">回小院</button>
+      </div>
+    </section>
     <template v-else-if="town">
       <div :key="game.identity" class="town-board" :aria-busy="game.loading || game.busy">
         <TownYard :state="town" :now="now" :panel="panel" :path="path" @open="open" />
@@ -159,6 +170,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.town-harvest { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px); outline: none; }
 .town-path .town-walk-link {
   color: var(--town-green); background: var(--town-tint); gap: 6px; border-radius: 10px;
   padding: 5px 13px; margin-left: 10px; font-weight: 700; flex: none;
@@ -175,6 +187,21 @@ onBeforeUnmount(() => {
 @media (max-width: 390px) {
   .town-path .town-return span { display: none; }
   .town-path .town-return { min-width: 30px; }
+}
+/* 餐车和菜单在手机横屏并排显示，导航放到较矮的画面上方。 */
+@media (min-width: 550px) and (max-width: 1080px) and (max-height: 500px) {
+  .town-home:has(> .town-harvest) {
+    --cart-width: clamp(240px, 150svh - 1.5 * var(--fp-nav-h, 88px) - 84px, 100% - 288px);
+    position: relative; max-width: calc(150svh + 238px); margin-top: -10px;
+  }
+  .town-path:has(+ .town-harvest) {
+    position: absolute; width: var(--cart-width); padding: 1px 9px 0; z-index: 1; top: 0; left: 0;
+    gap: 3px; font-size: 12px; color: var(--town-muted);
+  }
+  .town-path:has(+ .town-harvest) :is(.town-return, .town-reload) { justify-content: center; width: 28px; }
+  .town-path:has(+ .town-harvest) :is(.town-return, .town-reload) span { display: none; }
+  .town-path:has(+ .town-harvest) .town-walk-link { padding: 2px 6px; gap: 4px; margin-left: 0; min-height: 30px; }
+  .town-path:has(+ .town-harvest) .town-purse { margin-right: 0; gap: 3px; }
 }
 /* 手机横放时把小镇导航放在地图右侧，留出走路和盖章的位置。 */
 @media (min-width: 550px) and (max-width: 1080px) and (max-height: 500px) {

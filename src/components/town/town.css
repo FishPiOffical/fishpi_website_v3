@@ -1,7 +1,7 @@
 .town-home .town-board { align-items: stretch; }
 /* 高度交给网格，避免尺寸容器在布局时把子元素用到的 cqh 算成零。 */
 @media (min-width: 941px) {
-  .town-home .town-board { grid-template-rows: minmax(clamp(615px, 47vw, 710px), auto); }
+  .town-home .town-board:not(.harvest-board) { grid-template-rows: minmax(clamp(615px, 47vw, 710px), auto); }
 }
 .town-yard {
   container-type: size;
@@ -82,6 +82,8 @@
 .town-pond { outline: none; scroll-margin-top: calc(var(--fp-nav-h, 64px) + 15px); }
 .town-frame { left: 81%; bottom: 34%; width: 11%; rotate: 3deg; filter: drop-shadow(1px 5px 2px #42180055); }
 .town-frame img.town-photo { position: absolute; z-index: -1; left: 9%; top: 19%; height: 53%; width: 82%; background: #fff1cb; object-fit: contain; border-radius: 3px; }
+.town-flag { top: 15%; left: 60%; width: max(44px, 9%); filter: drop-shadow(1px 3px 3px #40160180); }
+.town-flag .harvest-banner { width: 100%; transform-origin: 50% 0; animation: town-sway 3s ease-in-out infinite alternate; }
 .town-chime { left: 76%; top: 14%; width: min(17%, 24cqh); filter: drop-shadow(2px 4px 2px #461f124d); }
 .town-chime.bamboo { width: min(15%, 22cqh); }
 .town-chime img, .town-chime .town-art { display: block; width: 100%; transform-origin: 50% 0; animation: town-sway 2s ease-in-out infinite alternate; }
@@ -118,6 +120,8 @@
   .town-gift, .town-adopt, .town-speech { font-size: 12px; padding: 6px 8px; gap: 4px; }
   .town-yard .town-adopt .farm-art, .town-yard .town-gift .town-art { width: 25px; }
   .town-gift { left: 23%; top: min(32%, calc(51% - 80px)); }
+  .town-flag { top: 17%; left: 56%; }
+  .town-flag .harvest-banner { width: min(100%, 12cqw); margin: auto; }
   .town-chime { width: 18%; top: 16%; left: 74%; }
   .town-chime span:last-child { padding: 2px 7px; }
   .town-boat { width: 16%; left: 17%; bottom: 23%; }

@@ -157,12 +157,87 @@ async function checkWalk(page, tap) {
   await page.locator('[data-stop="pond"].active').waitFor()
 }
 
+async function checkHarvest(page, tap) {
+  // 旧服务无第三章，旧摊位和地图仍保留。这里再模拟升级后首次读取。
+  await tap('走到河畔夜市')
+  await page.locator('[data-stop="market"].active').waitFor()
+  assert.equal(await page.getByRole('button', { name: '丰收夜市' }).count(), 0)
+  town.harvest = { rounds: 0, banner: '', banners: [], pages: [], cartMs: 60000, carMs: 30000, shift: null }
+  await tap('刷新')
+  await tap('丰收夜市')
+  await tap('生火开摊')
+  await tap('甜点')
+  assert.equal(await page.locator('.service .town-cta').isDisabled(), true)
+  await tap('热汤')
+  assert.equal(await page.locator('.flavors button:disabled').count(), 3)
+  for (const [width, height] of [[320, 708], [390, 844], [568, 320], [667, 375], [844, 390], [768, 1024],
+    [869, 952], [870, 952], [940, 950], [941, 950], [1024, 768], [1440, 950]]) {
+    await page.setViewportSize({ width, height })
+    const issues = await page.locator('.harvest-board').evaluate(async board => {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      await Promise.all(Array.from(board.querySelectorAll('.scenery'), img => img.decode()))
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const issues = []
+      const stage = board.querySelector('.stage').getBoundingClientRect()
+      const guest = board.querySelector('.visitor').getBoundingClientRect()
+      const book = board.querySelector('.register').getBoundingClientRect()
+      if (stage.height < 150 || stage.width < 240 || guest.width < 48 || guest.right > stage.right || guest.top < stage.top)
+        issues.push('餐车或客人不在场景内')
+      if (book.top + 1 < stage.bottom && book.left + 1 < stage.right) issues.push('手记挡住餐车')
+      if (document.documentElement.scrollWidth > innerWidth || board.scrollWidth > board.clientWidth + 1)
+        issues.push('页面横向溢出')
+      for (const el of board.querySelectorAll('.sections button, .courses button, .flavors button, .town-cta')) {
+        const r = el.getBoundingClientRect()
+        if (r.left < book.left || r.right > book.right || r.width < 40 || r.height < 40)
+          issues.push('按钮尺寸异常 ' + el.textContent)
+      }
+      return issues
+    })
+    assert.deepEqual(issues, [], width + '×' + height + ' ' + issues.join(' '))
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await tap('端上香菇清汤')
+  await tap('核对原操作')
+  await page.locator('.interval').waitFor()
+  await tap('去挂摊旗')
+  await tap('挂到餐车和小院')
+  await page.locator('.hung').waitFor()
+  await tap('回小院')
+  await checkScene(page, '.town-flag')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await tap('第三章，丰收夜市')
+  await tap('食谱')
+  assert.equal(await page.locator('.shelf button').count(), 12)
+  await tap('番茄蛋花汤，未记录')
+  assert.equal(await page.getByRole('link', { name: '溪畔农场', exact: true }).getAttribute('href'), '/farm?from=town&back=harvest')
+  await tap('摊旗')
+  await tap('收起摊旗')
+  await page.locator('.hung').waitFor({ state: 'detached' })
+  // 摘旗后已解锁的旗子会成为按钮内唯一的元素，不能被角标样式盖住或挡住页签。
+  await page.setViewportSize({ width: 320, height: 568 })
+  const lotus = page.getByRole('button', { name: '渡口白莲，已收到' })
+  assert.ok(await lotus.evaluate(el => {
+    const banner = el.querySelector('.harvest-banner')
+    const flag = banner.getBoundingClientRect(), button = el.getBoundingClientRect()
+    return flag.top >= button.top && flag.bottom <= button.bottom && flag.height > 40
+      && getComputedStyle(banner).backgroundImage.includes('banners.webp')
+  }), '摊旗应完整显示在自己的按钮里')
+  await tap('摊前')
+  await page.locator('.interval').waitFor()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await tap('继续逛')
+  await page.locator('[data-stop="market"].active').waitFor()
+  assert.equal(town.harvest.pages.length, 1)
+  assert.equal(town.harvest.banner, '')
+  assert.equal(town.revision, 10)
+}
+
 const engine = process.argv.includes('--webkit') ? webkit : chromium
 const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {})
 try {
   const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const problems = []
-  let valleyKey
+  let valleyKey, serveKey
   page.on('pageerror', error => problems.push(error.message))
   await page.routeWebSocket(/.*/, socket => socket.onMessage(() => {}))
   await page.route('**/*', route => {
@@ -189,6 +264,33 @@ try {
       }
       return ok({ action: 'stamp', message: '已盖章' })
     }
+    if (path.startsWith('/api/v3/me/town/harvest-') && request.method() === 'POST' && town.harvest) {
+      const action = path.split('/').at(-1)
+      const body = request.postDataJSON()
+      const key = request.headers()['idempotency-key']
+      const h = town.harvest
+      if (action === 'harvest-serve' && serveKey && key === serveKey && body.revision === town.revision - 1)
+        return ok({ action, message: '已上菜' })
+      if (!key || body.revision !== town.revision) problems.push('操作编号或版本不符')
+      if (action === 'harvest-open' && body.car === '' && !h.shift) {
+        h.shift = { openedAt: now, car: '', orders: [
+          { guest: 'boat', dish: 'soup', crop: null, readyAt: now },
+          { guest: 'post', dish: 'bread', crop: null, readyAt: now + 60000 },
+          { guest: 'herb', dish: 'cake', crop: null, readyAt: now + 120000 },
+        ] }
+      } else if (action === 'harvest-serve' && body.guest === 'boat' && body.dish === 'soup' && body.crop === '' && !serveKey) {
+        h.shift.orders[0].crop = ''
+        h.pages.push({ guest: 'boat', dish: 'soup', crop: '', day: town.day })
+        h.banners.push('boat')
+        serveKey = key
+        town.revision++
+        return route.fulfill({ status: 503, json: { code: 'operation_outcome_unknown', msg: '上菜回执中断' } })
+      } else if (action === 'harvest-banner' && body.banner === (h.banner ? '' : 'boat')) {
+        h.banner = body.banner
+      } else problems.push('未预期的夜市操作 ' + action)
+      town.revision++
+      return ok({ action, message: '已记录' })
+    }
     if (path === '/api/v3/me/town/pond' && request.method() === 'GET') return ok(pond)
     if (/^\/api\/v3\/me\/(town|farm)\b/.test(path)) problems.push(request.method() + ' ' + path)
     if (path.startsWith('/api/v3/')) return ok({ list: [], pagination: { p: 1, size: 20, total: 0, pageCount: 0 } })
@@ -214,8 +316,9 @@ try {
   await tap('回小院')
   await page.locator('.town-beds').waitFor()
   await checkWalk(page, tap)
+  await checkHarvest(page, tap)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章与明信片触屏切换通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片与丰收夜市触屏切换通过')
 } finally {
   await browser.close()
 }

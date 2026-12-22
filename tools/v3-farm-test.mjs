@@ -147,7 +147,10 @@ assert.equal(store.state, null)
 assert.equal(store.blocked, true)
 console.log('农场目录、成长、断线核单、切页和换号验证通过')
 
+const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common })
+const { nextGuest, flavors } = await import(harvestApi)
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-town-harvest': harvestApi,
   './town-game': common, './v3-farm': api, './v3-cultivation': await moduleFrom('src/api/v3-cultivation.ts', { './http': http }),
 })
 const { decodeTown, townStop, townStops } = await import(townApi)
@@ -155,7 +158,7 @@ const { useTownStore } = await import(await moduleFrom('src/stores/town.ts', {
   './townGame': storeBase, '@/api/v3-town': townApi,
 }))
 const { nextTask, canHang, panelName, townTrail, farmNote, petCanSearch, petNote, tripNote, dayNotes } = await import(
-  await moduleFrom('src/components/town/town.ts', { '@/components/farm/farm': await moduleFrom('src/components/farm/farm.ts') }))
+  await moduleFrom('src/components/town/town.ts', { '@/components/farm/farm': farmUtils, '@/api/v3-town-harvest': harvestApi }))
 const empty = {
   revision: 0, serverNow: now, day: '2026-12-21', nextDay: now + 3600000, balance: null, season: '冬', weather: 'sun',
   pinwheel: false, tune: '', souvenirs: [], recipes: [], pet: null, parking: null, mountain: null, farm: null, delivery: null,
@@ -177,6 +180,47 @@ assert.equal(panelName(['pet']), 'home')
 assert.equal(panelName('delivery'), 'delivery')
 assert.equal(panelName('pond'), 'pond')
 assert.equal(panelName('walk'), 'walk')
+assert.equal(panelName('harvest'), 'harvest')
+assert.equal(home.harvest, undefined)
+assert.deepEqual(Object.values(flavors).flat().filter(Boolean).sort(), [...cropIds].sort())
+const handcart = { rounds: 0, pages: [], banner: '', banners: [], shift: null, cartMs: 60000, carMs: 30000 }
+const readMarket = harvest => decodeTown({ ...empty, harvest }).harvest
+assert.deepEqual(readMarket(handcart), handcart)
+const orders = [
+  { guest: 'boat', dish: 'soup', crop: '', readyAt: now },
+  { guest: 'post', dish: 'bread', crop: null, readyAt: now + 60000 },
+  { guest: 'herb', dish: 'cake', crop: null, readyAt: now + 120000 },
+]
+const firstDish = { guest: 'boat', dish: 'soup', crop: '', day: home.day }
+const shift = { openedAt: now, car: '', orders }
+const served = { ...handcart, pages: [firstDish], banner: 'boat', banners: ['boat'], shift }
+assert.deepEqual(readMarket(served), served)
+assert.equal(nextGuest(readMarket(served)).guest, 'post')
+const hungry = { ...home, harvest: readMarket(served) }
+assert.equal(nextTask(hungry, now + 59999).panel, 'market')
+assert.equal(nextTask(hungry, now + 60000).panel, 'harvest')
+const { source, plate, recipes } = await import(await moduleFrom('src/components/town/harvest/menu.ts', {
+  '@/api/v3-town-harvest': harvestApi,
+}))
+assert.equal(new Set(recipes.map(p => p.name)).size, 12)
+assert.equal(new Set(recipes.map(p => p.row * 4 + p.col)).size, 12)
+assert.equal(source(empty, plate('soup')), 'house')
+assert.equal(source(empty, plate('bread', 'scallion')), 'locked')
+assert.equal(source(home, plate('bread', 'scallion')), 'stock')
+assert.equal(source(home, plate('cake', 'apple')), 'locked')
+const specialty = readMarket({ ...served, pages: [{ ...firstDish, crop: 'lettuce' }],
+  shift: { ...shift, orders: [{ ...orders[0], crop: 'lettuce' }, ...orders.slice(1)] } })
+const soldOut = { ...home.farm, goods: home.farm.goods.map(g => ({ ...g, stock: 0 })) }
+assert.equal(source({ ...home, farm: soldOut, harvest: specialty }, plate('soup', 'lettuce')), 'book')
+assert.equal(source({ ...home, farm: soldOut, harvest: specialty }, plate('soup', 'tomato')), 'locked')
+for (const broken of [
+  null, {}, { ...served, banner: 'koi' }, { ...served, banners: ['boat', 'koi'] }, { ...served, rounds: 1 },
+  { ...served, pages: [{ ...firstDish, day: '2026-02-29' }] }, { ...served, pages: [firstDish, firstDish] },
+  { ...served, shift: { ...shift, car: 'creek' } }, { ...served, shift: { ...shift, orders: orders.slice(1) } },
+  ...[{ crop: 'berry' }, { guest: 'post' }, { dish: 'cake' }, { crop: null }, { readyAt: now + 1 }].map(change =>
+    ({ ...served, shift: { ...shift, orders: [{ ...orders[0], ...change }, ...orders.slice(1)] } })),
+  { ...served, shift: { ...shift, orders: [...orders.slice(0, 2), { ...orders[2], crop: '' }] } },
+]) assert.throws(() => readMarket(broken), ApiError)
 for (const invalid of ['constructor', '__proto__', '//example.com', ['home'], null, undefined])
   assert.equal(townStop(invalid), undefined)
 assert.equal(home.stamps, undefined)
@@ -296,7 +340,47 @@ read = () => answer({ ...home, revision: 5, stamps: [stamps[3]] })
 await town.reload()
 assert.deepEqual(town.state.stamps, [stamps[3]])
 assert.equal(writes.length, writeCount)
+
+// 上菜只读农场，不占发货锁。回执丢失时只核对同一位客人、同一口味和原操作编号。
+const arrival = { ...handcart, shift: { ...shift, orders: orders.map(o => ({ ...o, crop: null })) } }
+read = () => answer({ ...home, harvest: arrival })
+await town.reload()
+write = () => { throw new ApiError('送达后回执中断', 503) }
+const soup = { guest: 'boat', dish: 'soup', crop: 'lettuce' }
+await town.submit('harvest-serve', soup)
+const serveWrite = writes.at(-1)
+assert.equal(serveWrite.path, '/api/v3/me/town/harvest-serve')
+assert.deepEqual(JSON.parse(serveWrite.body), { revision: 4, ...soup })
+assert.equal(store.crossPending, false)
+assert.equal(await town.submit('harvest-serve', { ...soup, crop: '' }), false)
 town.leave()
+auth.accessToken = 'after-soup'
+await town.enter()
+write = () => answer({ action: 'harvest-serve', message: '已端上', harvest: specialty })
+read = () => { throw new ApiError('重读中断', 503) }
+await town.recover()
+assert.deepEqual(writes.at(-1), serveWrite)
+assert.equal(town.pending, null)
+assert.equal(town.stale, true)
+assert.deepEqual(town.state.harvest.pages, [])
+const afterServing = writes.length
+assert.equal(await town.recover(), false)
+read = () => answer({ ...home, revision: 5, farm: soldOut, harvest: specialty })
+await town.reload()
+assert.equal(writes.length, afterServing)
+assert.equal(town.state.harvest.pages[0].crop, 'lettuce')
+assert.equal(source(town.state, plate('soup', 'lettuce')), 'book')
+assert.equal(town.state.balance, home.balance)
+write = () => { throw new ApiError('摊旗回执未确认', 503) }
+await town.submit('harvest-banner', { banner: '' })
+assert.equal(town.pending.action, 'harvest-banner')
+town.leave()
+auth.revision++
+assert.equal(town.pending, null)
+assert.equal(town.state, null)
+assert.equal(await town.recover(), false)
+console.log('丰收夜市原操作核对、食谱重读、仓库隔离与换号清理验证通过')
+
 read = () => answer(home)
 await town.enter()
 console.log('小镇地点互通、石桥边界、旧版兼容、个人外观、盖章和断线核对验证通过')

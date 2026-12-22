@@ -126,6 +126,7 @@ function showCard() {
             <template v-if="here">
               <button v-if="here === 'pond'" type="button" @click="emit('open', 'pond', 'ferry')">{{ places.pond.extra }}</button>
               <RouterLink v-else-if="here !== 'farm' || state.farm" :to="walkLink(here, here === 'farm')">{{ places[here].extra }}</RouterLink>
+              <button v-if="here === 'market' && state.harvest" type="button" @click="emit('open', 'harvest')">丰收夜市</button>
             </template>
             <button v-if="here && stamp(here) && !complete" type="button" @click="visit(next)">下一站 · {{ places[next].name }}<PetIcon name="chevron" /></button>
             <button v-else-if="here && complete" class="quick-card" type="button" @click="showCard">制作明信片<PetIcon name="chevron" /></button>
@@ -196,6 +197,8 @@ function showCard() {
 .also > * { min-height: 42px; text-decoration: none; }
 .also svg { width: 14px; height: 14px; }
 .also > :nth-child(2) { margin-left: auto; }
+.also:has(> :nth-child(3)) { justify-content: space-between; flex-wrap: wrap; }
+.also:has(> :nth-child(3)) > :nth-child(2) { margin-left: 0; }
 .also .quick-card { display: none; }
 .album { border-top: 1px dashed var(--town-line); padding-top: 16px; }
 .album-head h2 { font-size: 19px; }

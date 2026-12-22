@@ -1,5 +1,6 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
 import { bedPreview, cropIds } from './v3-farm'
+import { readHarvest } from './v3-town-harvest'
 import { readCultivationLook } from './v3-cultivation'
 
 export const valleyRoutes = ['foot', 'pet', 'cart'] as const
@@ -100,7 +101,7 @@ export function decodeTown(value: unknown) {
     weather: option(s.weather, ['sun', 'rain', 'cloud']), season: option(s.season, ['春', '夏', '秋', '冬']),
     stamps: readStamps(s.stamps), recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
-    market: readMarket(s.market), farm,
+    market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow), farm,
     parking: parking && { id: label(parking.id, 20), name: label(parking.name), paint: text(parking.paint, 32), parkedUntil: count(parking.parkedUntil) },
     delivery: delivery && { crop: option(delivery.crop, cropIds), name: label(delivery.name), count: count(delivery.count, 1),
       total: count(delivery.total, 1), car: text(delivery.car, 20), readyAt: count(delivery.readyAt, 1) },

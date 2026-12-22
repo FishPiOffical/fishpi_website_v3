@@ -62,6 +62,9 @@ function chime() {
     <div v-for="id in state.recipes" :key="'own-' + id" class="town-row">
       <strong>{{ menu[id].name }}</strong><small>独自掌勺</small>
     </div>
+    <button v-if="state.harvest" type="button" class="town-row town-link" @click="emit('open', 'harvest')">
+      丰收夜市<small>食谱 {{ state.harvest.pages.length }} / 12 · 摊旗 {{ state.harvest.banners.length }} / 4</small>
+    </button>
     <RouterLink v-if="state.pet" class="town-link" :to="{ path: '/pets', query: { from: 'town', back: 'book', trail: path }, hash: '#pet-courtyard' }">布置宠物小院</RouterLink>
   </div>
 </template>

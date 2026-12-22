@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { guestReady } from '@/api/v3-town-harvest'
 import { townStops, type Town, type TownStop } from '@/api/v3-town'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import PetAnimation from '@/components/pets/PetAnimation.vue'
@@ -50,6 +51,7 @@ const work = computed(() => {
   for (const item of dayNotes(props.state, props.now)) {
     if (item.ready) pending.add(item.panel === 'pet' ? 'home' : item.panel)
   }
+  if (guestReady(props.state.harvest, props.now)) pending.add('market')
   const plot = props.state.mountain?.plot
   if (plot && plot.readyAt <= props.now) pending.add('valley')
   return pending

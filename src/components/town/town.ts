@@ -1,9 +1,10 @@
 import type { Town, TownDish, ValleyRoute } from '@/api/v3-town'
+import { guestReady } from '@/api/v3-town-harvest'
 import { remaining } from '@/components/farm/farm'
 
 export const panels = {
   home: '小院手记', valley: '青竹谷', market: '夜市鱼丸摊', delivery: '溪畔驿站', pet: '院里的伙伴', book: '我的收藏',
-  pond: '池塘来信', walk: '小镇漫游',
+  pond: '池塘来信', walk: '小镇漫游', harvest: '丰收夜市',
 }
 export type TownPanel = keyof typeof panels
 export function panelName(value: unknown): TownPanel {
@@ -84,6 +85,7 @@ export function nextTask(s: Town, now: number): { panel: TownPanel | 'farm'; tex
   const m = s.mountain
   if (s.delivery && s.delivery.readyAt <= now && s.farm && s.farm.remaining >= s.delivery.total)
     return { panel: 'delivery', text: '去驿站收款' }
+  if (guestReady(s.harvest, now)) return { panel: 'harvest', text: '去丰收夜市招呼客人' }
   if (s.tune) {
     const task = dayNotes(s, now).find(item => item.ready)
     return task ?? { panel: 'book', text: '翻开我的收藏' }

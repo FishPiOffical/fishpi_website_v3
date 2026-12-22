@@ -1,4 +1,5 @@
 import { townStops, type Town, type TownStop } from '@/api/v3-town'
+import { guestReady } from '@/api/v3-town-harvest'
 import { farmNote, petNote, tripNote } from '../town'
 import { distance, doors, square, type Point } from './paths'
 
@@ -47,7 +48,9 @@ export function nearbyNote(stop: TownStop, s: Town, now: number) {
       : s.mountain ? '已收 ' + s.mountain.pages.length + ' 张画页' : '初入仙途'
     case 'pond': return '放灯船 · 访好友'
     case 'delivery': return tripNote(s, now)
-    case 'market': return s.market.order ? '有搭子客单' : '已学 ' + s.recipes.length + ' 道练习菜'
+    case 'market':
+      if (s.market.order) return '有搭子客单'
+      return guestReady(s.harvest, now) ? '餐车有客人' : '已学 ' + s.recipes.length + ' 道练习菜'
   }
 }
 
