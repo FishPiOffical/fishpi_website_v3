@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { ValleyRoute } from '@/api/v3-town'
+import { townStop, type TownStop, type ValleyRoute } from '@/api/v3-town'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGameClock } from '@/composables/useGameClock'
 import { useTownStore } from '@/stores/town'
@@ -22,6 +22,7 @@ import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
 usePageSeo(() => ({ title: '摸鱼小镇', path: '/town', robots: 'noindex' }))
+const TownWalk = defineAsyncComponent(() => import('@/components/town/walk/TownWalk.vue'))
 const route = useRoute()
 const router = useRouter()
 const game = useTownStore()
@@ -30,6 +31,10 @@ const now = useGameClock(game)
 const town = computed(() => game.state)
 const book = ref<HTMLElement>()
 const panel = computed(() => panelName(route.query.page))
+const walking = computed(() => panel.value === 'walk')
+const lastStop = ref<TownStop>()
+const walletLink = computed(() => walking.value
+  ? { path: '/garden', query: { from: 'town', back: 'walk', stop: lastStop.value } } : '/garden?from=town')
 const decorations = computed(() => panel.value === 'home' || panel.value === 'market')
 const board = computed(() => panel.value === 'pond' ? pond : game)
 const pondScene = ref<HTMLElement>()
@@ -45,12 +50,17 @@ watch(() => route.query.trail, value => {
 watch(() => game.identity, () => {
   path.value = 'foot'
   pondTab.value = 'story'
+  lastStop.value = undefined
 }, { flush: 'sync' })
 async function open(page: TownPanel, initial: PondTab = 'story') {
   if (game.confirming || pond.confirming) return
   pondTab.value = initial
-  if (page !== panel.value) await router.replace({ path: '/town', query: page === 'home' ? {} : { page } })
+  if (page !== panel.value) {
+    const query = page === 'home' ? {} : page === 'walk' ? { page, stop: lastStop.value } : { page }
+    await router.replace({ path: '/town', query })
+  }
   await nextTick()
+  if (page === 'walk') return
   if (page === 'pond') {
     pondScene.value?.focus({ preventScroll: true })
     pondScene.value?.scrollIntoView({ block: matchMedia('(max-width: 940px)').matches ? 'start' : 'nearest' })
@@ -101,16 +111,21 @@ onBeforeUnmount(() => {
 <template>
   <main class="town-play town-home">
     <nav class="town-path" aria-label="小镇导航">
-      <RouterLink to="/games" class="town-return"><PetIcon name="chevron" />游戏大厅</RouterLink>
-      <RouterLink to="/garden?from=town" class="town-purse">
-        <PetIcon name="coin" />{{ town?.balance == null ? '游园钱包' : town.balance.toLocaleString('zh-CN') + ' 游园币' }}
+      <RouterLink to="/games" class="town-return" aria-label="游戏大厅"><PetIcon name="chevron" /><span>游戏大厅</span></RouterLink>
+      <button type="button" class="town-walk-link" @click="open(walking ? 'home' : 'walk')">
+        <PetIcon :name="walking ? 'home' : 'outing'" />{{ walking ? '回小院' : lastStop ? '继续逛' : '逛小镇' }}
+      </button>
+      <RouterLink :to="walletLink" class="town-purse">
+        <PetIcon name="coin" /><span>{{ town?.balance == null ? '游园钱包' : town.balance.toLocaleString('zh-CN') + ' 游园币' }}</span>
       </RouterLink>
-      <button type="button" :disabled="board.loading || board.busy || board.confirming || (decorations && pond.loading)"
-        @click="refresh"><PetIcon name="refresh" />刷新</button>
+      <button type="button" class="town-reload" aria-label="刷新" :disabled="board.loading || board.busy || board.confirming || (decorations && pond.loading)"
+        @click="refresh"><PetIcon name="refresh" /><span>刷新</span></button>
     </nav>
     <section v-if="panel === 'pond'" ref="pondScene" aria-label="池塘来信" class="town-pond" tabindex="-1">
       <TownPond :key="pond.identity" :initial="pondTab" @home="open('home')" />
     </section>
+    <TownWalk v-else-if="town && walking" :key="game.identity + (townStop(route.query.stop) ?? '')"
+      :initial="townStop(route.query.stop)" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
     <template v-else-if="town">
       <div :key="game.identity" class="town-board" :aria-busy="game.loading || game.busy">
         <TownYard :state="town" :now="now" :panel="panel" :path="path" @open="open" />
@@ -139,6 +154,44 @@ onBeforeUnmount(() => {
       </nav>
     </template>
     <GameStatus v-else-if="game.error || game.pending" :game="game" />
-    <p v-else class="town-empty" role="status">正在打开小院…</p>
+    <p v-else class="town-empty" role="status">{{ walking ? '正在铺开地图…' : '正在打开小院…' }}</p>
   </main>
 </template>
+
+<style scoped>
+.town-path .town-walk-link {
+  color: var(--town-green); background: var(--town-tint); gap: 6px; border-radius: 10px;
+  padding: 5px 13px; margin-left: 10px; font-weight: 700; flex: none;
+}
+.town-path .town-walk-link:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.town-path .town-purse { min-width: 0; }
+.town-path .town-purse span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) {
+  .town-path .town-walk-link { padding: 5px 8px; margin-left: 0; gap: 4px; }
+  .town-path .town-reload span { display: none; }
+  .town-path .town-purse { margin-right: 0; gap: 3px; }
+  .town-path .town-reload { justify-content: center; width: 32px; }
+}
+@media (max-width: 390px) {
+  .town-path .town-return span { display: none; }
+  .town-path .town-return { min-width: 30px; }
+}
+/* 手机横放时把小镇导航放在地图右侧，留出走路和盖章的位置。 */
+@media (min-width: 550px) and (max-width: 1080px) and (max-height: 500px) {
+  .town-home:has(> .walk-board) {
+    --walk-width: clamp(274px, 150svh - 230px, 100% - 252px);
+    position: relative; max-width: calc(150svh + 160px);
+  }
+  .town-path:has(+ .walk-board) {
+    position: absolute; z-index: 1; top: 4px; left: calc(var(--walk-width) + 10px); right: 10px;
+    gap: 4px; font-size: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--town-line);
+  }
+  .town-path :is(.town-return, .town-reload) { width: 30px; justify-content: center; }
+  .town-path :is(.town-return, .town-reload) span { display: none; }
+  .town-path .town-walk-link { padding: 4px 6px; margin-left: 0; gap: 4px; }
+  .town-path .town-purse { margin-right: 0; gap: 3px; }
+}
+@media (min-width: 550px) and (max-width: 1080px) and (max-height: 350px) {
+  .town-home:has(> .walk-board) { margin-top: -14px; }
+}
+</style>

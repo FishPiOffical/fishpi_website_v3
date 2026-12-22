@@ -147,8 +147,10 @@ assert.equal(store.state, null)
 assert.equal(store.blocked, true)
 console.log('农场目录、成长、断线核单、切页和换号验证通过')
 
-const townApi = await moduleFrom('src/api/v3-town.ts', { './town-game': common, './v3-farm': api })
-const { decodeTown } = await import(townApi)
+const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './town-game': common, './v3-farm': api, './v3-cultivation': await moduleFrom('src/api/v3-cultivation.ts', { './http': http }),
+})
+const { decodeTown, townStop, townStops } = await import(townApi)
 const { useTownStore } = await import(await moduleFrom('src/stores/town.ts', {
   './townGame': storeBase, '@/api/v3-town': townApi,
 }))
@@ -174,6 +176,47 @@ assert.equal(panelName('constructor'), 'home')
 assert.equal(panelName(['pet']), 'home')
 assert.equal(panelName('delivery'), 'delivery')
 assert.equal(panelName('pond'), 'pond')
+assert.equal(panelName('walk'), 'walk')
+for (const invalid of ['constructor', '__proto__', '//example.com', ['home'], null, undefined])
+  assert.equal(townStop(invalid), undefined)
+assert.equal(home.stamps, undefined)
+const stamps = townStops.map(stop => ({ stop, day: '2026-12-21' }))
+const look = { robe: true, hat: false, basket: false, sword: false, face: { shape: 'oval', skin: 'wheat', hair: 'short', eyes: 'calm' } }
+const walker = decodeTown({ ...home, stamps, mountain: { ...home.mountain, look: { ...look, private: true }, wornDye: 'mist-dye' } })
+assert.deepEqual(walker.stamps, stamps)
+assert.deepEqual(walker.mountain.look, look)
+assert.equal(walker.mountain.wornDye, 'mist-dye')
+assert.throws(() => decodeTown({ ...home, mountain: { ...home.mountain, look: { ...look, hat: 0 } } }), ApiError)
+for (const value of [null, {}, [null], [stamps[1], stamps[1]], [...stamps, stamps[2]],
+  [{ stop: 'other', day: home.day }], [{ stop: 'farm', day: '2026-02-29' }], [{ stop: 'farm', day: '2026-99-31' }]])
+  assert.throws(() => decodeTown({ ...home, stamps: value }), ApiError)
+
+// 每个门口都能互通，逐段采样检查过河只走石桥。任意路边起步也不能穿过房屋或河面。
+const { onPath, pathTo, doors, square, point, distance, along } = await import(await moduleFrom('src/components/town/walk/paths.ts'))
+assert.deepEqual(Object.keys(doors), townStops)
+const points = [square, ...Object.values(doors)]
+for (const p of points) assert.deepEqual(onPath(p), p)
+assert.ok(distance(onPath(point(900, 504)), point(900, 504)) > 100)
+assert.ok(onPath(point(1536, 605)).x <= 1496)
+assert.ok(distance(onPath(point(1175, 158)), point(1175, 158)) > 80)
+for (const from of [...points, onPath(point(207, 418)), onPath(point(1510, 580)), onPath(point(490, 475))]) {
+  for (const target of points) {
+    let previous = from
+    for (const p of pathTo(from, target)) {
+      const length = distance(previous, p)
+      for (let i = 0; i < length; i += 4) {
+        const step = along(previous, p, i / length)
+        assert.ok(distance(onPath(step), step) < 0.001)
+        if (step.x > 833 && step.x < 944)
+          assert.ok((step.y > 282 && step.y < 353) || (step.y > 688 && step.y < 752))
+      }
+      previous = p
+    }
+    assert.deepEqual(previous, target)
+  }
+}
+assert.ok(pathTo(doors.farm, doors.delivery).some(p => p.x > 830 && p.y < 350))
+assert.ok(pathTo(doors.home, doors.market).some(p => p.x > 830 && p.y > 700))
 const plant = { crop: 'scallion', plantedAt: now - 1000, readyAt: now, watered: true }
 const withBeds = preview => decodeTown({ ...home, farm: { ...home.farm, preview } }).farm
 assert.equal(home.farm.preview, undefined)
@@ -230,6 +273,33 @@ auth.accessToken = 'second'
 const town = useTownStore()
 read = () => answer(home)
 await town.enter()
+read = () => answer({ ...home, stamps: [] })
+await town.reload()
+write = () => { throw new ApiError('回执未确认', 503) }
+await town.submit('stamp', { stop: 'pond' })
+const stampWrite = writes.at(-1)
+assert.equal(stampWrite.path, '/api/v3/me/town/stamp')
+assert.deepEqual(JSON.parse(stampWrite.body), { revision: 4, stop: 'pond' })
+assert.equal(await town.submit('stamp', { stop: 'farm' }), false)
+town.leave()
+auth.accessToken = 'updated'
+await town.enter()
+write = () => answer({ action: 'stamp', message: '已盖章' })
+read = () => { throw new ApiError('重读中断', 503) }
+await town.recover()
+assert.deepEqual(writes.at(-1), stampWrite)
+assert.equal(town.pending, null)
+assert.equal(town.stale, true)
+assert.deepEqual(town.state.stamps, [])
+const writeCount = writes.length
+read = () => answer({ ...home, revision: 5, stamps: [stamps[3]] })
+await town.reload()
+assert.deepEqual(town.state.stamps, [stamps[3]])
+assert.equal(writes.length, writeCount)
+town.leave()
+read = () => answer(home)
+await town.enter()
+console.log('小镇地点互通、石桥边界、旧版兼容、个人外观、盖章和断线核对验证通过')
 const dispatch = { farmRevision: 2, crop: 'scallion', total: 8, count: 3, car: '', day: home.day }
 write = () => answer({ action: 'collect', message: '不是本次操作' })
 await town.submit('dispatch', dispatch)

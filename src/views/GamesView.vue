@@ -63,11 +63,14 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
     </header>
     <nav class="section-nav" aria-label="游戏分区"><a href="#official">官方游戏 <span>{{ official.length }}</span></a><a href="#activities">活动小游戏 <span>{{ activities.length }}</span></a><a href="#community">社区鱼游 <span v-if="games">{{ games.total }}</span></a><a href="#submission" class="submit-shortcut" @click="submissionOpen=true">分享游戏 <span aria-hidden="true">＋</span></a></nav>
     <nav class="park-games" aria-label="游园游戏">
-      <RouterLink to="/town" class="town-entry" :style="{ backgroundImage: 'linear-gradient(90deg, #fff8df 10%, #fff8dff0 36%, #fff7dc00 72%), url(' + gameScene('yard') + ')' }">
-        <TownArt name="pinwheel" />
-        <span><strong>摸鱼小镇</strong><span>回小院种菜、养宠，去青竹谷和夜市收集风铃声。</span></span>
-        <b>进小镇 <span aria-hidden="true">→</span></b>
-      </RouterLink>
+      <div class="town-entry" :style="{ backgroundImage: 'linear-gradient(90deg, #fff8df 10%, #fff8dff0 36%, #fff7dc00 72%), url(' + gameScene('yard') + ')' }">
+        <RouterLink to="/town" class="town-intro">
+          <TownArt name="pinwheel" />
+          <span><strong>摸鱼小镇</strong><span>回小院种菜、养宠，或沿溪散步，收集六枚纪念章。</span></span>
+          <b>进小院</b>
+        </RouterLink>
+        <RouterLink to="/town?page=walk" class="town-map">逛小镇 <span aria-hidden="true">→</span></RouterLink>
+      </div>
       <RouterLink to="/garden" class="park-entry garden-center">
         <span class="park-art" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="80%" fill="none" stroke="#80501c" stroke-width="2.4" stroke-linejoin="round">
@@ -123,23 +126,35 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   margin-bottom: 28px;
 }
 .town-entry {
-  grid-column: 1 / -1; display: flex; align-items: center; gap: clamp(12px,1.8vw,24px);
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 10px;
   background-size: cover; background-position: center 46%; background-color: #ffefd0; color: #50381a;
   padding: clamp(16px,2vw,26px); border-radius: var(--fp-panel-radius); border: 1px solid #cfb786;
 }
 .town-entry .town-art { width: clamp(52px,5vw,70px); transition: transform .7s; }
 .town-entry strong { color: #254d38; font: 900 24px/1.6 "Songti SC", "STSong", serif; letter-spacing: .08em; }
-.town-entry > span:nth-child(2) { display: grid; font-size: 14px; max-width: 42%; }
-.town-entry b { margin-left: auto; background: #165945; color: #fff8e4; padding: 11px 17px; border-radius: 12px; }
-.town-entry:hover { text-decoration: none; color: #50381a; }
+.town-intro { display: flex; flex: 1; gap: clamp(12px,1.8vw,24px); align-items: center; color: inherit; }
+.town-intro > span:nth-child(2) { display: grid; font-size: 14px; max-width: 54%; }
+.town-entry b,.town-map {
+  flex: none; font-weight: 700; font-size: 14px; line-height: 22px; padding: 10px 16px;
+  border-radius: 12px; border: 1px solid #165945; color: #fff8e4; background: #165945;
+}
+.town-entry b { margin-left: auto; color: #165945; background: #fff8e4; }
+.town-entry a:hover { text-decoration: none; }
+.town-intro:hover b,.town-map:hover { box-shadow: 0 2px 8px #183c2c4a; }
 @media (prefers-reduced-motion: no-preference) {
   .town-entry:hover .town-art { transform: rotate(180deg); }
 }
 @media (max-width: 600px) {
-  .town-entry { padding: 12px; gap: 10px; }
-  .town-entry strong { font-size: 19px; }
-  .town-entry b { padding: 8px 10px; font-size: 13px; }
-  .town-entry > span:nth-child(2) > span { display: none; }
+  .town-entry { padding: 12px 10px; gap: 6px; }
+  .town-intro { gap: 7px; }
+  .town-entry strong { font-size: 18px; white-space: nowrap; }
+  .town-entry b,.town-map { padding: 9px; font-size: 13px; }
+  .town-intro > span:nth-child(2) > span { display: none; }
+  .town-entry .town-art { width: clamp(31px, 10vw, 52px); }
+}
+@media (max-width: 374px) {
+  .town-map > span { display: none; }
+  .town-entry b,.town-map { padding-inline: 7px; }
 }
 .park-entry {
   --park-color: #77a44b;

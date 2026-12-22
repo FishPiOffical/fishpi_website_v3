@@ -54,11 +54,115 @@ async function checkScene(page, selector) {
   }
 }
 
+async function checkWalk(page, tap) {
+  await tap('逛小镇')
+  await page.locator('.walk-board .landscape').evaluate(img => img.decode())
+  for (const width of [320, 390, 640, 660, 661, 768, 820, 940, 941, 1024, 1080, 1081, 1220, 1440]) {
+    await page.setViewportSize({ width, height: 950 })
+    const result = await page.locator('.walk-board').evaluate(async board => {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const issues = []
+      const map = board.querySelector('.world').getBoundingClientRect()
+      if (map.width < 260 || Math.abs(map.width - 1.5 * map.height) > 1) issues.push('地图尺寸异常')
+      if (document.documentElement.scrollWidth > innerWidth) issues.push('页面溢出')
+      if (innerWidth > 660 && innerWidth <= 1080) {
+        const action = board.querySelector('.interact').getBoundingClientRect()
+        const marks = Array.from(board.querySelectorAll('.print'), el => el.getBoundingClientRect().top)
+        if (action.left < map.right || action.bottom > map.bottom) issues.push('操作区没有与地图并排')
+        if (marks.length !== 6 || new Set(marks).size !== 1) issues.push('平板印章没有排成一行')
+      }
+      for (const b of board.querySelectorAll('.sign,.tools button')) {
+        const r = b.getBoundingClientRect()
+        if (r.height < 32 || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+          issues.push(b.getAttribute('aria-label'))
+      }
+      return issues
+    })
+    assert.deepEqual(result, [], width + 'px ' + result.join(' '))
+  }
+  const actorX = () => page.locator('.actor').evaluate(el => parseFloat(el.style.left))
+  const start = await actorX()
+  await page.locator('.viewport').focus()
+  await page.keyboard.press('ArrowRight')
+  assert.ok(await actorX() > start, '轻点方向键也要向前走')
+  // 不支持集章的旧版仍能走路和打开原入口。
+  await tap('走到溪畔农场')
+  assert.equal(await page.locator('.collect').count(), 0)
+  await page.getByRole('button', { name: '进农场' }).waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  town.stamps = []
+  await tap('刷新')
+  await page.locator('.collect').waitFor()
+  for (const [width, height] of [[568, 320], [640, 360], [667, 375], [844, 390], [932, 430]]) {
+    await page.setViewportSize({ width, height })
+    const missed = await page.evaluate(async () => {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const issues = []
+      for (const button of document.querySelectorAll('.town-path :is(a,button), .sign, .tools button, .interact button')) {
+        const r = button.getBoundingClientRect()
+        if (!button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+          issues.push(button.getAttribute('aria-label') || button.textContent)
+      }
+      if (document.documentElement.scrollWidth > innerWidth) issues.push('页面溢出')
+      return issues
+    })
+    assert.deepEqual(missed, [], width + 'px 横屏 ' + missed.join(' '))
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await tap('跟随人物')
+  await page.locator('.joystick').waitFor()
+  await tap('查看全景')
+  await tap('看夜景')
+  await page.locator('img[src$="winter-night.webp"]').evaluate(img => img.decode())
+  for (const stop of ['home', 'valley', 'delivery', 'market', 'pond', 'farm']) {
+    const stamp = page.locator('[data-visit="' + stop + '"]')
+    await stamp.tap()
+    await page.locator('[data-stop="' + stop + '"].active').waitFor()
+    assert.equal(await page.locator('.trail').count(), 0, '减少动态效果时应直接到达')
+    await page.locator('.collect').evaluate(b => { b.click(); b.click() })
+    if (stop === 'valley') {
+      await page.getByRole('button', { name: '核对原操作' }).waitFor()
+      assert.equal(await page.locator('.inked').count(), 1)
+      await tap('核对原操作')
+    }
+    await page.locator('.collect.done').waitFor()
+    assert.equal(town.stamps.at(-1).stop, stop)
+  }
+  assert.equal(town.revision, 6)
+  assert.equal(await page.locator('.inked').count(), 6)
+  await page.getByRole('button', { name: '打开小镇明信片' }).waitFor()
+  await tap('制作明信片')
+  await tap('春')
+  await tap('换白天')
+  const preview = page.locator('.preview img')
+  assert.deepEqual(await preview.evaluate(async img => {
+    await img.decode()
+    return [img.naturalWidth, img.naturalHeight]
+  }), [1504, 1520])
+  assert.equal(await page.locator('dialog a[download]').getAttribute('download'), '摸鱼小镇-春日.png')
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await tap('走到河畔夜市')
+  await page.locator('.trail').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.trail').waitFor({ state: 'detached' })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await tap('走到荷花渡口')
+  await page.keyboard.press('Enter')
+  await page.locator('.pond-board').waitFor()
+  await tap('继续逛')
+  await page.locator('[data-stop="pond"].active').waitFor()
+}
+
 const engine = process.argv.includes('--webkit') ? webkit : chromium
 const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {})
 try {
   const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const problems = []
+  let valleyKey
   page.on('pageerror', error => problems.push(error.message))
   await page.routeWebSocket(/.*/, socket => socket.onMessage(() => {}))
   await page.route('**/*', route => {
@@ -70,9 +174,26 @@ try {
     if (path === '/api/v3/auth/session') return ok({ linked: true, revision: null, userId: '1' })
     if (path === '/api/v3/me') return ok({ id: '1', userName: 'gardener', userNickname: '小满', userAvatarURL: '', userPoint: 0 })
     if (path === '/api/v3/me/town' && request.method() === 'GET') return ok(town)
+    if (path === '/api/v3/me/town/stamp' && request.method() === 'POST' && town.stamps) {
+      const body = request.postDataJSON()
+      const key = request.headers()['idempotency-key']
+      if (valleyKey && key === valleyKey && body.stop === 'valley' && body.revision === town.revision - 1)
+        return ok({ action: 'stamp', message: '已盖章' })
+      if (!key || body.revision !== town.revision || town.stamps.some(s => s.stop === body.stop))
+        problems.push('未经预期的盖章请求')
+      town.stamps.push({ stop: body.stop, day: town.day })
+      town.revision++
+      if (body.stop === 'valley') {
+        valleyKey = key
+        return route.fulfill({ status: 503, json: { code: 'operation_outcome_unknown', msg: '未收到盖章结果' } })
+      }
+      return ok({ action: 'stamp', message: '已盖章' })
+    }
     if (path === '/api/v3/me/town/pond' && request.method() === 'GET') return ok(pond)
     if (/^\/api\/v3\/me\/(town|farm)\b/.test(path)) problems.push(request.method() + ' ' + path)
     if (path.startsWith('/api/v3/')) return ok({ list: [], pagination: { p: 1, size: 20, total: 0, pageCount: 0 } })
+    // WebKit 也会把浏览器本地合成的明信片交给路由拦截器。
+    if (url.protocol === 'blob:' && url.origin === origin && request.resourceType() === 'image') return route.continue()
     if (assets.has(url.href)) return route.fulfill({ path: assets.get(url.href) })
     if (url.origin === origin && request.method() === 'GET' &&
       (path === '/town' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
@@ -92,8 +213,9 @@ try {
   await page.getByRole('heading', { name: '一起修渡口' }).waitFor()
   await tap('回小院')
   await page.locator('.town-beds').waitFor()
+  await checkWalk(page, tap)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘标牌与触屏切换通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章与明信片触屏切换通过')
 } finally {
   await browser.close()
 }

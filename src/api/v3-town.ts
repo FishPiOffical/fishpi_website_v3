@@ -1,8 +1,12 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
 import { bedPreview, cropIds } from './v3-farm'
+import { readCultivationLook } from './v3-cultivation'
 
 export const valleyRoutes = ['foot', 'pet', 'cart'] as const
 export const dishes = ['clear-cup', 'pepper-skewer', 'kelp-pot'] as const
+export const townStops = ['home', 'farm', 'valley', 'pond', 'delivery', 'market'] as const
+export type TownStop = typeof townStops[number]
+export const townStop = (value: unknown) => townStops.find(stop => stop === value)
 export type ValleyRoute = typeof valleyRoutes[number]
 export type TownDish = typeof dishes[number]
 
@@ -35,6 +39,8 @@ function readMountain(value: unknown) {
   })
   unique(pages.map(p => p.route))
   return { pages, dye: flag(m.dye), hasSeed: flag(m.hasSeed), inValley: flag(m.inValley),
+    look: m.look === undefined ? undefined : readCultivationLook(m.look),
+    wornDye: m.wornDye === undefined ? undefined : text(m.wornDye, 32),
     plot: plot && { region: count(plot.region, 0, 8), readyAt: count(plot.readyAt, 1) } }
 }
 
@@ -64,6 +70,20 @@ function readFarm(value: unknown, now: number) {
     space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
 }
 
+function readStamps(value: unknown) {
+  // 老服务没有这个字段，仍可散步，但不能把未开通的盖章功能显示成空册。
+  if (value === undefined) return undefined
+  const stamps = list(value, townStops.length).map(item => {
+    const stamp = row(item)
+    const day = label(stamp.day, 10)
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day))
+        || new Date(day).toISOString().slice(0, 10) !== day) return invalid()
+    return { stop: option(stamp.stop, townStops), day }
+  })
+  unique(stamps.map(s => s.stop))
+  return stamps
+}
+
 export function decodeTown(value: unknown) {
   const s = row(value)
   const serverNow = count(s.serverNow, 1)
@@ -78,7 +98,7 @@ export function decodeTown(value: unknown) {
     revision: count(s.revision), serverNow, day, nextDay: count(s.nextDay, serverNow + 1),
     balance: s.balance === null && !farm ? null : count(s.balance), pinwheel: flag(s.pinwheel), tune, souvenirs,
     weather: option(s.weather, ['sun', 'rain', 'cloud']), season: option(s.season, ['春', '夏', '秋', '冬']),
-    recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
+    stamps: readStamps(s.stamps), recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
     market: readMarket(s.market), farm,
     parking: parking && { id: label(parking.id, 20), name: label(parking.name), paint: text(parking.paint, 32), parkedUntil: count(parking.parkedUntil) },
