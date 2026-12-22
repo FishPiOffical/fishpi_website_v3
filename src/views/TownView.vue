@@ -22,6 +22,7 @@ import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
 usePageSeo(() => ({ title: '摸鱼小镇', path: '/town', robots: 'noindex' }))
+const TownAlbum = defineAsyncComponent(() => import('@/components/town/album/TownAlbum.vue'))
 const TownHarvest = defineAsyncComponent(() => import('@/components/town/harvest/TownHarvest.vue'))
 const TownWalk = defineAsyncComponent(() => import('@/components/town/walk/TownWalk.vue'))
 const route = useRoute()
@@ -34,12 +35,22 @@ const book = ref<HTMLElement>()
 const panel = computed(() => panelName(route.query.page))
 const walking = computed(() => panel.value === 'walk')
 const lastStop = ref<TownStop>()
-const walletLink = computed(() => walking.value
-  ? { path: '/garden', query: { from: 'town', back: 'walk', stop: lastStop.value } } : panel.value === 'harvest' ? '/garden?from=town&back=harvest' : '/garden?from=town')
+const fromAlbum = ref(false)
+watch(panel, page => {
+  if (page === 'album' || page === 'home') fromAlbum.value = false
+})
+function visitChapter(page: TownPanel) {
+  fromAlbum.value = page !== 'home'
+  return open(page)
+}
+const walletLink = computed(() => {
+  if (walking.value) return { path: '/garden', query: { from: 'town', back: 'walk', stop: lastStop.value } }
+  return panel.value === 'album' || panel.value === 'harvest' ? '/garden?from=town&back=' + panel.value : '/garden?from=town'
+})
 const decorations = computed(() => panel.value === 'home' || panel.value === 'market')
 const board = computed(() => panel.value === 'pond' ? pond : game)
 const pondScene = ref<HTMLElement>()
-const harvestScene = ref<HTMLElement>()
+const storyScene = ref<HTMLElement>()
 const pondTab = ref<PondTab>('story')
 const path = ref<ValleyRoute>('foot')
 watch(town, (s, previous) => {
@@ -53,6 +64,7 @@ watch(() => game.identity, () => {
   path.value = 'foot'
   pondTab.value = 'story'
   lastStop.value = undefined
+  fromAlbum.value = false
 }, { flush: 'sync' })
 async function open(page: TownPanel, initial: PondTab = 'story') {
   if (game.confirming || pond.confirming) return
@@ -63,8 +75,8 @@ async function open(page: TownPanel, initial: PondTab = 'story') {
   }
   await nextTick()
   if (page === 'walk') return
-  if (page === 'pond' || page === 'harvest') {
-    const scene = page === 'pond' ? pondScene.value : harvestScene.value
+  if (page === 'pond' || page === 'harvest' || page === 'album') {
+    const scene = page === 'pond' ? pondScene.value : storyScene.value
     scene?.focus({ preventScroll: true })
     scene?.scrollIntoView({ block: matchMedia('(max-width: 940px)').matches ? 'start' : 'nearest' })
     return
@@ -115,7 +127,10 @@ onBeforeUnmount(() => {
   <main class="town-play town-home">
     <nav class="town-path" aria-label="小镇导航">
       <RouterLink to="/games" class="town-return" aria-label="游戏大厅"><PetIcon name="chevron" /><span>游戏大厅</span></RouterLink>
-      <button type="button" class="town-walk-link" @click="open(walking ? 'home' : 'walk')">
+      <button v-if="fromAlbum" type="button" class="town-walk-link" @click="open('album')">
+        <PetIcon name="course" />回画册
+      </button>
+      <button v-else type="button" class="town-walk-link" @click="open(walking ? 'home' : 'walk')">
         <PetIcon :name="walking ? 'home' : 'outing'" />{{ walking ? '回小院' : lastStop ? '继续逛' : '逛小镇' }}
       </button>
       <RouterLink :to="walletLink" class="town-purse">
@@ -129,11 +144,15 @@ onBeforeUnmount(() => {
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity + (townStop(route.query.stop) ?? '')"
       :initial="townStop(route.query.stop)" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
-    <section v-else-if="town && panel === 'harvest'" ref="harvestScene" class="town-harvest" tabindex="-1" aria-label="丰收夜市">
-      <TownHarvest v-if="town.harvest" :key="game.identity" :state="town" :market="town.harvest" :now="now" @open="open" />
+    <section v-else-if="town && (panel === 'harvest' || panel === 'album')" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
+      tabindex="-1" :aria-label="panels[panel]">
+      <TownAlbum v-if="panel === 'album' && town.album !== undefined" :key="game.identity"
+        :state="town" :saved="town.album" @open="visitChapter" />
+      <TownHarvest v-else-if="panel === 'harvest' && town.harvest" :key="game.identity" :state="town"
+        :market="town.harvest" :now="now" @open="open" />
       <div v-else class="town-col town-empty">
         <GameStatus :game="game" />
-        <p>当前版本还没开放丰收夜市。</p>
+        <p>当前版本还没开放{{ panels[panel] }}。</p>
         <button type="button" class="town-secondary" @click="open('home')">回小院</button>
       </div>
     </section>
@@ -170,7 +189,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.town-harvest { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px); outline: none; }
+.town-story { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px); outline: none; }
 .town-path .town-walk-link {
   color: var(--town-green); background: var(--town-tint); gap: 6px; border-radius: 10px;
   padding: 5px 13px; margin-left: 10px; font-weight: 700; flex: none;

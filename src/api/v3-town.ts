@@ -2,10 +2,10 @@ import { count, flag, gameData, invalid, label, list, option, row } from './town
 import { bedPreview, cropIds } from './v3-farm'
 import { readHarvest } from './v3-town-harvest'
 import { readCultivationLook } from './v3-cultivation'
+import { readAlbum } from './v3-town-album'
+import { dishes, townStops, valleyRoutes } from './town-catalog'
 
-export const valleyRoutes = ['foot', 'pet', 'cart'] as const
-export const dishes = ['clear-cup', 'pepper-skewer', 'kelp-pot'] as const
-export const townStops = ['home', 'farm', 'valley', 'pond', 'delivery', 'market'] as const
+export { dishes, townStops, valleyRoutes }
 export type TownStop = typeof townStops[number]
 export const townStop = (value: unknown) => townStops.find(stop => stop === value)
 export type ValleyRoute = typeof valleyRoutes[number]
@@ -88,6 +88,7 @@ function readStamps(value: unknown) {
 export function decodeTown(value: unknown) {
   const s = row(value)
   const serverNow = count(s.serverNow, 1)
+  const revision = count(s.revision)
   const day = label(s.day, 10)
   const parking = s.parking === null ? null : row(s.parking)
   const delivery = s.delivery === null ? null : row(s.delivery)
@@ -96,9 +97,10 @@ export function decodeTown(value: unknown) {
   const farm = s.farm === null ? null : readFarm(s.farm, serverNow)
   if (!/^\d{4}-\d\d-\d\d$/.test(day) || (tune && !souvenirs.includes(tune)) || (!farm && delivery)) return invalid()
   return {
-    revision: count(s.revision), serverNow, day, nextDay: count(s.nextDay, serverNow + 1),
+    revision, serverNow, day, nextDay: count(s.nextDay, serverNow + 1),
     balance: s.balance === null && !farm ? null : count(s.balance), pinwheel: flag(s.pinwheel), tune, souvenirs,
     weather: option(s.weather, ['sun', 'rain', 'cloud']), season: option(s.season, ['春', '夏', '秋', '冬']),
+    album: readAlbum(s.album, revision, serverNow),
     stamps: readStamps(s.stamps), recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
     market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow), farm,

@@ -39,7 +39,7 @@ const entry = computed(() => {
 </script>
 
 <template>
-  <nav class="town-stories" aria-label="小院故事">
+  <nav class="town-stories" :class="{ four: state.album !== undefined }" aria-label="小院故事">
     <button type="button" class="town-postcard" aria-label="去青竹谷看路线" @click="emit('open', 'valley')">
       <img :src="cultivationImage('page-0-' + (state.tune || state.mountain?.pages[0]?.route || path) + '.webp')" alt="" />
       <span>青竹谷</span>
@@ -53,6 +53,11 @@ const entry = computed(() => {
       :aria-label="ready ? '第三章，丰收夜市，有客人到了' : '第三章，丰收夜市'" @click="emit('open', 'harvest')">
       <img src="/images/town/harvest/postcard.webp" alt="" />
       <span>丰收夜市</span>
+    </button>
+    <button v-if="state.album !== undefined" type="button" class="town-postcard winter-post" aria-label="第四章，冬日画册" @click="emit('open', 'album')">
+      <img src="/images/town/album/postcard.webp" alt="" />
+      <i v-if="state.album" :class="state.album.snow" aria-hidden="true"></i>
+      <span>冬日画册</span>
     </button>
   </nav>
   <div class="town-col">
@@ -100,6 +105,21 @@ const entry = computed(() => {
   content: ""; position: absolute; right: 0; top: 0; width: 11px; height: 11px;
   border: 2px solid white; border-radius: 50%; background: #d33d22;
 }
+.winter-post { rotate: 2deg; }
+.winter-post i {
+  position: absolute; left: 26%; bottom: 23%; width: 48%; aspect-ratio: 1; max-width: 49px;
+  background: center / contain no-repeat;
+}
+.winter-post .rabbit { background-image: url('/images/town/album/rabbit-small.webp'); }
+.winter-post .cat { background-image: url('/images/town/album/cat-small.webp'); }
+.winter-post .bird { background-image: url('/images/town/album/bird-small.webp'); }
+.winter-post::before { background: #aeccd9db; rotate: 7deg; }
+.winter-post span:last-child { color: #325484; rotate: -5deg; }
+.four { gap: 4px; }
+.four .town-postcard { padding: 4px; }
+.four .town-postcard img { height: clamp(68px, 6.8vw, 88px); }
+.four .town-postcard span:last-child { font-size: 13px; padding: 3px; white-space: nowrap; }
+.four .pond-post .pond-art { width: 47%; left: 9%; bottom: 23%; }
 .pond-post { rotate: 2deg; }
 .pond-post::before { rotate: -6deg; background: #a3c5b5db; }
 .pond-post span:last-child { color: #196451; rotate: -5deg; }
@@ -133,6 +153,10 @@ const entry = computed(() => {
 }
 @media (max-width: 360px) {
   .town-stories { gap: 4px; }
+  .four { gap: 2px; }
+  .four .town-postcard { padding: 2px; margin-inline: 1px; width: calc(100% - 2px); }
+  .four .town-postcard img { height: 61px; }
+  .four .town-postcard span:last-child { font-size: 12px; padding: 3px 2px; right: -2px; }
   .town-postcard span:last-child { font-size: 12px; padding: 3px; }
   .town-steps :is(button, a) { font-size: 13px; gap: 5px; }
   .town-steps small { font-size: 11px; }

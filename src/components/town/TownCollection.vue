@@ -48,6 +48,10 @@ function chime() {
   </button>
   <button v-else type="button" class="town-cta" @click="emit('open', !page || !state.mountain?.dye ? 'valley' : 'market')">{{ missing }}</button>
   <small v-if="state.tune">窗前正在响的是「{{ routes[state.tune].sound }}」。点一下风铃就能听见。</small>
+  <button v-if="state.album !== undefined" type="button" class="town-row town-line town-link" @click="emit('open', 'album')">
+    <span class="town-inline"><PetIcon name="course" />冬日画册</span>
+    <small>{{ state.album ? '第 ' + state.album.edition + ' 版 · ' + state.album.day : '挑选回忆，装订第一版' }}</small>
+  </button>
   <div class="town-row town-line">
     <span class="town-inline"><TownArt name="pinwheel" />纸风车</span>
     <button type="button" class="town-secondary" :disabled="game.blocked"

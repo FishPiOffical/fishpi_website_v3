@@ -149,13 +149,21 @@ console.log('农场目录、成长、断线核单、切页和换号验证通过'
 
 const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common })
 const { nextGuest, flavors } = await import(harvestApi)
+const townCatalog = await moduleFrom('src/api/town-catalog.ts')
+const pondApi = await moduleFrom('src/api/v3-town-pond.ts', { './town-game': common })
+const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
+  './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-town-pond': pondApi, './town-game': common,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './town-catalog': townCatalog, './v3-town-album': albumApi,
   './v3-town-harvest': harvestApi,
   './town-game': common, './v3-farm': api, './v3-cultivation': await moduleFrom('src/api/v3-cultivation.ts', { './http': http }),
 })
 const { decodeTown, townStop, townStops } = await import(townApi)
-const { useTownStore } = await import(await moduleFrom('src/stores/town.ts', {
-  './townGame': storeBase, '@/api/v3-town': townApi,
+const townStoreModule = await moduleFrom('src/stores/town.ts', { './townGame': storeBase, '@/api/v3-town': townApi })
+const { useTownStore } = await import(townStoreModule)
+const { useAlbumDraft } = await import(await moduleFrom('src/components/town/album/draft.ts', {
+  '@/stores/town': townStoreModule,
 }))
 const { nextTask, canHang, panelName, townTrail, farmNote, petCanSearch, petNote, tripNote, dayNotes } = await import(
   await moduleFrom('src/components/town/town.ts', { '@/components/farm/farm': farmUtils, '@/api/v3-town-harvest': harvestApi }))
@@ -181,6 +189,39 @@ assert.equal(panelName('delivery'), 'delivery')
 assert.equal(panelName('pond'), 'pond')
 assert.equal(panelName('walk'), 'walk')
 assert.equal(panelName('harvest'), 'harvest')
+assert.equal(panelName('album'), 'album')
+const { albumRecipes, bindInput, lampKinds } = await import(albumApi)
+const album = {
+  edition: 1, day: home.day, snow: 'bird', seat: 'window', note: 'friends', stamp: { stop: 'pond', day: home.day },
+  spring: { route: 'cart', day: null }, summer: { lamp: 'sun-host', at: now, wish: 'wind' },
+  autumn: { recipe: 'joint-clear-cup', stars: 2, day: null, guest: '' },
+}
+const checkedAlbum = data => decodeTown({ ...home, album: data }).album
+assert.equal(home.album, undefined)
+assert.equal(checkedAlbum(null), null)
+assert.deepEqual(checkedAlbum({ ...album, username: 'private', autumn: { ...album.autumn, runnerName: 'private' } }), album)
+const command = bindInput(album)
+assert.deepEqual(command, { snow: 'bird', seat: 'window', note: 'friends', route: 'cart',
+  lamp: 'sun-host', lampAt: now, recipe: 'joint-clear-cup', seal: 'pond' })
+const onlySnow = checkedAlbum({ ...album, spring: null, summer: null, autumn: null, stamp: null })
+assert.deepEqual(bindInput(onlySnow), { ...command, route: '', lamp: '', lampAt: 0, recipe: '', seal: '' })
+assert.equal(new Set(albumRecipes.map(r => r.id)).size, 18)
+for (const r of albumRecipes) {
+  const page = { recipe: r.id, guest: r.type === 'harvest' ? 'boat' : '', day: r.type === 'harvest' ? home.day : null,
+    stars: r.type === 'joint' ? 1 : 0 }
+  assert.deepEqual(checkedAlbum({ ...album, autumn: page }).autumn, page)
+}
+for (const lamp of lampKinds) {
+  const page = { lamp, at: now, wish: /host|guest/.test(lamp) ? 'dream' : '' }
+  assert.deepEqual(checkedAlbum({ ...album, summer: page }).summer, page)
+}
+for (const bad of [{ edition: 0 }, { edition: home.revision + 1 }, { day: '2026-02-29' }, { snow: 'dog' }, { note: '<b>' },
+  { seat: '__proto__' }, { spring: undefined }, { spring: { route: 'boat', day: null } }, { summer: { ...album.summer, at: now + 1 } },
+  { summer: { ...album.summer, wish: '' } }, { summer: { ...album.summer, lamp: 'moon-foot' } },
+  { autumn: { ...album.autumn, stars: 0 } }, { autumn: { ...album.autumn, guest: 'boat' } },
+  { autumn: { recipe: 'soup-rice', day: album.day, guest: 'boat', stars: 0 } },
+  { autumn: { recipe: 'cake', day: null, guest: 'boat', stars: 0 } }, { stamp: { stop: 'market', day: '2026-02-30' } }])
+  assert.throws(() => checkedAlbum({ ...album, ...bad }), ApiError)
 assert.equal(home.harvest, undefined)
 assert.deepEqual(Object.values(flavors).flat().filter(Boolean).sort(), [...cropIds].sort())
 const handcart = { rounds: 0, pages: [], banner: '', banners: [], shift: null, cartMs: 60000, carMs: 30000 }
@@ -341,6 +382,49 @@ await town.reload()
 assert.deepEqual(town.state.stamps, [stamps[3]])
 assert.equal(writes.length, writeCount)
 
+// 未确认装订跨页保留原键，回执不是当前相册。重读失败后不能重新装订。
+const draft = useAlbumDraft()
+draft.open(null)
+draft.page = 'seal'
+draft.layout.snow = 'bird'
+write = () => { throw new ApiError('装订回执中断', 503) }
+await town.submit('album-bind', command)
+const binding = writes.at(-1)
+assert.equal(binding.path, '/api/v3/me/town/album-bind')
+assert.deepEqual(JSON.parse(binding.body), { revision: 5, ...command })
+assert.equal(store.crossPending, false)
+town.leave()
+auth.accessToken = 'renewed-album'
+await town.enter()
+assert.equal(draft.page, 'seal')
+assert.equal(draft.layout.snow, 'bird')
+assert.equal(await town.submit('album-bind', bindInput(onlySnow)), false)
+write = () => answer({ action: 'album-bind', album: onlySnow, message: '已装订' })
+read = () => { throw new ApiError('重读中断', 503) }
+await town.recover()
+assert.deepEqual(writes.at(-1), binding)
+assert.equal(town.pending, null)
+assert.equal(town.stale, true)
+assert.equal(town.state.album, undefined)
+assert.equal(await town.recover(), false)
+const afterBinding = writes.length
+read = () => answer({ ...home, revision: 6, album })
+await town.reload()
+assert.equal(writes.length, afterBinding)
+assert.deepEqual(town.state.album, album)
+draft.open(town.state.album, true)
+draft.layout.note = 'bloom'
+assert.equal(town.state.album.note, 'friends')
+town.leave()
+auth.revision++
+assert.equal(draft.editing, false)
+assert.equal(draft.edition, undefined)
+assert.equal(draft.page, 'winter')
+assert.equal(draft.layout.summer, null)
+assert.equal(draft.layout.stamp, null)
+await town.enter()
+console.log('冬日画册版本、匿名选页、18 种菜、8 种灯、草稿隔离和装订重试通过')
+
 // 上菜只读农场，不占发货锁。回执丢失时只核对同一位客人、同一口味和原操作编号。
 const arrival = { ...handcart, shift: { ...shift, orders: orders.map(o => ({ ...o, crop: null })) } }
 read = () => answer({ ...home, harvest: arrival })
@@ -420,7 +504,6 @@ assert.equal(town.crossPending, false)
 assert.equal(town.state, null)
 console.log('小镇手记、旧画页、单人和联名菜谱、收款时点及跨页核单验证通过')
 
-const pondApi = await moduleFrom('src/api/v3-town-pond.ts', { './town-game': common })
 const { decodePond, decodePondFriends, getPondFriends } = await import(pondApi)
 const { useTownPond } = await import(await moduleFrom('src/stores/townPond.ts', {
   './townGame': storeBase, '@/api/v3-town-pond': pondApi,

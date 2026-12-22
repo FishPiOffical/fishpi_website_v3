@@ -1,0 +1,254 @@
+.winter-desk {
+  --ink: #473726;
+  --ink-soft: #756047;
+  --trace: #9c784a45;
+  --deep: #244b5e;
+  --red: #a94735;
+  --sheet: #fff8e8;
+  --edge: #e9d7b6;
+  --paper-shadow: #6b411b30;
+  --page-width: clamp(18px, 3vw, 43px);
+  --desk-side: clamp(28px, 7vw, 116px);
+  --active: #2b596c;
+  --ribbon: #c9d8da;
+  position: relative;
+  color: var(--ink);
+  background: #764322 url('/images/town/album/desk.webp') center / cover;
+  padding: 67px var(--desk-side) 55px;
+  border-radius: 21px;
+  box-shadow: inset 0 0 38px #4319003b, 0 8px 24px #71360c17;
+  scroll-margin-top: calc(var(--fp-nav-h, 64px) + 4px);
+  outline: none;
+  isolation: isolate;
+}
+.winter-desk[data-page="spring"] { --active: #3e6849; --ribbon: #c8d7b9; }
+.winter-desk[data-page="summer"] { --active: #23665e; --ribbon: #bbd6ca; }
+.winter-desk[data-page="autumn"] { --active: #865022; --ribbon: #ebc29a; }
+.winter-desk[data-page="seal"] { --active: #924432; --ribbon: #e9bbae; }
+.winter-desk :is(h1,h2,p,button) { overflow-wrap: anywhere; }
+.winter-desk :is(button, a):focus-visible { outline: 3px solid #164358; outline-offset: 2px; }
+.winter-desk .album-ribbons button:focus-visible, .winter-desk .book-primary:focus-visible {
+  outline: 3px solid #fffdf0; box-shadow: 0 0 0 8px #1a3341;
+}
+.winter-desk button:disabled { opacity: .58; }
+.winter-desk button { font-weight: 650; }
+.desk-top {
+  position: absolute; top: 13px; left: var(--desk-side); display: flex; align-items: center; gap: 12px; color: #fffbec;
+  font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px #2b1100;
+}
+.desk-top button, .winter-desk .album-link, .winter-desk .book-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+}
+.desk-top .page-count { padding: 4px 8px; background: #361b0ddb; border-radius: 5px; font-size: 13px; }
+.desk-top button { padding: 3px 13px; background: #3b1d0cbb; border: 1px solid #ffe3b960; border-radius: 8px; }
+.desk-top button:focus-visible { outline-color: #ffebbd; }
+.desk-top button:hover { background: #381c0adb; }
+.desk-top svg { width: 17px; }
+.desk-top button:first-child svg { rotate: 180deg; }
+.winter-desk > .album-binding.wrap {
+  width: 100%; margin: 0 auto; position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 7px solid #264754; border-radius: 12px;
+  background: #284959; box-shadow: 0 2px 0 #3d6273, 0 5px 0 #162933, 0 15px 19px #38120082, 0 5px 6px #2c130e5c;
+}
+.album-binding::before, .album-binding::after { position: absolute; content: ''; pointer-events: none; }
+.album-binding::before {
+  /* 红绸书签从书脊垂到桌面。 */
+  bottom: -41px; right: calc(50% + 16px); width: 24px; height: 52px;
+  background: linear-gradient(90deg, #92251b, #c14431 16% 84%, #8f2217); rotate: 5deg;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+}
+.album-binding::after {
+  top: -1px; bottom: -1px; left: 50%; transform: translateX(-50%); width: 10%;
+  background: linear-gradient(90deg, transparent, #4c2c0926 45%, #45270a3d 49%, #ffefc980 51%, #4d320f19 57%, transparent);
+}
+.album-left, .album-right {
+  position: relative; display: flex; min-width: 0; flex-direction: column;
+  padding: 34px var(--page-width) 30px; border-radius: 6px 12px 9px 6px;
+  background: repeating-linear-gradient(8deg, #bc924609 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 50% 42%, #fffcf3, var(--sheet) 97%);
+  box-shadow: 0 2px 0 #b59c77, 0 3px 0 var(--edge), 0 4px 0 #a78f72, 0 6px 0 #e2c89d, 0 7px 1px #352311a8;
+  margin-bottom: 6px;
+}
+.album-left { margin: 0 0 6px; align-items: center; justify-content: center; padding-inline: calc(var(--page-width) + 5px); padding-bottom: 46px; }
+.album-left h1 {
+  position: relative; font-size: clamp(27px, 2.6vw, 38px); color: var(--deep); letter-spacing: .16em;
+  margin: 0 0 clamp(21px, 2.4vw, 35px); text-align: center;
+}
+.album-left .chop {
+  position: absolute; left: calc(100% + 3px); top: 50%; transform: translateY(-50%) rotate(5deg);
+  font: 800 12px/1 var(--town-title); letter-spacing: 0; writing-mode: vertical-rl; white-space: nowrap;
+  background: #933826; color: #fff9e6; border-radius: 3px; padding: 4px 3px;
+}
+.album-ornament { position: absolute; bottom: 22px; height: 1px; width: 34%; background: linear-gradient(90deg, transparent, #b79a61 35% 65%, transparent); }
+.album-ornament::after {
+  content: ''; position: absolute; width: 8px; height: 8px; border: 1px solid #b49a66; rotate: 45deg;
+  left: calc(50% - 4px); top: -4px; background: var(--sheet); box-shadow: 6px -6px 0 -2px #ba9d65,-6px 6px 0 -2px #ba9d65;
+}
+.album-right {
+  border-radius: 12px 6px 6px 9px; gap: 16px; justify-content: center;
+  padding-top: 43px;
+}
+.album-ribbons {
+  position: absolute; right: var(--page-width); top: -42px; z-index: 1;
+  display: flex; width: calc(50% - var(--page-width) * 2); gap: clamp(6px, .7vw, 12px);
+}
+.album-ribbons button {
+  --cloth: #c1d3df;
+  flex: 1; min-width: 0; height: 44px; border-radius: 8px 8px 0 0;
+  border: 1px solid #51381753; border-bottom: 0; color: #433521; letter-spacing: .06em; background: var(--cloth);
+  font-size: 15px; align-self: end; box-shadow: inset 0 -5px 6px -4px #3d230a57, 0 -2px 4px #4c2a1026;
+  transition: transform .22s;
+}
+.album-ribbons .chosen { position: relative; }
+.album-ribbons .chosen::before {
+  content: ''; position: absolute; top: 6px; right: 6px; width: 5px; height: 5px;
+  background: currentColor; border-radius: 50%;
+}
+.album-ribbons .spring { --cloth: #d0deb7; }
+.album-ribbons .summer { --cloth: #b8dad1; }
+.album-ribbons .autumn { --cloth: #f6d19a; }
+.album-ribbons .seal { --cloth: #efbfad; }
+.album-ribbons button:hover { transform: translateY(-3px); }
+.album-ribbons [aria-pressed="true"] {
+  position: relative; background: var(--active); color: #fff9e8; transform: translateY(-6px);
+  box-shadow: inset 0 0 0 3px var(--active), inset 0 0 0 4px #ffe7b64f;
+}
+.album-ribbons [aria-pressed="true"]::after {
+  content: ''; position: absolute; bottom: -18px; left: -1px; right: -1px; height: 20px; background: var(--active);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 56%,0 100%);
+}
+.album-editor {
+  display: flex; flex-direction: column; justify-content: center; flex: 1; gap: 12px;
+  margin: 0; padding: 0; border: 0; min-inline-size: 0; width: 100%;
+}
+.winter-desk h2 { color: var(--ink); font-size: clamp(21px, 1.95vw, 28px); letter-spacing: .05em; }
+.album-help, .album-tip { color: var(--ink-soft); line-height: 1.8; font-size: 15px; }
+.album-tip { color: var(--ink-soft); font-size: 14px; }
+.winter-desk .album-link { font-size: 14px; gap: 4px; color: var(--active); }
+.winter-desk .album-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.winter-desk .album-link svg { width: 17px; }
+.winter-desk .paper-choice {
+  border: 1px solid var(--trace); border-radius: 9px; background: #fffdf660;
+  box-shadow: 0 2px 2px #6f4a1510; transition: background-color .2s, border-color .2s;
+}
+.winter-desk .paper-choice[aria-pressed="true"], .album-stamps [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ribbon) 58%, #fffdf4);
+  border-color: var(--active); box-shadow: inset 0 0 0 1px var(--active); color: var(--active);
+}
+.winter-desk .paper-choice:hover, .album-stamps button:hover { border-color: var(--active); }
+.snow-friends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-block: 11px 6px; }
+.snow-friends button { position: relative; display: grid; place-items: center; padding: 13px 4px 10px; gap: 7px; }
+.snow-friends i { width: 78%; max-width: 106px; aspect-ratio: 1; transition: transform .23s ease; }
+.snow-friends button:hover i { transform: translateY(-4px) rotate(-3deg); }
+.snow-friends [aria-pressed="true"]::after {
+  content: ''; position: absolute; width: 8px; height: 8px; top: 7px; right: 7px; border-radius: 50%; background: var(--active);
+}
+.snow-seats {
+  width: 100%; display: flex; background: #ede4cd; padding: 3px; border-radius: 9px;
+  box-shadow: inset 0 1px 2px var(--paper-shadow);
+}
+.snow-seats button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; height: 40px; }
+.snow-seats button[aria-pressed="true"] { background: #fffdf4; border-radius: 7px; box-shadow: 0 1px 4px var(--paper-shadow); color: var(--active); }
+.snow-seats svg { width: 16px; }
+.album-line, .album-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.album-line .album-link { flex: none; }
+.album-line strong { font-size: 16px; }
+.album-actions { padding-top: 18px; border-top: 1px dashed #b79d735e; }
+.winter-desk .book-primary {
+  border-radius: 9px; min-height: 47px; padding: 6px 16px; gap: 9px; font-weight: 700; font-size: 16px;
+  min-width: 51%; color: #fffdeb; background: var(--active); border: 1px solid #4e2f1338;
+  box-shadow: inset 0 1px 0 #ffffff38, 0 3px 0 color-mix(in srgb, var(--active), black 32%);
+}
+.winter-desk .book-primary svg { width: 20px; height: 20px; }
+.winter-desk .book-primary:hover:not(:disabled) { filter: brightness(1.1); }
+.winter-desk .book-primary:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.last-words { display: grid; gap: 6px; }
+.last-words button {
+  display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 45px; padding: 6px 12px;
+  font: 600 16px/1.5 var(--town-title);
+}
+.last-words svg { width: 17px; }
+.album-stamps { display: flex; flex-wrap: wrap; gap: clamp(3px, .35vw, 7px); }
+.album-stamps button {
+  width: calc((100% - clamp(3px, .35vw, 7px) * 6) / 7); min-width: 40px; max-width: 60px; aspect-ratio: 1;
+  border: 1px solid var(--trace); border-radius: 50%; padding: 3px; font-size: 12px;
+}
+.album-stamps i { display: block; width: 100%; aspect-ratio: 1; }
+.album-index { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.album-index .album-help { margin-bottom: 9px; }
+.album-index button {
+  display: flex; gap: 13px; align-items: center; padding: 6px 10px; border-radius: 6px; font-size: 16px; text-align: left;
+  min-height: 59px;
+}
+.album-index i { display: block; width: 46px; aspect-ratio: 1; }
+.album-index .scenery { border-radius: 50%; background-size: cover !important; }
+.album-index .unfilled { border-radius: 50%; outline: 1px dashed #b79d73; outline-offset: -6px; }
+.album-index button[aria-pressed="true"], .album-index button:hover { background: #a693601c; color: var(--active); }
+.album-index b { color: var(--ink-soft); font: 800 17px/1.4 var(--town-title); border-right: 1px solid var(--trace); padding-right: 12px; }
+.album-index svg { margin-left: auto; width: 17px; }
+html[data-theme="classic-dark"] .winter-desk { --sheet: #efdfbf; filter: brightness(.87); }
+@media (min-width: 721px) and (max-width: 1080px) {
+  .winter-desk { padding: 65px 3% 48px; --page-width: 23px; --desk-side: 3%; }
+  .album-left { padding-inline: 28px; }
+  .album-editor { gap: 8px; }
+  .album-right { padding: 27px var(--page-width) 21px; gap: 12px; }
+  .album-ribbons { right: 18px; width: calc(50% - 32px); }
+  .album-actions { padding-top: 13px; }
+  .snow-friends { margin-top: 5px; gap: 6px; font-size: 13px; }
+  .album-index button { min-height: 51px; font-size: 14px; }
+  .album-index i { width: 38px; }
+}
+@media (max-width: 805px) {
+  .desk-top .page-count { display: none; }
+}
+@media (max-width: 720px) {
+  .winter-desk { background-image: url('/images/town/album/desk-portrait.webp'); padding: 54px 9px 16px; --page-width: clamp(12px, 4vw, 22px); border-radius: 14px; }
+  .desk-top { top: 66px; left: 20px; right: 20px; justify-content: space-between; gap: 6px; font-size: 13px; z-index: 2; }
+  .desk-top button { min-height: 44px; padding-inline: 4px; color: var(--deep); background: none; border: 0; gap: 1px; }
+  .desk-top button:hover { background: #94794b1c; }
+  .desk-top button:focus-visible { outline-color: var(--active); }
+  .desk-top button:nth-child(2) svg { display: none; }
+  .winter-desk > .album-binding.wrap { grid-template-columns: minmax(0, 1fr); border-width: 4px; }
+  .album-binding::before, .album-binding::after { display: none; }
+  .album-ribbons { width: calc(100% - 20px); right: 10px; gap: 4px; }
+  .album-ribbons button { font-size: 14px; }
+  .album-ribbons .chosen::before { width: 4px; height: 4px; right: 4px; top: 4px; }
+  .album-left { border-radius: 6px 6px 0 0; padding: 17px var(--page-width) 13px; margin-bottom: 0; box-shadow: none; }
+  .album-left h1 { font-size: 22px; line-height: 1.3; margin: 0 0 14px; }
+  .album-left .chop { font-size: 11px; padding: 3px 2px; }
+  .album-ornament { display: none; }
+  .album-right { padding: 13px var(--page-width) 17px; border-top: 1px dashed #c5b3928c; border-radius: 0 0 6px 6px; gap: 10px; }
+  .album-editor { gap: 6px; }
+  .winter-desk h2 { font-size: 19px; }
+  .album-help, .album-tip { font-size: 13px; }
+  .snow-friends { margin: 1px 0; gap: 5px; font-size: 13px; }
+  .snow-friends button { gap: 3px; padding: 6px 3px; }
+  .snow-friends i { width: min(70%, 58px); }
+  .snow-seats button { height: 44px; }
+  .album-actions { padding-top: 10px; gap: 4px; }
+  .winter-desk .book-primary { font-size: 15px; padding-inline: 10px; min-height: 44px; }
+  .album-index { gap: 3px; }
+  .album-index button { min-height: 45px; padding: 3px 7px; font-size: 14px; }
+  .album-index i { width: 36px; }
+  .album-index .album-help { margin-bottom: 4px; }
+  .last-words button { min-height: 44px; font-size: 15px; }
+  .album-stamps button { min-width: 36px; }
+}
+@media (max-width: 370px) {
+  .winter-desk { padding-inline: 6px; --page-width: 10px; }
+  .album-ribbons { width: calc(100% - 10px); right: 5px; }
+  .album-stamps button { min-width: 33px; padding: 2px; }
+  .album-left h1 { font-size: 19px; letter-spacing: .05em; }
+  .desk-top { left: 12px; right: 12px; font-size: 12px; }
+  .album-index button { gap: 9px; }
+  .winter-desk .book-primary { font-size: 14px; gap: 4px; }
+}
+@media (max-width: 720px) and (max-height: 870px) {
+  .album-editor .snow-seats + .album-tip { display: none; }
+  .album-left { padding-bottom: 9px; }
+  .album-right { padding-top: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .winter-desk *, .winter-desk *::before, .winter-desk *::after { transition: none; }
+  .snow-friends button:hover i { transform: none; }
+}

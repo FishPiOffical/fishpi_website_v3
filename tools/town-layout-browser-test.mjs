@@ -232,12 +232,78 @@ async function checkHarvest(page, tap) {
   assert.equal(town.revision, 10)
 }
 
+async function checkAlbum(page, tap) {
+  // 旧服务缺少字段时隐藏入口。装订前跳去其他章节只保留同一会话的排版。
+  await page.goto(origin + '/town')
+  await page.locator('.harvest-post').waitFor()
+  assert.equal(await page.locator('.winter-post').count(), 0)
+  town.album = null
+  await tap('刷新')
+  await tap('第四章，冬日画册')
+  await tap('围巾雪兔')
+  await page.getByRole('button', { name: /移动雪伙伴/ }).press('ArrowLeft')
+  await tap('挑选回忆')
+  await tap('去夏页')
+  await tap('去池塘')
+  await page.locator('.pond-board').waitFor()
+  await tap('回画册')
+  await tap('去秋页')
+  await page.getByRole('button', { name: /香菇清汤/ }).tap()
+  await tap('去落款')
+  await tap('荷花渡口')
+  await tap('明年，也一起逛小镇吧。')
+  const desk = page.locator('.winter-desk')
+  for (const [width, height] of [[320, 704], [390, 844], [568, 320], [720, 844], [721, 950], [844, 390], [1024, 768], [1440, 950]]) {
+    await page.setViewportSize({ width, height })
+    const issues = await desk.evaluate(async el => {
+      await document.fonts.ready
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const faults = []
+      if (document.documentElement.scrollWidth > innerWidth || el.scrollWidth > el.clientWidth) faults.push('页面横向溢出')
+      for (const b of el.querySelectorAll('button')) {
+        const r = b.getBoundingClientRect()
+        if (r.height < 32 || r.width < 32 || b.scrollWidth > b.clientWidth + 1 || r.left < 0 || r.right > innerWidth)
+          faults.push(b.getAttribute('aria-label') || b.textContent.trim())
+      }
+      return faults
+    })
+    assert.deepEqual(issues, [], width + 'px ' + issues.join(' '))
+  }
+  await tap('装订画册')
+  await tap('核对原操作')
+  await tap('导出图片')
+  const image = page.locator('dialog img')
+  await image.waitFor()
+  const size = await image.evaluate(async img => {
+    await img.decode()
+    return [img.naturalWidth, img.naturalHeight, img.src.startsWith('blob:')]
+  })
+  assert.equal(size[0], 1440)
+  assert.ok(size[1] > size[0] && size[2])
+  await tap('关闭预览')
+  await page.reload()
+  await tap('重新编排')
+  await tap('落款')
+  assert.equal(await page.getByRole('button', { name: '保存第 2 版' }).isDisabled(), true)
+  await tap('不盖')
+  await tap('导出原版')
+  await page.locator('dialog img').waitFor()
+  await tap('关闭预览')
+  assert.equal(await page.locator('.album-stamps [aria-pressed="true"]').innerText(), '不盖')
+  await tap('保存第 2 版')
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).tap()
+  await tap('取消改版')
+  await page.locator('.album-index').waitFor()
+  assert.equal(town.album.edition, 1)
+  assert.equal(town.revision, 11)
+}
+
 const engine = process.argv.includes('--webkit') ? webkit : chromium
 const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {})
 try {
   const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const problems = []
-  let valleyKey, serveKey
+  let valleyKey, serveKey, albumKey
   page.on('pageerror', error => problems.push(error.message))
   await page.routeWebSocket(/.*/, socket => socket.onMessage(() => {}))
   await page.route('**/*', route => {
@@ -291,6 +357,24 @@ try {
       town.revision++
       return ok({ action, message: '已记录' })
     }
+    if (path === '/api/v3/me/town/album-bind' && request.method() === 'POST') {
+      const body = request.postDataJSON()
+      const key = request.headers()['idempotency-key']
+      const expected = { snow: 'rabbit', seat: 'pond', note: 'friends', lamp: '', lampAt: 0, recipe: 'soup',
+        route: '', seal: 'pond', revision: 10 }
+      if (!key || Object.keys(body).length !== Object.keys(expected).length ||
+        Object.entries(expected).some(([field, v]) => body[field] !== v)) problems.push('装订内容与排版不符')
+      if (!albumKey && town.album === null) {
+        albumKey = key
+        town.album = { edition: 1, day: town.day, snow: body.snow, seat: body.seat, note: body.note, spring: null,
+          summer: null, stamp: { stop: body.seal, day: town.day },
+          autumn: { recipe: body.recipe, stars: 0, guest: 'boat', day: town.day } }
+        town.revision++
+        return route.fulfill({ status: 503, json: { code: 'operation_outcome_unknown', msg: '装订回执中断' } })
+      }
+      if (key !== albumKey) problems.push('装订重试没有复用原编号')
+      return ok({ action: 'album-bind', message: '已装订' })
+    }
     if (path === '/api/v3/me/town/pond' && request.method() === 'GET') return ok(pond)
     if (/^\/api\/v3\/me\/(town|farm)\b/.test(path)) problems.push(request.method() + ' ' + path)
     if (path.startsWith('/api/v3/')) return ok({ list: [], pagination: { p: 1, size: 20, total: 0, pageCount: 0 } })
@@ -317,8 +401,9 @@ try {
   await page.locator('.town-beds').waitFor()
   await checkWalk(page, tap)
   await checkHarvest(page, tap)
+  await checkAlbum(page, tap)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片与丰收夜市触屏切换通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市与冬日画册触屏操作通过')
 } finally {
   await browser.close()
 }
