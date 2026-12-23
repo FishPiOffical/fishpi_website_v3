@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { Request, RequestHandler, Response as Client } from 'express'
 import { BFF_PREFIX, businessPath, type BffMode } from './bff-routes.ts'
 import { pagePlan, type ReadPart } from './bff-pages.ts'
@@ -198,6 +199,8 @@ export function createBff(options: Options): RequestHandler {
       if (plan) {
         res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' })
         const read: ReadPart = async (key, api, limit, project) => {
+          // 让正文先争取入口名额，不等它返回。取消时连评论请求也不发。
+          if (key === 'comments' && options.traffic?.articleLeadMs) await delay(options.traffic.articleLeadMs)
           if (controller.signal.aborted) return
           let status = 503, data: Record<string, unknown> | undefined, failure = unavailable
           let retry: string | undefined

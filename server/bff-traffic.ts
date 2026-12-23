@@ -35,5 +35,7 @@ export function createBffTraffic(intervalMs: number, clock = () => performance.n
     return now >= uncertainUntil && next - now > intervalMs / 2 && (occupied.get(ip) ?? 0) <= now
   }
 
-  return { dispatched, wouldQueueBehindOthers }
+  // 刚建立的两条连接可能乱序到达主站。只让次要读取晚发一个很小的间隔。
+  const articleLeadMs = Math.min(6, Math.floor(intervalMs / 10))
+  return { dispatched, wouldQueueBehindOthers, articleLeadMs }
 }

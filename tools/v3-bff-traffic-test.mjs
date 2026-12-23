@@ -9,6 +9,8 @@ import { createBffTraffic } from '../server/bff-traffic.ts'
 // 使用可控时钟，所有请求都在回环和假上游间完成。
 let now = 0
 const traffic = createBffTraffic(100, () => now)
+assert.equal(traffic.articleLeadMs, 6)
+assert.equal(createBffTraffic(5).articleLeadMs, 0)
 const a = '192.0.2.10', b = '2001:db8::2'
 for (const invalid of [-1, NaN, 0, 1.2, Infinity, 1001]) assert.throws(() => createBffTraffic(invalid))
 assert.equal(traffic.wouldQueueBehindOthers(a), false)
@@ -46,9 +48,18 @@ const origin = 'https://' + host, target = 'https://api.invalid'
 const action = '/api/v3/articles/42', pair = '/pages/article/42/1'
 const adaptive = { 'x-fp-bff-can-direct': '1' }
 let mode = 'aggregate', status = 200
+let holdBody = true, bodyStarted = false, secondTurn = false
+const commentsStarted = Promise.withResolvers()
 const transport = async (url, init) => {
   assert.ok(!init.headers.has('x-fp-bff-can-direct'))
   calls.push({ method: init.method, path: new URL(url).pathname })
+  if (holdBody && url === target + action) {
+    bodyStarted = true
+    queueMicrotask(() => { secondTurn = true })
+    await commentsStarted.promise
+  } else if (holdBody && url.includes('/comments?')) {
+    commentsStarted.resolve({ bodyStarted, secondTurn })
+  }
   const data = url.includes('/comments?') ? { list: [], pagination: {} } : { id: '42', author: {} }
   // 即使上游返回了同名头，已经回源的请求也不能再派一次。
   const headers = { 'x-fp-bff-dispatch': 'direct' }
@@ -69,7 +80,14 @@ function get(ip, path, extra = adaptive, method = 'GET') {
   })
 }
 try {
-  assert.equal((await get(a, pair)).statusCode, 200)
+  const pending = get(a, pair)
+  const timeout = setTimeout(() => commentsStarted.resolve('timeout'), 2000)
+  const order = await commentsStarted.promise
+  clearTimeout(timeout)
+  assert.equal((await pending).statusCode, 200)
+  assert.deepEqual(order, { bodyStarted: true, secondTurn: true })
+  holdBody = false
+  console.log('PASS comments give the body a head start without waiting for its response')
   assert.equal(calls.length, 2)
   for (const url of [action, pair]) {
     const response = await get(b, url)
