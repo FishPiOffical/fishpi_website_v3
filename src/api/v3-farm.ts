@@ -1,5 +1,6 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
 import { cropIds, decodeFarmMix } from './v3-farm-mix'
+import { decodeFarmTrial } from './v3-farm-trial'
 export { cropIds, type CropId } from './v3-farm-mix'
 const weather = ['sun', 'rain', 'cloud'] as const
 
@@ -47,6 +48,7 @@ export function decodeFarm(value: unknown) {
   const available = crops.filter(c => c.plots <= beds.length).map(c => c.id)
   return {
     serverNow, nextDay: count(s.nextDay, serverNow + 1), revision, crops, tiers, tier, used, beds,
+    ...(s.trial === undefined ? {} : { trial: decodeFarmTrial(s.trial, available, beds.length) }),
     ...(s.mix === undefined ? {} : { mix: decodeFarmMix(s.mix, available, beds, serverNow) }),
     balance: s.balance === null && revision === 0 ? null : count(s.balance),
     weather: option(s.weather, weather), tomorrow: option(s.tomorrow, weather), season: option(s.season, ['春', '夏', '秋', '冬']),

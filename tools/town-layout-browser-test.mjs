@@ -406,9 +406,9 @@ try {
   await checkHarvest(page, tap)
   await checkAlbum(page, tap)
   await checkVisits(page, town, tap)
-  await checkPlantingControls(page, pond, tap)
+  await checkPlantingControls(page, pond, tap, town)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换、小院、农场混种和渡口开饭通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换、小院、农场混种、渡口开饭、试验田和常客通过')
 } finally {
   await browser.close()
 }

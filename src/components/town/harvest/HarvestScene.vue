@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
+import type { TrialCrop } from '@/api/v3-farm-trial'
+import TrialArt from '@/components/farm/TrialArt.vue'
 import type { Town } from '@/api/v3-town'
 import { guestIds, nextGuest, type Banner, type Harvest } from '@/api/v3-town-harvest'
 import { petPortrait } from '@/components/pets/animations'
@@ -16,7 +18,7 @@ import HarvestPlate from './HarvestPlate.vue'
 
 const props = defineProps<{
   state: Town; market: Harvest; now: number; preparing: boolean; stale: boolean
-  preview?: Plate; flag?: Banner
+  preview?: Plate; flag?: Banner; special?: TrialCrop
 }>()
 const emit = defineEmits<{ flags: []; kitchen: [] }>()
 const { play, ringing, silent, release } = useWindChime()
@@ -32,7 +34,8 @@ const guest = computed(() => waiting.value && waiting.value.readyAt <= props.now
 const served = computed(() => orders.value.filter(o => o.crop !== null))
 const last = computed(() => served.value.at(-1))
 const visitor = computed(() => guest.value ?? last.value?.guest)
-const night = computed(() => !!served.value.length)
+const night = computed(() => !!served.value.length || !!props.special)
+const specialDish = computed(() => props.special ?? (props.preparing && !props.preview ? props.state.farm?.trial?.featured : null))
 const onCounter = computed(() => {
   if (props.preview) return props.preview
   if (last.value && !guest.value) return plate(last.value.dish, last.value.crop ?? '')
@@ -61,15 +64,17 @@ const line = computed(() => orders.value.length
           <TownArt v-else name="chime" />
         </button>
         <div v-if="ringing" class="tune" role="status">{{ silent ? '浏览器暂时不能播放声音' : state.tune && routes[state.tune].sound }}</div>
-        <HarvestPlate v-if="onCounter" class="plated" :class="onCounter.dish" :key="onCounter.name" :meal="onCounter" />
+        <TrialArt v-if="specialDish" class="plated" :crop="specialDish" kind="dish" />
+        <HarvestPlate v-else-if="onCounter" class="plated" :class="onCounter.dish" :key="onCounter.name" :meal="onCounter" />
         <div v-if="pet" class="companion">
           <PetAnimation :key="pet.id" :species="pet.species" :image="'/images/pets/' + pet.species + '.webp'" :alt="pet.name + '陪你出摊'" />
         </div>
-        <button v-if="visitor" type="button" :key="visitor" class="visitor"
+        <span v-if="special" class="visitor local-guest" :class="special" aria-hidden="true"></span>
+        <button v-else-if="visitor" type="button" :key="visitor" class="visitor"
           :aria-label="guest ? '招呼' + guests[guest].name : '回到摊前'" @click="emit('kitchen')">
           <HarvestGuest :name="visitor" />
         </button>
-        <span v-if="visitor && !guest" class="parting">{{ guests[visitor].thanks }}</span>
+        <span v-if="visitor && !guest && !special" class="parting">{{ guests[visitor].thanks }}</span>
       </div>
     </div>
     <ol class="line" aria-label="今晚的客人">
@@ -124,6 +129,12 @@ const line = computed(() => orders.value.length
   position: absolute; width: 14%; bottom: 42%; left: 36.6%; translate: -50% 0;
   filter: drop-shadow(0 .45cqw .25cqw #47170080); animation: plate-in .3s ease-out; transform-origin: 50% 90%;
 }
+.local-guest {
+  aspect-ratio: 1/2; background: url('/images/town/harvest/regulars.webp') no-repeat 0 0 / 200% 100%;
+  filter: drop-shadow(0 .5cqw .35cqw #521a0e4d);
+}
+.local-guest.tomato { background-position-x: 100%; }
+.plated.trial-art { scale: 1 .88; }
 .plated.bread { scale: 1 .63; }
 .plated.cake { scale: 1 .76; }
 .plated.soup { scale: 1 .88; }

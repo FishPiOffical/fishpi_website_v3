@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { checkTrialControls } from './farm-trial-browser.mjs'
 
 // 只把隔离快照交给页面。三轮配比、实际库存和事务由 Rhythm 的 FarmPlantingTest 单独验证。
-export async function checkPlantingControls(page, pond, tap) {
+export async function checkPlantingControls(page, pond, tap, town) {
   const base = new URL(page.url()).origin
   const now = pond.serverNow
   const ids = ['scallion', 'lettuce', 'radish', 'tomato', 'wheat', 'rice', 'berry', 'apple', 'goldrice']
@@ -114,4 +115,5 @@ export async function checkPlantingControls(page, pond, tap) {
   } finally {
     await page.unroute(routes, serve)
   }
+  await checkTrialControls(page, farm, structuredClone(town), tap)
 }

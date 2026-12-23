@@ -5,6 +5,7 @@ import { JSDOM } from 'jsdom'
 import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { checkPlanting } from './helpers/farm-planting.mjs'
+import { checkTrial } from './helpers/farm-trial.mjs'
 
 const auth = globalThis.farmAuth = reactive({ account: { oId: '1' }, accessToken: 'one', revision: 1 })
 const http = moduleUrl(`
@@ -17,7 +18,10 @@ const http = moduleUrl(`
 const { ApiError } = await import(http)
 const common = await moduleFrom('src/api/town-game.ts', { './http': http })
 const mixApi = await moduleFrom('src/api/v3-farm-mix.ts', { './town-game': common })
-const api = await moduleFrom('src/api/v3-farm.ts', { './town-game': common, './v3-farm-mix': mixApi })
+const trialApi = await moduleFrom('src/api/v3-farm-trial.ts', { './town-game': common })
+const api = await moduleFrom('src/api/v3-farm.ts', {
+  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
+})
 const { cropIds, decodeFarm, getFarmFriends } = await import(api)
 const storeBase = await moduleFrom('src/stores/townGame.ts', {
   '@/api/http': http, '@/api/town-game': common,
@@ -30,7 +34,10 @@ const { useFarmStore } = await import(await moduleFrom('src/stores/farm.ts', {
 }))
 const farmUtils = await moduleFrom('src/components/farm/farm.ts')
 const { tasks, stage, fieldLayout } = await import(farmUtils)
-const { default: FarmField } = await import(await moduleFrom('src/components/farm/FarmField.vue', { './farm': farmUtils }))
+const trialUtils = await moduleFrom('src/components/farm/trial.ts')
+const { default: FarmField } = await import(await moduleFrom('src/components/farm/FarmField.vue', {
+  './farm': farmUtils, './trial': trialUtils,
+}))
 setActivePinia(createPinia())
 const store = useFarmStore()
 const now = Date.now()
@@ -180,7 +187,7 @@ const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
 })
 const townApi = await moduleFrom('src/api/v3-town.ts', {
   './town-catalog': townCatalog, './v3-town-album': albumApi,
-  './v3-town-harvest': harvestApi,
+  './v3-town-harvest': harvestApi, './v3-farm-trial': trialApi,
   './town-game': common, './v3-farm': api, './v3-cultivation': await moduleFrom('src/api/v3-cultivation.ts', { './http': http }),
 })
 const { decodeTown, townStop, townStops } = await import(townApi)
@@ -207,6 +214,7 @@ const home = decodeTown({
   farm: { revision: 2, level: 1, plots: 6, space: 20, remaining: 353, bonus: 1, dates: [now, now+1],
     goods: cropIds.slice(0, 6).map(id => ({ id, name: id, stock: 3, total: 8 })) },
 })
+const trial = await checkTrial({ farm, home, decodeFarm, decodeTown, trialUtils, ApiError, FarmField })
 assert.equal(panelName('constructor'), 'home')
 assert.equal(panelName(['pet']), 'home')
 assert.equal(panelName('delivery'), 'delivery')
@@ -488,6 +496,52 @@ assert.equal(town.pending, null)
 assert.equal(town.state, null)
 assert.equal(await town.recover(), false)
 console.log('丰收夜市原操作核对、食谱重读、仓库隔离与换号清理验证通过')
+
+// 两个入口都要在跨页断线时用原键。成功只信后续 GET，旧回执里的主打菜不能直接替换当前值。
+read = () => answer({ ...farm, trial })
+await store.enter()
+write = () => { throw new ApiError('试种牌回执断流', 503) }
+await store.submit('trial-mark', { plot: 6 })
+assert.equal(town.crossPending, true)
+const mark = writes.at(-1)
+assert.equal(mark.path, '/api/v3/me/farm/trial-mark')
+assert.deepEqual(JSON.parse(mark.body), { plot: 6, revision: farm.revision })
+store.leave()
+auth.accessToken = 'refreshed'
+await store.enter()
+read = () => answer({ ...farm, trial: { ...trial, plot: 6 }, revision: 3 })
+write = () => answer({ action: 'trial-mark', message: '已插牌' })
+await store.recover()
+assert.deepEqual(writes.at(-1), mark)
+assert.equal(store.state.trial.plot, 6)
+assert.equal(town.crossPending, false)
+store.leave()
+
+read = () => answer({ ...home, farm: { ...home.farm, trial } })
+await town.enter()
+write = () => { throw new ApiError('上菜回执断流', 503) }
+const serveTrial = { day: home.day, farmRevision: home.farm.revision, crop: 'scallion' }
+await town.submit('trial-serve', serveTrial)
+const mealWrite = writes.at(-1)
+assert.equal(mealWrite.path, '/api/v3/me/town/trial-serve')
+assert.deepEqual(JSON.parse(mealWrite.body), { ...serveTrial, revision: home.revision })
+assert.equal(store.crossPending, true)
+town.leave()
+await town.enter()
+write = () => answer({ action: 'trial-serve', message: '已上菜', featured: 'scallion' })
+read = () => { throw new Error('后续读取失败') }
+await town.recover()
+assert.equal(store.crossPending, false)
+assert.deepEqual(writes.at(-1), mealWrite)
+assert.equal(town.stale, true)
+assert.equal(town.state.farm.trial.featured, null)
+assert.equal(town.pending, null)
+assert.equal(await town.recover(), false)
+town.leave()
+auth.revision++
+assert.equal(town.state, null)
+assert.equal(store.state, null)
+console.log('试验田旧存档、两条传承、挂牌、常客原键恢复和换号隔离验证通过')
 
 read = () => answer(home)
 await town.enter()

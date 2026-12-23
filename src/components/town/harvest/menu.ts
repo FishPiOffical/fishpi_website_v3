@@ -50,4 +50,4 @@ export function source(state: Town, meal: Plate) {
   if (state.harvest?.pages.some(p => p.dish === meal.dish && p.crop === meal.crop)) return 'book'
   return state.farm?.goods.some(g => g.id === meal.crop && g.stock > 0) ? 'stock' : 'locked'
 }
-export type Tab = 'kitchen' | 'book' | 'flags'
+export type Tab = 'kitchen' | 'book' | 'flags' | 'regulars'

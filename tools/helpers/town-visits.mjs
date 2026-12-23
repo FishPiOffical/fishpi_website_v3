@@ -121,10 +121,17 @@ export async function checkVisits(page, town, tap) {
 
   // 菜畦仅操作所选田地。响应丢失后，完整农场必须用相同内容和原编号核对。
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.route(url => url.pathname.endsWith('/town/TownPlot.vue') && !url.searchParams.has('type'),
-    route => route.abort(), { times: 1 })
-  await page.locator('.town-beds .ripe').tap()
-  await page.getByText('菜畦手记没有加载成功').waitFor()
+  // 生产包可能先发起模块预加载，再发起正式请求。报错前持续离线，避免漏掉第二次。
+  const plotModule = url => (url.pathname.endsWith('/town/TownPlot.vue') && !url.searchParams.has('type'))
+    || /^\/assets\/TownPlot-[\w-]+\.js$/.test(url.pathname)
+  const offline = route => route.abort()
+  await page.route(plotModule, offline)
+  try {
+    await page.locator('.town-beds .ripe').tap()
+    await page.getByText('菜畦手记没有加载成功').waitFor()
+  } finally {
+    await page.unroute(plotModule, offline)
+  }
   await tap('重新加载')
   await page.getByRole('heading', { name: '第 2 块地' }).waitFor()
   assert.equal(href().search, '')

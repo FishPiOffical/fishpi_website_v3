@@ -101,6 +101,13 @@
   display: grid; grid-template-columns: 1fr 1fr 2.1fr; gap: 2px;
   border: 1px solid var(--town-line); border-radius: 12px; background: var(--town-plain); padding: 3px;
 }
+.farm-modes.extended { display: flex; }
+.farm-modes.extended button { flex: 1 0 auto; }
+.farm-page .trial-link { display: flex; align-items: center; gap: 5px; min-height: 38px; font-size: 14px; }
+@media (pointer: coarse) {
+  .farm-page .trial-link { min-height: 44px; }
+}
+.farm-page .trial-link svg { width: 1.25em; }
 .farm-modes button {
   display: flex; gap: 4px; align-items: center; justify-content: center; min-height: 40px;
   font-size: 14px; font-weight: 700; border-radius: 9px; color: var(--town-muted);
@@ -125,4 +132,5 @@
 @media (max-width: 360px) {
   .farm-modes button { font-size: 13px; }
   .farm-modes .supper-art { width: 23px; }
+  .farm-modes.extended .supper-art { display: none; }
 }

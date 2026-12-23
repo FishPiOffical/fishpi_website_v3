@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { TrialCrop } from '@/api/v3-farm-trial'
 import type { Town } from '@/api/v3-town'
 import { nextGuest, type Banner, type Harvest } from '@/api/v3-town-harvest'
 import { useTownStore } from '@/stores/town'
@@ -11,6 +13,7 @@ import HarvestScene from './HarvestScene.vue'
 import HarvestKitchen from './HarvestKitchen.vue'
 import HarvestBook from './HarvestBook.vue'
 import HarvestFlags from './HarvestFlags.vue'
+import TrialGuests from './TrialGuests.vue'
 
 const props = defineProps<{ state: Town; market: Harvest; now: number }>()
 const emit = defineEmits<{ open: [panel: TownPanel] }>()
@@ -20,6 +23,24 @@ const tab = ref<Tab>('kitchen')
 const again = ref(false)
 const order = computed(() => nextGuest(props.market))
 const preparing = computed(() => !props.market.shift || (!order.value && again.value))
+const route = useRoute()
+const router = useRouter()
+const menu = computed(() => props.state.farm?.trial)
+const selected = ref<TrialCrop>()
+const special = computed(() => {
+  const list = menu.value?.recipes
+  return list?.find(r => r.crop === selected.value)?.crop ?? menu.value?.featured ?? list?.[0]?.crop
+})
+// 从田里过来时，小镇可能还在重读上一份农场快照。只定位本人确实学过的种法。
+watch(() => menu.value?.recipes.find(r => r.crop === route.query.special)?.crop, id => {
+  if (id) {
+    selected.value = id
+    tab.value = 'regulars'
+  }
+}, { immediate: true })
+watch(special, id => {
+  if (!id && tab.value === 'regulars') tab.value = 'kitchen'
+})
 const picked = ref<Plate>()
 const reading = ref<Plate>(plate('soup'))
 const selection = ref<Banner>(props.market.banner || 'boat')
@@ -38,7 +59,12 @@ function select(id: Banner) {
   selection.value = id
   trying.value = true
 }
+function changeSpecial(id?: TrialCrop) {
+  if (id) selected.value = id
+  if (route.query.special !== id) void router.replace({ query: { ...route.query, special: id }, hash: route.hash })
+}
 function show(name: Tab) {
+  if (name === 'regulars' || tab.value === 'regulars') changeSpecial(name === 'regulars' ? special.value : undefined)
   if (name === 'flags' && tab.value !== name) {
     selection.value = props.market.banner || props.market.banners.at(-1) || 'boat'
     trying.value = true
@@ -60,13 +86,16 @@ async function focus(name: Tab) {
 <template>
   <div class="town-board harvest-board" :aria-busy="game.loading || game.busy">
     <HarvestScene :state="state" :market="market" :now="now" :preparing="preparing" :stale="game.stale"
-      :preview="preview" :flag="flag" @flags="focus('flags')" @kitchen="focus('kitchen')" />
+      :special="tab === 'regulars' ? special : undefined" :preview="preview" :flag="flag" @flags="focus('flags')" @kitchen="focus('kitchen')" />
     <aside ref="counter" class="town-book register" tabindex="-1" aria-label="餐车手记">
-      <nav class="sections" aria-label="夜市手记">
+      <nav class="sections" :class="{ expanded: special }" aria-label="夜市手记">
         <button type="button" :aria-pressed="tab === 'kitchen'" @click="show('kitchen')">
           <PetIcon name="shop" />摊前<i v-if="ready && tab !== 'kitchen'" aria-label="客人到了" />
         </button>
         <button type="button" :aria-pressed="tab === 'book'" @click="show('book')"><PetIcon name="course" />食谱</button>
+        <button v-if="special" type="button" :aria-pressed="tab === 'regulars'" @click="show('regulars')">
+          <PetIcon name="growth" />常客
+        </button>
         <button type="button" :aria-pressed="tab === 'flags'" @click="show('flags')"><PetIcon name="gift" />摊旗</button>
         <button type="button" @click="emit('open', 'home')"><PetIcon name="home" />回小院</button>
       </nav>
@@ -78,6 +107,8 @@ async function focus(name: Tab) {
       <HarvestKitchen v-if="tab === 'kitchen'" :state="state" :market="market" :now="now" :preparing="preparing"
         v-model:picked="picked" :order="order" @show="focus" @prepare="again = $event" />
       <HarvestBook v-else-if="tab === 'book'" v-model:reading="reading" :state="state" :market="market" />
+      <TrialGuests v-else-if="tab === 'regulars' && state.farm && menu && special" :menu="menu" :crop="special"
+        :day="state.day" :farm-revision="state.farm.revision" @select="changeSpecial" />
       <HarvestFlags v-else :market="market" :selection="selection" :trying="trying" @update:selection="select" />
     </aside>
   </div>
@@ -92,6 +123,9 @@ async function focus(name: Tab) {
   font-weight: 700; white-space: nowrap; min-height: 44px; padding-bottom: 8px;
 }
 .sections svg { width: 17px; height: 17px; }
+.sections.expanded { gap: 4px; }
+.sections.expanded button { flex: 1 0 auto; }
+.sections.expanded svg { display: none; }
 .sections button[aria-pressed=true], .sections button:hover { color: var(--town-green); }
 .sections button[aria-pressed=true]::after {
   content: ""; position: absolute; bottom: -1px; width: 100%; height: 3px; background: var(--town-green); border-radius: 4px;

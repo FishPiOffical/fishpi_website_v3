@@ -1,5 +1,6 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
 import { bedPreview, cropIds } from './v3-farm'
+import { readTrialMenu } from './v3-farm-trial'
 import { readHarvest } from './v3-town-harvest'
 import { readCultivationLook } from './v3-cultivation'
 import { readAlbum } from './v3-town-album'
@@ -68,6 +69,7 @@ function readFarm(value: unknown, now: number) {
   const preview = f.preview === undefined ? undefined : list(f.preview, 3, 3).map(v => v === null ? null : bedPreview(row(v)))
   if (preview?.some(b => b && (b.plantedAt > now || !dates.includes(b.readyAt) || !goods.some(g => g.id === b.crop)))) return invalid()
   return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods, dates, preview,
+    ...(f.trial === undefined ? {} : { trial: readTrialMenu(f.trial, plots) }),
     space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
 }
 

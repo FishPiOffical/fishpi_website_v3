@@ -25,8 +25,10 @@ const farm = computed(() => store.state)
 const fromTown = props.inTown || route.query.from === 'town'
 const tab = ref<FarmTab>('field')
 const preview = ref<Partial<Record<number, CropId>>>({})
-const planning = computed(() => tab.value === 'mix' || tab.value === 'supper')
+const planning = computed(() => tab.value === 'mix' || tab.value === 'supper' || tab.value === 'trial')
 const selected = ref(0)
+const highlighted = computed(() => tab.value === 'trial' && farm.value?.trial
+  ? selected.value || farm.value.trial.plot || 1 : selected.value)
 const book = ref<HTMLElement>()
 const ready = computed(() => farm.value ? tasks(farm.value, now.value) : null)
 const tools = [
@@ -38,10 +40,11 @@ function pick(plot: number) {
   tab.value = 'field'
 }
 function showControls(plot: number) {
-  pick(plot)
+  if (plot && tab.value === 'trial') selected.value = plot
+  else pick(plot)
   void nextTick(() => {
     if (!book.value) return
-    const control = book.value.querySelector<HTMLButtonElement>('.farm-items [aria-pressed="true"], .town-cta:not(:disabled)')
+    const control = book.value.querySelector<HTMLElement>('.farm-trial select, .farm-items [aria-pressed="true"], .town-cta:not(:disabled)')
     control?.focus({ preventScroll: true })
     if (control && (control.getBoundingClientRect().bottom > window.innerHeight || control.getBoundingClientRect().top < 0)) {
       book.value.scrollIntoView({ block: 'nearest' })
@@ -78,11 +81,13 @@ watch(() => store.identity, () => {
   pick(0)
 }, { flush: 'sync' })
 // 只记录种植方式。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
-watch(tab, next => {
-  if (!farm.value?.mix || (next !== 'field' && !planning.value)) return
-  if (!planning.value && route.query.tab !== 'mix' && route.query.tab !== 'supper') return
+watch(tab, (next, before) => {
+  if (before === 'trial') selected.value = 0
+  if ((!farm.value?.mix && !farm.value?.trial) || (next !== 'field' && !planning.value)) return
+  if (!planning.value && route.query.tab !== 'mix' && route.query.tab !== 'supper' && route.query.tab !== 'trial') return
   const mode = planning.value ? next : undefined
-  if (route.query.tab === mode) return
+  // 从小院带来的地号只定位一次。玩家移牌后刷新应以存档中的牌位为准。
+  if (route.query.tab === mode && (mode !== 'trial' || route.query.plot == null)) return
   void router.replace({ query: { ...route.query, tab: mode, plot: undefined }, hash: route.hash })
 })
 // 手机上提交按钮与错误提示可能相隔一整屏。失败后把核对入口带回可视区。
@@ -93,7 +98,11 @@ watch(() => store.error, message => {
 watch(farm, (current, previous) => {
   if (previous || !current) return
   const { plot, tab: target } = route.query
-  if ((target === 'supper' || target === 'mix') && current.mix) tab.value = target
+  if (target === 'trial' && current.trial) {
+    tab.value = 'trial'
+    if (current.revision && typeof plot === 'string' && /^[1-9]\d?$/.test(plot) && Number(plot) <= current.beds.length)
+      selected.value = Number(plot)
+  } else if ((target === 'supper' || target === 'mix') && current.mix) tab.value = target
   else if (fromTown && (target === 'warehouse' || target === 'shop')) tab.value = target
   else if (current.revision && fromTown && target == null && typeof plot === 'string' && /^[123]$/.test(plot)) pick(Number(plot))
 }, { once: true })
@@ -120,7 +129,7 @@ onBeforeUnmount(store.leave)
           </div>
           <div class="town-badge"><PetIcon :name="farm.weather === 'rain' ? 'water' : 'wake'" />{{ farm.season }} · {{ weatherNames[farm.weather] }}</div>
         </div>
-        <FarmField :farm="farm" :now="now" :selected="selected" :preview="planning ? preview : undefined"
+        <FarmField :farm="farm" :now="now" :selected="highlighted" :experiment="tab === 'trial'" :preview="planning ? preview : undefined"
           @pick="showControls" @reset="selected = 0" @expand="showExpansion" />
         <div v-if="farm.revision" class="town-tools farm-tools" role="group" aria-label="全部田地操作">
           <button v-for="[id, name] in tools" :key="id" type="button" class="town-tool"
@@ -132,8 +141,8 @@ onBeforeUnmount(store.leave)
       <aside ref="book" class="town-book" aria-label="农场手记">
         <GameStatus :game="store" />
         <RouterLink v-if="store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
-        <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="selected"
-          @pick="pick" @preview="preview = $event" />
+        <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="highlighted"
+          @target="selected = $event" @pick="pick" @preview="preview = $event" />
       </aside>
     </div>
     <GameStatus v-else-if="store.error || store.pending" :game="store" />

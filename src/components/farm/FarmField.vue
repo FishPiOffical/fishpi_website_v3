@@ -2,10 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { CropId, Farm } from '@/api/v3-farm'
 import { fieldLayout, nextExpansion, remaining, stage } from './farm'
+import { heirlooms, trialResult } from './trial'
+import TrialArt from './TrialArt.vue'
 import FarmArt from './FarmArt.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
-const props = defineProps<{ farm: Farm; now: number; selected: number; preview?: Partial<Record<number, CropId>> }>()
+const props = defineProps<{ farm: Farm; now: number; selected: number; experiment?: boolean; preview?: Partial<Record<number, CropId>> }>()
 const emit = defineEmits<{ pick: [number]; reset: []; expand: [plots: number] }>()
 const small = ref(false)
 const overview = ref(false)
@@ -57,15 +59,18 @@ const cells = computed(() => {
     const plan = !bed && props.preview?.[id] ? farm.crops.find(c => c.id === props.preview?.[id]) : undefined
     const batch = farm.mix?.supper.journey?.pending
     const supper = batch && !batch.changed && batch.plots.includes(id)
-    const text = '第 ' + id + ' 块地，' + (supper ? '渡口开饭，' : '')
-      + (bed && crop ? crop.name + '，' + remaining(bed.readyAt - props.now) : plan ? '空地，试排' + plan.name : '空地')
-    return { bed, id, state, text, style, plan, supper }
+    const marked = farm.trial?.plot === id
+    const result = marked ? trialResult(farm.trial?.previous[id - 1], bed?.crop) : undefined
+    const text = '第 ' + id + ' 块地，' + (marked ? '试验田，' : '') + (supper ? '渡口开饭，' : '')
+      + (bed && crop ? (result ? heirlooms[result].name : crop.name) + '，' + remaining(bed.readyAt - props.now)
+        : plan ? '空地，试排' + plan.name : '空地')
+    return { bed, id, state, text, style, plan, supper, marked, result }
   })
 })
 
 function turn(delta: number) {
   page.value = (page.value + delta + pages.value) % pages.value
-  emit('reset')
+  if (!props.experiment) emit('reset')
 }
 </script>
 
@@ -88,7 +93,8 @@ function turn(delta: number) {
         <div class="field-crops" aria-hidden="true">
           <template v-if="cell.bed">
             <template v-if="cell.state === 'ripe'">
-              <FarmArt v-for="i in (cell.bed.crop === 'apple' ? 1 : 3)" :key="i" :name="cell.bed.crop" class="field-plant" />
+              <TrialArt v-if="cell.result" :crop="cell.result" kind="crop" class="field-plant special" />
+              <FarmArt v-else v-for="i in (cell.bed.crop === 'apple' ? 1 : 3)" :key="i" :name="cell.bed.crop" class="field-plant" />
             </template>
             <i v-else v-for="i in 3" :key="i" class="field-plant"></i>
             <span v-if="cell.state === 'ripe'" class="farm-glint">✦</span>
@@ -96,9 +102,10 @@ function turn(delta: number) {
           <span v-else-if="cell.plan" class="farm-planned"><FarmArt :name="cell.plan.id" /></span>
           <span v-else class="farm-plus"></span>
           <span v-if="cell.supper" class="supper-marker"></span>
+          <span v-if="cell.marked" class="trial-marker"><PetIcon name="growth" /></span>
         </div>
         <button type="button" class="farm-hit" :aria-label="cell.text" :title="cell.text" :aria-pressed="selected === cell.id"
-          :disabled="!farm.revision" @click="emit('pick', selected === cell.id ? 0 : cell.id)"></button>
+          :disabled="!farm.revision" @click="emit('pick', !experiment && selected === cell.id ? 0 : cell.id)"></button>
       </template>
     </div>
     <div v-if="farm.beds.length === 24" class="estate" aria-hidden="true">
@@ -187,6 +194,17 @@ function turn(delta: number) {
   background: #124d40ec; color: #fff9ed; border: 1px dashed #fff2c0; padding: 4px 12px; border-radius: 20px;
   font-size: 13px; font-weight: 700; white-space: nowrap;
 }
+.trial-marker {
+  position: absolute; right: 13%; top: 30%; display: grid; place-items: center;
+  width: max(19px, 23%); aspect-ratio: 1.15; color: #fff6c7; background: linear-gradient(#418457,#13634a);
+  border: 1.6cqw solid #ffdd91; border-radius: 5cqw; transform: rotate(7deg);
+  box-shadow: 0 1.6cqw #80502b, 0 5cqw 4cqw #44260c66;
+}
+.trial-marker::after {
+  content: ''; position: absolute; width: 20%; height: 60%; top: calc(100% + 2cqw);
+  background: linear-gradient(90deg,#854d20,#f8c06b 48%,#8a4b19); border-radius: 0 0 3px 3px;
+}
+.trial-marker svg { width: 78%; height: 78%; }
 .supper-marker {
   position: absolute; left: 21%; top: 37%; width: 13%; aspect-ratio: 1.3; background: #cc4827;
   border-left: 2px solid #fff6cd; clip-path: polygon(0 0,100% 0,70% 36%,100% 70%,17% 70%,17% 100%,0 100%);
@@ -204,7 +222,7 @@ function turn(delta: number) {
 }
 .field-plant:nth-child(2) { left: 18%; bottom: 45%; }
 .field-plant:nth-child(3) { left: 50%; bottom: 45%; }
-.field-plant:nth-last-child(2):first-child { left: 20%; width: 60%; bottom: 44%; }
+.field-plant.special, .field-plant:nth-last-child(2):first-child { left: 20%; width: 60%; bottom: 44%; }
 i.field-plant { background: url(/images/farm/soil.webp) no-repeat 100% 100% / 200% 200%; }
 [data-state="sprout"] i.field-plant { background-position: 0 100%; }
 [data-state="seed"] i.field-plant {

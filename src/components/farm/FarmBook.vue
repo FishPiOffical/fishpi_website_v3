@@ -2,9 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { useFarmStore } from '@/stores/farm'
 import type { CropId, Farm } from '@/api/v3-farm'
+import type { TrialCrop } from '@/api/v3-farm-trial'
 import type { SeedCounts, SupperRoute } from '@/api/v3-farm-mix'
 import FarmArt from './FarmArt.vue'
 import FarmMixEditor from './FarmMixEditor.vue'
+import FarmTrial from './FarmTrial.vue'
 import FarmSupper from './FarmSupper.vue'
 import SupperArt from './SupperArt.vue'
 import { placement } from './mix'
@@ -15,7 +17,7 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 
 const props = defineProps<{ farm: Farm; now: number; selected: number; individual?: boolean }>()
 const tab = defineModel<FarmTab>('tab', { required: true })
-const emit = defineEmits<{ pick: [number]; preview: [Partial<Record<number, CropId>>] }>()
+const emit = defineEmits<{ pick: [number]; target: [number]; preview: [Partial<Record<number, CropId>>] }>()
 const store = useFarmStore()
 const chosen = defineModel<CropId>('seed')
 const focus = computed(() => props.farm.beds[props.selected - 1])
@@ -25,20 +27,23 @@ const crop = computed(() => available.value.find(c => c.id === (focus.value?.cro
   ?? available.value.find(c => c.seeds) ?? available.value[0]!)
 const amount = computed(() => props.selected ? 1 : current.value.empty)
 const next = computed(() => nextExpansion(props.farm))
-const modes = [['field', '单种'], ['mix', '混种'], ['supper', '渡口开饭']] as const
-const planting = computed(() => modes.some(([id]) => id === tab.value))
+const options = [['field', '单种'], ['mix', '混种'], ['trial', '试验田'], ['supper', '渡口开饭']] as const
+const modes = computed(() => options.filter(([id]) => id === 'field' || (id === 'trial' ? props.farm.trial : props.farm.mix)))
+const planting = computed(() => modes.value.some(([id]) => id === tab.value))
 const freeDraft = ref<SeedCounts>({})
 const supperDraft = ref<SeedCounts>({})
 const choice = ref<SupperRoute>()
-const trip = ref<{ back: 'supper' | 'mix'; seed?: { id: CropId; quantity: number } }>()
+const trialChoice = ref<TrialCrop>()
+const trip = ref<{ back: 'supper' | 'trial' | 'mix'; seed?: { id: CropId; quantity: number } }>()
 const journey = computed(() => props.farm.mix?.supper.journey)
 const supper = computed(() => journey.value?.route ?? props.farm.mix?.supper.display ?? 'takeout')
 function goMarket(id?: CropId, quantity?: number) {
-  trip.value = { back: tab.value === 'supper' ? 'supper' : 'mix', seed: id && quantity ? { id, quantity } : undefined }
+  trip.value = { back: tab.value === 'supper' || tab.value === 'trial' ? tab.value : 'mix', seed: id && quantity ? { id, quantity } : undefined }
   tab.value = id ? 'shop' : 'warehouse'
 }
 watch(tab, next => {
   if (next !== (trip.value?.seed ? 'shop' : 'warehouse')) trip.value = undefined
+  if (next !== 'trial' && trip.value?.back !== 'trial') trialChoice.value = undefined
 })
 // 进度真的变化才清理本轮试排，买种、刷新、凭据轮换都保留同账号草稿。
 watch([() => journey.value?.route, () => journey.value?.rounds.length, () => journey.value?.pending?.plantedAt], () => {
@@ -88,18 +93,24 @@ function expand() {
         <FarmArt :name="art" />{{ label }}
       </button>
     </nav>
-    <div v-if="farm.mix && farm.revision && !individual && !selected && planting" class="farm-modes" role="group" aria-label="种植方式">
+    <div v-if="modes.length > 1 && farm.revision && !individual && (!selected || tab === 'trial') && planting"
+      class="farm-modes" :class="{ extended: farm.trial }" role="group" aria-label="种植方式">
       <button v-for="[id, label] in modes" :key="id" type="button" :aria-pressed="tab === id" @click="tab = id">
         <SupperArt v-if="id === 'supper'" :route="supper" />{{ label }}
         <span v-if="id === 'supper' && journey" :aria-label="'已收齐 ' + journey.rounds.length + ' 茬'">{{ journey.rounds.length }}/3</span>
       </button>
     </div>
+    <button v-if="tab === 'field' && farm.trial && selected" class="town-link trial-link" type="button" @click="tab = 'trial'">
+      <PetIcon name="growth" />{{ selected === farm.trial.plot ? '查看试验田手记' : '在这块田试种' }}
+    </button>
     <template v-if="tab === 'shop' || tab === 'warehouse'">
       <button v-if="trip" type="button" class="town-link trip-back" @click="tab = trip.back">
-        返回{{ trip.back === 'supper' ? '渡口开饭' : '混种' }}
+        返回{{ trip.back === 'supper' ? '渡口开饭' : trip.back === 'trial' ? '试验田' : '混种' }}
       </button>
       <FarmMarket :farm="farm" :buy="tab === 'shop'" :restock="trip?.seed" />
     </template>
+    <FarmTrial v-else-if="tab === 'trial' && farm.trial && !individual" v-model:choice="trialChoice" :farm="farm" :trial="farm.trial"
+      :plot="selected" :now="now" @target="emit('target', $event)" @shop="goMarket" @warehouse="goMarket()" />
     <FarmMixEditor v-else-if="tab === 'mix' && farm.mix && !individual" v-model="freeDraft" :farm="farm" :now="now" :mix="farm.mix"
       @shop="goMarket" @planted="emit('pick', 0)" />
     <FarmSupper v-else-if="tab === 'supper' && farm.mix && !individual" v-model="supperDraft" v-model:choice="choice"

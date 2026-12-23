@@ -1,7 +1,7 @@
 import type { Bed, Farm } from '@/api/v3-farm'
 
 export const weatherNames = { sun: '晴', rain: '雨', cloud: '多云' }
-export type FarmTab = 'field' | 'mix' | 'supper' | 'warehouse' | 'shop' | 'expand' | 'friends'
+export type FarmTab = 'field' | 'mix' | 'trial' | 'supper' | 'warehouse' | 'shop' | 'expand' | 'friends'
 
 // 按开垦顺序从中间向外生长。数字是服务端地号，扩建不挪动原有作物。
 const fieldMap = [

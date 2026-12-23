@@ -37,6 +37,9 @@ const learned = computed(() => props.market.pages.find(p => p.dish === reading.v
       <p v-else-if="reading.crop">仓库里有{{ specialty[reading.crop][0] }}。在摊前选这个口味，端出后就能照谱再做。</p>
       <p v-else>这道原味菜用摊主的免费备料，端给客人就能记进食谱。</p>
     </section>
+    <RouterLink v-if="state.farm?.trial" class="partners" :to="farmPath + '&tab=trial'">
+      <PetIcon name="growth" />去试验田学种法 · 田间食谱 {{ state.farm.trial.recipes.length }} / 2 <PetIcon name="chevron" />
+    </RouterLink>
     <RouterLink class="partners" to="/partners?tab=stall&from=town&back=harvest">
       <span v-if="state.market.recipes.length" class="joint">
         <img v-for="r in state.market.recipes" :key="r.dish" :src="gameScene(r.dish)" :alt="menu[r.dish].name" />

@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
           <RouterLink v-if="game.crossPending && !bed" class="town-link" to="/farm?from=town">请先去农场核对上次的操作</RouterLink>
           <template v-if="bed">
             <TownSection v-if="!room" :load="loadPlot" label="菜畦手记" compact v-slot="{ content }">
-              <component :is="content" ref="quick" v-model:bed="bed" v-model:seed="seed" @enter="(tab: FarmTab) => enter('farm', { tab })" />
+              <component :is="content" ref="quick" v-model:bed="bed" v-model:seed="seed" @enter="(tab: FarmTab) => enter('farm', { tab, plot: tab === 'trial' ? String(bed) : null })" />
             </TownSection>
           </template>
           <TownDiary v-else-if="panel === 'home'" :state="town" :now="now" :path="path" @open="open" />

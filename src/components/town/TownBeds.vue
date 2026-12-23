@@ -9,15 +9,16 @@ import TownFixture from './TownFixture.vue'
 const props = defineProps<{ farm: NonNullable<Town['farm']>; now: number; selected?: number }>()
 const beds = computed(() => props.farm.preview?.map((bed, i) => {
   const crop = props.farm.goods.find(g => g.id === bed?.crop)
-  const label = '第 ' + (i + 1) + ' 块地，' + (crop && bed ? crop.name + '，' + remaining(bed.readyAt - props.now) : '空地')
-  return { id: i + 1, bed, stage: stage(bed, props.now), label }
+  const marked = props.farm.trial?.plot === i + 1
+  const label = '第 ' + (i + 1) + ' 块地，' + (marked ? '试验田，' : '') + (crop && bed ? crop.name + '，' + remaining(bed.readyAt - props.now) : '空地')
+  return { id: i + 1, bed, marked, stage: stage(bed, props.now), label }
 }))
 </script>
 
 <template>
   <nav class="town-beds" aria-label="农场前三块菜畦">
     <RouterLink v-for="cell in beds" :key="cell.id" :to="{ path: '/farm', query: { from: 'town', plot: cell.id } }"
-      :title="cell.label" :aria-label="'照料' + cell.label" :aria-current="selected === cell.id ? 'true' : undefined" :class="cell.stage">
+      :title="cell.label" :aria-label="'照料' + cell.label" :aria-current="selected === cell.id ? 'true' : undefined" :class="[cell.stage, { marked: cell.marked }]">
       <TownFixture :name="cell.bed?.watered ? 'wet' : 'soil'" />
       <FarmArt v-if="cell.bed" :name="cell.bed.crop" />
       <span aria-hidden="true">{{ cell.id }}</span>
@@ -33,6 +34,11 @@ const beds = computed(() => props.farm.preview?.map((bed, i) => {
 .town-beds a {
   position: relative; display: flex; align-items: end; width: calc(100% / 3); aspect-ratio: 1;
   border-radius: 10px; text-decoration: none;
+}
+.town-beds .marked::after {
+  content: '试'; position: absolute; top: 27%; right: 0; background: #19674d; color: #fff6d3;
+  font-size: clamp(10px,1.35cqw,13px); font-weight: 800; line-height: 1.4; padding: 0 .2em;
+  border: 1px solid #ffdc90; border-radius: 4px; transform: rotate(7deg); box-shadow: 0 2px #945721;
 }
 .town-beds a:hover { filter: brightness(1.14); }
 .town-beds a[aria-current] { translate: 0 -5%; filter: drop-shadow(0 0 3px #fff3ae) brightness(1.08); }

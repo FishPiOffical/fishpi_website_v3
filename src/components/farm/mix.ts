@@ -39,7 +39,7 @@ export function bestSale(goods: Crop[], quota: number) {
   return { income, leftover: goods.length - sold[income]! }
 }
 
-function maturity(farm: Farm, minutes: number, now: number) {
+export function maturity(farm: Farm, minutes: number, now: number) {
   const full = minutes * 60_000
   const watered = full * (100 - farm.waterPercent) / 100
   if (farm.weather === 'rain' || farm.beds.length >= 20) return watered
