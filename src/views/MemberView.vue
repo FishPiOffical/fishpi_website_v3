@@ -12,7 +12,7 @@ import { commentLink } from '@/api/v3-comment-location'
 import BreezemoonList from '@/components/breezemoons/BreezemoonList.vue'
 const route = useRoute(), userName = computed(() => String(route.params.userName || ''))
 const activeTab = computed(() => String(route.meta.memberTab || 'home')), moonId = computed(() => String(route.params.breezemoonId || ''))
-const { profile, content, moon, contentError, contentLoading, p, readContent } = useMemberPage(userName, activeTab, moonId)
+const { profile, content, moon, contentError, contentLoading, p, requested, readContent } = useMemberPage(userName, activeTab, moonId)
 const base = computed(() => `/member/${encodeURIComponent(userName.value)}`)
 const panel = ref<HTMLElement | null>(null)
 let lastPage = 1
@@ -27,13 +27,13 @@ usePageSeo(() => ({ title: `${profile.value?.userNickname || userName.value} 的
           <span v-if="content" class="content-total-badge">共 {{ content.total }} 条</span>
           <button type="button" class="refresh-member-btn fp-control" :disabled="contentLoading" aria-label="刷新用户内容" @click="readContent()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg>刷新</button>
         </div>
-        <p v-if="contentLoading" role="status" class="member-status">正在读取用户内容…</p>
+        <p v-if="contentLoading && !content && !moon" role="status" class="member-status">正在读取用户内容…</p>
         <div v-else-if="contentError" role="alert" class="member-alert">
           <p>{{ contentError }}</p>
           <button class="fp-control" type="button" @click="readContent()">重试用户内容</button>
-          <button class="fp-control" v-if="p > 1" type="button" @click="readContent(1)">返回第一页</button>
+          <button class="fp-control" v-if="requested > 1" type="button" @click="readContent(1)">返回第一页</button>
         </div>
-        <template v-else-if="moon">
+        <template v-if="moon">
           <BreezemoonList :items="[moon]" hide-author />
           <div class="moon-back-bar">
             <RouterLink :to="`${base}/breezemoons`" class="action-link">查看全部清风明月</RouterLink>
@@ -57,13 +57,14 @@ usePageSeo(() => ({ title: `${profile.value?.userNickname || userName.value} 的
             </li>
           </ul>
           <p v-if="!content.total && activeTab !== 'home' && activeTab !== 'long'" class="member-status">没有可见记录。</p>
-          <div class="member-pager fp-pagination">
-            <button class="fp-control" type="button" :disabled="p <= 1" @click="readContent(p - 1)">上一页用户内容</button>
-            <span>第 {{ p }} 页 / 共 {{ content.pageCount }} 页</span>
-            <button class="fp-control" type="button" :disabled="p >= content.pageCount" @click="readContent(p + 1)">下一页用户内容</button>
+          <div class="member-pager fp-pagination" :aria-busy="contentLoading">
+            <button class="fp-control" type="button" :disabled="contentLoading || p <= 1" @click="readContent(p - 1)">上一页用户内容</button>
+            <span v-if="contentLoading && requested !== p" role="status">正在读取第 {{ requested }} 页…</span>
+            <span v-else>第 {{ p }} 页 / 共 {{ content.pageCount }} 页</span>
+            <button class="fp-control" type="button" :disabled="contentLoading || p >= content.pageCount" @click="readContent(p + 1)">下一页用户内容</button>
           </div>
         </template>
-        <p v-else role="status" class="member-status">用户内容尚未读取。</p>
+        <p v-else-if="!contentLoading && !contentError" role="status" class="member-status">用户内容尚未读取。</p>
     </main>
 </template>
 <style scoped lang="scss">

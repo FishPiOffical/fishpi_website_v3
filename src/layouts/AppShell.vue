@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { siteShortcut, useWorkModeStore } from '@/stores/workMode'
 import { classicSwitchHref, navigateCommunityLink } from '@/router/communityLinks'
+import { useArticleNavigation } from '@/router/articleNavigation'
 import { useLoginLink } from '@/composables/useLoginLink'
 import { avatarThumbnail } from '@/utils/avatar'
 import { EXTENSION_MARKET_URL, EXTENSION_PURCHASES_URL } from '@/utils/extensionMarket'
@@ -172,6 +173,8 @@ const startup = useClientStartupStore()
 const ssrAuthShell = computed(() => Boolean(route.meta.auth) && (!mounted.value || !auth.isLoggedIn))
 const router = useRouter()
 const auth = useAuthStore()
+const { capture: captureArticle, phase: articlePhase, cancel: cancelArticle } =
+  useArticleNavigation(router, auth, () => startup.pending)
 // 主聊天室、消息抽屉和上下文共用一个弹窗。列表只呈现卡片，点击时才加载本人详情。
 const gardenPacket = ref('')
 function closeGardenPacket() { gardenPacket.value = '' }
@@ -412,6 +415,15 @@ onUnmounted(() => {
 
 <template>
   <div class="shell" :inert="overlayOnGame">
+    <div v-if="articlePhase === 'reading' || articlePhase === 'slow'" class="opening-progress"
+      role="progressbar" aria-label="正在打开帖子" />
+    <div v-if="articlePhase === 'slow' || articlePhase === 'timeout'" class="opening-status" role="status">
+      <template v-if="articlePhase === 'slow'">
+        正在打开帖子
+        <button type="button" class="fp-btn" @click="cancelArticle">取消</button>
+      </template>
+      <template v-else>打开超时，请重新点击帖子。</template>
+    </div>
     <div v-if="auth.logoutPending && auth.error" class="offline-banner" role="alert">
       <span>{{ auth.error }}</span>
       <button type="button" aria-label="重试退出登录" @click="auth.logout()">↻</button>
@@ -559,7 +571,7 @@ onUnmounted(() => {
     <SettingsLauncher />
     <UserHoverCard />
     <AdSlot v-if="!immersive" slot-key="home.top" />
-    <main :key="pageRevision" ref="pageHost" :class="{
+    <main :key="pageRevision" ref="pageHost" @click.capture="captureArticle" :class="{
       'main--cr-modern': isModernChat,
       'main--cultivation': cultivationPage,
       'main--immersive': immersive,
@@ -696,6 +708,55 @@ onUnmounted(() => {
 <style scoped>
 .shell {
   min-height: 100vh;
+}
+main :deep(a[data-opening-article]) {
+  color: var(--fp-primary);
+  background: var(--fp-primary-soft);
+  box-shadow: 0 0 0 3px var(--fp-primary-soft);
+  border-radius: 3px;
+}
+.opening-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 100;
+  background: var(--fp-primary-soft);
+  pointer-events: none;
+  overflow: hidden;
+}
+.opening-progress::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--fp-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opening-progress::after {
+    width: 40%;
+    animation: opening-post 1.2s ease-in-out infinite;
+  }
+  @keyframes opening-post {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
+  }
+}
+.opening-status {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 94vw;
+  padding: 8px 14px;
+  font-size: 14px;
+  background: var(--fp-elevated);
+  border: 1px solid var(--fp-border);
+  border-radius: var(--fp-radius-md);
+  box-shadow: var(--fp-card-shadow);
 }
 .offline-banner {
   position: sticky;

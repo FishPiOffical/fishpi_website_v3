@@ -41,6 +41,7 @@ function harness() {
   const run = new Function('env', 'ApiError', `
     const {${Object.keys(refs).join(',')}}=env.refs
     let readVersion=0,disposed=false
+    const takeArticleRead=(...args)=>env.take?.(...args)
     const consumeArticlePayload=()=>{const v=env.preload;env.preload=null;return v}
     const buildToc=async()=>env.tocs++,refreshHeat=async()=>env.heats++,connectHeat=()=>env.connects++,disconnectHeat=()=>env.disconnects++
     const v3ArticleBody=async(...args)=>{env.bodies.push(args);return env.body(...args)}
@@ -328,3 +329,30 @@ await Promise.all([afterWrite, afterLocate])
 assert.equal(h.refs.article.value, null)
 assert.match(h.refs.error.value, /无权阅读/)
 console.log('PASS article reads 15 page selection during a post-write recheck cannot discard an in-flight denial')
+
+{
+  const client = harness()
+  const controller = new AbortController()
+  const delayed = deferred()
+  let taken = 0
+  client.take = (id, viewer) => {
+    assert.equal(id, '7')
+    assert.equal(viewer, '1:true:9')
+    taken++
+    return { controller, body: Promise.resolve(article()), comments: delayed.promise }
+  }
+  const open = client.load()
+  await tick()
+  assert.equal(client.refs.article.value.articleContent, 'CURRENT_BODY')
+  assert.equal(client.refs.loading.value, false)
+  assert.equal(client.bodies.length + client.pages.length, 0)
+  delayed.resolve(comments(1))
+  await open
+  await client.load(true, 'owner')
+  assert.equal(taken, 1)
+  assert.equal(client.bodies.length, 1)
+  assert.equal(client.pages.length, 1)
+  client.dispose()
+  assert.equal(controller.signal.aborted, true)
+  console.log('PASS article reads 16 navigation handoff displays body immediately, waits locally for comments and never substitutes a confirmed-write recheck')
+}

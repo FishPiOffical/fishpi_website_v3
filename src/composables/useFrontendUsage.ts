@@ -1,6 +1,7 @@
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { fetchApiResponse } from '@/api/http'
 
 const DAY = 86_400_000
 const SHANGHAI_OFFSET = 8 * 3_600_000
@@ -41,8 +42,7 @@ export function useFrontendUsage() {
     pending = controller
     retryAt = now + 60_000
     try {
-      const origin = String(import.meta.env.VITE_BROWSER_API_ORIGIN || '').replace(/\/$/, '')
-      const response = await fetch(origin + '/api/v3/me/frontend-usage', {
+      const response = await fetchApiResponse('/api/v3/me/frontend-usage', {
         method: 'PUT', headers: { Authorization: 'Bearer ' + auth.accessToken },
         credentials: 'omit', cache: 'no-store', redirect: 'error',
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),

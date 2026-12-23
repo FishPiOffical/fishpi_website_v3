@@ -6,6 +6,7 @@ import { createHead as createServerHead } from '@unhead/vue/server'
 import AppRoot from './App.vue'
 import { createAppRouter, publicViews } from './router'
 import { preloadOnIntent } from './router/preloadOnIntent'
+import { installBff } from './api/bff-client'
 import type { SsrPayload } from './seo/payload'
 import { createHomePublic, HOME_PUBLIC } from './seo/homePublic'
 import type { Router } from 'vue-router'
@@ -32,6 +33,7 @@ export function createFishpiApp(initial?: SsrPayload): FishpiAppContext {
     app.provide(HOME_PUBLIC, createHomePublic(() => router.currentRoute.value.name === 'home', initial))
   }
   app.use(pinia)
+  if (!import.meta.env.SSR) app.onUnmount(installBff(app, router, pinia))
   app.use(router)
   app.use(head)
   if (!import.meta.env.SSR) app.onUnmount(preloadOnIntent(router, publicViews))

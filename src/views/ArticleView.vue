@@ -7,7 +7,8 @@ import { formatDisplayTime } from '@/utils/time'
 import type { ParagraphPage } from '@/api/v3-comments'
 import { articleTitle } from '@/utils/text'
 import { ANONYMOUS_AVATAR, avatarStyle, imagePreviewSource, withImageThumbnailSrcset } from '@/utils/avatar'
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, ref, watch, watchPostEffect } from 'vue'
+import type { TakeArticleRead } from '@/router/articleNavigation'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import type { ArticleComment, ArticleDetail } from '@/api/fishpi'
@@ -82,7 +83,9 @@ const toc = ref<{ id: string; text: string; level: number }[]>([])
 const viewerIdentity=computed(()=>`${getAuthContextVersion()}:${!!accessToken.value}:${account.value?.oId||''}`)
 let stopArticle:(()=>void)|null=null,subscriptionKey='',heatRequest:AbortController|null=null,heatSequence=0
 let readVersion = 0, disposed = false
+const takeArticleRead = inject<TakeArticleRead | null>('takeArticleRead', null)
 const articleReads = new Map<string, Promise<ArticleDetail>>()
+let navigationRead: AbortController | undefined
 const commentReads = new Map<string, ReturnType<typeof v3ArticleComments>>()
 
 // Only concurrent requests for this mounted reader may share a response.
@@ -98,6 +101,8 @@ function readOnce<T>(requests: Map<string, Promise<T>>, key: string, fresh: bool
 
 function clearArticleReads(keepPreview = false) {
   ++readVersion
+  navigationRead?.abort()
+  navigationRead = undefined
   ++anchorSequence
   anchorRequest?.abort()
   firstParagraphPage.value = undefined
@@ -435,10 +440,13 @@ async function load(force=false,reason:'comments'|'owner'|'admin'|'realtime'|'pu
   // A deep link may change the page during a forced permission check.
   // Inherit that in-flight read rather than dropping its eventual denial.
   const bodyKey = JSON.stringify([viewer, reqId])
+  const opening = !hasBody && !force && requestedPage === 1 ? takeArticleRead?.(reqId, viewer) : undefined
+  if (opening) navigationRead = opening.controller
   const body = !hasBody || publicPreview.value || force || adminNeedsRefresh.value || articleReads.has(bodyKey)
-    ? readOnce(articleReads, bodyKey, force, () => v3ArticleBody(reqId, !!accessToken.value))
+    ? readOnce(articleReads, bodyKey, force, () => opening?.body ?? v3ArticleBody(reqId, !!accessToken.value))
     : null
-  const page = readOnce(commentReads, JSON.stringify([viewer, reqId, requestedPage]), force, () => v3ArticleComments(reqId, requestedPage))
+  const page = readOnce(commentReads, JSON.stringify([viewer, reqId, requestedPage]), force,
+    () => opening?.comments ?? v3ArticleComments(reqId, requestedPage))
     .catch(e => {
       if (!current()) return
       if (denied(e)) { articleUnavailable(reqId, viewer); return }

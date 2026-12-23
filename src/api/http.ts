@@ -97,7 +97,7 @@ function isV3Path(path: string) {
 
 let homeReadsActive = false
 let homeReadGeneration = 0
-const HOME_READ_ORDER = ['session', 'nickname', 'redirect', 'unread', 'normal'] as const
+const HOME_READ_ORDER = ['session', 'article', 'nickname', 'redirect', 'unread', 'normal'] as const
 type HomeReadKind = typeof HOME_READ_ORDER[number]
 // 队列只服务首页。几个独立慢读可以重叠，启动仍错峰，认证更新单独串行。
 const HOME_MAX_READS = 3
@@ -172,6 +172,7 @@ function isRealtimeTicket(path: string, method: string) {
 function homeReadKind(path: string, method: string): HomeReadKind {
   if (path === '/api/v3/auth/refresh' || path === '/api/v3/me') return 'session'
   if (method === 'GET') {
+    if (/^\/api\/v3\/articles\/\d{1,32}(?:\/comments)?(?:\?|$)/.test(path)) return 'article'
     if (/^\/api\/v3\/membership\/nickname-styles(?:\?|$)/.test(path)) return 'nickname'
     if (path === '/api/v3/me/settings/functions') return 'redirect'
     if (path === '/api/v3/me/notifications/unread-count' || path === '/api/v3/me/messages/unread-count') return 'unread'
@@ -466,7 +467,9 @@ export async function pingApi(timeoutMs = 8000, signal?: AbortSignal): Promise<b
 }
 
 type RequestInitExtra = RequestInit & {
-  /** 非关键的后台上报失败时不导航离线页、不弹窗、不重发。 */
+  /** 同一 /me 接口可用于恢复账号、只读余额或重新核对资料，不能互相替换。 */
+  __bffRead?: 'startup' | 'point-balance'
+  /** 非关键的后台上报或公开列表预取失败时不导航离线页、不弹窗、不重发。 */
   __backgroundReport?: boolean
   /** 内部：人机验证通过后已重试过，避免死循环 */
   __captchaRetried?: boolean
@@ -494,6 +497,23 @@ function resolveUrl(path: string) {
   if (/^https?:\/\//i.test(path)) return path
   const base = apiBase()
   return base ? `${base}${path.startsWith('/') ? path : `/${path}`}` : path
+}
+
+export type BrowserTransport = (path: string, init: RequestInit, read?: RequestInitExtra['__bffRead']) => Promise<Response> | undefined
+let browserTransport: BrowserTransport | undefined
+
+/** 仅浏览器入口安装。身份、风控、错误和重试始终以原始 v3 路径为准。 */
+export function installBrowserTransport(transport: BrowserTransport) {
+  if (!import.meta.env.SSR) browserTransport = transport
+  return () => { if (browserTransport === transport) browserTransport = undefined }
+}
+
+export function fetchApiResponse(path: string, init: RequestInit, read?: RequestInitExtra['__bffRead']) {
+  if (!import.meta.env.SSR && browserTransport && isV3Path(path) && !isCredentialPath(path)) {
+    const result = browserTransport(path, init, read)
+    if (result) return result
+  }
+  return fetch(resolveUrl(path), init)
 }
 
 /** Headers may arrive before the connection fails; never accept a partial response body. */
@@ -591,17 +611,18 @@ async function requestOnceTransport<T = unknown>(path: string, init: RequestInit
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
 
-  const { __captchaRetried: _, __v3Retried: __, __authVersion: ___, __zip: ____, __svg: _____, __backgroundReport: ______, ...fetchInit } = init
+  const { __captchaRetried: _, __v3Retried: __, __authVersion: ___, __zip: ____, __svg: _____, __backgroundReport: ______,
+    __bffRead, ...fetchInit } = init
   const ssrRead = import.meta.env.SSR && ssrReadGate && (init.method || 'GET').toUpperCase() === 'GET'
   let res: Response
   captchaDiagnostic('http.dispatch', { ...diagnosticRequestFields(path, init, trace), authorizationAttached: headers.has('Authorization') })
   try {
-    res = await fetch(resolveUrl(path), {
+    res = await fetchApiResponse(path, {
       ...fetchInit,
       ...(ssrRead ? { redirect: 'manual' as const } : {}),
       credentials: ssrRead ? 'omit' : init.credentials ?? 'include',
       headers,
-    })
+    }, init.__captchaRetried ? undefined : __bffRead)
   } catch (e) {
     if (init.signal?.aborted) throw new ApiError('请求已取消', 0, 'aborted')
     asNetworkError(e, identity)
@@ -795,8 +816,9 @@ async function requestWithRetry<T = unknown>(path: string, init: RequestInitExtr
       if (method === 'GET' || refresh || isRealtimeTicket(path, method)) {
         const kind = homeReadKind(path, method)
         if (kind !== 'session') identity.homeGeneration = homeReadGeneration
-        // 公开昵称快照与本人会员状态均跨页面使用，离开首页不取消。
-        if (kind !== 'session' && kind !== 'nickname' && path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
+        // 点帖时已经开始的评论由详情页接管，离开首页后仍有效，改点/离开详情由 signal 取消。
+        if (kind !== 'session' && kind !== 'nickname' && !(kind === 'article' && init.signal) &&
+            path !== '/api/v3/me/membership') queuedHomeGeneration = homeReadGeneration
         // Leave the homepage queue before refreshing an expired token. Refresh itself needs the queue.
         return await queueHomeRead(path, init, run, kind, queuedHomeGeneration)
       }

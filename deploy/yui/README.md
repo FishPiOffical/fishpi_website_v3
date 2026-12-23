@@ -4,7 +4,9 @@
 
 RySSH「摸鱼派」使用 Nginx 和 `fishpi-website.service`。玩家站发布到 `/home/yui/releases/<版本>`，切换 `/home/yui/current` 后仅重启玩家站。保留 `/home/yui/admin/current`、`/home/yui/feedback/current`、独立反馈数据库及上一版带哈希的静态资源。
 
-保持 `VITE_API_TARGET=https://fishpi.cn` 和 `VITE_BROWSER_API_ORIGIN=https://fishpi.cn`。新机通过 `/etc/hosts` 将 `fishpi.cn` 解析到 Rhythm 内网地址，SSR 预取和缓存刷新沿用域名做 HTTPS 证书校验。浏览器使用访客自己的域名解析，API 和 WebSocket 仍直连主站。发布前在新机用 `getent ahostsv4 fishpi.cn` 核对解析，并验证 SSR 首次请求的实际连接地址及重复读取时的缓存命中。
+保持 `VITE_API_TARGET=https://fishpi.cn` 和 `VITE_BROWSER_API_ORIGIN=https://fishpi.cn`。新机通过 `/etc/hosts` 将 `fishpi.cn` 解析到 Rhythm 内网地址，SSR 和可选 BFF 沿用域名做 HTTPS 证书校验。生产默认浏览器直连。发布前在新机用 `getent ahostsv4 fishpi.cn` 核对解析，并验证 SSR 首次请求的实际连接地址及重复读取时的缓存命中。
+
+首批可仅在新版域名设置 `FP_BFF_MODE=aggregate`、`FP_BFF_ORIGINS=https://new.fishpi.cn`。保留主站认证、图床和实时连接。先按 [BFF 验收步骤](../../docs/bff-and-loading.md) 配置 Nginx，尤其是可信客户端地址、移除站点 Cookie、禁止缓存和重放，确认 Rhythm 按实际访问者执行风控。只更新 Node 而遗漏反代配置会导致请求被拒绝。回退时将 `FP_BFF_MODE` 设为 `direct` 并重启玩家站，保留 BFF 入口供已打开的页面识别回退。
 
 ## 发布更新说明
 

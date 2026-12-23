@@ -46,6 +46,8 @@ const type = ref<NoticeType>(firstUnread(unread.value))
 const items = ref<NoticeItem[]>([])
 const page = ref(1)
 const pageCount = ref(0)
+const shownPage = ref<number | null>(null)
+let readingPage = 0, refreshQueued = false
 let requestVersion = 0, active = true
 function identity() { return JSON.stringify([getAuthContextVersion(), !!accessToken.value, account.value?.oId || '']) }
 let boundary = identity()
@@ -80,30 +82,67 @@ function selectType(tab: typeof tabs[number]) {
   if (shouldMark) return mark(tab.id)
 }
 
-async function load() {
-  const token = accessToken.value, owner = identity(), category = type.value, p = page.value
-  const version = ++requestVersion
-  if (!token) { items.value = []; pageCount.value = 0; loading.value = false; return }
-  loading.value = true
-  error.value = ''
-  const current = () => active && version === requestVersion && owner === identity()
-  try {
-    const data = await fetchNotificationPage(category, p)
-    if (current()) { items.value = data.items; pageCount.value = data.pageCount }
-  } catch (failure) {
-    if (current()) { items.value = []; pageCount.value = 0; error.value = failure instanceof Error ? failure.message : '通知加载失败' }
-  } finally { if (current()) loading.value = false }
+function clearPage() {
+  shownPage.value = null
+  items.value = []
+  pageCount.value = 0
 }
 
+function resetPage() {
+  requestVersion++
+  readingPage = 0
+  refreshQueued = loading.value = false
+  error.value = ''
+  clearPage()
+}
+
+function move(next: number) {
+  if (marking.value || loading.value || next < 1 || next > pageCount.value) return
+  if (page.value === next) void load()
+  else page.value = next
+}
+
+async function load() {
+  const token = accessToken.value, owner = identity(), category = type.value, p = page.value
+  if (!token || !account.value?.oId) { resetPage(); return }
+  // 合并一次读取期间的多次通知失效，结束后仅为仍打开的页补读一次。
+  if (loading.value && readingPage === p) { refreshQueued = true; return }
+  const version = ++requestVersion
+  readingPage = p
+  refreshQueued = false
+  loading.value = true
+  error.value = ''
+  const current = () => active && version === requestVersion && owner === identity() && category === type.value && p === page.value
+  try {
+    const data = await fetchNotificationPage(category, p)
+    if (current() && !refreshQueued) { items.value = data.items; pageCount.value = data.pageCount; shownPage.value = p }
+  } catch (failure) {
+    if (current()) {
+      // 失败由用户显式重试。不能让等待中的失效事件绕过限流或反复读取错误页。
+      refreshQueued = false
+      if ([401, 403, 404, 410].includes((failure as { status?: number })?.status ?? 0)) {
+        clearPage()
+      }
+      error.value = failure instanceof Error ? failure.message : '通知加载失败'
+    }
+  } finally {
+    if (current()) {
+      loading.value = false
+      if (refreshQueued) void load()
+    }
+  }
+}
+
+watch(type, resetPage, { flush: 'sync' })
 watch([accessToken, () => account.value?.oId], () => {
   const current = identity()
   if (current === boundary) return
   boundary = current
-  requestVersion++; pendingReadKeys.value.clear(); reading.value.clear(); items.value = []; pageCount.value = 0; page.value = 1; error.value = ''
+  resetPage(); pendingReadKeys.value.clear(); reading.value.clear(); page.value = 1
 }, { flush: 'sync' })
 watch(
   () => [accessToken.value, account.value?.oId, type.value, page.value, notices.revision],
-  () => { items.value = []; void load() },
+  () => { void load() },
   { immediate: true },
 )
 onBeforeUnmount(() => { active = false; requestVersion++; pendingReadKeys.value.clear() })
@@ -237,17 +276,17 @@ function readAll() { return mark('all') }
           标记已读失败
           <button type="button" class="fp-control" :disabled="marking" @click="mark(readFailed)">重试</button>
         </p>
-        <FpLoading v-if="loading" :rows="5" />
-        <div v-else-if="error" class="empty-state error-state" role="alert">
+        <FpLoading v-if="loading && shownPage === null" :rows="5" />
+        <div v-if="error" :class="shownPage === null ? 'empty-state error-state' : 'read-error'" role="alert">
           <span class="empty-icon"><NoticeIcon name="inbox" /></span>
           <h3>通知加载遇到问题</h3><p>{{ error }}</p>
-          <button type="button" class="action-button fp-control" @click="load">重新加载</button>
+          <button type="button" class="action-button fp-control" @click="load">{{ shownPage && page !== shownPage ? '重试第 ' + page + ' 页' : '重新加载' }}</button>
         </div>
-        <div v-else-if="!items.length" class="empty-state">
+        <div v-if="shownPage !== null && !items.length" class="empty-state">
           <span class="empty-icon"><NoticeIcon :name="type" /></span>
           <h3>暂无{{ currentTab.label }}通知</h3><p>有新的消息时，会显示在这里</p>
         </div>
-        <ol v-else class="notice-list">
+        <ol v-else-if="items.length" class="notice-list">
           <li v-for="(n, i) in items" :key="n.oId || i" class="notice" :class="{ unread: n.hasRead === false }">
             <RouterLink v-if="noticeAuthor(n)" :to="`/member/${encodeURIComponent(noticeAuthor(n))}`" class="avatar" :data-user-card="noticeAuthor(n)" :aria-label="`查看 ${noticeAuthor(n)} 的主页`">
               <img :src="avatarThumbnail(noticeAvatar(n), 38)" alt="" loading="lazy" @error="fallbackAvatar" />
@@ -270,11 +309,12 @@ function readAll() { return mark('all') }
             </div>
           </li>
         </ol>
-        <footer v-if="!loading && !error && (items.length || page > 1)" class="pager" aria-label="通知分页">
-          <span class="page-number">第 {{ page }} 页</span>
+        <footer v-if="shownPage !== null && (items.length || shownPage > 1)" class="pager" aria-label="通知分页">
+          <span v-if="loading && page !== shownPage" role="status" class="page-number">正在读取第 {{ page }} 页…</span>
+          <span v-else class="page-number">第 {{ shownPage }} 页</span>
           <div class="page-buttons">
-            <button class="fp-control" type="button" :disabled="page <= 1 || marking" @click="page -= 1">上一页</button>
-            <button class="fp-control" type="button" :disabled="page >= pageCount || marking" @click="page += 1">下一页</button>
+            <button class="fp-control" type="button" :disabled="shownPage <= 1 || marking || loading" @click="move(shownPage - 1)">上一页</button>
+            <button class="fp-control" type="button" :disabled="shownPage >= pageCount || marking || loading" @click="move(shownPage + 1)">下一页</button>
           </div>
         </footer>
       </div>

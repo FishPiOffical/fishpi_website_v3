@@ -79,8 +79,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (expected !== version) throw new ApiError('登录状态已变更', 401, 'stale_session')
   }
 
-  async function loadAccount(expected: number, freshToken = false) {
-    const res = await request<{ code: number; msg?: string; data?: V3AccountInfo }>('/api/v3/me', { __v3Retried: freshToken })
+  async function loadAccount(expected: number, freshToken = false, startup = false) {
+    const res = await request<{ code: number; msg?: string; data?: V3AccountInfo }>('/api/v3/me', { __v3Retried: freshToken, __bffRead: startup ? 'startup' : undefined })
     assertCurrent(expected)
     if (res.code !== 0 || !res.data) throw new ApiError(res.msg || '登录状态已失效', 401)
     account.value = toAccount(res.data)
@@ -103,9 +103,9 @@ export const useAuthStore = defineStore('auth', () => {
         }
         assertCurrent(expected)
         // A rejection of the token just issued by /refresh must not rotate the cookie again.
-        await loadAccount(expected, needsToken)
+        await loadAccount(expected, needsToken, needsToken)
         assertCurrent(expected)
-        void refreshMembership()
+        void refreshMembership(needsToken)
         initialized.value = true
       } catch (e) {
         if (expected === version && e instanceof ApiError && e.status === 401) {
@@ -120,7 +120,7 @@ export const useAuthStore = defineStore('auth', () => {
     return operation
   }
 
-  async function refreshMembership() {
+  async function refreshMembership(startup = false) {
     pausedMembership = undefined
     const expected = version
     const id = account.value?.oId
@@ -132,7 +132,7 @@ export const useAuthStore = defineStore('auth', () => {
     const current = () => run === membershipRun && expected === version && account.value?.oId === id
     membershipPending.value = true
     try {
-      const m = await request<{ code: number; data?: { active?: boolean; expiresAt?: number } }>('/api/v3/me/membership')
+      const m = await request<{ code: number; data?: { active?: boolean; expiresAt?: number } }>('/api/v3/me/membership', { __bffRead: startup ? 'startup' : undefined })
       if (m.code !== 0 || typeof m.data?.active !== 'boolean') throw new ApiError('会员状态响应无效', 502)
       if (current()) {
         isVip.value = m.data.active

@@ -2,7 +2,7 @@
 import FpListState from '@/components/FpListState.vue'
 import FpPagination from '@/components/FpPagination.vue'
 import ListPageHeading from '@/components/articles/ListPageHeading.vue'
-import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import type { ArticleFeedKind } from '@/api/fishpi'
 import { imageThumbnail } from '@/utils/avatar'
@@ -46,9 +46,10 @@ function switchShelf(order: ColumnOrder) {
   else delete query.order
   void router.push({ path: route.value.path, query })
 }
+const panel = ref<HTMLElement | null>(null)
 const { value, p, requested, loading, error, read, prefetch, cancelPrefetch } = useArticleListing(
   kind, extra, columnShelf, consumeArticleListingPayload(kind.value, extra.value, columnShelf.value, routePage.value),
-  active, routePage, pushPage,
+  active, routePage, pushPage, panel,
 )
 const items = computed(() => value.value?.resource === 'articles' ? value.value.list : [])
 const columns = computed(() => value.value?.resource === 'columns' ? value.value.list : [])
@@ -56,13 +57,8 @@ const isColumnPage = computed(() => kind.value === 'long')
 const heading = computed(() => kind.value === 'tag' ? `#${extra.value}` : title.value)
 const RECENT_TABS = [{ to: '/recent', label: '默认' }, { to: '/recent/hot', label: '热议' }, { to: '/recent/good', label: '👍 好评' }, { to: '/recent/reply', label: '最近回帖' }]
 const showRecentTabs = computed(() => RECENT_TABS.some(tab => tab.to === route.value.path))
-const failedCovers = ref(new Set<string>()), panel = ref<HTMLElement | null>(null)
-watch(value, (data, previous) => {
-  failedCovers.value = new Set()
-  if (data && previous && previous.p !== data.p) void nextTick(() => {
-    if (active.value && value.value === data) panel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  })
-})
+const failedCovers = ref(new Set<string>())
+watch(value, () => { failedCovers.value = new Set() })
 usePageSeo(() => {
   const query = new URLSearchParams()
   if (columnShelf.value === 'hot') query.set('order', 'hot')
@@ -77,7 +73,8 @@ usePageSeo(() => {
 </script>
 
 <template>
-  <div ref="panel" :data-public-content="value ? 'ready' : undefined" :data-list-pending="!value && !error ? '' : undefined" class="list-content">
+  <div ref="panel" :data-public-content="value ? 'ready' : undefined"
+    :data-list-pending="!error && (!value || loading && routePage !== p) ? '' : undefined" class="list-content">
     <section v-if="isColumnPage" class="column-intro">
       <div class="column-intro-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> FISHPI · STORIES</div><h1>长篇专栏</h1><p>把故事慢慢写完，也把喜欢的章节一页页读下去。</p></div>
       <div class="column-intro-mark" aria-hidden="true"><span>卷</span><i></i><b></b></div>

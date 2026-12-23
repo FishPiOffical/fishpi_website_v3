@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "server.js", "scripts/**/*.mjs"]
+  "include": ["vite.config.ts", "server.js", "server/**/*.ts", "scripts/**/*.mjs"]
 }

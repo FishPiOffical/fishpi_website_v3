@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import FpListState from '@/components/FpListState.vue'
-import FpPagination from '@/components/FpPagination.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import FpPagedList from '@/components/FpPagedList.vue'
+import { computed } from 'vue'
+import { usePageRead } from '@/composables/usePageRead'
 import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ApiError, getAuthContextVersion } from '@/api/http'
@@ -10,30 +10,21 @@ import ArticleFeed from '@/components/articles/ArticleFeed.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePageSeo } from '@/composables/usePageSeo'
 const route = useRoute(), { accessToken, account } = storeToRefs(useAuthStore())
-const mounted=ref(false), loading=ref(false), error=ref(''), result=ref<SavedPage|null>(null), page=ref(1)
 const privatePage=computed(()=>route.name==='stars')
 const kind=computed<SavedKind>(()=>route.meta.memberTab==='followingTags'?'tags':route.meta.memberTab==='watchingArticles'?'subscriptions':'collections')
 const target=computed(()=>privatePage.value ? account.value?.userName || '' : String(route.params.userName || ''))
-const owner=computed(()=>mounted.value && !!accessToken.value && !!account.value && (privatePage.value || target.value.toLowerCase()===account.value.userName.toLowerCase()))
+const owner=computed(()=>!!accessToken.value && !!account.value && (privatePage.value || target.value.toLowerCase()===account.value.userName.toLowerCase()))
 const title=computed(()=>privatePage.value?'我的收藏':`${target.value} · ${kind.value==='tags'?'关注标签':kind.value==='subscriptions'?'订阅文章':'收藏文章'}`)
 const base=computed(()=>`/member/${encodeURIComponent(target.value)}`)
-let sequence=0,boundary=''
-function identity(){return `${getAuthContextVersion()}:${!!accessToken.value}:${account.value?.oId||''}:${account.value?.userName||''}:${target.value}:${kind.value}:${owner.value}`}
-function clear(){sequence++;result.value=null;error.value='';loading.value=false}
-async function load(){
-  if(!mounted.value || loading.value || privatePage.value && !owner.value)return
-  const current=++sequence,reader=identity(),requested=page.value,name=target.value,type=kind.value,isOwner=owner.value
-  loading.value=true;result.value=null;error.value=''
-  const valid=()=>mounted.value && current===sequence && reader===identity()
-  try{const value=await fetchV3SavedContent(name,type,isOwner,requested);if(valid())result.value=value}
-  catch(err){if(valid())error.value=err instanceof ApiError&&err.status===403?'当前无权查看该列表。':err instanceof ApiError&&err.status===404?'用户不存在或当前不可访问。':err instanceof Error?err.message:'列表读取失败'}
-  finally{if(valid())loading.value=false}
-}
-function move(value:number){if(loading.value||!result.value||value<1||value>Math.min(result.value.pageCount,42949672))return;page.value=value;void load()}
-function home(){page.value=1;void load()}
-watch([accessToken,()=>account.value?.oId,()=>account.value?.userName,target,kind,owner,privatePage],()=>{const next=identity();if(next===boundary)return;boundary=next;clear();page.value=1;void load()},{flush:'sync'})
-onMounted(()=>{mounted.value=true;boundary=identity();void load()})
-onBeforeUnmount(()=>{mounted.value=false;clear()})
+const { mounted, page, requested, loading, error, result, load } = usePageRead<SavedPage>({
+  identity: () => privatePage.value && !owner.value ? null
+    : JSON.stringify([getAuthContextVersion(), !!accessToken.value, account.value?.oId, account.value?.userName,
+        target.value, kind.value, owner.value, privatePage.value]),
+  fetch: p => fetchV3SavedContent(target.value, kind.value, owner.value, p),
+  describeError: err => err instanceof ApiError && err.status === 403 ? '当前无权查看该列表。'
+    : err instanceof ApiError && err.status === 404 ? '用户不存在或当前不可访问。'
+    : err instanceof Error ? err.message : '列表读取失败',
+})
 usePageSeo(()=>({title:title.value,path:route.path,robots:'noindex'}))
 </script>
 <template>
@@ -44,25 +35,15 @@ usePageSeo(()=>({title:title.value,path:route.path,robots:'noindex'}))
     <template v-else>
       <nav v-if="privatePage" class="fp-tabs" aria-label="用户关注内容"><RouterLink class="fp-tab" :to="`${base}/following/tags`">关注标签</RouterLink><RouterLink class="fp-tab" :to="`${base}/following/articles`">收藏文章</RouterLink><RouterLink class="fp-tab" :to="`${base}/watching/articles`">订阅文章</RouterLink><RouterLink class="fp-tab" :to="base">用户主页</RouterLink></nav>
       <p v-if="owner && kind!=='tags'">本人记录保留当前不可读的条目，正文仍按当前阅读权限判断。</p>
-      <button type="button" class="refresh-saved-btn fp-control" :disabled="loading" @click="load">重新读取列表</button>
-      <FpListState v-if="loading" kind="loading" message="正在读取…" />
-      <FpListState v-else-if="error" kind="error" :message="error">
-        <template #actions>
-          <button class="fp-control" type="button" :disabled="loading" @click="load">重试当前页</button>
-          <button v-if="page > 1" class="fp-control" type="button" @click="home">返回第一页</button>
+      <button type="button" class="refresh-saved-btn fp-control" :disabled="loading" @click="load(page)">重新读取列表</button>
+      <FpPagedList :result="result" :page="page" :requested="requested" :loading="loading" :error="error"
+        label="关注内容分页" empty="暂无记录" missing="本页没有记录，可返回第一页重新读取。" @change="load">
+        <template #summary><p v-if="result">共 {{ result.total }} 条</p></template>
+        <template v-if="result">
+          <ul v-if="result.kind==='tags'" class="tags"><li v-for="tag in result.list" :key="tag.id"><RouterLink :to="`/tag/${tag.id}`">{{ tag.title }}</RouterLink><p v-if="tag.description">{{ tag.description }}</p><p>{{ tag.articleCount }} 篇文章 · {{ tag.followerCount }} 人关注</p></li></ul>
+          <template v-else><template v-for="item in result.list" :key="item.id"><ArticleFeed v-if="item.available" :items="[item.article]" /><p v-else class="unavailable">该条目当前不可查看 · 文章 ID：{{ item.id }}</p></template></template>
         </template>
-      </FpListState>
-      <template v-else-if="result">
-        <p>共 {{ result.total }} 条</p>
-        <FpListState v-if="!result.list.length" :message="result.total?'本页没有记录，可返回第一页重新读取。':'暂无记录'">
-          <template v-if="page > 1" #actions>
-            <button class="fp-control" type="button" @click="home">返回第一页</button>
-          </template>
-        </FpListState>
-        <ul v-if="result.kind==='tags'" class="tags"><li v-for="tag in result.list" :key="tag.id"><RouterLink :to="`/tag/${tag.id}`">{{ tag.title }}</RouterLink><p v-if="tag.description">{{ tag.description }}</p><p>{{ tag.articleCount }} 篇文章 · {{ tag.followerCount }} 人关注</p></li></ul>
-        <template v-else><template v-for="item in result.list" :key="item.id"><ArticleFeed v-if="item.available" :items="[item.article]" /><p v-else class="unavailable">该条目当前不可查看 · 文章 ID：{{ item.id }}</p></template></template>
-        <FpPagination v-if="result.total || page > 1" label="关注内容分页" :page="page" :page-count="result.pageCount" :busy="loading" :page-limit="42949672" @change="move" />
-      </template>
+      </FpPagedList>
     </template>
   </section>
 </template>

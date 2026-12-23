@@ -9,7 +9,13 @@ function object(value: unknown): Row { if (!value || typeof value !== 'object' |
 function integer(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw invalid(); return value }
 function count(value: unknown): number { const n = integer(value); if (n < 0) throw invalid(); return n }
 function text(value: unknown): string { if (typeof value !== 'string') throw invalid(); return value }
-async function data(path: string, signal?: AbortSignal): Promise<Row> { const body = object(await request(path, signal ? { signal, cache: 'no-store' } : undefined)); if (body.code !== 0) throw new ApiError(typeof body.msg === 'string' ? body.msg : '积分读取失败', 502); return object(body.data) }
+async function data(path: string, signal?: AbortSignal): Promise<Row> {
+  const body = object(await request(path, path === '/api/v3/me'
+    ? { __bffRead: 'point-balance' }
+    : signal ? { signal, cache: 'no-store' } : undefined))
+  if (body.code !== 0) throw new ApiError(typeof body.msg === 'string' ? body.msg : '积分读取失败', 502)
+  return object(body.data)
+}
 function pointRow(row: Row): PointChange {
   const time = count(row.time)
   if (!Number.isFinite(new Date(time).getTime()) || row.operation !== '+' && row.operation !== '-') throw invalid()

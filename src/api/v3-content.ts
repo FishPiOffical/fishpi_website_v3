@@ -26,8 +26,11 @@ function params(p: number, size: number) {
   }
   return `p=${p}&size=${size}`
 }
-async function get(path: string, credentials?: RequestCredentials, signal?: AbortSignal): Promise<unknown> {
-  const envelope = row(await request(path, { cache: 'no-store', ...(credentials ? { credentials } : {}), ...(signal ? { signal } : {}) }))
+async function get(path: string, credentials?: RequestCredentials, signal?: AbortSignal, speculative = false): Promise<unknown> {
+  const envelope = row(await request(path, {
+    cache: 'no-store', ...(credentials ? { credentials } : {}), ...(signal ? { signal } : {}),
+    ...(speculative ? { __backgroundReport: true, priority: 'low' as const } : {}),
+  }))
   if (envelope.code !== 0) throw new ApiError(typeof envelope.msg === 'string' ? envelope.msg : '内容加载失败', 400, String(envelope.code))
   return envelope.data
 }
@@ -253,12 +256,12 @@ export async function v3ArticleFeed(kind: ArticleFeedKind, page = 1, size = 40, 
   return path ? articleList(path) : []
 }
 export type V3ArticleFeedPage = { list: ArticleSummary[]; p: number; size: number; total: number; pageCount: number }
-export async function v3ArticleFeedPage(kind: ArticleFeedKind, page = 1, size = 20, extra = '', credentials?: RequestCredentials): Promise<V3ArticleFeedPage> {
+export async function v3ArticleFeedPage(kind: ArticleFeedKind, page = 1, size = 20, extra = '', credentials?: RequestCredentials, prefetch?: AbortSignal): Promise<V3ArticleFeedPage> {
   if (page > 42949672) throw new ApiError('页码不合法', 422)
   const target = articleFeedPath(kind, page, size, extra)
   const path = typeof target === 'string' ? target : await target
   if (!path) throw new ApiError('请输入搜索关键词', 422)
-  const data = decodeV3ContentPage(await get(path, credentials))
+  const data = decodeV3ContentPage(await get(path, credentials, prefetch, !!prefetch))
   if (data.pagination.p !== page || data.pagination.size !== size) throw invalid()
   const list = data.list.map(adaptV3Article)
   if (new Set(list.map(item => item.oId)).size !== list.length) throw invalid()
@@ -322,9 +325,9 @@ function articleCommentsPath(articleId: string, page: number, threaded: boolean)
   return `/api/v3/articles/${path}/comments?${paging}&sort=oldest${threaded ? '&view=threads' : ''}`
 }
 
-export async function v3ArticleComments(articleId: string, page = 1, threaded = true) {
+export async function v3ArticleComments(articleId: string, page = 1, threaded = true, signal?: AbortSignal) {
   const interactionReadStarted = performance.now()
-  const comments = decodeV3ContentPage(await get(articleCommentsPath(articleId, page, threaded)))
+  const comments = decodeV3ContentPage(await get(articleCommentsPath(articleId, page, threaded), undefined, signal))
   if (comments.pagination.p !== page || comments.pagination.size !== 20) throw invalid()
   const seen = new Set<string>()
   const commentList = decodeCommentList(comments.list, articleId, interactionReadStarted, seen)
@@ -343,9 +346,9 @@ export async function v3ArticleComments(articleId: string, page = 1, threaded = 
   }
 }
 
-async function readArticleBody(articleId: string, includeInteractions: boolean, publicOnly: boolean): Promise<ArticleDetail> {
+async function readArticleBody(articleId: string, includeInteractions: boolean, publicOnly: boolean, signal?: AbortSignal): Promise<ArticleDetail> {
   const interactionReadStarted = performance.now()
-  const detail = row(await get(`/api/v3/articles/${pathId(articleId)}${includeInteractions ? '?includeInteractions=true' : ''}`, publicOnly ? 'omit' : undefined))
+  const detail = row(await get(`/api/v3/articles/${pathId(articleId)}${includeInteractions ? '?includeInteractions=true' : ''}`, publicOnly ? 'omit' : undefined, signal))
   if (detail.id !== articleId) throw invalid()
   const format = text(detail.contentFormat)
   if (format !== 'markdown' && format !== 'thought') throw invalid()
@@ -381,8 +384,8 @@ export function v3PublicArticleBody(articleId: string) {
   return readArticleBody(articleId, false, true)
 }
 
-export function v3ArticleBody(articleId: string, includeInteractions = false) {
-  return readArticleBody(articleId, includeInteractions, false)
+export function v3ArticleBody(articleId: string, includeInteractions = false, signal?: AbortSignal) {
+  return readArticleBody(articleId, includeInteractions, false, signal)
 }
 
 export async function v3ArticleAnchors(articleId: string, signal?: AbortSignal) {

@@ -1,0 +1,103 @@
+/** Run after npm run build. Use an isolated production entrypoint with no external upstream. */
+import assert from 'node:assert/strict'
+import { fork } from 'node:child_process'
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import http from 'node:http'
+import { createGunzip } from 'node:zlib'
+import { fileURLToPath } from 'node:url'
+import { BFF_PREFIX } from '../server/bff-routes.ts'
+
+const enabled = 'new.website.invalid', other = 'website.invalid'
+const target = 'https://rhythm.invalid'
+if (process.argv.includes('--fixture')) {
+  let release
+  const wait = new Promise(resolve => { release = resolve })
+  process.on('message', message => { if (message === 'allow-feed') release() })
+  globalThis.fetch = async (path, init) => {
+    const u = new URL(path)
+    if (u.origin !== target || init.method !== 'GET' || init.headers.has('Cookie') ||
+        init.headers.get('X-Forwarded-For') !== '192.0.2.5' ||
+        init.headers.get('X-Real-IP') !== '192.0.2.5') throw new Error('unexpected upstream')
+    const json = data => Response.json({ code: 0, data })
+    if (u.pathname === '/api/v3/me') return json({ id: '123', userName: 'Fixture' })
+    if (u.pathname === '/api/v3/me/membership') return json({ active: false })
+    if (u.pathname === '/api/v3/users/Fixture/watching') {
+      await wait
+      return json({ list: [], pagination: { p: 1, size: 20, total: 0, pageCount: 0 } })
+    }
+    throw new Error('unexpected read')
+  }
+  await import('../server.js')
+} else {
+  const child = fork(fileURLToPath(import.meta.url), ['--fixture'], {
+    env: { ...process.env, NODE_ENV: 'production', PORT: '0', FP_BFF_MODE: 'aggregate',
+      FP_BFF_ORIGINS: 'https://' + enabled, VITE_SITE_ORIGIN: 'https://' + enabled, VITE_API_TARGET: target },
+    silent: true,
+  })
+  const timeout = setTimeout(() => child.kill(), 20000)
+  try {
+    const port = await new Promise((resolve, reject) => {
+      child.once('exit', () => reject(new Error('本地验证服务启动失败，请先执行 npm run build')))
+      child.stdout.on('data', data => {
+        const match = /http:\/\/127\.0\.0\.1:(\d+)/.exec(String(data))
+        if (match) resolve(Number(match[1]))
+      })
+    })
+    const request = (host, path, headers = {}) => new Promise((resolve, reject) => {
+      http.get({ hostname: '127.0.0.1', port, path, headers: { host, ...headers } }, resolve).on('error', reject)
+    })
+    const html = async host => {
+      const response = await request(host, '/watch')
+      assert.equal(response.statusCode, 200)
+      assert.equal(response.headers['cache-control'], 'no-store')
+      let text = ''
+      for await (const chunk of response) text += chunk
+      return text
+    }
+    const page = await html(enabled)
+    assert.match(page, /<meta name="fp-bff" content="aggregate">/)
+    assert.doesNotMatch(page, /Fixture/)
+    assert.doesNotMatch(await html(other), /name="fp-bff"/)
+    console.log('PASS production 1 same build, only the enabled host advertises aggregation, SSR contains no user data')
+
+    const path = BFF_PREFIX + '/pages/startup/tags'
+    const headers = { origin: 'https://' + enabled, 'x-fp-bff': '1', authorization: 'Bearer ' + randomUUID(),
+      'accept-encoding': 'gzip', 'sec-fetch-site': 'same-origin', cookie: 'unrelated=test' }
+    assert.equal((await request(enabled, path, headers)).statusCode, 403)
+    const disabled = await request(other, path, headers)
+    assert.equal(disabled.statusCode, 503)
+    assert.equal(disabled.headers['x-fp-bff-mode'], 'direct')
+    const external = await request(enabled, path, { ...headers, 'x-fp-client-ip': '192.0.2.5' })
+    assert.equal(external.statusCode, 200)
+    assert.equal(external.headers['cache-control'], 'private, no-store')
+    assert.equal(external.headers['content-encoding'], 'gzip')
+    const blocks = []
+    let buffer = ''
+    for await (const chunk of external.pipe(createGunzip()).setEncoding('utf8')) {
+      buffer += chunk
+      const lines = buffer.split('\n')
+      buffer = lines.pop()
+      for (const line of lines) {
+        const data = JSON.parse(line)
+        assert.equal(data.status, 200)
+        blocks.push(data.key)
+        if (data.key === 'account') {
+          assert.equal(data.envelope.data.userName, 'Fixture')
+          child.send('allow-feed')
+        }
+      }
+    }
+    assert.equal(buffer, '')
+    assert.equal(blocks[0], 'account')
+    assert.deepEqual(blocks.sort(), ['account', 'feed', 'membership'])
+    console.log('PASS production 2 trusted proxy boundary and compressed account frame delivered before dependent feed')
+  } finally {
+    clearTimeout(timeout)
+    if (child.exitCode === null && child.signalCode === null) {
+      const ended = once(child, 'exit')
+      child.kill()
+      await ended
+    }
+  }
+}

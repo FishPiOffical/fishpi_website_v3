@@ -17,18 +17,24 @@ const shop = useAppearanceShopStore()
 const limited = useLimitedShopStore()
 const { accessToken, account } = storeToRefs(useAuthStore())
 const mounted = ref(false), items = ref<PointEntry[]>([]), balance = ref<number | null>(null)
+const shownPage = ref<number | null>(null)
 const page = ref(1), pageCount = ref(0), total = ref(0), loading = ref(false), balanceLoading = ref(false), error = ref(''), balanceError = ref('')
 const loggedIn = computed(() => mounted.value && !!accessToken.value && !!account.value)
 let sequence = 0, balanceSequence = 0, boundary = getAuthContextVersion(), owner = account.value?.oId
 usePageSeo(() => ({ title: '积分流水', path: '/points', robots: 'noindex' }))
-function clear() { sequence++; balanceSequence++; items.value = []; balance.value = null; pageCount.value = total.value = 0; error.value = balanceError.value = ''; loading.value = balanceLoading.value = false }
+function clearRows() { shownPage.value = null; items.value = []; pageCount.value = total.value = 0 }
+function clear() { sequence++; balanceSequence++; clearRows(); balance.value = null; error.value = balanceError.value = ''; loading.value = balanceLoading.value = false }
 function capture(current: number, balanceRead = false) { const context = getAuthContextVersion(), id = account.value?.oId; return () => loggedIn.value && context === getAuthContextVersion() && id === account.value?.oId && current === (balanceRead ? balanceSequence : sequence) }
 async function loadRecords() {
   const valid = capture(++sequence), requested = page.value
   if (!valid()) return
-  items.value = []; pageCount.value = total.value = 0; loading.value = true; error.value = ''
-  try { const result = await fetchV3PointPage(requested); if (valid()) { items.value = result.list; pageCount.value = result.pageCount; total.value = result.total } }
-  catch (e) { if (valid()) error.value = e instanceof Error ? e.message : '积分流水读取失败' }
+  loading.value = true; error.value = ''
+  try { const result = await fetchV3PointPage(requested); if (valid()) { shownPage.value = requested; items.value = result.list; pageCount.value = result.pageCount; total.value = result.total } }
+  catch (e) {
+    if (!valid()) return
+    if ([401, 403, 404, 410].includes((e as { status?: number })?.status ?? 0)) clearRows()
+    error.value = e instanceof Error ? e.message : '积分流水读取失败'
+  }
   finally { if (valid()) loading.value = false }
 }
 async function loadBalance() {
@@ -41,17 +47,21 @@ async function loadBalance() {
 }
 watch([accessToken, () => account.value?.oId], () => {
   const context = getAuthContextVersion(), id = account.value?.oId
-  if (!accessToken.value || context !== boundary || id !== owner) { const changedPage = page.value !== 1; clear(); page.value = 1; if (loggedIn.value) { if (!changedPage) void loadRecords(); void loadBalance() } }
+  if (!accessToken.value || context !== boundary || id !== owner) { clear(); page.value = 1; if (loggedIn.value) refresh() }
   boundary = context; owner = id
 }, { flush: 'sync' })
-watch(page, () => { if (loggedIn.value) void loadRecords() })
+function move(next: number) {
+  if (loading.value || next < 1 || next > Math.min(pageCount.value, 42949672)) return
+  page.value = next
+  void loadRecords()
+}
 onMounted(() => { mounted.value = true; if (loggedIn.value) { void loadRecords(); void loadBalance() } })
 onBeforeUnmount(() => { mounted.value = false; clear() })
 function direction(row: PointEntry) {
   const change = row.operation === '-' ? -row.amount : row.amount
   return change > 0 ? 'income' : change < 0 ? 'expense' : 'neutral'
 }
-function afterClaim() { if (page.value === 1) void loadRecords(); else page.value = 1; void loadBalance() }
+function afterClaim() { page.value = 1; refresh() }
 watch(() => limited.completed, result => { if (result?.kind === 'buy' && loggedIn.value) afterClaim() })
 function refresh() { void loadRecords(); void loadBalance() }
 </script>
@@ -77,19 +87,23 @@ function refresh() { void loadRecords(); void loadBalance() }
       <LighthouseBanner />
       <PointRewardsPanel @claimed="afterClaim" />
       <section class="card records-section fp-card">
-        <header class="section-header"><div class="section-title"><h2 v-if="!embedded">积分流水</h2><span v-if="!loading && !error" class="record-count">共 {{ total.toLocaleString() }} 条</span></div><button type="button" class="refresh-points-btn" :disabled="loading || balanceLoading" :aria-busy="loading || balanceLoading" aria-label="刷新余额与流水" title="刷新余额与流水" @click="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg><span>{{ loading || balanceLoading ? '刷新中' : '刷新' }}</span></button></header>
-        <FpLoading v-if="loading" class="loading-wrap" />
+        <header class="section-header"><div class="section-title"><h2 v-if="!embedded">积分流水</h2><span v-if="shownPage !== null" class="record-count">共 {{ total.toLocaleString() }} 条</span></div><button type="button" class="refresh-points-btn" :disabled="loading || balanceLoading" :aria-busy="loading || balanceLoading" aria-label="刷新余额与流水" title="刷新余额与流水" @click="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></svg><span>{{ loading || balanceLoading ? '刷新中' : '刷新' }}</span></button></header>
+        <FpLoading v-if="loading && shownPage === null" class="loading-wrap" />
         <div v-else-if="error" role="alert" class="err fp-state">{{ error }} <button class="fp-control" type="button" @click="loadRecords">重试流水读取</button></div>
-        <template v-else>
-          <div class="records-list">
+        <template v-if="shownPage !== null">
+          <div class="records-list" :aria-busy="loading">
             <div v-if="!items.length" class="empty-list">{{ total ? '本页暂无记录，请返回已有页码' : '暂无记录' }}</div>
-            <div v-for="(row, index) in items" :key="`${page}-${index}`" class="record-item" :class="direction(row)">
+            <div v-for="(row, index) in items" :key="`${shownPage}-${index}`" class="record-item" :class="direction(row)">
               <span class="record-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path v-if="direction(row) === 'income'" d="M7 7l10 10M7 17h10V7" /><path v-else-if="direction(row) === 'expense'" d="M7 17L17 7H7m10 0v10" /><path v-else d="M6 12h12" /></svg></span>
               <div class="record-main"><div class="record-desc" v-community-links v-html="row.descriptionHtml" /><div class="record-meta"><span v-if="row.displayType" class="record-type">{{ row.displayType }}</span><time>{{ pointTime(row.time) }}</time></div></div>
               <div class="record-value"><div class="record-change"><span class="direction-label">{{ direction(row) === 'income' ? '收入' : direction(row) === 'expense' ? '支出' : '无变动' }}</span><strong>{{ pointChange(row) }}</strong></div><span class="record-balance">交易后余额：{{ row.balance.toLocaleString() }}</span></div>
             </div>
           </div>
-          <footer v-if="total || page > 1" class="pager"><button type="button" class="pager-btn fp-control" :disabled="page <= 1" @click="page--">上一页</button><span class="page-num">{{ page }} / {{ pageCount }}</span><button type="button" class="pager-btn fp-control" :disabled="page >= Math.min(pageCount, 42949672)" @click="page++">下一页</button></footer>
+          <footer v-if="total || shownPage > 1" class="pager">
+            <button type="button" class="pager-btn fp-control" :disabled="loading || shownPage <= 1" @click="move(shownPage - 1)">上一页</button>
+            <span class="page-num">{{ shownPage }} / {{ pageCount }}</span>
+            <button type="button" class="pager-btn fp-control" :disabled="loading || shownPage >= Math.min(pageCount, 42949672)" @click="move(shownPage + 1)">下一页</button>
+          </footer>
         </template>
       </section>
     </template>

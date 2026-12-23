@@ -6,7 +6,8 @@ import SidebarIcon from '@/chat/sidebar/SidebarIcon.vue'
 import type { ChatSidebarModuleId } from '@/chat/sidebar/meta'
 import SidebarModuleSettingsList from './SidebarModuleSettingsList.vue'
 import { useAppearanceShopStore } from '@/stores/appearanceShop'
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, onMounted, reactive, ref, watch } from 'vue'
+import type { BffControl } from '@/api/bff-client'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { useSettingsDrawerStore, type SettingsSection } from '@/stores/settingsDrawer'
@@ -29,6 +30,13 @@ import ChatTailSettingsDialog from '@/components/chat/ChatTailSettingsDialog.vue
 const ChatGameDisplaySettings = defineAsyncComponent(() => import('./ChatGameDisplaySettings.vue'))
 
 const drawer = useSettingsDrawerStore()
+const bff = inject<BffControl | null>('bffControl', null)
+const networkModes = computed(() => ([
+  { key: 'aggregate', title: '页面加速', hint: '由本站合并页面请求。正文、评论等内容分批显示。' },
+  { key: 'gateway', title: '同源转发', hint: '通过本站逐个请求数据，方便排查页面加速问题。' },
+  { key: 'direct', title: '直连主站', hint: '浏览器直接请求主站。加速时遇到问题，可以切到这里再试。' },
+] as const).filter(option => option.key === 'direct' || option.key === bff?.available.value ||
+  option.key === 'gateway' && bff?.available.value === 'aggregate'))
 const work = useWorkModeStore()
 const appearanceShop = useAppearanceShopStore()
 const feedbackPanel = useFeedbackPanelStore()
@@ -67,6 +75,7 @@ const SECTIONS: { id: SettingsSection; label: string; description: string; icon:
   { id: 'work', label: '工作模式与快捷键', description: '仅在此浏览器生效，关闭后恢复原来的显示设置。', icon: 'settings', group: 'personal' },
   { id: 'branding', label: '站点外观', description: '自定义本机的站点名称、Logo 和标签页图标。', icon: 'appearance', group: 'personal' },
   { id: 'income', label: '上下班时间', description: '设置工作时间，让倒计时和收入展示更贴合你。', icon: 'income', group: 'personal' },
+  ...(bff ? [{ id: 'network' as const, label: '网络与加速', description: '仅对当前标签页生效，从下一次请求开始切换。', icon: 'activity' as const, group: 'help' as const }] : []),
   ...(feedbackEnabled ? [{ id: 'feedback' as const, label: '需求反馈', description: '分享建议、反馈问题，一起完善摸鱼派。', icon: 'topic' as const, group: 'help' as const }] : []),
 ]
 const visibleSections = computed(() => SECTIONS.filter(item => item.id !== 'income' || sidebar.isOn('income') || pageSidebar.isOn('income')))
@@ -176,6 +185,13 @@ onMounted(() => { mounted.value = true })
             <button class="drag-entry" @click="drawer.hide(); feedbackPanel.show('/feedback')"><b>查看需求列表</b><span>查看处理进展，为感兴趣的需求投票</span></button>
           </div>
           <div v-else-if="section === 'branding'" class="content"><LocalBrandingSettings /><button type="button" class="shop-entry" @click="openAppearanceShop"><SidebarIcon name="appearance" /><span><b>外观商城</b><small>挑选座驾、气泡和头像框</small></span><span aria-hidden="true">↗</span></button></div>
+          <div v-else-if="section === 'network' && bff" class="content">
+            <label v-for="option in networkModes" :key="option.key" class="setting-toggle" :class="{ selected: bff.mode.value === option.key }">
+              <input type="radio" name="network-mode" :value="option.key" :checked="bff.mode.value === option.key" @change="bff.select(option.key)">
+              <span><b>{{ option.title }}</b><small>{{ option.hint }}</small></span>
+            </label>
+            <p class="placement-note">切换不会退出登录，也不会重发已经提交的操作。登录、图床上传和实时连接仍走原通道。</p>
+          </div>
           <div v-else-if="section === 'work'" class="content">
             <label class="setting-toggle" :class="{ selected: work.active }">
               <input type="checkbox" switch :checked="work.active" @change="work.setActive(($event.target as HTMLInputElement).checked)">

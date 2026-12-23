@@ -1,29 +1,24 @@
-import { onMounted, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import { useMemberProfile } from '@/composables/useMemberProfile'
-import { fetchMemberContent, fetchMemberMoon, type MemberContentKind, type MemberContentPage } from '@/api/v3-member-content'
-import type { V3Breezemoon } from '@/api/v3-breezemoon-data'
+import { usePageRead } from '@/composables/usePageRead'
+import { fetchMemberContent, fetchMemberMoon, type MemberContentKind } from '@/api/v3-member-content'
 import { getAuthContextVersion } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+
 export function useMemberPage(name: Ref<string>, kind: Ref<string>, moonId: Ref<string>) {
   const auth = useAuthStore()
   const { profile, profileError, profileLoading, readProfile } = useMemberProfile(name)
-  const content = ref<MemberContentPage | null>(null), moon = ref<V3Breezemoon | null>(null), contentError = ref(''), contentLoading = ref(false), p = ref(1)
-  let mounted = false, contentSequence = 0
-  function boundary() { const context = getAuthContextVersion(), token = auth.accessToken, actor = auth.account?.oId, target = name.value; return () => mounted && context === getAuthContextVersion() && token === auth.accessToken && actor === auth.account?.oId && target === name.value }
-  async function readContent(next = p.value) {
-    contentSequence++; content.value = null; moon.value = null; contentError.value = ''; contentLoading.value = false; p.value = next
-    if (!mounted || import.meta.env.SSR || !['home', 'long', 'comments', 'breezemoons'].includes(kind.value)) return
-    const run = contentSequence, current = boundary(), tab = kind.value, id = moonId.value
-    const valid = () => current() && run === contentSequence && tab === kind.value && id === moonId.value
-    contentLoading.value = true
-    try {
-      if (tab === 'breezemoons' && id) { const result = await fetchMemberMoon(name.value, id); if (valid()) moon.value = result }
-      else { const result = await fetchMemberContent(name.value, tab as MemberContentKind, next); if (valid()) content.value = result }
-    } catch (e) { if (valid()) contentError.value = e instanceof Error ? e.message : '用户内容读取失败' }
-    finally { if (valid()) contentLoading.value = false }
-  }
-  const stops = [watch(name, () => { p.value = 1; void readContent(1) }, { flush: 'sync' }), watch([kind, moonId], () => void readContent(1), { flush: 'sync' }), watch([() => auth.accessToken, () => auth.account?.oId], (_, old) => { const same = auth.account?.oId === old[1] && !!auth.accessToken === !!old[0]; void readContent(same ? p.value : 1) }, { flush: 'sync' })]
-  onMounted(() => { mounted = true; void readContent() })
-  onScopeDispose(() => { mounted = false; contentSequence++; stops.forEach(stop => stop()); content.value = null; moon.value = null })
-  return { profile, profileError, profileLoading, content, moon, contentError, contentLoading, p, readProfile, readContent }
+  const { result, error: contentError, loading: contentLoading, page: p, requested, load: readContent } = usePageRead({
+    identity: () => ['home', 'long', 'comments', 'breezemoons'].includes(kind.value)
+      ? JSON.stringify([getAuthContextVersion(), !!auth.accessToken, auth.account?.oId, name.value, kind.value, moonId.value])
+      : null,
+    revalidateOn: () => auth.accessToken,
+    fetch: async page => kind.value === 'breezemoons' && moonId.value
+      ? { moon: await fetchMemberMoon(name.value, moonId.value) }
+      : { content: await fetchMemberContent(name.value, kind.value as MemberContentKind, page) },
+    describeError: e => e instanceof Error ? e.message : '用户内容读取失败',
+  })
+  const content = computed(() => result.value?.content ?? null)
+  const moon = computed(() => result.value?.moon ?? null)
+  return { profile, profileError, profileLoading, readProfile, content, moon, contentError, contentLoading, p, requested, readContent }
 }

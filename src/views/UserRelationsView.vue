@@ -1,37 +1,27 @@
 <script setup lang="ts">
-import FpListState from '@/components/FpListState.vue'
-import FpPagination from '@/components/FpPagination.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import FpPagedList from '@/components/FpPagedList.vue'
+import { computed } from 'vue'
+import { usePageRead } from '@/composables/usePageRead'
 import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ApiError, getAuthContextVersion } from '@/api/http'
-import { fetchV3UserRelations, type RelationKind, type RelationUser } from '@/api/v3-user-relations'
+import { fetchV3UserRelations, type RelationKind, type RelationPage } from '@/api/v3-user-relations'
 import { useAuthStore } from '@/stores/auth'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { avatarUrl, DEFAULT_AVATAR, avatarThumbnail } from '@/utils/avatar'
 import VipNickname from '@/components/user/VipNickname.vue'
 const route = useRoute(), { accessToken, account } = storeToRefs(useAuthStore())
-const mounted = ref(false), loading = ref(false), error = ref(''), list = ref<RelationUser[]>([]), page = ref(1), pageCount = ref(0), total = ref<number | null>(null)
 const target = computed(() => String(route.params.userName || ''))
 const kind = computed<RelationKind>(() => route.meta.memberTab === 'followers' ? 'followers' : 'following')
 const title = computed(() => `${target.value} · ${kind.value === 'followers' ? '粉丝' : '关注用户'}`)
-let sequence = 0, boundary = ''
-function identity() { return `${getAuthContextVersion()}:${!!accessToken.value}:${account.value?.oId || ''}:${target.value}:${kind.value}` }
-function clear() { sequence++; list.value = []; total.value = null; pageCount.value = 0; loading.value = false; error.value = '' }
-async function load() {
-  if (!mounted.value || loading.value) return
-  const current = ++sequence, reader = identity(), requested = page.value, name = target.value, type = kind.value
-  loading.value = true; list.value = []; total.value = null; error.value = ''
-  try { const result = await fetchV3UserRelations(name, type, requested); if (mounted.value && current === sequence && reader === identity()) { list.value = result.list; pageCount.value = result.pageCount; total.value = result.total } }
-  catch (err) { if (mounted.value && current === sequence && reader === identity()) error.value = err instanceof ApiError && err.status === 403 ? '当前无权查看该列表。' : err instanceof ApiError && err.status === 404 ? '用户不存在或当前不可访问。' : err instanceof Error ? err.message : '用户列表读取失败' }
-  finally { if (mounted.value && current === sequence && reader === identity()) loading.value = false }
-}
-function move(value: number) { if (loading.value || value < 1 || value > Math.min(pageCount.value, 42949672)) return; page.value = value; void load() }
-function home() { page.value = 1; void load() }
+const { mounted, page, requested, loading, error, result, load } = usePageRead<RelationPage>({
+  identity: () => JSON.stringify([getAuthContextVersion(), !!accessToken.value, account.value?.oId, target.value, kind.value]),
+  fetch: p => fetchV3UserRelations(target.value, kind.value, p),
+  describeError: err => err instanceof ApiError && err.status === 403 ? '当前无权查看该列表。'
+    : err instanceof ApiError && err.status === 404 ? '用户不存在或当前不可访问。'
+    : err instanceof Error ? err.message : '用户列表读取失败',
+})
 function fallback(event: Event) { const image = event.target as HTMLImageElement; if (image.getAttribute('src') !== DEFAULT_AVATAR) image.src = DEFAULT_AVATAR }
-watch([accessToken, () => account.value?.oId, target, kind], () => { const next = identity(); if (next === boundary) return; boundary = next; clear(); page.value = 1; void load() }, { flush: 'sync' })
-onMounted(() => { mounted.value = true; boundary = identity(); void load() })
-onBeforeUnmount(() => { mounted.value = false; clear() })
 usePageSeo(() => ({ title: title.value, path: route.path, robots: 'noindex' }))
 </script>
 <template>
@@ -39,24 +29,14 @@ usePageSeo(() => ({ title: title.value, path: route.path, robots: 'noindex' }))
 
     <p v-if="!mounted">正在准备用户列表…</p>
     <template v-else>
-      <button type="button" class="refresh-rel-btn fp-control" :disabled="loading" @click="load">重新读取列表</button>
-      <FpListState v-if="loading" kind="loading" message="正在读取…" />
-      <FpListState v-else-if="error" kind="error" :message="error">
-        <template #actions>
-          <button class="fp-control" type="button" :disabled="loading" @click="load">重试当前页</button>
-          <button v-if="page > 1" class="fp-control" type="button" @click="home">返回第一页</button>
+      <button type="button" class="refresh-rel-btn fp-control" :disabled="loading" @click="load(page)">重新读取列表</button>
+      <FpPagedList :result="result" :page="page" :requested="requested" :loading="loading" :error="error"
+        label="用户列表分页" empty="暂无用户" missing="本页没有用户，可返回第一页重新读取。" @change="load">
+        <template #summary><p v-if="result">共 {{ result.total }} 位用户</p></template>
+        <template v-if="result">
+          <ul><li v-for="user in result.list" :key="user.id"><RouterLink :to="`/member/${encodeURIComponent(user.userName)}`" :data-user-card="user.userName"><img :src="avatarThumbnail(avatarUrl(user), 40)" :data-user-card="user.userName" alt="" loading="lazy" @error="fallback" /><VipNickname :user-id="user.id" :user-name="user.userName" :text="user.userNickname || user.userName" /></RouterLink><span>@{{ user.userName }}</span></li></ul>
         </template>
-      </FpListState>
-      <template v-else-if="total !== null">
-        <p>共 {{ total }} 位用户</p>
-        <FpListState v-if="!list.length" :message="total ? '本页没有用户，可返回第一页重新读取。' : '暂无用户'">
-          <template v-if="page > 1" #actions>
-            <button class="fp-control" type="button" @click="home">返回第一页</button>
-          </template>
-        </FpListState>
-        <ul><li v-for="user in list" :key="user.id"><RouterLink :to="`/member/${encodeURIComponent(user.userName)}`" :data-user-card="user.userName"><img :src="avatarThumbnail(avatarUrl(user), 40)" :data-user-card="user.userName" alt="" loading="lazy" @error="fallback" /><VipNickname :user-id="user.id" :user-name="user.userName" :text="user.userNickname || user.userName" /></RouterLink><span>@{{ user.userName }}</span></li></ul>
-        <FpPagination v-if="total || page > 1" label="用户列表分页" :page="page" :page-count="pageCount" :busy="loading" :page-limit="42949672" @change="move" />
-      </template>
+      </FpPagedList>
     </template>
   </section>
 </template>

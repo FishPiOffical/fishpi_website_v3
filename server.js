@@ -1,4 +1,6 @@
 import { v3Only } from './server/v3-only.ts'
+import { createBff } from './server/bff.ts'
+import { BFF_PREFIX } from './server/bff-routes.ts'
 import { contestAdminRedirect } from './server/contest-admin.ts'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -16,6 +18,10 @@ const root = __dirname
 const env = loadEnv(isProd ? 'production' : 'development', root, '')
 const apiTarget = process.env.VITE_API_TARGET || env.VITE_API_TARGET || 'https://fishpi.cn'
 process.env.VITE_API_TARGET = apiTarget
+const configuredMode = process.env.FP_BFF_MODE || env.FP_BFF_MODE || (isProd ? 'direct' : 'aggregate')
+const bffMode = ['gateway', 'aggregate'].includes(configuredMode) ? configuredMode : 'direct'
+const bffOrigins = process.env.FP_BFF_ORIGINS || env.FP_BFF_ORIGINS ||
+  (isProd ? process.env.VITE_SITE_ORIGIN || env.VITE_SITE_ORIGIN : 'http://127.0.0.1:' + port)
 
 const FISHPI_UA =
   'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36'
@@ -56,8 +62,9 @@ function proxyWsUpgrade(req, socket, head) {
   upstream.end()
 }
 
-function injectHtml(template, { appHtml, headPayload, payload, cssLinks }) {
-  const head = [cssLinks || '', headPayload.headTags || '', headPayload.bodyTagsOpen || '']
+function injectHtml(template, { appHtml, headPayload, payload, cssLinks, mode }) {
+  const capability = mode === 'gateway' || mode === 'aggregate' ? `<meta name="fp-bff" content="${mode}">` : ''
+  const head = [capability, cssLinks || '', headPayload.headTags || '', headPayload.bodyTagsOpen || '']
     .filter(Boolean)
     .join('\n')
   let html = template.replace('<!--app-head-->', head)
@@ -154,6 +161,22 @@ async function createServer() {
   const app = express()
   app.set('trust proxy', 'loopback')
   app.use(v3Only)
+  const gateways = new Map()
+  if (bffMode !== 'direct') {
+    if (!bffOrigins) throw new Error('请为 BFF 设置 FP_BFF_ORIGINS 或 VITE_SITE_ORIGIN')
+    for (const raw of bffOrigins.split(',')) {
+      const origin = raw.trim()
+      gateways.set(new URL(origin).host, createBff({ mode: bffMode, origin, target: apiTarget, production: isProd }))
+    }
+  }
+  const direct = createBff({ mode: 'direct', production: isProd })
+  if (isProd) {
+    const compression = (await import('compression')).default
+    app.use(BFF_PREFIX, compression({
+      filter: (req, res) => String(res.getHeader('Content-Type')).startsWith('application/x-ndjson') || compression.filter(req, res),
+    }))
+  }
+  app.use(BFF_PREFIX, (req, res, next) => (gateways.get(req.headers.host) ?? direct)(req, res, next))
   app.use(contestAdminRedirect(process.env.VITE_BROWSER_API_ORIGIN || env.VITE_BROWSER_API_ORIGIN || apiTarget))
   // Forward Rhythm credentials only for the dedicated feedback moderation endpoints.
   app.use((req, res, next) => {
@@ -272,7 +295,8 @@ async function createServer() {
       } else if (ssrManifest && result.modules) {
         cssLinks = renderProdLinks(result.modules, ssrManifest)
       }
-      return { html: injectHtml(tpl, { ...result, cssLinks }), status: result.status || 200 }
+      const mode = gateways.has(req.headers.host) ? bffMode : 'direct'
+      return { html: injectHtml(tpl, { ...result, cssLinks, mode }), status: result.status || 200 }
     }
 
     try {

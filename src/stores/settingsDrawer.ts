@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type SettingsSection = 'work' | 'branding' | 'home' | 'pageSidebar' | 'chatInput' | 'chatGameDisplay' | 'emoji' | 'chatSidebar' | 'chatBlock' | 'income' | 'feedback'
+export type SettingsSection = 'work' | 'branding' | 'home' | 'pageSidebar' | 'chatInput' | 'chatGameDisplay' | 'emoji' | 'chatSidebar' | 'chatBlock' | 'income' | 'feedback' | 'network'
 
 export const useSettingsDrawerStore = defineStore('settingsDrawer', () => {
   const open = ref(false)

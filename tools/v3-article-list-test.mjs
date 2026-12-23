@@ -2,7 +2,7 @@ import { listUiImports } from './fixtures/list-ui.mjs'
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import ts from 'typescript';import{parse,compileScript}from'@vue/compiler-sfc';import{createRenderer,createSSRApp,h,ref,reactive,nextTick}from'vue';import{createPinia,defineStore}from'pinia';import{renderToString}from'@vue/server-renderer'
 const compile=s=>ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64'),replace=(s,pairs)=>{for(const[a,b]of pairs)s=s.replaceAll(`from '${a}'`,`from '${b}'`).replaceAll(`from "${a}"`,`from '${b}'`);return s}
 const state=globalThis.__articleListing={context:1,calls:[],dispatch:null,ssr:false,initial:null}
-const http=url(`export class ApiError extends Error{constructor(m,status=0,code){super(m);this.status=status;this.code=code}}export function getAuthContextVersion(){return globalThis.__articleListing.context}export async function request(path,init){globalThis.__articleListing.calls.push({path,init});return globalThis.__articleListing.dispatch(path,init)}`),{ApiError}=await import(http),content=url(replace(compile(await fs.readFile('src/api/v3-content.ts','utf8')),[['./http',http]])),contentAPI=await import(content),columnsURL=url(replace(compile(await fs.readFile('src/api/v3-public-columns.ts','utf8')),[['./http',http],['./v3-content',content]])),apiURL=url(replace(compile(await fs.readFile('src/api/v3-article-list.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL]])),api=await import(apiURL)
+const http=url(`export const getHomeReadPause=()=>globalThis.__articleListing.pause;export const retryAfterAt=(_,now)=>now+60000;export class ApiError extends Error{constructor(m,status=0,code){super(m);this.status=status;this.code=code}}export function getAuthContextVersion(){return globalThis.__articleListing.context}export async function request(path,init){globalThis.__articleListing.calls.push({path,init});return globalThis.__articleListing.dispatch(path,init)}`),{ApiError}=await import(http),content=url(replace(compile(await fs.readFile('src/api/v3-content.ts','utf8')),[['./http',http]])),contentAPI=await import(content),columnsURL=url(replace(compile(await fs.readFile('src/api/v3-public-columns.ts','utf8')),[['./http',http],['./v3-content',content]])),apiURL=url(replace(compile(await fs.readFile('src/api/v3-article-list.ts','utf8')),[['./http',http],['./v3-content',content],['./v3-public-columns',columnsURL]])),api=await import(apiURL)
 const auth=defineStore('article-list-auth',()=>({accessToken:ref(null),account:ref(null)}));globalThis.__articleListingAuth=auth
 const snapshotsURL = url(compile(await fs.readFile('src/utils/publicSnapshots.ts', 'utf8')))
 const authURL=url('export const useAuthStore=globalThis.__articleListingAuth'),feedURL=url(replace(compile((await fs.readFile('src/composables/useArticleListing.ts','utf8')).replaceAll('import.meta.env.SSR','globalThis.__articleListing.ssr')),[['vue',import.meta.resolve('vue')],['@/api/http',http],['@/api/v3-article-list',apiURL],['@/stores/auth',authURL],['@/utils/publicSnapshots',snapshotsURL]])),route=globalThis.__articleListingRoute=reactive({meta:{list:'recent',title:'最新'},params:{},query:{},path:'/recent'}),routerURL=url(`import{h}from '${import.meta.resolve('vue')}';export function useRoute(){return globalThis.__articleListingRoute};export function useRouter(){return globalThis.__articleListing.router};export const RouterLink={props:['to'],setup(p,{slots}){return()=>h('a',{href:p.to},slots.default?.())}}`),textURL=url(compile(await fs.readFile('src/utils/text.ts','utf8'))),payloadURL=url('export function consumeArticleListingPayload(){const v=globalThis.__articleListing.initial;globalThis.__articleListing.initial=null;return v}'),stub=url('export default{render(){return null}}'),articleStub=url(`import{h}from '${import.meta.resolve('vue')}';export default{props:['items','empty'],setup(p){return()=>h('ul',p.items.length?p.items.map(a=>h('li',{id:a.oId},a.articleTitle)):p.empty)}}`)
@@ -323,3 +323,139 @@ assert.match(state.calls.at(-1).path, /columns\/hot\?p=2/)
 assert.equal(state.calls.length, count + 2)
 v.app.unmount()
 console.log('PASS article listing 23 search preserves the real keyword and columns restore their order and page together')
+
+{
+  const { useArticleListing } = await import(feedURL)
+  const originalConnection = Object.getOwnPropertyDescriptor(navigator, 'connection')
+  const originalOnline = Object.getOwnPropertyDescriptor(navigator, 'onLine')
+  const connection = { saveData: false, effectiveType: '4g' }
+  Object.defineProperty(navigator, 'connection', { configurable: true, value: connection })
+  Object.defineProperty(navigator, 'onLine', { configurable: true, writable: true, value: true })
+  const win = globalThis.window = Object.assign(new EventTarget(), { scrollY: 0, innerHeight: 800 })
+  globalThis.document = { hidden: false }
+  let observer
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; observer = this }
+    observe() { this.active = true }
+    disconnect() { this.active = false }
+    near(value) { this.callback([{ isIntersecting: value }]) }
+  }
+  const scroll = y => { win.scrollY = y; win.dispatchEvent(new Event('scroll')) }
+  async function listing(seed = initial) {
+    const panel = ref(null), active = ref(true)
+    win.scrollY = 0
+    const app = renderer.createApp({
+      setup() {
+        return useArticleListing(ref(seed.kind), ref(''), ref(seed.order), seed, active, ref(1), async () => {}, panel)
+      },
+      render() { return h('div') },
+    })
+    app.use(createPinia())
+    const vm = app.mount({ children: [] })
+    panel.value = { querySelector: () => ({}) }
+    await tick()
+    assert.ok(observer.active)
+    return { vm, active, app }
+  }
+  let fixture = await listing(await api.fetchArticleListing('long', '', 'hot'))
+  observer.near(true)
+  scroll(500)
+  await waitIntent()
+  const columnRequest = state.calls.at(-1)
+  assert.equal(columnRequest.path, '/api/v3/columns/hot?p=2&size=12')
+  assert.equal(columnRequest.init.priority, 'low')
+  assert.equal(columnRequest.init.credentials, 'omit')
+  assert.equal(columnRequest.init.__backgroundReport, true)
+  assert.ok(columnRequest.init.signal instanceof AbortSignal)
+  const columnCount = state.calls.length
+  await fixture.vm.read(2, true)
+  assert.equal(fixture.vm.p, 2)
+  assert.equal(state.calls.length, columnCount)
+  fixture.app.unmount()
+  console.log('PASS article listing column shelf uses the same low priority and adopts the matching order')
+
+  fixture = await listing()
+  const prior = state.calls.length
+  observer.near(true)
+  scroll(80)
+  await waitIntent()
+  scroll(450)
+  scroll(200)
+  await waitIntent()
+  scroll(500)
+  observer.near(false)
+  await waitIntent()
+  assert.equal(state.calls.length, prior, 'short visits and reversing direction must not prefetch')
+  observer.near(true)
+  connection.saveData = true
+  await waitIntent()
+  connection.saveData = false
+  connection.effectiveType = '2g'
+  scroll(600)
+  await waitIntent()
+  connection.effectiveType = '4g'
+  document.hidden = true
+  scroll(650)
+  await waitIntent()
+  document.hidden = false
+  navigator.onLine = false
+  scroll(660)
+  await waitIntent()
+  navigator.onLine = true
+  state.pause = { until: Date.now() + 5000 }
+  scroll(670)
+  await waitIntent()
+  assert.equal(state.calls.length, prior)
+  state.pause = null
+  state.dispatch = () => new Promise(resolve => { release = resolve })
+  scroll(700)
+  await waitIntent()
+  assert.equal(state.calls.length, prior + 1)
+  const { init } = state.calls.at(-1)
+  assert.equal(init.credentials, 'omit')
+  assert.equal(init.priority, 'low')
+  assert.equal(init.__backgroundReport, true)
+  assert.equal(observer.active, false)
+  const adopted = fixture.vm.read(2, true)
+  assert.equal(fixture.vm.p, 1)
+  assert.equal(init.signal.aborted, false)
+  assert.equal(state.calls.length, prior + 1)
+  release(env(page(2)))
+  await adopted
+  assert.equal(fixture.vm.p, 2)
+  fixture.app.unmount()
+  console.log('PASS article listing 24 scroll direction, proximity, network budget and in-flight handoff for touch readers')
+
+  fixture = await listing()
+  observer.near(true)
+  scroll(500)
+  await waitIntent()
+  const speculative = state.calls.at(-1)
+  assert.equal(state.calls.length, prior + 2)
+  fixture.active.value = false
+  assert.equal(speculative.init.signal.aborted, true)
+  release(env(page(2)))
+  await tick()
+  assert.equal(fixture.vm.p, 1)
+  fixture.app.unmount()
+  fixture = await listing()
+  state.dispatch = async () => { throw new ApiError('limited', 429) }
+  observer.near(true)
+  scroll(400)
+  await waitIntent()
+  assert.equal(fixture.vm.error, '')
+  assert.equal(state.calls.length, prior + 3)
+  fixture.vm.prefetch(2)
+  await waitIntent()
+  assert.equal(state.calls.length, prior + 3)
+  fixture.app.unmount()
+  state.dispatch = dispatch
+  if (originalConnection) Object.defineProperty(navigator, 'connection', originalConnection)
+  else delete navigator.connection
+  if (originalOnline) Object.defineProperty(navigator, 'onLine', originalOnline)
+  else delete navigator.onLine
+  delete globalThis.window
+  delete globalThis.document
+  delete globalThis.IntersectionObserver
+  console.log('PASS article listing 25 leaving aborts unused work and a speculative 429 triggers quiet cooldown')
+}

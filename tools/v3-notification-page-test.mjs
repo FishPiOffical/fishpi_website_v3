@@ -23,7 +23,7 @@ async function mount(){
  const source=(await fs.readFile('src/views/NotificationsView.vue','utf8')).match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
  let js=compile(source).replace("from 'vue'",`from '${import.meta.resolve('vue')}'`).replace("from 'pinia'",`from '${import.meta.resolve('pinia')}'`).replace("from 'vue-router'",`from '${router}'`).replace("from '@/api/http'",`from '${http}'`).replace("from '@/stores/auth'",`from '${authModule}'`).replace("from '@/stores/notices'",`from '${noticeModule}'`).replace("from '@/api/v3-notifications'",`from '${api}'`).replace("from '@/components/FpLoading.vue'",`from '${empty}'`).replace("from '@/components/notifications/NoticeIcon.vue'",`from '${empty}'`).replace("from '@/utils/avatar'",`from '${avatar}'`).replace("from '@/utils/time'",`from '${time}'`)
  const imports=[...js.matchAll(/^import .+;$/gm)].map(m=>m[0]).join('\n');js=js.replace(/^import .+;$/gm,'')
- const mod=await import(url(`${imports}\nconst defineProps=()=>({})\nexport default{setup(){${js}\nreturn{type,page,items,error,marking,readFailed,readType,readAll,pendingReadKeys,selectType,tabs}},render(){return null}}`))
+ const mod=await import(url(`${imports}\nconst defineProps=()=>({})\nexport default{setup(){${js}\nreturn{type,page,shownPage,loading,load,items,error,marking,readFailed,readType,readAll,pendingReadKeys,selectType,tabs}},render(){return null}}`))
  const app=renderer.createApp(mod.default);app.use(createPinia());return{app,vm:app.mount({})}
 }
 let view=await mount();await tick();view.vm.page=2;await tick();await view.vm.readType();assert.equal(view.vm.readFailed,'commented');const original=state.writes[0];auth.accessToken='A-refreshed';await tick();assert.equal(view.vm.page,2,'normal refresh reset notification pagination');await view.vm.readType();assert.deepEqual(state.writes[1],original,'normal refresh changed unknown bulk-read recovery key');view.app.unmount()
@@ -58,3 +58,51 @@ completeAt();await atRead
 assert.equal(view.vm.type,'reply')
 view.app.unmount()
 console.log('PASS notification page 5 explicit category clicks auto-read unread categories except commented, without dropping rapid switches or duplicating in-flight writes')
+
+{
+  const response = title => ({ items: [{ oId: '10', articleTitle: title }], pageCount: 3 })
+  state.fetch = async () => response('confirmed')
+  view = await mount()
+  await tick()
+  const pending = []
+  state.fetch = () => new Promise((resolve, reject) => pending.push({ resolve, reject }))
+  notices.invalidate()
+  await tick()
+  notices.invalidate()
+  await tick()
+  notices.invalidate()
+  await tick()
+  assert.equal(pending.length, 1)
+  assert.equal(view.vm.items[0].articleTitle, 'confirmed')
+  pending[0].resolve(response('stale'))
+  await tick()
+  assert.equal(pending.length, 2)
+  assert.equal(view.vm.items[0].articleTitle, 'confirmed')
+  pending[1].resolve(response('latest'))
+  await tick()
+  assert.equal(view.vm.items[0].articleTitle, 'latest')
+  assert.equal(view.vm.loading, false)
+  view.vm.page = 2
+  await tick()
+  assert.equal(view.vm.shownPage, 1)
+  assert.equal(view.vm.items[0].articleTitle, 'latest')
+  notices.invalidate()
+  await tick()
+  pending[2].reject(Object.assign(new Error('slow down'), { status: 429 }))
+  await tick()
+  assert.equal(pending.length, 3)
+  assert.equal(view.vm.shownPage, 1)
+  assert.equal(view.vm.items[0].articleTitle, 'latest')
+  assert.match(view.vm.error, /slow down/)
+  const retry = view.vm.load()
+  pending[3].resolve(response('second'))
+  await retry
+  assert.equal(view.vm.shownPage, 2)
+  const denied = view.vm.load()
+  pending[4].reject(Object.assign(new Error('denied'), { status: 403 }))
+  await denied
+  assert.equal(view.vm.shownPage, null)
+  assert.deepEqual(view.vm.items, [])
+  view.app.unmount()
+  console.log('PASS notification page 6 retain confirmed rows on refresh and paging, coalesce invalidations, respect limits and clear denied data')
+}

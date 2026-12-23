@@ -12,6 +12,14 @@ new.fishpi.cn {
         respond `{ "code":410, "msg":"API已改为浏览器直连fishpi.cn，请刷新页面" }` 410
     }
 
+    # 客户端地址只取当前入口确认的对端。前方另有 CDN 时先配置可信代理。
+    handle /__fp/bff/v1/* {
+        reverse_proxy 127.0.0.1:5173 {
+            header_up X-FP-Client-IP {remote_host}
+            header_up -Cookie
+        }
+    }
+
     @rhythm path /captcha /captcha/* /test /validateCaptcha /gen /gen/* /games/* /activities/*
     handle @rhythm {
         reverse_proxy https://fishpi.cn {

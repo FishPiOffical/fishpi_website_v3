@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import FpListState from '@/components/FpListState.vue'
-import FpPagination from '@/components/FpPagination.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import FpPagedList from '@/components/FpPagedList.vue'
+import { computed } from 'vue'
+import { usePageRead } from '@/composables/usePageRead'
 import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ApiError, getAuthContextVersion } from '@/api/http'
@@ -15,25 +15,15 @@ import { usePageSeo } from '@/composables/usePageSeo'
 const TABS:{tab:FollowingSource;to:string;label:string}[]=[{tab:'tags',to:'/watch',label:'关注标签'},{tab:'users',to:'/watch/users',label:'关注用户'},{tab:'breezemoons',to:'/watch/breezemoons',label:'清风明月'}]
 const route=useRoute(),{accessToken,account}=storeToRefs(useAuthStore())
 const current=computed(()=>TABS.find(tab=>tab.tab===route.meta.watchTab)||TABS[0]!)
-const mounted=ref(false),loading=ref(false),error=ref(''),result=ref<FollowingFeedPage|null>(null),page=ref(1)
-const ready=computed(()=>mounted.value&&!!accessToken.value&&!!account.value)
-let sequence=0,boundary=''
-function identity(){return `${getAuthContextVersion()}:${!!accessToken.value}:${account.value?.oId||''}:${account.value?.userName||''}:${current.value.tab}`}
-function clear(){sequence++;result.value=null;loading.value=false;error.value=''}
-async function load(){
-  if(!ready.value||loading.value)return
-  const currentRequest=++sequence,reader=identity(),name=account.value!.userName,source=current.value.tab,requested=page.value
-  loading.value=true;result.value=null;error.value=''
-  const valid=()=>mounted.value&&ready.value&&currentRequest===sequence&&reader===identity()
-  try{const value=await fetchV3FollowingFeed(name,source,requested);if(valid())result.value=value}
-  catch(err){if(valid())error.value=err instanceof ApiError&&err.status===403?'当前无权读取关注动态。':err instanceof Error?err.message:'关注动态读取失败'}
-  finally{if(valid())loading.value=false}
-}
-function move(value:number){if(loading.value||!result.value||value<1||value>Math.min(result.value.pageCount,42949672))return;page.value=value;void load()}
-function home(){page.value=1;void load()}
-watch([accessToken,()=>account.value?.oId,()=>account.value?.userName,()=>current.value.tab],()=>{const next=identity();if(next===boundary)return;boundary=next;clear();page.value=1;void load()},{flush:'sync'})
-onMounted(()=>{mounted.value=true;boundary=identity();void load()})
-onBeforeUnmount(()=>{mounted.value=false;clear()})
+const ready = computed(() => !!accessToken.value && !!account.value)
+const { mounted, page, requested, loading, error, result, load } = usePageRead<FollowingFeedPage>({
+  identity: () => ready.value
+    ? JSON.stringify([getAuthContextVersion(), account.value?.oId, account.value?.userName, current.value.tab])
+    : null,
+  fetch: p => fetchV3FollowingFeed(account.value!.userName, current.value.tab, p),
+  describeError: err => err instanceof ApiError && err.status === 403 ? '当前无权读取关注动态。'
+    : err instanceof Error ? err.message : '关注动态读取失败',
+})
 usePageSeo(()=>({title:`关注 · ${current.value.label}`,path:route.path,robots:'noindex'}))
 </script>
 <template>
@@ -44,7 +34,7 @@ usePageSeo(()=>({title:`关注 · ${current.value.label}`,path:route.path,robots
         :count="result ? `共 ${result.total.toLocaleString('zh-CN')} 条` : undefined"
         sort-label="关注动态类型"
       >
-        <button v-if="ready" class="watch-refresh" type="button" :disabled="loading" :aria-busy="loading" aria-label="刷新关注动态" title="刷新动态" @click="load">
+        <button v-if="ready" class="watch-refresh" type="button" :disabled="loading" :aria-busy="loading" aria-label="刷新关注动态" title="刷新动态" @click="load(page)">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"/></svg>
         </button>
         <template #sort>
@@ -54,25 +44,15 @@ usePageSeo(()=>({title:`关注 · ${current.value.label}`,path:route.path,robots
       <p v-if="!mounted" class="message">正在准备关注动态…</p>
       <p v-else-if="!ready" class="message"><RouterLink :to="{path:'/login',query:{redirect:route.fullPath}}">登录后查看关注动态</RouterLink></p>
       <template v-else>
-        <FpListState v-if="loading" kind="loading" message="正在读取…" />
-        <FpListState v-else-if="error" kind="error" :message="error">
-          <template #actions>
-            <button class="fp-control" type="button" :disabled="loading" @click="load">重试当前页</button>
-            <button v-if="page > 1" class="fp-control" type="button" @click="home">返回第一页</button>
+        <FpPagedList :result="result" :page="page" :requested="requested" :loading="loading" :error="error"
+          label="关注动态分页" empty="暂无当前可展示的关注动态" missing="本页没有动态，可返回第一页重新读取。" @change="load">
+          <template v-if="result">
+            <div v-if="result.source === 'breezemoons'" class="watch-moons">
+              <BreezemoonList :items="result.list" />
+            </div>
+            <ArticleFeed v-else :items="result.list" />
           </template>
-        </FpListState>
-        <template v-else-if="result">
-          <FpListState v-if="!result.list.length" :message="result.total ? '本页没有动态，可返回第一页重新读取。' : '暂无当前可展示的关注动态'">
-            <template v-if="page > 1" #actions>
-              <button class="fp-control" type="button" @click="home">返回第一页</button>
-            </template>
-          </FpListState>
-          <div v-else-if="result.source === 'breezemoons'" class="watch-moons">
-            <BreezemoonList :items="result.list" />
-          </div>
-          <ArticleFeed v-else :items="result.list" />
-          <FpPagination v-if="result.total || page > 1" label="关注动态分页" :page="page" :page-count="result.pageCount" :busy="loading" :page-limit="42949672" @change="move" />
-        </template>
+        </FpPagedList>
       </template>
     </section></main>
     <aside class="side"><SideBar /></aside>
