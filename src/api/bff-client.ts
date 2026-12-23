@@ -3,13 +3,17 @@ import type { Router } from 'vue-router'
 import type { Pinia } from 'pinia'
 import { BFF_PREFIX, businessPath, type BffMode } from '../../server/bff-routes'
 import { useAuthStore } from '@/stores/auth'
-import { fetchApiResponse, getAuthContextVersion, installBrowserTransport, onAccessTokenChange, type BrowserTransport } from './http'
+import {
+  fetchApiResponse, fetchDirectApiResponse, getAuthContextVersion, hasDirectApiOrigin,
+  installBrowserTransport, onAccessTokenChange, type BrowserTransport,
+} from './http'
 import { readBffPage } from './bff-stream'
 
 const preferenceKey = 'fp.bff.mode'
 const mePath = '/api/v3/me'
 const membershipPath = mePath + '/membership'
 const disabled = Symbol('bff-disabled-before-dispatch')
+const directRead = Symbol('bff-direct-before-dispatch')
 
 export interface BffControl {
   available: Ref<BffMode>
@@ -82,10 +86,15 @@ export function installBff(app: App, router: Router, pinia: Pinia) {
   async function send(path: string, init: RequestInit) {
     const headers = new Headers(init.headers)
     headers.set('X-FP-BFF', '1')
+    const adaptive = mode.value === 'aggregate' && (init.method || 'GET').toUpperCase() === 'GET' && hasDirectApiOrigin()
+    if (adaptive) headers.set('X-FP-BFF-Can-Direct', '1')
+    else headers.delete('X-FP-BFF-Can-Direct')
     const response = await fetch(BFF_PREFIX + path, {
       ...init, headers, credentials: 'omit', redirect: 'error', mode: 'same-origin', cache: 'no-store',
     })
     const active = response.headers.get('X-FP-BFF-Mode')
+    if (adaptive && response.status === 204 && active === 'aggregate' &&
+        response.headers.get('X-FP-BFF-Dispatch') === 'direct') throw directRead
     if (response.status === 503 && (active === 'direct' || active === 'gateway' && path.startsWith('/pages/'))) {
       // 只接受节点在派发前明确返回的降级信号。网络异常、业务错误和写操作均不得自动重放。
       available.value = active
@@ -199,8 +208,10 @@ export function installBff(app: App, router: Router, pinia: Pinia) {
   const uninstall = installBrowserTransport((path, init, read) => {
     const version = getAuthContextVersion()
     return dispatch(path, init, read)?.catch(reason => {
-      if (reason !== disabled || init.signal?.aborted || version !== getAuthContextVersion()) throw reason
-      return fetchApiResponse(path, init)
+      if (reason !== disabled && reason !== directRead) throw reason
+      if (init.signal?.aborted || version !== getAuthContextVersion()) throw new DOMException('请求已取消', 'AbortError')
+      // 仅对本次尚未回源的 GET 生效。复用原始请求，不携带 BFF 头，不影响标签页选择。
+      return reason === directRead ? fetchDirectApiResponse(path, init) : fetchApiResponse(path, init)
     })
   })
   const offRoute = router.beforeEach(() => { clearStartup() })

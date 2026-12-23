@@ -1,5 +1,6 @@
 import { v3Only } from './server/v3-only.ts'
 import { createBff } from './server/bff.ts'
+import { createBffTraffic } from './server/bff-traffic.ts'
 import { BFF_PREFIX } from './server/bff-routes.ts'
 import { contestAdminRedirect } from './server/contest-admin.ts'
 import fs from 'node:fs'
@@ -21,6 +22,7 @@ process.env.VITE_API_TARGET = apiTarget
 const configuredMode = process.env.FP_BFF_MODE || env.FP_BFF_MODE || (isProd ? 'direct' : 'aggregate')
 const bffMode = ['gateway', 'aggregate'].includes(configuredMode) ? configuredMode : 'direct'
 const bffOptIn = (process.env.FP_BFF_OPT_IN || env.FP_BFF_OPT_IN) === 'true'
+const sharedInterval = process.env.FP_BFF_SHARED_INTERVAL_MS ?? env.FP_BFF_SHARED_INTERVAL_MS
 const bffOrigins = process.env.FP_BFF_ORIGINS || env.FP_BFF_ORIGINS ||
   (isProd ? process.env.VITE_SITE_ORIGIN || env.VITE_SITE_ORIGIN : 'http://127.0.0.1:' + port)
 
@@ -164,11 +166,13 @@ async function createServer() {
   app.set('trust proxy', 'loopback')
   app.use(v3Only)
   const gateways = new Map()
+  const traffic = bffMode === 'aggregate' && sharedInterval && sharedInterval !== '0'
+    ? createBffTraffic(Number(sharedInterval)) : undefined
   if (bffMode !== 'direct') {
     if (!bffOrigins) throw new Error('请为 BFF 设置 FP_BFF_ORIGINS 或 VITE_SITE_ORIGIN')
     for (const raw of bffOrigins.split(',')) {
       const origin = raw.trim()
-      gateways.set(new URL(origin).host, createBff({ mode: bffMode, origin, target: apiTarget, production: isProd }))
+      gateways.set(new URL(origin).host, createBff({ mode: bffMode, origin, target: apiTarget, production: isProd, traffic }))
     }
   }
   const direct = createBff({ mode: 'direct', production: isProd })
@@ -243,6 +247,7 @@ async function createServer() {
     }))
     template = fs.readFileSync(path.resolve(root, 'dist/client/index.html'), 'utf-8')
     ssr = await import('./dist/server/entry-server.js')
+    if (traffic) ssr.observeUpstreamReads(traffic.dispatched)
     const manifestPath = path.resolve(root, 'dist/client/.vite/ssr-manifest.json')
     if (fs.existsSync(manifestPath)) {
       ssrManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'))

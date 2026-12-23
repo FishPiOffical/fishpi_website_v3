@@ -29,7 +29,15 @@ import { shouldInvalidatePublicSnapshot } from './utils/publicSnapshots'
 // 首页公开模块与跨页面共享的昵称快照使用同一受限队列。
 const homePriority = new AsyncLocalStorage<number>()
 const upstream = createSsrUpstreamGate()
-setSsrReadGate(load => upstream(load, homePriority.getStore()))
+let onUpstreamRead: (() => void) | undefined
+// 只有实际通过 SSR 调度的回源才占主站入口名额，缓存命中与被拒绝的读取不计。
+export function observeUpstreamReads(dispatched: () => void) {
+  onUpstreamRead = dispatched
+}
+setSsrReadGate(load => upstream(() => {
+  onUpstreamRead?.()
+  return load()
+}, homePriority.getStore()))
 const readPublicHome = createPublicHomeCache(PUBLIC_HOME_CACHE_TTL_MS, 16, 30_000)
 const readPublicRecent = createPublicHomeCache(HOME_RECENT_TTL_MS, 4)
 const readPublicDirectory = createPublicHomeCache(1_800_000, 8)

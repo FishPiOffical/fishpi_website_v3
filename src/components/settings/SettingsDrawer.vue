@@ -32,7 +32,7 @@ const ChatGameDisplaySettings = defineAsyncComponent(() => import('./ChatGameDis
 const drawer = useSettingsDrawerStore()
 const bff = inject<BffControl | null>('bffControl', null)
 const networkModes = computed(() => ([
-  { key: 'aggregate', title: '页面加速', hint: '由本站合并页面请求。正文、评论等内容分批显示。' },
+  { key: 'aggregate', title: '页面加速', hint: '合并读取正文和评论，先到先显示。本站繁忙时，新的读取会直连主站。' },
   { key: 'gateway', title: '同源转发', hint: '通过本站逐个请求数据，方便排查页面加速问题。' },
   { key: 'direct', title: '直连主站', hint: '浏览器直接请求主站。加速时遇到问题，可以切到这里再试。' },
 ] as const).filter(option => option.key === 'direct' || option.key === bff?.available.value ||

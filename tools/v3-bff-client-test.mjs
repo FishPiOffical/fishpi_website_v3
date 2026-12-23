@@ -197,6 +197,68 @@ try {
   assert.equal(calls.at(-1).path, base + path)
   assert.equal(control.mode.value, 'direct')
 } finally { remove() }
+const adaptive = installBff(app, router, {})
+try {
+  const body = '/api/v3/articles/12?includeInteractions=true'
+  const comments = '/api/v3/articles/12/comments?p=1&size=20&sort=oldest&view=threads'
+  const redirect = () => new Response(null, { status: 204, headers: {
+    'X-FP-BFF-Mode': 'aggregate', 'X-FP-BFF-Dispatch': 'direct',
+  } })
+  handler = path => path.startsWith(base) ? redirect() : json({ path })
+  let before = calls.length
+  const pair = await Promise.all([api.request(body), api.request(comments)])
+  assert.deepEqual(pair.map(x => x.data.path), [direct + body, direct + comments])
+  assert.equal(calls.length, before + 3)
+  assert.equal(calls[before].path, base + '/pages/article/12/1')
+  assert.equal(calls[before].init.headers.get('X-FP-BFF-Can-Direct'), '1')
+  for (const { init } of calls.slice(-2)) {
+    assert.equal(init.headers.has('X-FP-BFF-Can-Direct'), false)
+    assert.equal(init.headers.has('X-FP-BFF'), false)
+    assert.equal(init.headers.has('Authorization'), true)
+  }
+  assert.equal(control.mode.value, 'aggregate')
+  await api.request('/api/v3/articles/12', { credentials: 'omit' })
+  assert.equal(calls.at(-1).init.headers.has('Authorization'), false)
+  assert.equal(calls.at(-1).init.credentials, 'omit')
+  before = calls.length
+  await start()
+  assert.equal(calls.at(-1).path, direct + me)
+  assert.equal(calls.length, before + 2)
+  handler = path => json({ path })
+  assert.equal((await membership()).data.path, base + me + '/membership')
+  assert.equal((await api.request(me)).data.path, base + me)
+  console.log('PASS BFF client 7 one-shot direct routing keeps credentials, startup and next requests isolated')
+
+  for (const change of ['abort', 'identity']) {
+    const controller = new AbortController()
+    const sent = Promise.withResolvers(), hold = Promise.withResolvers()
+    handler = () => { sent.resolve(); return hold.promise }
+    before = calls.length
+    const waiting = api.fetchApiResponse(me, { signal: controller.signal })
+    await sent.promise
+    if (change === 'abort') controller.abort()
+    else api.setAccessToken(randomUUID())
+    hold.resolve(redirect())
+    await assert.rejects(waiting, { name: 'AbortError' })
+    assert.equal(calls.length, before + 1)
+  }
+  handler = () => redirect()
+  before = calls.length
+  await api.fetchApiResponse(me + '/point-transfers', { method: 'POST' })
+  assert.equal(calls.at(-1).init.headers.has('X-FP-BFF-Can-Direct'), false)
+  control.select('gateway')
+  await api.fetchApiResponse(me, {})
+  assert.equal(calls.at(-1).init.headers.has('X-FP-BFF-Can-Direct'), false)
+  assert.equal(calls.length, before + 2)
+  control.select('aggregate')
+  for (const status of [401, 403, 429, 500, 503]) {
+    handler = () => new Response(null, { status, headers: redirect().headers })
+    before = calls.length
+    assert.equal((await api.fetchApiResponse(me, {})).status, status)
+    assert.equal(calls.length, before + 1)
+  }
+  console.log('PASS BFF client 8 no direct rerun on cancellation, identity switch, gateway, mutation or rejection')
+} finally { adaptive() }
 initial = 'direct'
 handler = path => json({ path })
 let optIn = installBff(app, router, {})

@@ -508,12 +508,21 @@ export function installBrowserTransport(transport: BrowserTransport) {
   return () => { if (browserTransport === transport) browserTransport = undefined }
 }
 
+// 只有构建时已指定 HTTPS 主站的页面可以认领未派发的读取。目的地址不来自响应头。
+export function hasDirectApiOrigin() {
+  return !import.meta.env.SSR && apiBase().startsWith('https://')
+}
+
+export function fetchDirectApiResponse(path: string, init: RequestInit) {
+  return fetch(resolveUrl(path), init)
+}
+
 export function fetchApiResponse(path: string, init: RequestInit, read?: RequestInitExtra['__bffRead']) {
   if (!import.meta.env.SSR && browserTransport && isV3Path(path) && !isCredentialPath(path)) {
     const result = browserTransport(path, init, read)
     if (result) return result
   }
-  return fetch(resolveUrl(path), init)
+  return fetchDirectApiResponse(path, init)
 }
 
 /** Headers may arrive before the connection fails; never accept a partial response body. */

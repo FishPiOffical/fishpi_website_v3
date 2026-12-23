@@ -1,0 +1,5 @@
+# 仅供主站接收新版站业务请求的 API 入口使用。部署前替换为核实过的单个内网源地址。
+# 已有可信代理配置时需合并，不能用此片段覆盖原有代理链。
+set_real_ip_from __BFF_IPV4__/32;
+real_ip_header X-Forwarded-For;
+real_ip_recursive off;

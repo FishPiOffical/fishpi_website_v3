@@ -3,11 +3,13 @@ import { isIP } from 'node:net'
 import type { Request, RequestHandler, Response as Client } from 'express'
 import { BFF_PREFIX, businessPath, type BffMode } from './bff-routes.ts'
 import { pagePlan, type ReadPart } from './bff-pages.ts'
+import type { createBffTraffic } from './bff-traffic.ts'
 
 type Options = {
   production: boolean
   transport?: typeof fetch
   timeoutMs?: number
+  traffic?: ReturnType<typeof createBffTraffic>
 } & ({ mode: 'direct' } | { mode: Exclude<BffMode, 'direct'>; target: string; origin: string })
 
 const MiB = 1024 * 1024
@@ -158,6 +160,14 @@ export function createBff(options: Options): RequestHandler {
     req.once('aborted', abort)
     res.once('close', abort)
     try {
+      // 必须完成来源、权限、路由和本地额度检查，且整次请求尚未派发。
+      // 只有明确支持直连的页面加速客户端才能收到此信号，不采用上游同名响应头。
+      if (mode === 'aggregate' && method === 'GET' && req.get('x-fp-bff-can-direct') === '1' &&
+          options.traffic?.wouldQueueBehindOthers(ip)) {
+        markFirstPart()
+        res.status(204).set('X-FP-BFF-Dispatch', 'direct').end()
+        return
+      }
       const headers = new Headers({ Accept: 'application/json' })
       // 开发机回环地址只用于本机限流，绝不能把它当作用户的真实来源发往主站。
       if (production) {
@@ -171,6 +181,7 @@ export function createBff(options: Options): RequestHandler {
 
       async function upstream(api: string, body?: Uint8Array<ArrayBuffer>) {
         const timeout = AbortSignal.timeout(options.timeoutMs ?? (plan ? 12000 : 30000))
+        options.traffic?.dispatched(ip)
         const response = await transport(target + api, {
           method, headers, body, signal: AbortSignal.any([controller.signal, timeout]),
           credentials: 'omit', redirect: 'manual', cache: 'no-store',
