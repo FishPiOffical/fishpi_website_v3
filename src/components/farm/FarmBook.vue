@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useFarmStore } from '@/stores/farm'
 import type { CropId, Farm } from '@/api/v3-farm'
 import FarmArt from './FarmArt.vue'
@@ -8,11 +8,11 @@ import FarmFriends from './FarmFriends.vue'
 import { duration, nextExpansion, remaining, tasks, weatherNames, type FarmTab } from './farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
-const props = defineProps<{ farm: Farm; now: number; selected: number }>()
+const props = defineProps<{ farm: Farm; now: number; selected: number; individual?: boolean }>()
 const tab = defineModel<FarmTab>('tab', { required: true })
 const emit = defineEmits<{ pick: [number] }>()
 const store = useFarmStore()
-const chosen = ref<CropId>()
+const chosen = defineModel<CropId>('seed')
 const focus = computed(() => props.farm.beds[props.selected - 1])
 const current = computed(() => tasks(props.farm, props.now))
 const available = computed(() => props.farm.crops.filter(c => c.plots <= props.farm.tier.plots))
@@ -25,7 +25,7 @@ const tabs = [
   ['expand', '扩建', 'expand'], ['friends', '好友', 'friends'],
 ] as const
 async function sow() {
-  if (await store.submit('sow', { crop: crop.value.id, plot: props.selected })) emit('pick', 0)
+  if (await store.submit('sow', { crop: crop.value.id, plot: props.selected }) && !props.individual) emit('pick', 0)
 }
 function expand() {
   const tier = next.value
@@ -51,7 +51,7 @@ function expand() {
     </div>
   </div>
   <template v-else>
-    <nav v-if="farm.revision" class="farm-tabs" aria-label="农场功能">
+    <nav v-if="farm.revision && !individual" class="farm-tabs" aria-label="农场功能">
       <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="tab === id"
         @click="tab = id; if (id === 'field') emit('pick', 0)">
         <FarmArt :name="art" />{{ label }}

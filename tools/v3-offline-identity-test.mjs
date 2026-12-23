@@ -70,6 +70,9 @@ try{
  const beforeCultivation=navigation.length
  routeView.value={canRecoverOffline:true}
  model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
+ route.name='town';route.query={visit:'cultivation'};route.fullPath='/town?visit=cultivation'
+ model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
+ route.name='cultivation';route.fullPath='/cultivation'
  routeView.value={canRecoverOffline:false}
  model.onApiOffline();assert.deepEqual(navigation.at(-1),{path:'/offline',query:{from:'/cultivation'}})
  stop();scope.stop()

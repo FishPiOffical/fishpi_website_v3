@@ -14,12 +14,14 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import '@/components/town/scene.css'
 import '@/components/farm/farm.css'
 
-usePageSeo(() => ({ title: '溪畔农场', path: '/farm', robots: 'noindex' }))
+const props = defineProps<{ inTown?: boolean }>()
+if (!props.inTown) usePageSeo(() => ({ title: '溪畔农场', path: '/farm', robots: 'noindex' }))
 const route = useRoute()
 const store = useFarmStore()
 const now = useGameClock(store)
 const farm = computed(() => store.state)
-const tab = ref<FarmTab>(route.query.from === 'town' && route.query.tab === 'warehouse' ? 'warehouse' : 'field')
+const fromTown = props.inTown || route.query.from === 'town'
+const tab = ref<FarmTab>(fromTown && (route.query.tab === 'warehouse' || route.query.tab === 'shop') ? route.query.tab : 'field')
 const selected = ref(0)
 const book = ref<HTMLElement>()
 const ready = computed(() => farm.value ? tasks(farm.value, now.value) : null)
@@ -71,7 +73,7 @@ watch(() => store.identity, () => pick(0), { flush: 'sync' })
 // 仅从小院定位真实田地，不触发播种或收获。换号、刷新存档后不重复选中。
 watch(farm, (current, previous) => {
   const plot = route.query.plot
-  if (!previous && current?.revision && route.query.from === 'town' && route.query.tab == null
+  if (!previous && current?.revision && fromTown && route.query.tab == null
     && typeof plot === 'string' && /^[123]$/.test(plot)) pick(Number(plot))
 }, { once: true })
 onMounted(() => void store.enter())
@@ -81,8 +83,10 @@ onBeforeUnmount(store.leave)
 <template>
   <main class="town-play farm-page">
     <nav class="town-path" aria-label="农场导航">
-      <TownReturn v-if="route.query.from === 'town'" class="town-return"><PetIcon name="chevron" /></TownReturn>
-      <RouterLink v-else to="/games" class="town-return"><PetIcon name="chevron" />游戏大厅</RouterLink>
+      <template v-if="!inTown">
+        <TownReturn v-if="fromTown" class="town-return"><PetIcon name="chevron" /></TownReturn>
+        <RouterLink v-else to="/games" class="town-return"><PetIcon name="chevron" />游戏大厅</RouterLink>
+      </template>
       <RouterLink to="/garden" class="town-purse"><PetIcon name="coin" />{{ farm?.balance == null ? '游园钱包' : farm.balance.toLocaleString('zh-CN') + ' 游园币' }}</RouterLink>
       <button type="button" :disabled="store.loading || store.busy" @click="store.reload()"><PetIcon name="refresh" />刷新</button>
     </nav>

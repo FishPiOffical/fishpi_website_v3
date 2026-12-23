@@ -15,6 +15,7 @@ import SectPanel from '@/components/garden/SectPanel.vue'
 import GaragePanel from '@/components/garden/GaragePanel.vue'
 import '@/components/garden/wallet.css'
 
+const props = defineProps<{ inTown?: boolean }>()
 const route = useRoute(), router = useRouter()
 const tabs = [
   { key: 'wallet', label: '收支中心', icon: 'coin' },
@@ -27,7 +28,7 @@ const tabs = [
 const current = computed(() => tabs.find(t => t.key === route.query.tab) ?? tabs[0])
 const tab = computed<GardenTab>(() => current.value.key)
 const page = computed(() => {
-  const raw = route.query.page
+  const raw = props.inTown ? route.query.ledgerPage : route.query.page
   return ['wallet','commission','market'].includes(tab.value) && typeof raw === 'string'
     && /^[1-9]\d{0,5}$/.test(raw) && Number(raw) <= 100000 ? Number(raw) : 1
 })
@@ -36,7 +37,7 @@ const selected = computed(() => {
   if (tab.value !== 'envelope' || raw === undefined) return ''
   return typeof raw === 'string' && /^[a-f0-9]{32}$/.test(raw) ? raw : null
 })
-usePageSeo(() => ({ title: current.value.label + ' · 游园币', path: '/garden', robots: 'noindex' }))
+if (!props.inTown) usePageSeo(() => ({ title: current.value.label + ' · 游园币', path: '/garden', robots: 'noindex' }))
 const pageRoot = ref<HTMLElement>()
 const notice = ref(''), status = ref<HTMLElement>()
 const { store, confirming } = provideGardenAction(report)
@@ -56,6 +57,12 @@ const actionNames: Record<string, string> = {
   'envelope-claim': '领取红包', 'envelope-refund': '退回红包余额', 'sect-donate': '宗门捐献', 'garage-buy': '车库购买',
   'garage-equip': '调整车库装配',
 }
+function navigate(query: { tab: GardenTab; id?: string; page?: number }) {
+  if (props.inTown) return router.replace({ path: '/town', query: {
+    ...route.query, tab: query.tab, id: query.id, ledgerPage: query.page,
+  } })
+  return router.push({ path: '/garden', query })
+}
 function report(message: string, packetId?: string) {
   notice.value = message
   if (!packetId) return
@@ -64,7 +71,7 @@ function report(message: string, packetId?: string) {
     if (ready.value && owner === store.identity && before === route.fullPath)
       notice.value = '红包已发出，详情打开失败。请到「我的红包」查看，无需重发。'
   }
-  void router.push({ path: '/garden', query: { tab: 'envelope', id: packetId } })
+  void navigate({ tab: 'envelope', id: packetId })
     .then(failure => { if (failure) fallback() }).catch(fallback)
 }
 async function recover() {
@@ -88,7 +95,7 @@ async function load(paging = false) {
   }
 }
 function changePage(p: number) {
-  if (!disabled.value && p > 0) void router.push({ path: '/garden', query: { tab: tab.value, page: p === 1 ? undefined : p } })
+  if (!disabled.value && p > 0) void navigate({ tab: tab.value, page: p === 1 ? undefined : p })
 }
 function goToForm() {
   const form = pageRoot.value?.querySelector('.gp-form')
@@ -111,10 +118,12 @@ onBeforeUnmount(() => { ready.value = false; store.leave() })
     <header class="gp-mast">
       <WalletScene />
       <div class="gp-heading">
-        <RouterLink to="/games">鱼游</RouterLink>
-        <PetIcon name="chevron" />
-        <TownReturn />
-        <PetIcon name="chevron" />
+        <template v-if="!inTown">
+          <RouterLink to="/games">鱼游</RouterLink>
+          <PetIcon name="chevron" />
+          <TownReturn />
+          <PetIcon name="chevron" />
+        </template>
         <h1>游园币</h1>
         <button type="button" :disabled="store.loading || store.busy || confirming || selected === null" @click="load()">
           <PetIcon name="refresh" />刷新

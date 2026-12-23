@@ -32,10 +32,12 @@ import { PET_ACTIVITIES_NAVIGATION_EVENT, type PetHomeSection, type PetHomeTarge
 import { usePetClock } from '@/components/pets/usePetClock'
 import { petActivityStatus } from '@/components/pets/petActivityStatus'
 
-usePageSeo(() => ({ title: '宠物家园', path: '/pets', description: '领养你的摸鱼伙伴，照顾它，一起慢慢长大。', robots: 'noindex,follow' }))
+const props = defineProps<{ inTown?: boolean }>()
+if (!props.inTown) usePageSeo(() => ({ title: '宠物家园', path: '/pets', description: '领养你的摸鱼伙伴，照顾它，一起慢慢长大。', robots: 'noindex,follow' }))
 const auth = useAuthStore(), pets = usePetsStore(), display = usePetDisplayStore()
 const history = usePetActivityHistoryStore()
 const route = useRoute()
+const atHome = computed(() => props.inTown ? route.path === '/town' && route.query.visit === 'pets' : route.path === '/pets')
 const section = ref<PetHomeSection>('care')
 const page = ref<HTMLElement | null>(null)
 const activities = ref<InstanceType<typeof PetActivities> | null>(null)
@@ -95,7 +97,7 @@ async function navigate(target: PetHomeTarget, focusPanel = true) {
   // 隐藏的日志面板不能因聚焦或其它照顾操作继续读取私人记录。
   if (target.section !== 'history') history.close()
   await nextTick()
-  const valid = () => version === navigationVersion && context === owner.value && petId === pets.pet?.id && route.path === '/pets' && !!page.value
+  const valid = () => version === navigationVersion && context === owner.value && petId === pets.pet?.id && atHome.value && !!page.value
   if (!valid()) return
   if (target.section === 'history' && !history.opened) void history.open()
   if (!focusPanel) return
@@ -110,7 +112,7 @@ async function navigate(target: PetHomeTarget, focusPanel = true) {
 }
 function applyPanelRouteIntent() {
   if (!panelRouteIntent || panelRouteIntent.owner !== owner.value || !loggedIn.value || !pets.pet || pets.loading || pets.refreshNeeded
-    || route.path !== '/pets') return
+    || !atHome.value) return
   if (route.hash === '#pet-courtyard' && pets.state?.courtyard) {
     void navigate({ section: 'courtyard' })
     return
@@ -121,7 +123,7 @@ function applyPanelRouteIntent() {
 }
 function requestActivityRouteIntent() {
   // 只响应本页当前锚点；其他页面的桌宠点击由正常 RouterLink 导航处理。
-  if (route.path !== '/pets' || !['#pet-activities', '#pet-courtyard'].includes(route.hash)) return
+  if (!atHome.value || !['#pet-activities', '#pet-courtyard'].includes(route.hash)) return
   panelRouteIntent = { owner: owner.value }
   applyPanelRouteIntent()
 }
@@ -137,7 +139,7 @@ watch(owner, () => {
   load()
 })
 watch(() => pets.pet?.id, resetNavigation)
-watch([() => route.path, () => route.hash, owner], () => {
+watch([atHome, () => route.hash, owner], () => {
   navigationVersion++
   panelRouteIntent = null
   requestActivityRouteIntent()
@@ -156,7 +158,7 @@ onMounted(() => {
 <template>
   <div ref="page" class="pets-page fp-page fp-page--wide fp-ui">
     <header class="page-heading">
-      <div><RouterLink to="/games" class="back-link">鱼游</RouterLink> · <TownReturn page="pet" class="back-link" /><h1>宠物家园</h1>
+      <div><template v-if="!inTown"><RouterLink to="/games" class="back-link">鱼游</RouterLink> · <TownReturn page="pet" class="back-link" /></template><h1>宠物家园</h1>
         <StationReturn route="pet" class="back-link">山海驿站 · 灵宠引路</StationReturn></div>
       <RouterLink to="/garden" v-if="loggedIn && pets.state" class="pet-wallet" :title="pets.currencyName + '余额'"><PetIcon name="coin" /><strong>{{ pets.coins?.toLocaleString() }}</strong><span>{{ pets.currencyName }}</span></RouterLink>
     </header>

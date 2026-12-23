@@ -13,7 +13,8 @@ import { usePageSeo } from '@/composables/usePageSeo'
 import { getAuthContextVersion } from '@/api/http'
 import { formatPartnerValue, type PartnerCommand, type PartnerFeed } from '@/api/v3-partners'
 
-usePageSeo(() => ({ title: '抢搭子', path: '/partners', robots: 'noindex' }))
+const props = defineProps<{ inTown?: boolean }>()
+if (!props.inTown) usePageSeo(() => ({ title: '抢搭子', path: '/partners', robots: 'noindex' }))
 const auth = useAuthStore(), game = usePartnersStore()
 const confirm = ref<{ title: string; detail: string; button: string; cmd: PartnerCommand } | null>(null)
 const route = useRoute()
@@ -97,7 +98,7 @@ async function page(direction: 'first' | 'next' | 'previous') {
 </script>
 <template>
   <main class="partners garden-game fp-page fp-page--wide fp-ui">
-    <GardenGameHeader game="partners" :balance="game.state?.coins" :loading="game.loading" :disabled="locked" @refresh="game.load()" />
+    <GardenGameHeader game="partners" :in-town="inTown" :balance="game.state?.coins" :loading="game.loading" :disabled="locked" @refresh="game.load()" />
     <div v-if="game.error || game.message || !game.state" ref="feedback" class="game-panel feedback" tabindex="-1">
       <p v-if="game.error" role="alert">{{ game.error }} <button :disabled="game.loading || game.busy" @click="game.load()">重试</button></p>
       <p v-else-if="!game.state" role="status">正在读取搭子…</p>

@@ -21,7 +21,7 @@ import { panels, petNote, routes, type TownPanel } from './town'
 import TownArt from './TownArt.vue'
 import { useWindChime } from './useWindChime'
 
-const props = defineProps<{ state: Town; now: number; panel: TownPanel; path: ValleyRoute }>()
+const props = defineProps<{ state: Town; now: number; panel: TownPanel; path: ValleyRoute; paused?: boolean; bed?: number }>()
 const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab] }>()
 const store = useTownStore()
 const pond = useTownPond()
@@ -52,6 +52,7 @@ const boatAcross = ref(false)
 watch(() => [props.state.tune, props.state.pet?.id, atHome.value] as const, (v, old) => {
   if (v.some((n, i) => n !== old[i])) { release(); boatAcross.value = false }
 })
+watch(() => props.paused, paused => { if (paused) release() })
 function pinwheel(place: boolean) {
   void store.submit('pinwheel', { place })
 }
@@ -76,7 +77,7 @@ function ring() {
       <button v-if="state.harvest?.banner" class="town-flag" type="button" aria-label="点摊旗去丰收夜市" @click="emit('open', 'harvest')">
         <HarvestBanner :name="state.harvest.banner" />
       </button>
-      <TownBeds v-if="panel === 'home' && state.farm?.preview" :farm="state.farm" :now="now" />
+      <TownBeds v-if="panel === 'home' && state.farm?.preview" :farm="state.farm" :now="now" :selected="bed" />
       <button v-if="pet?.placed.includes('reed-boat')" type="button" class="town-boat" :class="{ across: boatAcross }"
         aria-label="拨动芦苇小舟" @click="boatAcross = !boatAcross">
         <img :src="gameScene('boat')" alt="" />
@@ -105,7 +106,7 @@ function ring() {
       <button v-if="pet" type="button" class="town-pet" :class="{ away }" :aria-label="'看看' + pet.name" @click="emit('open', 'pet')">
         <span class="town-speech" role="status"><span>{{ talk }}</span></span>
         <PetAnimation v-if="!away && petAnimationClip(pet.species, action)" :key="pet.id"
-          :species="pet.species" :alt="pet.name" :action="action" :active="!store.stale" :image="petAnimationClip(pet.species, action)?.poster" />
+          :species="pet.species" :alt="pet.name" :action="action" :active="!store.stale && !paused" :image="petAnimationClip(pet.species, action)?.poster" />
         <PetIcon v-else class="town-away" :name="away ? 'outing' : 'pet'" />
       </button>
       <button v-else type="button" class="town-adopt" @click="emit('open', 'pet')">

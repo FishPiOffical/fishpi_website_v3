@@ -40,7 +40,8 @@ import { provideCultivationPortraitVariant } from '@/composables/useCultivationP
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useAuthStore } from '@/stores/auth'
 
-usePageSeo(() => ({ title: '灵宠修仙', path: '/cultivation', robots: 'noindex' }))
+const props = defineProps<{ inTown?: boolean }>()
+if (!props.inTown) usePageSeo(() => ({ title: '灵宠修仙', path: '/cultivation', robots: 'noindex' }))
 const game = useCultivationStore(), auth = useAuthStore()
 const { variant: portraitVariant } = provideCultivationPortraitVariant(() => auth.account?.oId)
 const destinations = [
@@ -380,7 +381,7 @@ function routeTarget() {
     tab.value = '大地图'
     return
   }
-  if (query?.tab === 'valley' && query.from === 'town') {
+  if (query?.tab === 'valley' && (props.inTown || query.from === 'town')) {
     openMap(0, undefined, 'resources')
     return
   }
@@ -596,7 +597,10 @@ onBeforeUnmount(() => {
 <template>
   <section class="cultivation fp-page fp-page--wide fp-ui" aria-labelledby="cultivation-title">
     <header class="cult-header">
-      <div class="cult-heading"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><TownReturn page="valley" /><span aria-hidden="true">／</span><h1 id="cultivation-title">灵宠修仙</h1></div>
+      <div class="cult-heading">
+        <template v-if="!inTown"><RouterLink to="/games">鱼游</RouterLink><span aria-hidden="true">／</span><TownReturn page="valley" /><span aria-hidden="true">／</span></template>
+        <h1 id="cultivation-title">灵宠修仙</h1>
+      </div>
       <nav v-if="mounted && game.state && game.catalog" class="abode-links" aria-label="洞府">
         <button type="button" aria-haspopup="dialog" @click="enterWorkshop({ area: 'shop' })"><CultivationNavIcon kind="shop" />积分坊市</button>
         <button v-if="game.state.artifacts && game.catalog.artifacts" type="button" aria-haspopup="dialog" @click="openArtifact('bottle')"><CultivationNavIcon kind="artifact" />洞府神器</button>

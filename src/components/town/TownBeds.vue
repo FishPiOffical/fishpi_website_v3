@@ -6,7 +6,7 @@ import { remaining, stage } from '@/components/farm/farm'
 import FarmArt from '@/components/farm/FarmArt.vue'
 import TownFixture from './TownFixture.vue'
 
-const props = defineProps<{ farm: NonNullable<Town['farm']>; now: number }>()
+const props = defineProps<{ farm: NonNullable<Town['farm']>; now: number; selected?: number }>()
 const beds = computed(() => props.farm.preview?.map((bed, i) => {
   const crop = props.farm.goods.find(g => g.id === bed?.crop)
   const label = '第 ' + (i + 1) + ' 块地，' + (crop && bed ? crop.name + '，' + remaining(bed.readyAt - props.now) : '空地')
@@ -17,7 +17,7 @@ const beds = computed(() => props.farm.preview?.map((bed, i) => {
 <template>
   <nav class="town-beds" aria-label="农场前三块菜畦">
     <RouterLink v-for="cell in beds" :key="cell.id" :to="{ path: '/farm', query: { from: 'town', plot: cell.id } }"
-      :title="cell.label" :aria-label="'去农场看' + cell.label" :class="cell.stage">
+      :title="cell.label" :aria-label="'照料' + cell.label" :aria-current="selected === cell.id ? 'true' : undefined" :class="cell.stage">
       <TownFixture :name="cell.bed?.watered ? 'wet' : 'soil'" />
       <FarmArt v-if="cell.bed" :name="cell.bed.crop" />
       <span aria-hidden="true">{{ cell.id }}</span>
@@ -35,6 +35,8 @@ const beds = computed(() => props.farm.preview?.map((bed, i) => {
   border-radius: 10px; text-decoration: none;
 }
 .town-beds a:hover { filter: brightness(1.14); }
+.town-beds a[aria-current] { translate: 0 -5%; filter: drop-shadow(0 0 3px #fff3ae) brightness(1.08); }
+.town-beds a[aria-current] span:last-child { background: #165845; color: white; border-radius: 50%; width: 1.6em; text-align: center; outline: 2px solid #fff1bb; }
 .town-fixture { position: absolute; bottom: -17%; }
 .farm-art {
   position: absolute; left: 50%; bottom: 36%; width: 65%; translate: -50%;

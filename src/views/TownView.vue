@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
+import type { CropId } from '@/api/v3-farm'
+import type { FarmTab } from '@/components/farm/farm'
 import { townStop, type TownStop, type ValleyRoute } from '@/api/v3-town'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGameClock } from '@/composables/useGameClock'
@@ -8,6 +11,9 @@ import { useTownStore } from '@/stores/town'
 import { useTownPond } from '@/stores/townPond'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
+import TownSection from '@/components/town/TownSection.vue'
+import TownVisit from '@/components/town/TownVisit.vue'
+import { destinations, useTownVisits } from '@/components/town/useTownVisits'
 import TownYard from '@/components/town/TownYard.vue'
 import TownDiary from '@/components/town/TownDiary.vue'
 import TownPet from '@/components/town/TownPet.vue'
@@ -21,7 +27,7 @@ import { farmNote, panelName, panels, petNote, townTrail, tripNote, type TownPan
 import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
-usePageSeo(() => ({ title: '摸鱼小镇', path: '/town', robots: 'noindex' }))
+const loadPlot = () => import('@/components/town/TownPlot.vue')
 const TownAlbum = defineAsyncComponent(() => import('@/components/town/album/TownAlbum.vue'))
 const TownHarvest = defineAsyncComponent(() => import('@/components/town/harvest/TownHarvest.vue'))
 const TownWalk = defineAsyncComponent(() => import('@/components/town/walk/TownWalk.vue'))
@@ -32,6 +38,7 @@ const pond = useTownPond()
 const now = useGameClock(game)
 const town = computed(() => game.state)
 const book = ref<HTMLElement>()
+const quick = ref<{ refresh: () => Promise<void> | undefined }>()
 const panel = computed(() => panelName(route.query.page))
 const walking = computed(() => panel.value === 'walk')
 const lastStop = ref<TownStop>()
@@ -53,6 +60,43 @@ const pondScene = ref<HTMLElement>()
 const storyScene = ref<HTMLElement>()
 const pondTab = ref<PondTab>('story')
 const path = ref<ValleyRoute>('foot')
+const bed = ref(0)
+// 进仓库或商店时，完整农场会接管同一个 store。手记只留下地块编号和刚选的种子。
+const seed = ref<CropId>()
+watch(bed, plot => { if (!plot) seed.value = undefined }, { flush: 'sync' })
+let plotLink: HTMLElement | undefined
+const { room, enter, leave, follow, backLabel, standalone, resetVisit } = useTownVisits({
+  panel, stop: lastStop, trail: path, openPlot, open,
+})
+const visited = ref(!room.value)
+const visitPage = ref<InstanceType<typeof TownVisit>>()
+defineExpose({ canRecoverOffline: computed(() => !!visitPage.value?.canRecoverOffline) })
+usePageSeo(() => ({ title: room.value ? destinations[room.value] + ' · 摸鱼小镇' : '摸鱼小镇', path: '/town', robots: 'noindex' }))
+
+function openPlot(plot: number, source: HTMLElement) {
+  if (panel.value !== 'home' || !town.value?.farm?.preview || game.stale) return false
+  plotLink = source
+  bed.value = plot
+  void nextTick(() => {
+    const target = book.value
+    if (!target || !bed.value || room.value) return
+    target.scrollTop = 0
+    target.focus({ preventScroll: true })
+    if (matchMedia('(max-width: 940px)').matches) target.scrollIntoView({ block: 'start' })
+  })
+  return true
+}
+function closePlot() {
+  bed.value = 0
+  if (plotLink?.isConnected) {
+    plotLink.focus({ preventScroll: true })
+    plotLink.scrollIntoView({ block: 'nearest' })
+  }
+  plotLink = undefined
+}
+watch([panel, () => town.value?.farm?.preview], ([page, preview]) => {
+  if (page !== 'home' || !preview) { bed.value = 0; plotLink = undefined }
+})
 watch(town, (s, previous) => {
   if (!previous && s) path.value = townTrail(route.query.trail) || s.tune || s.mountain?.pages[0]?.route || 'foot'
 })
@@ -60,7 +104,12 @@ watch(() => route.query.trail, value => {
   const trail = townTrail(value)
   if (trail) path.value = trail
 })
+let refreshDue = false
 watch(() => game.identity, () => {
+  resetVisit()
+  refreshDue = false
+  bed.value = 0
+  plotLink = undefined
   path.value = 'foot'
   pondTab.value = 'story'
   lastStop.value = undefined
@@ -111,11 +160,28 @@ async function show(page: TownPanel, previous?: TownPanel) {
 }
 async function refresh() {
   const current = visit
-  await board.value.reload()
+  await Promise.all([board.value.reload(), quick.value?.refresh()])
   if (current === visit && decorations.value && !pond.loading && !pond.busy) await pond.reload()
 }
-watch(panel, show)
-onMounted(() => show(panel.value))
+// 只观察已加载玩法的写入，不为监听而创建六个 store。离开后才完成的写入也要更新小镇。
+const pinia = getActivePinia()!
+const games = Object.keys(destinations)
+const writing = computed(() => games.find(id => pinia.state.value[id]?.busy))
+watch([writing, room, () => game.busy, () => game.confirming], ([busy, current, saving, confirming], [writer, leaving]) => {
+  if (!townRead || !game.identity) { refreshDue = false; return }
+  // 青竹谷自身的快捷游历会主动重读小镇。
+  if (leaving || (writer && !busy && !(writer === 'cultivation' && panel.value === 'valley'))) refreshDue = true
+  if (refreshDue && !busy && !current && !saving && !confirming) {
+    refreshDue = false
+    townRead = game.reload()
+  }
+})
+watch([panel, room], ([page, current], [previous]) => {
+  if (current) return
+  visited.value = true
+  if (page !== previous || !townRead || page === 'pond') void show(page, previous)
+})
+onMounted(() => { if (!room.value) void show(panel.value) })
 onBeforeUnmount(() => {
   ++visit
   pond.leave()
@@ -124,7 +190,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="town-play town-home">
+  <section v-if="room" ref="bar" class="town-visiting" tabindex="-1" :aria-label="destinations[room]">
+    <TownVisit ref="visitPage" :key="game.identity" :room="room" :back-label="backLabel" :standalone="standalone"
+      @back="leave" @enter="enter" @follow="follow" />
+  </section>
+  <main v-if="visited" v-show="!room" ref="home" class="town-play town-home" tabindex="-1"
+    :inert="!!room" @click.capture="follow">
     <nav class="town-path" aria-label="小镇导航">
       <RouterLink to="/games" class="town-return" aria-label="游戏大厅"><PetIcon name="chevron" /><span>游戏大厅</span></RouterLink>
       <button v-if="fromAlbum" type="button" class="town-walk-link" @click="open('album')">
@@ -142,7 +213,7 @@ onBeforeUnmount(() => {
     <section v-if="panel === 'pond'" ref="pondScene" aria-label="池塘来信" class="town-pond" tabindex="-1">
       <TownPond :key="pond.identity" :initial="pondTab" @home="open('home')" />
     </section>
-    <TownWalk v-else-if="town && walking" :key="game.identity + (townStop(route.query.stop) ?? '')"
+    <TownWalk v-else-if="town && walking" :key="game.identity" :paused="!!room" @farm="enter('farm')"
       :initial="townStop(route.query.stop)" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
     <section v-else-if="town && (panel === 'harvest' || panel === 'album')" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
       tabindex="-1" :aria-label="panels[panel]">
@@ -158,28 +229,35 @@ onBeforeUnmount(() => {
     </section>
     <template v-else-if="town">
       <div :key="game.identity" class="town-board" :aria-busy="game.loading || game.busy">
-        <TownYard :state="town" :now="now" :panel="panel" :path="path" @open="open" />
-        <aside class="town-book" :class="{ detail: panel !== 'home' }" ref="book" tabindex="-1" :aria-label="panels[panel]">
+        <TownYard :paused="!!room" :bed="bed" :state="town" :now="now" :panel="panel" :path="path" @open="open" />
+        <aside class="town-book" :class="{ detail: panel !== 'home' || bed }" ref="book" tabindex="-1" :aria-label="bed ? '菜畦手记' : panels[panel]">
           <div class="town-row town-book-title">
-            <strong class="town-inline"><PetIcon name="course" />小院手记</strong>
-            <button v-if="panel !== 'home'" type="button" class="town-inline" @click="open('home')"><PetIcon name="home" />回小院</button>
+            <strong class="town-inline"><PetIcon :name="bed ? 'growth' : 'course'" />{{ bed ? '菜畦手记' : '小院手记' }}</strong>
+            <button v-if="bed" type="button" class="town-inline" @click="closePlot"><PetIcon name="close" />收起</button>
+            <button v-else-if="panel !== 'home'" type="button" class="town-inline" @click="open('home')"><PetIcon name="home" />回小院</button>
             <button v-else type="button" class="town-inline" @click="open('pet')"><PetIcon name="pet" />我的伙伴</button>
           </div>
           <GameStatus :game="game" />
-          <RouterLink v-if="game.crossPending" class="town-link" to="/farm?from=town">请先去农场核对上次的操作</RouterLink>
-          <TownDiary v-if="panel === 'home'" :state="town" :now="now" :path="path" @open="open" />
-          <TownValley v-else-if="panel === 'valley'" v-model:path="path" :state="town" :now="now" @open="open" />
+          <RouterLink v-if="game.crossPending && !bed" class="town-link" to="/farm?from=town">请先去农场核对上次的操作</RouterLink>
+          <template v-if="bed">
+            <TownSection v-if="!room" :load="loadPlot" label="菜畦手记" compact v-slot="{ content }">
+              <component :is="content" ref="quick" v-model:bed="bed" v-model:seed="seed" @enter="(tab: FarmTab) => enter('farm', { tab })" />
+            </TownSection>
+          </template>
+          <TownDiary v-else-if="panel === 'home'" :state="town" :now="now" :path="path" @open="open" />
+          <TownValley v-else-if="panel === 'valley'" :paused="!!room" v-model:path="path" :state="town" :now="now" @open="open" />
           <TownMarket v-else-if="panel === 'market'" :state="town" @open="open" />
           <TownDelivery v-else-if="panel === 'delivery'" :state="town" :now="now" />
-          <TownPet v-else-if="panel === 'pet'" :state="town" :now="now" />
+          <TownPet v-else-if="panel === 'pet'" ref="quick" :paused="!!room" :state="town" :now="now" />
           <TownCollection v-else :state="town" v-model:path="path" @open="open" />
         </aside>
       </div>
       <nav class="town-outings" aria-label="镇上近况">
         <RouterLink to="/farm?from=town"><PetIcon name="growth" /><span>溪畔农场</span><small>{{ farmNote(town.farm, now) }}</small></RouterLink>
-        <button type="button" @click="open('pet')"><PetIcon name="pet" /><span>宠物家园</span><small>{{ petNote(town.pet, now) }}</small></button>
+        <RouterLink to="/pets?from=town"><PetIcon name="pet" /><span>宠物家园</span><small>{{ petNote(town.pet, now) }}</small></RouterLink>
         <RouterLink to="/cultivation?from=town"><PetIcon name="journey" /><span>灵宠修仙</span><small>{{ town.mountain ? '回洞府' : '初入仙途' }}</small></RouterLink>
-        <button type="button" @click="open('delivery')"><PetIcon name="outing" /><span>车库与驿站</span><small>{{ tripNote(town, now) }}</small></button>
+        <button v-if="town.delivery" type="button" @click="open('delivery')"><PetIcon name="outing" /><span>溪畔驿站</span><small>{{ tripNote(town, now) }}</small></button>
+        <RouterLink v-else to="/parking?from=town"><PetIcon name="outing" /><span>车库</span><small>{{ town.parking?.parkedUntil ? tripNote(town, now) : town.parking?.name || '去选辆车' }}</small></RouterLink>
         <RouterLink to="/partners?from=town"><PetIcon name="shop" /><span>搭子街</span><small>{{ town.market.joined ? '经营 ' + town.market.partners + ' 位搭子' : '去搭子社看看' }}</small></RouterLink>
       </nav>
     </template>
@@ -189,6 +267,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.town-visiting, .town-home { outline: none; }
+.town-visiting {
+  --town-nav-offset: calc(var(--fp-nav-h, 64px) + 60px);
+  scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px);
+}
 .town-story { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px); outline: none; }
 .town-path .town-walk-link {
   color: var(--town-green); background: var(--town-tint); gap: 6px; border-radius: 10px;

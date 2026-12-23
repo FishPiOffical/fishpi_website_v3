@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
 import { townStops, type Town, type TownStop } from '@/api/v3-town'
 import { useTownStore } from '@/stores/town'
 import { weatherNames } from '@/components/farm/farm'
@@ -12,14 +11,15 @@ import { landscape, nearbyNote, places, walkLink } from './guide'
 import WalkMap from './WalkMap.vue'
 import WalkPostcard from './WalkPostcard.vue'
 
-const props = defineProps<{ state: Town; now: number; initial?: TownStop }>()
+const props = defineProps<{ state: Town; now: number; initial?: TownStop; paused?: boolean }>()
 const emit = defineEmits<{
   open: [page: TownPanel, initial?: PondTab]
   remember: [stop: TownStop]
+  farm: []
 }>()
-const router = useRouter()
 const game = useTownStore()
 const map = ref<InstanceType<typeof WalkMap>>()
+watch(() => props.paused, paused => { if (paused) map.value?.halt() })
 const scene = ref<HTMLElement>()
 const album = ref<HTMLElement>()
 const here = ref<TownStop | undefined>(props.initial)
@@ -66,7 +66,7 @@ function visit(stop: TownStop) {
 }
 function enter(stop: TownStop) {
   if (stop !== here.value || moving.value || game.confirming) return
-  if (stop === 'farm') void router.push(walkLink(stop))
+  if (stop === 'farm') emit('farm')
   else emit('open', stop)
 }
 function collect() {

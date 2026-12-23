@@ -3,7 +3,7 @@ import TownReturn from '@/components/town/TownReturn.vue'
 import StationReturn from '@/components/cultivation/StationReturn.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
-defineProps<{ game: 'parking' | 'partners'; balance?: number; loading: boolean; disabled: boolean }>()
+defineProps<{ inTown?: boolean; game: 'parking' | 'partners'; balance?: number; loading: boolean; disabled: boolean }>()
 defineEmits<{ refresh: [] }>()
 </script>
 
@@ -11,10 +11,12 @@ defineEmits<{ refresh: [] }>()
   <header class="garden-head" :class="game === 'parking' ? 'coast' : 'food-street'">
     <div class="head-info">
       <div class="head-actions">
-        <RouterLink to="/games">鱼游</RouterLink>
-        <span aria-hidden="true">/</span>
-        <TownReturn :page="game === 'parking' ? 'delivery' : 'market'" />
-        <span aria-hidden="true">/</span>
+        <template v-if="!inTown">
+          <RouterLink to="/games">鱼游</RouterLink>
+          <span aria-hidden="true">/</span>
+          <TownReturn :page="game === 'parking' ? 'delivery' : 'market'" />
+          <span aria-hidden="true">/</span>
+        </template>
         <RouterLink to="/garden">游园中心</RouterLink>
         <button type="button" :aria-busy="loading" aria-label="刷新" :disabled="disabled" @click="$emit('refresh')">
           <PetIcon name="refresh" />{{ loading ? '刷新中' : '刷新' }}

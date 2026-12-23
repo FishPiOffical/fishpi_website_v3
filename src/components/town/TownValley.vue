@@ -10,7 +10,7 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import { hasPage, routes, type TownPanel } from './town'
 
 type Trip = Extract<CultivationInput, { action: 'trip-go' | 'garden-gather' | 'garden-plant' | 'garden-harvest' }>
-const props = defineProps<{ state: Town; now: number }>()
+const props = defineProps<{ state: Town; now: number; paused?: boolean }>()
 const emit = defineEmits<{ open: [panel: TownPanel] }>()
 const path = defineModel<ValleyRoute>('path', { required: true })
 const town = useTownStore()
@@ -29,7 +29,7 @@ onBeforeUnmount(() => { active = false })
 async function run(input: Trip) {
   if (locked.value) return
   const owner = town.identity
-  const current = () => active && town.identity === owner
+  const current = () => active && !props.paused && town.identity === owner
   busy.value = true
   note.value = ''
   try {

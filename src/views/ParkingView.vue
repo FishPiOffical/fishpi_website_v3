@@ -18,7 +18,8 @@ import { useParkingStore } from '@/stores/parking'
 import { getAuthContextVersion } from '@/api/http'
 import type { ParkingCar, ParkingSession } from '@/api/v3-parking'
 
-usePageSeo(() => ({ title: '抢车位', path: '/parking', robots: 'noindex' }))
+const props = defineProps<{ inTown?: boolean }>()
+if (!props.inTown) usePageSeo(() => ({ title: '抢车位', path: '/parking', robots: 'noindex' }))
 const game = useParkingStore(), auth = useAuthStore()
 const route = useRoute()
 const note = ref('')
@@ -160,7 +161,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
 
 <template>
   <main class="parking fp-page fp-page--wide fp-ui garden-game">
-    <GardenGameHeader game="parking" :balance="game.state?.coins" :loading="game.loading" :disabled="locked" @refresh="game.load()" />
+    <GardenGameHeader game="parking" :in-town="inTown" :balance="game.state?.coins" :loading="game.loading" :disabled="locked" @refresh="game.load()" />
     <div v-if="game.message || game.pending" ref="feedback" class="notice game-panel">
       <p v-if="game.message" role="status">{{ game.message }}</p>
       <div v-if="game.pending && !game.busy" class="controls">

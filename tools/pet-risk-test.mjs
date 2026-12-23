@@ -2,16 +2,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import ts from 'typescript'
 import './ui-test-imports.mjs'
+import { petCareFixture } from './helpers/pet-care-fixture.mjs'
 import { createPinia, defineStore, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 
 // 仅加载隔离 worktree 中的真实适配器和 store；所有传输都是内存夹具，不访问业务服务。
 const url = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 const compile = source => url(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText)
-const suite = await fs.readFile('tools/pets-test.mjs', 'utf8')
-const start = suite.indexOf('const catalog = {'), end = suite.indexOf('\nconst writes =')
-assert(start >= 0 && end > start)
-const { catalog, adopted, response } = await import(compile(`${suite.slice(start, end)}\nexport { catalog, adopted, response }`))
+const { catalog, adopted, response } = petCareFixture()
 class ApiError extends Error { constructor(message, status = 0, code) { super(message); this.status = status; this.code = code } }
 let context = 1, serial = 0, handler
 const calls = []

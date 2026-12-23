@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
+import { checkVisits } from './helpers/town-visits.mjs'
 
 const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const origin = 'http://127.0.0.1:5173'
@@ -402,8 +403,9 @@ try {
   await checkWalk(page, tap)
   await checkHarvest(page, tap)
   await checkAlbum(page, tap)
+  await checkVisits(page, town, tap)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市与冬日画册触屏操作通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、玩法切换与小院操作通过')
 } finally {
   await browser.close()
 }

@@ -206,7 +206,8 @@ const { unreadTotal: whisperUnread,error: whisperUnreadError } = storeToRefs(whi
 
 const siteDialogs = ref(0)
 provide(siteDialogCountKey, siteDialogs)
-const overlayOnGame = computed(() => route.name === 'cultivation' && siteDialogs.value > 0)
+const cultivationPage = computed(isCultivationPage)
+const overlayOnGame = computed(() => cultivationPage.value && siteDialogs.value > 0)
 watch([overlayOnGame, siteDialogs], async () => {
   await nextTick()
   if (!overlayOnGame.value) return
@@ -357,12 +358,15 @@ watch([() => auth.accessToken, () => auth.account?.oId], () => {
   readerBoundary = next; readerActor = actor; readerHasToken = hasToken
 }, { flush: 'sync' })
 
+function isCultivationPage() {
+  return route.name === 'cultivation' || (route.name === 'town' && route.query.visit === 'cultivation')
+}
 let offlineNavigation = false
 function retryPublicContent(){apiOffline.value=false;window.dispatchEvent(new CustomEvent('fp:retry-public'))}
 function onApiOffline(event?: Event) {
   if (route.name === 'offline' || offlineNavigation) return
   // 洞府自己显示读错和待核对的命令，留在原弹窗才能用原键恢复。
-  if (route.name === 'cultivation' && routeView.value?.canRecoverOffline) return
+  if (isCultivationPage() && routeView.value?.canRecoverOffline) return
   // 已有公开首页时，单个模块自己显示错误，连续断线由首页统一提示和恢复。
   if (route.name === 'home' && (event as CustomEvent | undefined)?.detail?.homeRead &&
       pageHost.value?.querySelector('[data-public-content="ready"]')) return
@@ -557,7 +561,7 @@ onUnmounted(() => {
     <AdSlot v-if="!immersive" slot-key="home.top" />
     <main :key="pageRevision" ref="pageHost" :class="{
       'main--cr-modern': isModernChat,
-      'main--cultivation': route.name === 'cultivation',
+      'main--cultivation': cultivationPage,
       'main--immersive': immersive,
     }">
       <RouterView v-slot="{ Component, route: viewRoute }">
@@ -582,7 +586,7 @@ onUnmounted(() => {
         </div>
       </RouterView>
     </main>
-    <footer v-if="!isModernChat && !immersive && route.name !== 'cultivation'" class="foot">
+    <footer v-if="!isModernChat && !immersive && !cultivationPage" class="foot">
       <div class="foot-inner">
         <div class="partner-row">
           <a
