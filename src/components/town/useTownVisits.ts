@@ -100,10 +100,10 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
     const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
     if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')
       || anchor.origin !== location.origin || !anchor.pathname.startsWith('/')) return
-    // 农场的送货和换粮入口直接翻到相应手记，手机上也能看见操作区。
+    // 农场的送货、换粮和开饭入口直接翻到相应手记，手机上也能看见操作区。
     if (room.value === 'farm' && anchor.pathname === '/town') {
       const page = new URLSearchParams(anchor.search).get('page') ?? 'home'
-      if (page !== 'delivery' && page !== 'pet' && page !== 'home') return
+      if (page !== 'delivery' && page !== 'pet' && page !== 'home' && page !== 'pond') return
       event.preventDefault()
       if (page === panel.value) leave()
       else {

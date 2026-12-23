@@ -6,6 +6,8 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import TownFixture from '../TownFixture.vue'
 import { lamps, places, tabs, wharf, type PondTab } from './pond'
 import PondArt from './PondArt.vue'
+import SupperArt from '@/components/farm/SupperArt.vue'
+import { stalls } from '@/components/farm/supper'
 
 const props = defineProps<{
   state: Pond | null; tab: PondTab; now: number; peer?: PondFriend; preview?: LampColor
@@ -51,6 +53,10 @@ function sail() {
         @click="emit('open', 'ferry')">
         <TownFixture v-if="view?.stall" class="gift-light" :name="view.stall" />
         <span class="plaque">{{ wharf[active] }}<PetIcon name="chevron" /></span>
+      </button>
+      <button v-if="!peer && state.supper" type="button" class="supper-landing"
+        :aria-label="stalls[state.supper.route].name + '，读老客人的回信'" @click="emit('open', 'ferry')">
+        <SupperArt :route="state.supper.route" /><span class="plaque">读回信<PetIcon name="chevron" /></span>
       </button>
       <button v-if="display" class="paper-boat" :class="[display, { right, gathering: gather }]" type="button"
         :aria-label="display === 'letter' ? peer ? '拨动祝福纸船' : '打开池塘来信' : '拨动' + lamps[display]"
@@ -99,11 +105,21 @@ function sail() {
   position: absolute; width: min(42cqw, 55cqh); aspect-ratio: 1; top: 56%; translate: 0 -50%; right: -4%;
   background: url(/images/town/dock.webp) no-repeat 0 0 / 200% 200%; filter: drop-shadow(0 5px 2px #0d393b7d);
 }
+.supper-landing {
+  position: absolute; left: 2%; bottom: max(19%, 64px); width: min(27cqw, 34cqh);
+  filter: drop-shadow(0 5px 3px #093d4091);
+}
+.supper-landing .supper-art { display: block; width: 100%; }
+.supper-landing:hover { filter: brightness(1.1) drop-shadow(0 3px 6px #ffcc699c); }
+.supper-landing ~ .paper-boat:not(.right) { left: 40%; }
+.pond-scene:has(.supper-landing) .willow { top: 35%; }
+.supper-landing:has(~ .reed) { width: min(21cqw, 24cqh); }
 .dock.stage-1 { background-position: 100% 0; }
 .dock.stage-2 { background-position: 0 100%; }
 .dock.stage-3 { background-position: 100% 100%; }
 .dock .plaque { bottom: 12%; left: 53%; }
-.dock:hover .plaque, .reed:hover .plaque { color: #2f432e; background: #fff3d5; }
+.supper-landing .plaque { bottom: -6%; }
+.supper-landing:hover .plaque, .dock:hover .plaque, .reed:hover .plaque { color: #2f432e; background: #fff3d5; }
 .dock::before, .dock::after {
   content: ""; position: absolute; bottom: 19%; left: 3%; width: 14%; height: 3%;
   border-block: 1px solid #c1f7e989; border-radius: 50%; pointer-events: none;
@@ -186,6 +202,7 @@ function sail() {
   .pond-tabs svg { width: 16px; height: 16px; }
   .dock { top: 50%; width: 45cqw; }
   .dock .plaque { bottom: 5%; }
+  .supper-landing .plaque { padding: 1px 5px; bottom: 0; }
   .pond-hint { margin-top: 3px; font-size: 12px; padding: 4px 8px; }
   .paper-boat { width: 28cqw; }
   .paper-boat.gathering { width: 21cqw; top: 57%; left: 34%; }

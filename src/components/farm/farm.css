@@ -96,3 +96,33 @@
   .farm-option .farm-art { width: 26px; }
   .farm-option b { font-size: 11px; }
 }
+
+.farm-modes {
+  display: grid; grid-template-columns: 1fr 1fr 2.1fr; gap: 2px;
+  border: 1px solid var(--town-line); border-radius: 12px; background: var(--town-plain); padding: 3px;
+}
+.farm-modes button {
+  display: flex; gap: 4px; align-items: center; justify-content: center; min-height: 40px;
+  font-size: 14px; font-weight: 700; border-radius: 9px; color: var(--town-muted);
+}
+.farm-modes button[aria-pressed=true], .farm-modes button:hover { color: var(--town-green); background: var(--town-tint); }
+.farm-modes .supper-art { width: 30px; }
+.farm-modes span:not(.supper-art) { font-size: 12px; color: var(--town-amber); }
+.farm-page .trip-back { align-self: flex-start; min-height: 38px; }
+@media (min-width: 941px) {
+  /* 同一块田在单种、混种和筹备之间切换时保持位置。 */
+  .farm-page .town-board:has(.farm-tabs) { grid-template-columns: minmax(0, 1fr) clamp(396px, 34%, 430px); }
+  .farm-page .town-book:has(.farm-tabs) {
+    gap: 11px; padding: 15px 18px; min-height: 630px; max-height: max(700px, 82dvh); overflow-y: auto;
+    scroll-padding-block: 15px;
+  }
+  .farm-page .farm-tabs { padding-bottom: 7px; }
+  .farm-page .farm-tabs .farm-art { width: 29px; }
+}
+@media (max-width: 660px) {
+  .farm-modes button, .farm-page .trip-back { min-height: 44px; }
+}
+@media (max-width: 360px) {
+  .farm-modes button { font-size: 13px; }
+  .farm-modes .supper-art { width: 23px; }
+}

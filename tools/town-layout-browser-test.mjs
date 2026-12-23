@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
 import { checkVisits } from './helpers/town-visits.mjs'
+import { checkPlantingControls } from './helpers/farm-planting-browser.mjs'
 
 const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const origin = 'http://127.0.0.1:5173'
@@ -384,7 +385,7 @@ try {
     if (url.protocol === 'blob:' && url.origin === origin && request.resourceType() === 'image') return route.continue()
     if (assets.has(url.href)) return route.fulfill({ path: assets.get(url.href) })
     if (url.origin === origin && request.method() === 'GET' &&
-      (path === '/town' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
+      (path === '/town' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
       return route.continue()
     return route.abort()
   })
@@ -405,8 +406,9 @@ try {
   await checkHarvest(page, tap)
   await checkAlbum(page, tap)
   await checkVisits(page, town, tap)
+  await checkPlantingControls(page, pond, tap)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换与小院操作通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换、小院、农场混种和渡口开饭通过')
 } finally {
   await browser.close()
 }

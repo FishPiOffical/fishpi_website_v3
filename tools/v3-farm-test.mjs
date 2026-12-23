@@ -4,6 +4,7 @@ import { renderToString } from 'vue/server-renderer'
 import { JSDOM } from 'jsdom'
 import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { checkPlanting } from './helpers/farm-planting.mjs'
 
 const auth = globalThis.farmAuth = reactive({ account: { oId: '1' }, accessToken: 'one', revision: 1 })
 const http = moduleUrl(`
@@ -15,7 +16,8 @@ const http = moduleUrl(`
 `)
 const { ApiError } = await import(http)
 const common = await moduleFrom('src/api/town-game.ts', { './http': http })
-const api = await moduleFrom('src/api/v3-farm.ts', { './town-game': common })
+const mixApi = await moduleFrom('src/api/v3-farm-mix.ts', { './town-game': common })
+const api = await moduleFrom('src/api/v3-farm.ts', { './town-game': common, './v3-farm-mix': mixApi })
 const { cropIds, decodeFarm, getFarmFriends } = await import(api)
 const storeBase = await moduleFrom('src/stores/townGame.ts', {
   '@/api/http': http, '@/api/town-game': common,
@@ -42,6 +44,7 @@ const farm = {
   tiers: [6,9,12,16,20,24].map(plots => ({ plots, level: 1, capacity: 96, price: 60, benefit: '水井' })),
 }
 const decoded = decodeFarm(farm)
+await checkPlanting(farm, decodeFarm, mixApi, ApiError)
 for (const invalid of [{ balance: null }, { revision: -1 }, { beds: [] }, { crops: farm.crops.slice(1) },
   { beds: [{ ...farm.beds[0], readyAt: now-1 }, null, null, null, null, null] }, { sales: 400 }, { visitable: 0 },
   { crops: [farm.crops[1], ...farm.crops.slice(1)] }, { weather: 'wrong' }, { nextDay: 0 }]) {
@@ -121,12 +124,33 @@ read = () => answer({ ...farm, revision: 3 })
 await store.reload()
 assert.equal(writes.length, 3)
 assert.equal(store.state.revision, 3)
+// 弹窗和断线期间继续编辑草稿，也不能改变同一操作编号的请求体。
+const seedDraft = reactive({ rice: 3, lettuce: 1 })
+const choice = Promise.withResolvers()
+globalThis.ask = () => choice.promise
+write = () => { throw new ApiError('模拟断线', 0) }
+const mixedSubmit = store.submit('mix', { counts: seedDraft }, { title: '混种', message: '确认' })
+seedDraft.rice = 1
+choice.resolve(true)
+await mixedSubmit
+assert.equal(store.pending.action, 'mix')
+assert.ok(Object.isFrozen(store.pending.input.counts))
+seedDraft.lettuce = 4
+store.leave()
+await store.enter()
+write = () => answer({ action: 'mix', message: '混种成功' })
+await store.recover()
+const attempts = writes.slice(3)
+assert.equal(attempts.length, 2)
+assert.deepEqual(attempts[0], attempts[1])
+assert.deepEqual(JSON.parse(attempts[0].body), { counts: { rice: 3, lettuce: 1 }, revision: 3 })
+assert.equal(store.pending, null)
 globalThis.ask = signal => new Promise(resolve => signal.addEventListener('abort', () => resolve(false)))
 const confirm = store.submit('sell', { crop: 'rice', price: 25, count: 1 }, { title: '卖出', message: '确认' })
 assert.equal(store.confirming, true)
 store.leave()
 await confirm
-assert.equal(writes.length, 3)
+assert.equal(writes.length, 5)
 await store.enter()
 let finish
 write = () => new Promise(resolve => { finish = resolve })
@@ -150,7 +174,7 @@ console.log('农场目录、成长、断线核单、切页和换号验证通过'
 const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common })
 const { nextGuest, flavors } = await import(harvestApi)
 const townCatalog = await moduleFrom('src/api/town-catalog.ts')
-const pondApi = await moduleFrom('src/api/v3-town-pond.ts', { './town-game': common })
+const pondApi = await moduleFrom('src/api/v3-town-pond.ts', { './town-game': common, './v3-farm-mix': mixApi })
 const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
   './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-town-pond': pondApi, './town-game': common,
 })
@@ -521,6 +545,9 @@ const invite = { color: 'moon', wish: 'dream', ticket: 11, expiresAt: now + 8640
 const friend = { id: '3', name: '小满', placed: '', bank: 'willow', stall: '', wave: null, invite, canWave: true, canInvite: true }
 const page = { items: [friend], more: false, page: 1 }
 assert.deepEqual(decodePond({ ...pondState, wallet: 1 }), pondState)
+const supperMenu = { route: 'table', round: 1, counts: { rice: 2, wheat: 2, radish: 2 } }
+assert.deepEqual(decodePond({ ...pondState, supper: { ...supperMenu, plans: [] } }).supper, supperMenu)
+assert.throws(() => decodePond({ ...pondState, supper: { ...supperMenu, route: 'unknown' } }), ApiError)
 const previous = { ...light, readyAt: now, returned: false, offer: { active: false, name: '旧称' } }
 assert.deepEqual(decodePond({ ...pondState, draft: previous }).draft.offer, { active: false })
 for (const patch of [

@@ -1,7 +1,6 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
-
-export const cropIds = ['scallion', 'lettuce', 'radish', 'tomato', 'wheat', 'rice', 'berry', 'apple', 'goldrice'] as const
-export type CropId = typeof cropIds[number]
+import { cropIds, decodeFarmMix } from './v3-farm-mix'
+export { cropIds, type CropId } from './v3-farm-mix'
 const weather = ['sun', 'rain', 'cloud'] as const
 
 function decodeCrop(value: unknown) {
@@ -45,8 +44,10 @@ export function decodeFarm(value: unknown) {
   if (!tier || tier.level > level || used > tier.capacity || crops.some(c => !tiers.some(t => t.plots === c.plots))
       || new Set(crops.map(c => c.id)).size !== crops.length || beds.some(b => b && b.plantedAt > serverNow)
       || tiers.some((t, i) => t.plots !== [6, 9, 12, 16, 20, 24][i])) return invalid()
+  const available = crops.filter(c => c.plots <= beds.length).map(c => c.id)
   return {
     serverNow, nextDay: count(s.nextDay, serverNow + 1), revision, crops, tiers, tier, used, beds,
+    ...(s.mix === undefined ? {} : { mix: decodeFarmMix(s.mix, available, beds, serverNow) }),
     balance: s.balance === null && revision === 0 ? null : count(s.balance),
     weather: option(s.weather, weather), tomorrow: option(s.tomorrow, weather), season: option(s.season, ['春', '夏', '秋', '冬']),
     level, xp, startXp: count(s.startXp, 0, xp), nextXp: s.nextXp === null && level === 50 ? null : count(s.nextXp, xp + 1),

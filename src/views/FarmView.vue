@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import TownReturn from '@/components/town/TownReturn.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGameClock } from '@/composables/useGameClock'
 import { useFarmStore } from '@/stores/farm'
+import type { CropId } from '@/api/v3-farm'
 import FarmArt from '@/components/farm/FarmArt.vue'
 import FarmField from '@/components/farm/FarmField.vue'
 import FarmBook from '@/components/farm/FarmBook.vue'
@@ -17,11 +18,14 @@ import '@/components/farm/farm.css'
 const props = defineProps<{ inTown?: boolean }>()
 if (!props.inTown) usePageSeo(() => ({ title: '溪畔农场', path: '/farm', robots: 'noindex' }))
 const route = useRoute()
+const router = useRouter()
 const store = useFarmStore()
 const now = useGameClock(store)
 const farm = computed(() => store.state)
 const fromTown = props.inTown || route.query.from === 'town'
-const tab = ref<FarmTab>(fromTown && (route.query.tab === 'warehouse' || route.query.tab === 'shop') ? route.query.tab : 'field')
+const tab = ref<FarmTab>('field')
+const preview = ref<Partial<Record<number, CropId>>>({})
+const planning = computed(() => tab.value === 'mix' || tab.value === 'supper')
 const selected = ref(0)
 const book = ref<HTMLElement>()
 const ready = computed(() => farm.value ? tasks(farm.value, now.value) : null)
@@ -59,7 +63,7 @@ function use(tool: Tool) {
   const data = farm.value
   if (!data || store.blocked) return
   if (tool === 'sow') return showControls(0)
-  pick(0)
+  if (!planning.value) pick(0)
   if ((tool === 'fertilize' && count(tool) > data.fertilizer) || (tool === 'harvest' && data.used + count(tool) > data.tier.capacity)) {
     tab.value = 'warehouse'
     store.notice = tool === 'fertilize' ? '肥料不足，可以堆肥或点选单块田地。' : '仓库空间不足，请先卖出或加工一些作物。'
@@ -69,12 +73,29 @@ function use(tool: Tool) {
     ? { title: '全部施肥', message: '用 ' + count(tool) + ' 袋肥料，为所有未施肥的作物缩短 ' + data.boostPercent + '% 生长时间。' }
     : undefined)
 }
-watch(() => store.identity, () => pick(0), { flush: 'sync' })
-// 仅从小院定位真实田地，不触发播种或收获。换号、刷新存档后不重复选中。
+watch(() => store.identity, () => {
+  preview.value = {}
+  pick(0)
+}, { flush: 'sync' })
+// 只记录种植方式。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
+watch(tab, next => {
+  if (!farm.value?.mix || (next !== 'field' && !planning.value)) return
+  if (!planning.value && route.query.tab !== 'mix' && route.query.tab !== 'supper') return
+  const mode = planning.value ? next : undefined
+  if (route.query.tab === mode) return
+  void router.replace({ query: { ...route.query, tab: mode, plot: undefined }, hash: route.hash })
+})
+// 手机上提交按钮与错误提示可能相隔一整屏。失败后把核对入口带回可视区。
+watch(() => store.error, message => {
+  if (message && planning.value) book.value?.querySelector('.town-issue')?.scrollIntoView({ block: 'center' })
+}, { flush: 'post' })
+// 只定位手记和田地，不触发播种或收获。换号、刷新存档后不重复选中。
 watch(farm, (current, previous) => {
-  const plot = route.query.plot
-  if (!previous && current?.revision && fromTown && route.query.tab == null
-    && typeof plot === 'string' && /^[123]$/.test(plot)) pick(Number(plot))
+  if (previous || !current) return
+  const { plot, tab: target } = route.query
+  if ((target === 'supper' || target === 'mix') && current.mix) tab.value = target
+  else if (fromTown && (target === 'warehouse' || target === 'shop')) tab.value = target
+  else if (current.revision && fromTown && target == null && typeof plot === 'string' && /^[123]$/.test(plot)) pick(Number(plot))
 }, { once: true })
 onMounted(() => void store.enter())
 onBeforeUnmount(store.leave)
@@ -99,7 +120,8 @@ onBeforeUnmount(store.leave)
           </div>
           <div class="town-badge"><PetIcon :name="farm.weather === 'rain' ? 'water' : 'wake'" />{{ farm.season }} · {{ weatherNames[farm.weather] }}</div>
         </div>
-        <FarmField :farm="farm" :now="now" :selected="selected" @pick="showControls" @reset="pick(0)" @expand="showExpansion" />
+        <FarmField :farm="farm" :now="now" :selected="selected" :preview="planning ? preview : undefined"
+          @pick="showControls" @reset="selected = 0" @expand="showExpansion" />
         <div v-if="farm.revision" class="town-tools farm-tools" role="group" aria-label="全部田地操作">
           <button v-for="[id, name] in tools" :key="id" type="button" class="town-tool"
             :disabled="store.blocked || !count(id)" :aria-label="'全部田地' + name + '，' + count(id) + ' 块'" @click="use(id)">
@@ -110,7 +132,8 @@ onBeforeUnmount(store.leave)
       <aside ref="book" class="town-book" aria-label="农场手记">
         <GameStatus :game="store" />
         <RouterLink v-if="store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
-        <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="selected" @pick="pick" />
+        <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="selected"
+          @pick="pick" @preview="preview = $event" />
       </aside>
     </div>
     <GameStatus v-else-if="store.error || store.pending" :game="store" />

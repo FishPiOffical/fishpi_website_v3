@@ -1,7 +1,7 @@
 import { ApiError, request } from './http'
 
 export type GameArea = 'farm' | 'town' | 'town/pond'
-export type GameInput = Readonly<Record<string, string | number | boolean>>
+export type GameInput = Readonly<Record<string, string | number | boolean | Readonly<Record<string, number>>>>
 
 export function invalid(): never {
   throw new ApiError('游戏数据不完整，请重新读取', 502, 'invalid_response')

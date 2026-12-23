@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Farm } from '@/api/v3-farm'
+import type { CropId, Farm } from '@/api/v3-farm'
 import { fieldLayout, nextExpansion, remaining, stage } from './farm'
 import FarmArt from './FarmArt.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
-const props = defineProps<{ farm: Farm; now: number; selected: number }>()
+const props = defineProps<{ farm: Farm; now: number; selected: number; preview?: Partial<Record<number, CropId>> }>()
 const emit = defineEmits<{ pick: [number]; reset: []; expand: [plots: number] }>()
 const small = ref(false)
 const overview = ref(false)
@@ -54,8 +54,12 @@ const cells = computed(() => {
     const bed = farm.beds[id - 1]
     const state = stage(bed, props.now)
     const crop = farm.crops.find(c => c.id === bed?.crop)
-    const text = '第 ' + id + ' 块地，' + (bed && crop ? crop.name + '，' + remaining(bed.readyAt - props.now) : '空地')
-    return { bed, id, state, text, style }
+    const plan = !bed && props.preview?.[id] ? farm.crops.find(c => c.id === props.preview?.[id]) : undefined
+    const batch = farm.mix?.supper.journey?.pending
+    const supper = batch && !batch.changed && batch.plots.includes(id)
+    const text = '第 ' + id + ' 块地，' + (supper ? '渡口开饭，' : '')
+      + (bed && crop ? crop.name + '，' + remaining(bed.readyAt - props.now) : plan ? '空地，试排' + plan.name : '空地')
+    return { bed, id, state, text, style, plan, supper }
   })
 })
 
@@ -89,7 +93,9 @@ function turn(delta: number) {
             <i v-else v-for="i in 3" :key="i" class="field-plant"></i>
             <span v-if="cell.state === 'ripe'" class="farm-glint">✦</span>
           </template>
+          <span v-else-if="cell.plan" class="farm-planned"><FarmArt :name="cell.plan.id" /></span>
           <span v-else class="farm-plus"></span>
+          <span v-if="cell.supper" class="supper-marker"></span>
         </div>
         <button type="button" class="farm-hit" :aria-label="cell.text" :title="cell.text" :aria-pressed="selected === cell.id"
           :disabled="!farm.revision" @click="emit('pick', selected === cell.id ? 0 : cell.id)"></button>
@@ -102,6 +108,7 @@ function turn(delta: number) {
         <circle cx="30" cy="30" r="4" fill="#fff2b7" stroke="#95471a"/></svg>
     </div>
   </div>
+  <span v-if="preview && Object.keys(preview).length" class="farm-preview-label">试排中 · 尚未播种</span>
   <button v-if="small && farm.revision" type="button" class="farm-overview" :aria-pressed="overview" @click="overview = !overview">
     {{ overview ? '放大田地' : '全景' }}
   </button>
@@ -170,6 +177,20 @@ function turn(delta: number) {
 }
 .farm-cell:focus-within .farm-bed { transform: translateY(-2%); }
 .field-crops { display: grid; place-items: center; }
+.farm-planned {
+  display: grid; place-items: center; width: 33%; aspect-ratio: 1; border: 2px dashed #fff7da; border-radius: 50%;
+  background: #fff6dccc; box-shadow: 0 2px 4px #74431c66; translate: 0 -5%;
+}
+.farm-planned .farm-art { width: 85%; }
+.farm-preview-label {
+  position: absolute; z-index: 11; top: 17%; left: 50%; translate: -50%; pointer-events: none;
+  background: #124d40ec; color: #fff9ed; border: 1px dashed #fff2c0; padding: 4px 12px; border-radius: 20px;
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.supper-marker {
+  position: absolute; left: 21%; top: 37%; width: 13%; aspect-ratio: 1.3; background: #cc4827;
+  border-left: 2px solid #fff6cd; clip-path: polygon(0 0,100% 0,70% 36%,100% 70%,17% 70%,17% 100%,0 100%);
+}
 .farm-plus {
   display: grid; place-items: center; width: 17%; aspect-ratio: 1; background: #683b20; border: 1px solid #ffdfaa;
   color: #fff8dd; border-radius: 50%; transform: translate(-4%,-15%);

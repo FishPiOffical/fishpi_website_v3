@@ -118,7 +118,10 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
     // 帮好友时校验对方的版本，其他写入均绑定当前显示的存档。
     const revision = action === 'help' ? input.revision : current.revision
     if (typeof revision !== 'number') return false
-    const command = { action, input: Object.freeze({ ...input, revision }), key: profileOperationKey() }
+    // 种法是单层数量表。确认前复制每一组，避免调份数改变已确认或待核对的同键请求。
+    const snapshot = Object.fromEntries(Object.entries(input).map(([field, value]) =>
+      [field, typeof value === 'object' ? Object.freeze({ ...value }) : value]))
+    const command: Command = { action, input: Object.freeze({ ...snapshot, revision }), key: profileOperationKey() }
     if (confirm) {
       const controller = new AbortController()
       confirmation = controller

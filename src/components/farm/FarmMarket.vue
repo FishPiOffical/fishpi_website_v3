@@ -5,9 +5,9 @@ import { useFarmStore } from '@/stores/farm'
 import FarmArt from './FarmArt.vue'
 import { duration } from './farm'
 
-const props = defineProps<{ farm: Farm; buy: boolean }>()
+const props = defineProps<{ farm: Farm; buy: boolean; restock?: { id: CropId; quantity: number } }>()
 const store = useFarmStore()
-const chosen = ref<CropId>(), amount = ref<number | string>(1)
+const chosen = ref<CropId | undefined>(props.restock?.id), amount = ref<number | string>(props.restock?.quantity ?? 1)
 const items = computed(() => props.farm.crops.filter(c => props.buy || c.stock > 0))
 const item = computed(() => items.value.find(c => c.id === chosen.value) ?? items.value[0])
 const price = computed(() => (props.buy ? item.value?.buy : item.value?.sell) ?? 0)
