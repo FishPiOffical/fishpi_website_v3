@@ -224,5 +224,30 @@ export async function checkVisits(page, town, tap) {
   assert.equal(href().hash, '#pet-activities')
   await tap('回伙伴身边')
   await stay()
+  // 从小镇返回大厅，旧场景的样式不能遮住直达链接。直达家园时不提前读取小院。
+  await page.getByRole('link', { name: '游戏大厅', exact: true }).tap()
+  const lobby = page.getByRole('navigation', { name: '游园游戏' })
+  await lobby.waitFor()
+  const beforeVisit = townReads
+  for (const width of [1440, 960, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await lobby.evaluate(nav => nav.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const reachable = await lobby.evaluate(nav => {
+      const links = nav.querySelectorAll('a')
+      return links.length === 8 && nav.scrollWidth <= nav.clientWidth && [...links].every(a => {
+        const rect = a.getBoundingClientRect()
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+        return a.contains(hit) && rect.height >= 40 && rect.left >= 0 && rect.right <= innerWidth
+      })
+    })
+    assert.ok(reachable, width + 'px 下大厅入口必须可点击')
+  }
+  await lobby.getByRole('link', { name: '宠物家园' }).tap()
+  await page.locator('.visit-body .pets-page').waitFor()
+  assert.equal(href().pathname + href().search, '/town?visit=pets')
+  assert.equal(townReads, beforeVisit)
+  await tap('回小院')
+  await page.locator('.town-beds').waitFor()
+  assert.equal(href().pathname + href().search, '/town')
   assert.equal(writes.length, 5)
 }

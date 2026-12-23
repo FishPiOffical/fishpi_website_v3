@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { gameScene } from '@/utils/parkGameArt'
+import FarmArt from '@/components/farm/FarmArt.vue'
 import TownArt from '@/components/town/TownArt.vue'
 import { petPortrait } from '@/components/pets/animations'
-import { parkingCarArt } from '@/utils/parkingPaint'
+import type { Destination } from '@/components/town/useTownVisits'
 import FishGameRecovery from '@/components/FishGameRecovery.vue'
 import {nextTick,onMounted,ref,watch} from 'vue'
 import {RouterLink} from 'vue-router'
@@ -20,13 +21,10 @@ watch([selected,()=>auth.account?.oId,()=>!!auth.accessToken,()=>getAuthContextV
 watch(()=>store.completed,c=>{if(c?.kind==='comment'&&c.id===selected.value&&c.content===submitted.value&&comment.value===submitted.value){comment.value='';submitted.value=''}})
 async function sendComment(){if(!game.value||store.pending||store.busy)return;submitted.value=comment.value;await store.comment(game.value.id,comment.value)}
 onMounted(()=>{mounted.value=true})
-const parkGames = [
-  { to: '/farm', theme: 'farm', title: '溪畔农场', description: '种菜收获，扩建农场，和好友互相照料。', image: '/images/farm/meadow.webp', symbol: '田' },
-  { to: '/cultivation', theme: 'cultivation', title: '灵宠修仙', description: '携宠巡猎，炼丹破境，渡劫飞升。', symbol: '丹', image: 'https://file.fishpi.cn/yui/files/2026/11/30/275018.webp' },
-  { to: '/pets', theme: 'pet', title: '宠物家园', description: '领养、喂养，陪宠物一起长大。', image: petPortrait('hexiaotun'), symbol: '🌿' },
-  { to: '/partners', theme: 'partner', title: '抢搭子', description: '请鱼友搭班，一起赚游园币。', symbol: '🤝' },
-  { to: '/parking', theme: 'parking', title: '抢车位', description: '开车串门，去鱼友家停车赚币。', image: parkingCarArt('punch'), symbol: '🛵' },
-]
+const townMascot = petPortrait('hexiaotun')
+const townGames = {
+  pets: '宠物家园', cultivation: '灵宠修仙', parking: '抢车位', partners: '抢搭子',
+} satisfies Record<Exclude<Destination, 'farm' | 'garden'>, string>
 
 const official = [
   { href: '/games/adarkroom/', icon: 'https://file.fishpi.cn/adarkroom/img/adr.png', title: 'A Dark Room', tip: '黑暗房间' },
@@ -63,14 +61,21 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
     </header>
     <nav class="section-nav" aria-label="游戏分区"><a href="#official">官方游戏 <span>{{ official.length }}</span></a><a href="#activities">活动小游戏 <span>{{ activities.length }}</span></a><a href="#community">社区鱼游 <span v-if="games">{{ games.total }}</span></a><a href="#submission" class="submit-shortcut" @click="submissionOpen=true">分享游戏 <span aria-hidden="true">＋</span></a></nav>
     <nav class="park-games" aria-label="游园游戏">
-      <div class="town-entry" :style="{ backgroundImage: 'linear-gradient(90deg, #fff8df 10%, #fff8dff0 36%, #fff7dc00 72%), url(' + gameScene('yard') + ')' }">
-        <RouterLink to="/town" class="town-intro">
-          <TownArt name="pinwheel" />
-          <span><strong>摸鱼小镇</strong><span>回小院种菜、养宠，或沿溪散步，收集六枚纪念章。</span></span>
-          <b>进小院</b>
-        </RouterLink>
-        <RouterLink to="/town?page=walk" class="town-map">逛小镇 <span aria-hidden="true">→</span></RouterLink>
-      </div>
+      <article class="town-entry" aria-labelledby="town-title">
+        <div class="town-courtyard-art" aria-hidden="true" :style="{ backgroundImage: 'url(' + gameScene('yard') + ')' }">
+          <img v-if="townMascot && !failedIcons.includes(townMascot)" :src="townMascot" alt="" @error="failIcon(townMascot)" />
+        </div>
+        <h2 id="town-title"><TownArt name="pinwheel" />摸鱼小镇</h2>
+        <p>回小院种菜养宠，沿溪散步，集齐六枚纪念章。</p>
+        <div class="town-actions">
+          <RouterLink to="/town" class="town-enter" aria-label="摸鱼小镇，进小院">进小院 <span aria-hidden="true">→</span></RouterLink>
+          <RouterLink to="/town?page=walk" class="town-map">逛小镇</RouterLink>
+        </div>
+        <div class="town-shortcuts">
+          <span>直达</span>
+          <RouterLink v-for="(title, key) in townGames" :key="key" :to="'/town?visit=' + key">{{ title }}</RouterLink>
+        </div>
+      </article>
       <RouterLink to="/garden" class="park-entry garden-center">
         <span class="park-art" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="80%" fill="none" stroke="#80501c" stroke-width="2.4" stroke-linejoin="round">
@@ -83,12 +88,9 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
         <span class="park-copy"><strong>游园中心</strong><span>查收支、领首赚奖励，接委托、逛集市、发游园币红包。</span></span>
         <span class="park-chevron" aria-hidden="true">›</span>
       </RouterLink>
-      <RouterLink v-for="entry in parkGames" :key="entry.to" :to="entry.to" class="park-entry" :data-theme-color="entry.theme">
-        <span class="park-art" aria-hidden="true">
-          <img v-if="entry.image && !failedIcons.includes(entry.image)" :src="entry.image" alt="" width="76" height="76" @error="failIcon(entry.image)" />
-          <span v-else>{{ entry.symbol }}</span>
-        </span>
-        <span class="park-copy"><strong>{{ entry.title }}</strong><span>{{ entry.description }}</span></span>
+      <RouterLink to="/farm" class="park-entry">
+        <span class="park-art" aria-hidden="true"><FarmArt name="harvest" /></span>
+        <span class="park-copy"><strong>溪畔农场</strong><span>种菜收获，扩建农场，和好友互相照料。</span></span>
         <span class="park-chevron" aria-hidden="true">›</span>
       </RouterLink>
     </nav>
@@ -121,40 +123,86 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
 <style scoped>
 .park-games {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
   gap: 12px;
   margin-bottom: 28px;
 }
 .town-entry {
-  grid-column: 1 / -1; display: flex; align-items: center; gap: 10px;
-  background-size: cover; background-position: center 46%; background-color: #ffefd0; color: #50381a;
-  padding: clamp(16px,2vw,26px); border-radius: var(--fp-panel-radius); border: 1px solid #cfb786;
+  --paper: #fff7e1;
+  --ink: #164d39;
+  --edge: #d9c699;
+  --wash: #fffaec;
+  grid-row: span 2;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  padding: 20px clamp(20px, 2.3vw, 32px) 12px;
+  color: #634727;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--fp-panel-radius);
 }
-.town-entry .town-art { width: clamp(52px,5vw,70px); transition: transform .7s; }
-.town-entry strong { color: #254d38; font: 900 24px/1.6 "Songti SC", "STSong", serif; letter-spacing: .08em; }
-.town-intro { display: flex; flex: 1; gap: clamp(12px,1.8vw,24px); align-items: center; color: inherit; }
-.town-intro > span:nth-child(2) { display: grid; font-size: 14px; max-width: 54%; }
-.town-entry b,.town-map {
-  flex: none; font-weight: 700; font-size: 14px; line-height: 22px; padding: 10px 16px;
-  border-radius: 12px; border: 1px solid #165945; color: #fff8e4; background: #165945;
+html[data-theme='classic-dark'] .town-entry {
+  --paper: #24352e;
+  --ink: #c8efd0;
+  --edge: #576b57;
+  --wash: #2c4236;
+  color: #ede1c6;
 }
-.town-entry b { margin-left: auto; color: #165945; background: #fff8e4; }
-.town-entry a:hover { text-decoration: none; }
-.town-intro:hover b,.town-map:hover { box-shadow: 0 2px 8px #183c2c4a; }
+.town-courtyard-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background-size: 64% auto;
+  background-position: right 72%;
+  background-repeat: no-repeat;
+  border-radius: inherit;
+}
+.town-courtyard-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--paper) 36%, color-mix(in srgb, var(--paper) 95%, transparent) clamp(49%, 325px, 56%), transparent 73%);
+}
+.town-courtyard-art img { position: absolute; right: 7%; bottom: 7%; width: min(22%, 154px); }
+.town-entry h2 {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0; color: var(--ink); font: 900 clamp(24px, 2vw, 30px)/1.4 "Songti SC", "STSong", serif;
+  letter-spacing: .06em;
+}
+.town-entry .town-art { width: 40px; }
+.town-entry p { margin: 8px 0 16px; font-size: 14px; line-height: 1.6; }
+.town-entry a { color: var(--ink); font-weight: 700; text-decoration: none; }
+.town-actions { display: flex; gap: 10px; }
+.town-actions a {
+  display: inline-flex; gap: 10px; align-items: center; justify-content: center;
+  padding: 0 18px; min-height: 42px; font-size: 14px; border-radius: 10px;
+}
+.town-actions .town-enter { color: #fffdf5; background: #165945; }
+/* 标题和插画都通往小院，地图和各玩法保留独立的原生链接。 */
+.town-enter::after { content: ""; position: absolute; inset: 0; border-radius: var(--fp-panel-radius); }
+.town-enter:hover { background: #104736; }
+.town-enter span { font-size: 17px; }
+.town-map { position: relative; background: var(--wash); border: 1px solid #96af95; }
+.town-map:hover { background: color-mix(in srgb, var(--ink) 10%, var(--wash)); }
+.town-shortcuts {
+  margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; width: fit-content;
+  font-size: 14px;
+}
+.town-shortcuts > span { font-size: 12px; margin-right: 4px; }
+.town-shortcuts a {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; position: relative;
+}
+.town-shortcuts a + a::before {
+  content: ""; position: absolute; left: 0; width: 1px; height: 12px; background: var(--edge);
+}
+.town-shortcuts a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.town-entry a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
+  .town-entry .town-art { transition: transform .7s; }
   .town-entry:hover .town-art { transform: rotate(180deg); }
-}
-@media (max-width: 600px) {
-  .town-entry { padding: 12px 10px; gap: 6px; }
-  .town-intro { gap: 7px; }
-  .town-entry strong { font-size: 18px; white-space: nowrap; }
-  .town-entry b,.town-map { padding: 9px; font-size: 13px; }
-  .town-intro > span:nth-child(2) > span { display: none; }
-  .town-entry .town-art { width: clamp(31px, 10vw, 52px); }
-}
-@media (max-width: 374px) {
-  .town-map > span { display: none; }
-  .town-entry b,.town-map { padding-inline: 7px; }
 }
 .park-entry {
   --park-color: #77a44b;
@@ -169,10 +217,7 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   color: var(--fp-title);
   text-decoration: none;
 }
-.park-entry[data-theme-color='farm'] img { border-radius: 50%; object-fit: cover; }
 .park-entry.garden-center { --park-color: #dc9429; }
-.park-entry[data-theme-color='partner'] { --park-color: #cb925e; }
-.park-entry[data-theme-color='parking'] { --park-color: #518eb2; }
 .park-art {
   display: grid;
   place-items: center;
@@ -183,8 +228,7 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   font-size: clamp(28px, 3vw, 42px);
   line-height: 1;
 }
-.park-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.park-entry[data-theme-color='cultivation'] .park-art img { object-fit: cover; }
+.park-art .farm-art { width: 80%; }
 .park-copy { display: grid; gap: 4px; }
 .park-copy strong { color: var(--fp-title); font-size: 18px; }
 .park-copy > span { color: var(--fp-muted); font-size: 13px; line-height: 1.55; }
@@ -193,10 +237,27 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
   border-color: color-mix(in srgb, var(--park-color) 65%, var(--fp-border));
   text-decoration: none;
 }
-@media (max-width: 780px) {
-  .park-games { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 20px; }
+@media (max-width: 940px) {
+  .park-games { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+  .town-entry { grid-column: 1 / -1; grid-row: auto; }
   .park-entry { padding: 9px 14px; gap: 12px; }
   .park-copy strong { font-size: 16px; }
+}
+@media (max-width: 640px) {
+  .park-games { grid-template-columns: minmax(0, 1fr); }
+  .town-entry { padding: 16px 14px 0; }
+  .town-entry .town-art { width: 32px; }
+  .town-entry p { display: none; }
+  .town-courtyard-art { bottom: 46px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .town-courtyard-art img { right: 3%; width: min(28%, 104px); }
+  .town-actions { margin-block: 13px 16px; gap: 6px; }
+  .town-actions a { padding-inline: 12px; gap: 6px; }
+  .town-shortcuts {
+    margin: 0 -14px; border-top: 1px solid var(--edge); width: auto;
+    background: var(--wash); border-radius: 0 0 var(--fp-panel-radius) var(--fp-panel-radius);
+  }
+  .town-shortcuts > span { display: none; }
+  .town-shortcuts a { padding-inline: 2px; min-height: 45px; flex: auto; justify-content: center; font-size: 13px; }
 }
 .games-page{padding-bottom:20px;color:var(--fp-text)}
 .games-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:30px 32px;border:1px solid var(--fp-border);border-radius:var(--fp-panel-radius);background:linear-gradient(115deg,var(--fp-card) 35%,var(--fp-primary-soft));overflow:hidden}

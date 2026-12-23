@@ -314,6 +314,7 @@ try {
     const ok = data => route.fulfill({ json: { code: 0, data } })
     if (path === '/api/v3/auth/refresh') return ok({ accessToken: 'town-layout-fixture' })
     if (path === '/api/v3/auth/session') return ok({ linked: true, revision: null, userId: '1' })
+    if (path === '/api/v3/fish-games') return ok({ list: [], pagination: { p: 1, size: 18, total: 0, pageCount: 0 } })
     if (path === '/api/v3/me') return ok({ id: '1', userName: 'gardener', userNickname: '小满', userAvatarURL: '', userPoint: 0 })
     if (path === '/api/v3/me/town' && request.method() === 'GET') return ok(town)
     if (path === '/api/v3/me/town/stamp' && request.method() === 'POST' && town.stamps) {
@@ -405,7 +406,7 @@ try {
   await checkAlbum(page, tap)
   await checkVisits(page, town, tap)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、玩法切换与小院操作通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换与小院操作通过')
 } finally {
   await browser.close()
 }

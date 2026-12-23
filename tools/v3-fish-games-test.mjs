@@ -9,7 +9,7 @@ const feedURL=url(replace(compile((await fs.readFile('src/composables/useFishGam
 const petArtURL=url(compile(await fs.readFile('src/components/pets/animations.ts','utf8')))
 const townArt = parse(await fs.readFile('src/components/town/TownArt.vue', 'utf8')).descriptor
 const townArtURL = url(replace(compile(compileScript(townArt, { id: 'town-art', inlineTemplate: true }).content), [['vue',import.meta.resolve('vue')]]))
-const gameAssets = [['@/components/town/TownArt.vue',townArtURL],['@/utils/parkGameArt',projectFile('utils/parkGameArt.ts')],['@/utils/parkingPaint',projectFile('utils/parkingPaint.ts')]]
+const gameAssets = [['@/components/town/TownArt.vue',townArtURL],['@/utils/parkGameArt',projectFile('utils/parkGameArt.ts')],['@/components/farm/FarmArt.vue',url('export default {render(){return null}}')]]
 async function component(path){const d=parse(await fs.readFile(path,'utf8')).descriptor;return(await import(url(replace(compile(compileScript(d,{id:path,inlineTemplate:true}).content),[...gameAssets,['@/components/pets/animations',petArtURL],['@/components/FishGameRecovery.vue',url('export default {render(){return null}}')],['vue',import.meta.resolve('vue')],['pinia',import.meta.resolve('pinia')],['@/api/http',http],['@/api/v3-fish-games',apiURL],['@/stores/auth',authURL],['@/stores/v3FishGames',storeURL],['@/composables/useFishGames',feedURL],['@/components/FishGameEditor.vue',editorURL],['@/composables/usePageSeo',url('export function usePageSeo(){}')],['vue-router',routerURL],['@/composables/useDialog',confirmURL]])))).default}
 const Editor=await component('src/components/FishGameEditor.vue');globalThis.__FishEditor=Editor;editorURL=url('export default globalThis.__FishEditor');const Recovery=await component('src/components/FishGameRecovery.vue'),Page=await component('src/views/GamesView.vue')
 const insert=(n,p,a)=>{if(n.parent){const i=n.parent.children.indexOf(n);if(i>=0)n.parent.children.splice(i,1)}const i=a?p.children.indexOf(a):-1;p.children.splice(i<0?p.children.length:i,0,n);n.parent=p},renderer=createRenderer({patchProp(n,k,o,v){n.props[k]=v;if(k==='value'){n.value=v;n._value=v}},insert,remove(n){if(n.parent)n.parent.children=n.parent.children.filter(c=>c!==n)},createElement(tag){return{tag,tagName:tag.toUpperCase(),props:{},children:[],value:'',get options(){return this.children.filter(c=>c.tag==='option')},multiple:false,addEventListener(){},removeEventListener(){},getRootNode(){return{activeElement:null}}}},createText(text){return{text,children:[]}},createComment(){return{children:[]}},setText(n,t){n.text=t},setElementText(n,t){n.children=[{text:t,children:[]}]},parentNode:n=>n.parent,nextSibling(n){const c=n.parent?.children||[];return c[c.indexOf(n)+1]||null},insertStaticContent(t,p,a){const n={text:t,children:[]};insert(n,p,a);return[n,n]}}),text=n=>[n.text||'',...(n.children||[]).map(text)].join(' '),find=(n,f)=>f(n)?n:(n.children||[]).map(c=>find(c,f)).find(Boolean),all=(n,f)=>[...(f(n)?[n]:[]),...(n.children||[]).flatMap(c=>all(c,f))],tick=async()=>{for(let i=0;i<35;i++)await Promise.resolve();await nextTick()},env=data=>({code:0,data})
@@ -49,8 +49,26 @@ v=mount();await tick();state.dispatch=async(path,init)=>path.includes('p=2')?Pro
 console.log('PASS fish 13 failed page preserves exact retry, logout rereads public state and blocks late personalized list')
 const guest=createPinia();auth(guest).accessToken=null;v=mount(guest);await tick();await click(v,'Game <b>name</b>');await tick();assert.ok(!find(v.root,n=>n.tag==='form'));assert.ok(!find(v.root,n=>n.tag==='button'&&text(n).trim()==='点赞'));calls=writes.length;await v.store.vote('2','like');await v.store.submit(body);await v.store.comment('2','body');assert.equal(writes.length,calls);v.app.unmount();v.store.$dispose()
 console.log('PASS fish 14 guests read public list/detail/comments and never mutate or mount private forms')
-state.ssr=true;const ssrPinia=createPinia(),ssr=createSSRApp(Page);ssr.use(ssrPinia);calls=state.calls.length;const html=await renderToString(ssr);assert.equal(state.calls.length,calls);assert.ok(!html.includes('OAuth授权网址'));for (const path of ['/town','/town?page=walk','/farm','/pets','/partners','/parking','/cultivation','/garden']) assert.ok(html.includes(`href="${path}"`));useV3FishGamesStore(ssrPinia).$dispose();state.ssr=false
-console.log('PASS fish 15 SSR shell does not issue requests, mount authenticated forms or write')
+state.ssr = true
+const ssrPinia = createPinia(), ssr = createSSRApp(Page)
+ssr.use(ssrPinia)
+calls = state.calls.length
+const html = await renderToString(ssr)
+assert.equal(state.calls.length, calls)
+assert.ok(!html.includes('OAuth授权网址'))
+const links = [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1])
+for (const path of ['/town', '/town?page=walk', '/farm', '/garden']) assert.equal(links.filter(href => href === path).length, 1)
+const town = html.match(/<article [^>]*class="town-entry"[^>]*>.*?<\/article>/gs)
+assert.equal(town?.length, 1)
+for (const [id, title] of Object.entries({ pets: '宠物家园', cultivation: '灵宠修仙', parking: '抢车位', partners: '抢搭子' })) {
+  const target = '/town?visit=' + id
+  assert.ok(town[0].includes(`href="${target}"`) && town[0].includes(title))
+  assert.equal(links.filter(href => href === target).length, 1)
+  assert.ok(!links.includes('/' + id), title + '不再单列大厅入口')
+}
+useV3FishGamesStore(ssrPinia).$dispose()
+state.ssr = false
+console.log('PASS fish 15 one town entry, four in-town destinations, independent farm and wallet, public SSR without requests or authenticated forms')
 v=mount();await tick();state.dispatch=async()=>{throw new ApiError('invalid',422)};await v.store.submit(body);assert.equal(v.store.pending,null);assert.match(v.store.error,/invalid/);state.dispatch=dispatch;await click(v,'Game <b>name</b>');await tick();await click(v,'申请编辑');await tick();const edit=find(v.root,n=>n.tag==='form'&&/申请编辑鱼游/.test(text(n))),field=find(edit,n=>n.tag==='input');change(field,'unsent edit');v.user.accessToken='fresh rotation';await tick();assert.equal(find(find(v.root,n=>n.tag==='form'&&/申请编辑鱼游/.test(text(n))),n=>n.tag==='input').value,'unsent edit');v.app.unmount();v.store.$dispose()
 console.log('PASS fish 16 initial422 releases pending and ordinary token rotation retains unsent editor snapshot')
 const facade=await fs.readFile('src/api/fishpi.ts','utf8'),shell=await fs.readFile('src/layouts/AppShell.vue','utf8'),source=await fs.readFile('src/views/GamesView.vue','utf8');assert.ok(!facade.includes('function submitFishGame'));assert.ok(!source.includes('暂无公开 JSON')&&!source.includes('apiKey')&&!source.includes('openRhythmPage'));assert.ok(!shell.includes('<FishGameRecovery'));assert.ok((await fs.readFile('src/views/GamesView.vue','utf8')).includes('<FishGameRecovery '));assert.ok(source.includes('总投票数优先'))
