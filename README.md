@@ -16,7 +16,7 @@ npm run sitemap      # 生成 public/sitemap.xml
 
 `npm run dev` 默认试用页面聚合。打开左侧设置的「网络与加速」，可在当前标签页切换「页面加速」「同源转发」「直连主站」。首次启用后需要重新启动 Node 并刷新页面。纯 CSR 继续使用原有接口。
 
-生产默认直连。Node 通过 `FP_BFF_MODE=aggregate` 开启聚合，`gateway` 只转发，`direct` 关闭。使用原有登录和刷新 Cookie，Node 不托管会话。启用前先核对 [来源、内网路由、反代和回退步骤](docs/bff-and-loading.md)。
+生产默认直连。Node 通过 `FP_BFF_MODE=aggregate` 开启聚合，`gateway` 只转发，`direct` 关闭。试用时加上 `FP_BFF_OPT_IN=true`，未选择加速的标签页继续直连，用户可以在设置里自行开启。使用原有登录和刷新 Cookie，Node 不托管会话。启用前先核对 [来源、内网路由、反代和回退步骤](docs/bff-and-loading.md)。
 
 ### 网页版本更新
 

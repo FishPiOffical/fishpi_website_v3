@@ -40,10 +40,13 @@ function matchPair(a: Call, b: Call): Pair | undefined {
 }
 
 export function installBff(app: App, router: Router, pinia: Pinia) {
-  const advertised = document.head.querySelector<HTMLMetaElement>('meta[name="fp-bff"]')?.content
+  const capability = document.head.querySelector<HTMLMetaElement>('meta[name="fp-bff"]')
+  const advertised = capability?.content
   if (advertised !== 'aggregate' && advertised !== 'gateway') return () => {}
   const auth = useAuthStore(pinia)
-  const available = ref<BffMode>(advertised), mode = ref<BffMode>(advertised)
+  // 小范围试用时保留完整入口。未选择加速的标签页不参与 BFF 请求。
+  const initial = capability?.dataset.default === 'direct' ? 'direct' : advertised
+  const available = ref<BffMode>(advertised), mode = ref<BffMode>(initial)
   const queue = new Set<Call>()
   let startup: {
     version: number
@@ -66,13 +69,13 @@ export function installBff(app: App, router: Router, pinia: Pinia) {
     clearStartup()
     mode.value = value
     try {
-      if (value === available.value) sessionStorage.removeItem(preferenceKey)
+      if (value === initial) sessionStorage.removeItem(preferenceKey)
       else sessionStorage.setItem(preferenceKey, value)
     } catch { /* 当前页仍可切换。 */ }
   }
   try {
     const saved = sessionStorage.getItem(preferenceKey)
-    if (saved === 'direct' || saved === 'gateway') select(saved)
+    if (saved === 'direct' || saved === 'gateway' || saved === advertised) mode.value = saved
   } catch { /* 存储不可用时采用服务端配置。 */ }
   app.provide<BffControl>('bffControl', { available, mode, select })
 

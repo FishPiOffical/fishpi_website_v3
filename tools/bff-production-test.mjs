@@ -4,7 +4,7 @@ import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
-import { createGunzip } from 'node:zlib'
+import { createBrotliDecompress, createGunzip } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { BFF_PREFIX } from '../server/bff-routes.ts'
 
@@ -30,8 +30,14 @@ if (process.argv.includes('--fixture')) {
   }
   await import('../server.js')
 } else {
+  await checkProduction(false, 'gzip')
+  await checkProduction(true, 'br')
+}
+
+async function checkProduction(optIn, encoding) {
   const child = fork(fileURLToPath(import.meta.url), ['--fixture'], {
     env: { ...process.env, NODE_ENV: 'production', PORT: '0', FP_BFF_MODE: 'aggregate',
+      FP_BFF_OPT_IN: String(optIn),
       FP_BFF_ORIGINS: 'https://' + enabled, VITE_SITE_ORIGIN: 'https://' + enabled, VITE_API_TARGET: target },
     silent: true,
   })
@@ -56,14 +62,15 @@ if (process.argv.includes('--fixture')) {
       return text
     }
     const page = await html(enabled)
-    assert.match(page, /<meta name="fp-bff" content="aggregate">/)
+    assert.match(page, optIn ? /<meta name="fp-bff" content="aggregate" data-default="direct">/
+      : /<meta name="fp-bff" content="aggregate">/)
     assert.doesNotMatch(page, /Fixture/)
     assert.doesNotMatch(await html(other), /name="fp-bff"/)
-    console.log('PASS production 1 same build, only the enabled host advertises aggregation, SSR contains no user data')
+    console.log('PASS production same build, host isolation, no user data, default', optIn ? 'direct' : 'aggregate')
 
     const path = BFF_PREFIX + '/pages/startup/tags'
     const headers = { origin: 'https://' + enabled, 'x-fp-bff': '1', authorization: 'Bearer ' + randomUUID(),
-      'accept-encoding': 'gzip', 'sec-fetch-site': 'same-origin', cookie: 'unrelated=test' }
+      'accept-encoding': encoding, 'sec-fetch-site': 'same-origin', cookie: 'unrelated=test' }
     assert.equal((await request(enabled, path, headers)).statusCode, 403)
     const disabled = await request(other, path, headers)
     assert.equal(disabled.statusCode, 503)
@@ -71,10 +78,11 @@ if (process.argv.includes('--fixture')) {
     const external = await request(enabled, path, { ...headers, 'x-fp-client-ip': '192.0.2.5' })
     assert.equal(external.statusCode, 200)
     assert.equal(external.headers['cache-control'], 'private, no-store')
-    assert.equal(external.headers['content-encoding'], 'gzip')
+    assert.equal(external.headers['content-encoding'], encoding)
     const blocks = []
     let buffer = ''
-    for await (const chunk of external.pipe(createGunzip()).setEncoding('utf8')) {
+    const decode = encoding === 'br' ? createBrotliDecompress() : createGunzip()
+    for await (const chunk of external.pipe(decode).setEncoding('utf8')) {
       buffer += chunk
       const lines = buffer.split('\n')
       buffer = lines.pop()
@@ -91,7 +99,7 @@ if (process.argv.includes('--fixture')) {
     assert.equal(buffer, '')
     assert.equal(blocks[0], 'account')
     assert.deepEqual(blocks.sort(), ['account', 'feed', 'membership'])
-    console.log('PASS production 2 trusted proxy boundary and compressed account frame delivered before dependent feed')
+    console.log('PASS production trusted proxy boundary and compressed account frame before dependent feed', encoding)
   } finally {
     clearTimeout(timeout)
     if (child.exitCode === null && child.signalCode === null) {

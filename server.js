@@ -20,6 +20,7 @@ const apiTarget = process.env.VITE_API_TARGET || env.VITE_API_TARGET || 'https:/
 process.env.VITE_API_TARGET = apiTarget
 const configuredMode = process.env.FP_BFF_MODE || env.FP_BFF_MODE || (isProd ? 'direct' : 'aggregate')
 const bffMode = ['gateway', 'aggregate'].includes(configuredMode) ? configuredMode : 'direct'
+const bffOptIn = (process.env.FP_BFF_OPT_IN || env.FP_BFF_OPT_IN) === 'true'
 const bffOrigins = process.env.FP_BFF_ORIGINS || env.FP_BFF_ORIGINS ||
   (isProd ? process.env.VITE_SITE_ORIGIN || env.VITE_SITE_ORIGIN : 'http://127.0.0.1:' + port)
 
@@ -63,7 +64,8 @@ function proxyWsUpgrade(req, socket, head) {
 }
 
 function injectHtml(template, { appHtml, headPayload, payload, cssLinks, mode }) {
-  const capability = mode === 'gateway' || mode === 'aggregate' ? `<meta name="fp-bff" content="${mode}">` : ''
+  const capability = mode === 'gateway' || mode === 'aggregate'
+    ? `<meta name="fp-bff" content="${mode}"${bffOptIn ? ' data-default="direct"' : ''}>` : ''
   const head = [capability, cssLinks || '', headPayload.headTags || '', headPayload.bodyTagsOpen || '']
     .filter(Boolean)
     .join('\n')

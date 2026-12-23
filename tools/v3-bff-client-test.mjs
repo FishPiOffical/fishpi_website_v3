@@ -33,10 +33,10 @@ const clientUrl = replace(await source('src/api/bff-client.ts'), {
   '@/stores/auth': url('export const useAuthStore=()=>globalThis.__bffAccount'),
 })
 
-let advertised = 'aggregate', control, navigate, handler
+let advertised = 'aggregate', initial, control, navigate, handler
 const memory = new Map()
 globalThis.sessionStorage = { getItem: k => memory.get(k), setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) }
-globalThis.document = { head: { querySelector: () => ({ content: advertised }) } }
+globalThis.document = { head: { querySelector: () => advertised ? { content: advertised, dataset: { default: initial } } : null } }
 globalThis.window = { location: { host: 'site.invalid', protocol: 'https:' }, dispatchEvent() {}, setTimeout, clearTimeout }
 const app = { provide(key, value) { assert.equal(key, 'bffControl'); control = value } }
 const router = { currentRoute: { value: { meta: { watchTab: 'tags' } } }, beforeEach(fn) { navigate = fn; return () => { navigate = undefined } } }
@@ -197,6 +197,33 @@ try {
   assert.equal(calls.at(-1).path, base + path)
   assert.equal(control.mode.value, 'direct')
 } finally { remove() }
+initial = 'direct'
+handler = path => json({ path })
+let optIn = installBff(app, router, {})
+try {
+  assert.equal(control.available.value, 'aggregate')
+  assert.equal(control.mode.value, 'direct')
+  await start()
+  assert.equal(calls.at(-1).path, direct + me)
+  control.select('aggregate')
+  assert.deepEqual([...memory.values()], ['aggregate'])
+  optIn()
+  optIn = installBff(app, router, {})
+  assert.equal(control.mode.value, 'aggregate')
+  await api.request(me)
+  assert.equal(calls.at(-1).path, base + me)
+  optIn()
+  advertised = 'gateway'
+  optIn = installBff(app, router, {})
+  assert.equal(control.mode.value, 'direct')
+  control.select('aggregate')
+  assert.equal(control.mode.value, 'direct')
+  control.select('gateway')
+  assert.equal(control.mode.value, 'gateway')
+  control.select('direct')
+  assert.equal(memory.size, 0)
+  console.log('PASS BFF client opt-in defaults to direct, restores the tab choice and respects reduced capability')
+} finally { optIn() }
 advertised = undefined
 installBff(app, router, {})()
 await api.request(me)
