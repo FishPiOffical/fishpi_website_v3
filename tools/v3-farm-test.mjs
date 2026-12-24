@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { checkPlanting } from './helpers/farm-planting.mjs'
 import { checkTrial } from './helpers/farm-trial.mjs'
+import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 
 const auth = globalThis.farmAuth = reactive({ account: { oId: '1' }, accessToken: 'one', revision: 1 })
 const http = moduleUrl(`
@@ -19,8 +20,9 @@ const { ApiError } = await import(http)
 const common = await moduleFrom('src/api/town-game.ts', { './http': http })
 const mixApi = await moduleFrom('src/api/v3-farm-mix.ts', { './town-game': common })
 const trialApi = await moduleFrom('src/api/v3-farm-trial.ts', { './town-game': common })
+const puzzleApi = await moduleFrom('src/api/v3-farm-puzzles.ts', { './town-game': common, './v3-farm-mix': mixApi })
 const api = await moduleFrom('src/api/v3-farm.ts', {
-  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
+  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi, './v3-farm-puzzles': puzzleApi,
 })
 const { cropIds, decodeFarm, getFarmFriends } = await import(api)
 const storeBase = await moduleFrom('src/stores/townGame.ts', {
@@ -52,6 +54,7 @@ const farm = {
 }
 const decoded = decodeFarm(farm)
 await checkPlanting(farm, decodeFarm, mixApi, ApiError)
+await checkPuzzles({ farm, decodeFarm, mixApi, puzzleApi, ApiError })
 for (const invalid of [{ balance: null }, { revision: -1 }, { beds: [] }, { crops: farm.crops.slice(1) },
   { beds: [{ ...farm.beds[0], readyAt: now-1 }, null, null, null, null, null] }, { sales: 400 }, { visitable: 0 },
   { crops: [farm.crops[1], ...farm.crops.slice(1)] }, { weather: 'wrong' }, { nextDay: 0 }]) {

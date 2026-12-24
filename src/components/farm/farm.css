@@ -24,6 +24,8 @@
 }
 .farm-tools button:disabled { filter: saturate(.55); color: #876e4a; }
 .farm-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; border-bottom: 1px dashed var(--town-line); padding-bottom: 14px; }
+.farm-tabs.with-challenge { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.farm-tabs .farm-challenge-entry .pond-art { width: 29px; }
 .farm-tabs button {
   display: flex; flex-direction: column; align-items: center; padding: 5px 0; gap: 3px;
   border-radius: 10px; color: var(--town-muted); font-weight: 650; font-size: 13px;

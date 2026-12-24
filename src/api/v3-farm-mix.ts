@@ -7,7 +7,7 @@ export type CropId = typeof cropIds[number]
 export type SeedCounts = Partial<Record<CropId, number>>
 export type SupperRoute = typeof supperRoutes[number]
 
-function quantities(value: unknown, available: readonly CropId[], limit: number, exact = false): SeedCounts {
+export function quantities(value: unknown, available: readonly CropId[], limit: number, exact = false): SeedCounts {
   const result: SeedCounts = {}
   let total = 0
   for (const [key, raw] of Object.entries(row(value))) {

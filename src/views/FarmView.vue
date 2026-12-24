@@ -9,6 +9,7 @@ import type { CropId } from '@/api/v3-farm'
 import FarmArt from '@/components/farm/FarmArt.vue'
 import FarmField from '@/components/farm/FarmField.vue'
 import FarmBook from '@/components/farm/FarmBook.vue'
+import FarmChallenges from '@/components/farm/FarmChallenges.vue'
 import { tasks, weatherNames, type FarmTab } from '@/components/farm/farm'
 import GameStatus from '@/components/town/GameStatus.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
@@ -30,6 +31,15 @@ const selected = ref(0)
 const highlighted = computed(() => tab.value === 'trial' && farm.value?.trial
   ? selected.value || farm.value.trial.plot || 1 : selected.value)
 const book = ref<HTMLElement>()
+const challenge = computed(() => tab.value === 'challenge' && !!farm.value?.revision && !!farm.value.puzzles)
+async function leaveTable(next: 'field' | 'mix') {
+  selected.value = 0
+  tab.value = next
+  await nextTick()
+  const focus = book.value?.querySelector<HTMLElement>(next === 'field' ? '.farm-challenge-entry' : '.farm-modes [aria-pressed="true"]')
+  focus?.focus({ preventScroll: true })
+  focus?.scrollIntoView({ block: 'nearest' })
+}
 const ready = computed(() => farm.value ? tasks(farm.value, now.value) : null)
 const tools = [
   ['sow', '播种'], ['water', '浇水'], ['fertilize', '施肥'], ['harvest', '收获'],
@@ -80,15 +90,19 @@ watch(() => store.identity, () => {
   preview.value = {}
   pick(0)
 }, { flush: 'sync' })
-// 只记录种植方式。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
+// 只记录手记位置。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
 watch(tab, (next, before) => {
   if (before === 'trial') selected.value = 0
-  if ((!farm.value?.mix && !farm.value?.trial) || (next !== 'field' && !planning.value)) return
-  if (!planning.value && route.query.tab !== 'mix' && route.query.tab !== 'supper' && route.query.tab !== 'trial') return
-  const mode = planning.value ? next : undefined
+  if (!farm.value || (next !== 'field' && !planning.value && next !== 'challenge')) return
+  if (next === 'field' && !['mix', 'supper', 'trial', 'challenge'].includes(String(route.query.tab))) return
+  const mode = next === 'field' ? undefined : next
   // 从小院带来的地号只定位一次。玩家移牌后刷新应以存档中的牌位为准。
   if (route.query.tab === mode && (mode !== 'trial' || route.query.plot == null)) return
-  void router.replace({ query: { ...route.query, tab: mode, plot: undefined }, hash: route.hash })
+  void router.replace({ query: { ...route.query, tab: mode, plot: undefined, puzzle: undefined }, hash: route.hash })
+})
+// 服务器回到未支持题桌的版本时，落回正常的种植手记。
+watch(() => farm.value?.puzzles, puzzles => {
+  if (farm.value?.revision && !puzzles && tab.value === 'challenge') pick(0)
 })
 // 手机上提交按钮与错误提示可能相隔一整屏。失败后把核对入口带回可视区。
 watch(() => store.error, message => {
@@ -98,7 +112,8 @@ watch(() => store.error, message => {
 watch(farm, (current, previous) => {
   if (previous || !current) return
   const { plot, tab: target } = route.query
-  if (target === 'trial' && current.trial) {
+  if (target === 'challenge' && current.puzzles) tab.value = 'challenge'
+  else if (target === 'trial' && current.trial) {
     tab.value = 'trial'
     if (current.revision && typeof plot === 'string' && /^[1-9]\d?$/.test(plot) && Number(plot) <= current.beds.length)
       selected.value = Number(plot)
@@ -120,8 +135,11 @@ onBeforeUnmount(store.leave)
       <RouterLink to="/garden" class="town-purse"><PetIcon name="coin" />{{ farm?.balance == null ? '游园钱包' : farm.balance.toLocaleString('zh-CN') + ' 游园币' }}</RouterLink>
       <button type="button" :disabled="store.loading || store.busy" @click="store.reload()"><PetIcon name="refresh" />刷新</button>
     </nav>
-    <div v-if="farm" class="town-board" :aria-busy="store.loading || store.busy">
-      <section class="town-scene farm-meadow" :data-weather="farm.weather" aria-label="溪畔田地">
+    <FarmChallenges v-if="challenge && farm?.puzzles" :key="store.identity" :farm="farm" :puzzles="farm.puzzles"
+      @back="leaveTable('field')" @mix="leaveTable('mix')" />
+    <!-- 暂离田地时只保留手记里的混种、备菜草稿。田地操作和状态提示只挂载一份。 -->
+    <div v-if="farm" v-show="!challenge" class="town-board" :aria-busy="store.loading || store.busy">
+      <section v-if="!challenge" class="town-scene farm-meadow" :data-weather="farm.weather" aria-label="溪畔田地">
         <div class="farm-landscape" aria-hidden="true"></div>
         <div class="town-hud">
           <div class="town-badge farm-heading">
@@ -139,8 +157,8 @@ onBeforeUnmount(store.leave)
         </div>
       </section>
       <aside ref="book" class="town-book" aria-label="农场手记">
-        <GameStatus :game="store" />
-        <RouterLink v-if="store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
+        <GameStatus v-if="!challenge" :game="store" />
+        <RouterLink v-if="!challenge && store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
         <FarmBook :key="store.identity" v-model:tab="tab" :farm="farm" :now="now" :selected="highlighted"
           @target="selected = $event" @pick="pick" @preview="preview = $event" />
       </aside>

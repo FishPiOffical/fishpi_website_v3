@@ -5,6 +5,7 @@ import type { CropId, Farm } from '@/api/v3-farm'
 import type { TrialId } from '@/api/v3-farm-trial'
 import type { SeedCounts, SupperRoute } from '@/api/v3-farm-mix'
 import FarmArt from './FarmArt.vue'
+import PondArt from '@/components/town/pond/PondArt.vue'
 import FarmMixEditor from './FarmMixEditor.vue'
 import FarmTrial from './FarmTrial.vue'
 import FarmSupper from './FarmSupper.vue'
@@ -86,12 +87,14 @@ function expand() {
       <button type="button" class="town-link" @click="tab = 'expand'">查看扩建条件</button>
     </div>
   </div>
-  <template v-else>
-    <nav v-if="farm.revision && !individual" class="farm-tabs" aria-label="农场功能">
+  <template v-else-if="tab !== 'challenge'">
+    <nav v-if="farm.revision && !individual" class="farm-tabs" :class="{ 'with-challenge': farm.puzzles }" aria-label="农场功能">
       <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="id === 'field' ? planting : tab === id"
         @click="tab = id; if (id === 'field') emit('pick', 0)">
         <FarmArt :name="art" />{{ label }}
       </button>
+      <button v-if="farm.puzzles" class="farm-challenge-entry" type="button" aria-label="街坊出题"
+        @click="tab = 'challenge'"><PondArt name="letter" />出题</button>
     </nav>
     <div v-if="modes.length > 1 && farm.revision && !individual && (!selected || tab === 'trial') && planting"
       class="farm-modes" :class="{ extended: farm.trial }" role="group" aria-label="种植方式">

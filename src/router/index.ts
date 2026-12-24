@@ -478,7 +478,8 @@ export function createAppRouter(history?: RouterHistory) {
       // 引用由聊天室按 ID 读取小窗口后定位，不能先滚到旧列表里同名的节点。
       if (to.path === '/town' && from.path === to.path && !savedPosition) return false
       // 切换种植方式时保留手记的位置，尤其是田地位于手记上方的手机布局。
-      if (to.path === '/farm' && from.path === to.path && !savedPosition && to.query.tab !== from.query.tab) return false
+      if (to.path === '/farm' && from.path === to.path && !savedPosition &&
+        (to.query.tab !== from.query.tab || (to.query.tab === 'challenge' && to.query.puzzle !== from.query.puzzle))) return false
       if (to.path === '/cr' && /^#chatroom\d{1,32}$/.test(to.hash)) return false
       if (savedPosition) {
         // 缓存未命中时占位列表比原页短，等真实内容渲染完再恢复路由保存的位置。

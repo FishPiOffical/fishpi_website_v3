@@ -8,7 +8,7 @@ export const destinations = {
 } as const
 export type Destination = keyof typeof destinations
 const targets: Record<Destination, string[]> = {
-  farm: ['tab', 'plot'], pets: ['route', 'region'], cultivation: ['tab', 'route', 'region', 'practice', 'petId'],
+  farm: ['tab', 'plot', 'puzzle'], pets: ['route', 'region'], cultivation: ['tab', 'route', 'region', 'practice', 'petId'],
   parking: ['host', 'route', 'region'], partners: ['tab', 'peer', 'route', 'region'], garden: ['tab', 'id'],
 }
 const returns: Record<TownPanel, string> = {
