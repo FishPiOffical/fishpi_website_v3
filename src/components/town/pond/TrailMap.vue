@@ -27,13 +27,33 @@ function mark(spot: TrailSpot) {
   return places[spot].name + (run.value?.miss === spot ? '，这里没找到' : '')
 }
 
+// 用左右键在可选地点间循环，保留 Tab 离开地图。当前焦点可能刚变成「已走过」。
+function move(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || props.blocked) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  const map = event.currentTarget as HTMLElement
+  const buttons = [...map.querySelectorAll('button')]
+  const index = buttons.findIndex(button => button === event.target)
+  if (index < 0) return
+  event.preventDefault()
+  const step = event.key === 'ArrowLeft' ? -1 : 1
+  for (let i = 1; i <= buttons.length; i++) {
+    const next = buttons[(index + step * i + buttons.length) % buttons.length]!
+    if (!next.disabled && next.getAttribute('aria-disabled') !== 'true') {
+      next.focus()
+      break
+    }
+  }
+}
+
 function canVisit(spot: TrailSpot) {
   return run.value?.clue && !props.blocked && !steps.value.includes(spot) && run.value.miss !== spot
 }
 </script>
 
 <template>
-  <div class="trail-map" :class="{ rain: story === 'rain' }">
+  <div class="trail-map" :class="{ rain: story === 'rain' }" @keydown="move">
+    <span v-if="!memory" class="key-help" aria-hidden="true">← → 切换{{ run ? '地点' : '故事' }}</span>
     <img class="trail-picture" :src="landscape('夏', story === 'letter')" width="1536" height="1024" alt="" draggable="false">
     <template v-if="run || memory">
       <svg v-if="line" class="trail-line" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -91,6 +111,12 @@ function canVisit(spot: TrailSpot) {
 .trail-map {
   position: relative; isolation: isolate; min-height: 0; container-type: inline-size;
   background: #407662; color: #402b18;
+}
+.key-help { display: none; }
+.trail-map:has(button:focus-visible) .key-help {
+  position: absolute; top: 8px; right: 8px; display: block; pointer-events: none;
+  font-size: 12px; font-weight: 600; color: #fff9e6; background: #133f3aeb;
+  border-radius: 8px; padding: 4px 8px;
 }
 .trail-picture, .trail-line, .trail-map::after {
   position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;

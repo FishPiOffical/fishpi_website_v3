@@ -116,7 +116,8 @@ watch(() => game.error, error => {
 
 <template>
   <div v-if="trail" class="town-board trail-board" :aria-busy="game.loading || game.busy">
-    <section ref="map" class="trail-stage" tabindex="-1" aria-label="荷塘小路地图">
+    <section ref="map" class="trail-stage" tabindex="-1" aria-label="荷塘小路地图"
+      :aria-description="memory ? undefined : '左右方向键切换，回车确认'">
       <TrailMap :trail="trail" :story="story" :memory="memory" :blocked="game.blocked" :paused="paused"
         @choose="choose" @step="game.submit('trail-step', { spot: $event })" />
     </section>
