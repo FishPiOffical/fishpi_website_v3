@@ -25,17 +25,38 @@ for (const path of ['/games/adarkroom/', '/activity/gobang', '/admin', '/api/v3/
   'data:text/html,test','javascript:void(0)','blob:https://fishpi.cn/cr','/member/%zz']) assert.equal(communityPath(path),null,path)
 console.log('PASS 1 migrated routes preserve queries and anchors, unrelated origins and classic resources untouched')
 
-for (const path of ['/', '/?q=%E9%B1%BC&tab=1#items', '/article/123?comment=23&x=a%2Bb#comment23', '/article/123/']) {
+function expectClassic(path, next = path) {
   const href = classicSwitchHref(path)
-  assert.equal(href, 'https://fishpi.cn/__frontend/classic?next=' + encodeURIComponent(path))
-  assert.equal(new URL(href).searchParams.get('next'), path)
+  assert.equal(href, 'https://fishpi.cn/__frontend/classic?next=' + encodeURIComponent(next), path)
+  assert.equal(new URL(href).searchParams.get('next'), next)
   assert.equal(communityPath(href), null)
 }
-for (const path of ['/cr#chatroom9', '/login?redirect=/article/7', '/reset-pwd?token=test', '/article/0',
-  '/article/abc', '/article/123/edit', '/article/123%2Fedit', '//example.org', '/\\example.org', 'https://fishpi.cn/']) {
-  assert.equal(classicSwitchHref(path), 'https://fishpi.cn/__frontend/classic?next=%2F', path)
+for (const path of ['/', '/?p=2#items', '/cr', '/cr#chatroom9', '/cr?oId=23', '/recent?p=2', '/recent/hot',
+  '/recent/good', '/recent/reply', '/recent/long', '/hot', '/qna', '/perfect', '/column', '/column/123',
+  '/breezemoons?p=2', '/member/Fish-42', '/member/Fish-42/breezemoons', '/member/Fish-42/breezemoons/23',
+  '/download', '/search', '/search?q=%E9%B1%BC+%2B+%26&p=2', '/tags', '/domains', '/tag/123',
+  '/domain/456?p=2', '/tag/%E9%B1%BC', '/domain/fish-pi', '/top', '/top/checkin', '/top/online',
+  '/top/balance', '/top/consumption', '/top/profession', '/top/donate', '/top/perfect', '/top/invite',
+  '/top/xiaoice', '/top/evolve', '/top/adr', '/top/mofish', '/top/smallmofish', '/top/lifeRestart', '/top/emoji',
+  '/article/123?p=2&m=1&sort=oldest&comment=23&author=a%2Bb#comment23']) expectClassic(path)
+expectClassic('/article/123/', '/article/123')
+expectClassic('/article/123/?comment=23#comment23', '/article/123?comment=23#comment23')
+expectClassic('/cr/?mode=full#chatroom45', '/cr#chatroom45')
+expectClassic('/cr#unrelated', '/cr')
+expectClassic('/recent/?p=3&redirect=/login#list', '/recent?p=3')
+expectClassic('/search?q=a%2Bb%26c&token=unused', '/search?q=a%2Bb%26c')
+expectClassic('/article/123?apiKey=unused&comment=23#comment23', '/article/123?comment=23#comment23')
+expectClassic('/article/123#invalid%zz', '/article/123')
+expectClassic('/article/123#access_token%3Dunused', '/article/123')
+expectClassic('/?token=unused#access_token=unused', '/')
+expectClassic('/article/123#', '/article/123')
+for (const path of ['/login?redirect=/article/7', '/reset-pwd?token=test', '/settings/account', '/member/fish/points',
+  '/top/links', '/watch', '/article/0', '/article/01', '/article/abc', '/article/123/edit', '/article/123%2Fedit',
+  '/column/0', '/member/../cr', '/tag/%2e%2e', '/domain/%2Fcr', '/tag/%252F', '/tag/%5C', '/tag/%00',
+  '/tag/%zz', '/tag/a/b', '//example.org', '/\\example.org', 'https://fishpi.cn/', '/tag/' + 'a'.repeat(4096)]) {
+  expectClassic(path, '/')
 }
-console.log('PASS classic switch keeps only home and article locations and bypasses SPA routing')
+console.log('PASS classic switch preserves shared pages and locations, drops private fields and stays outside SPA routing')
 
 const router = createRouter({history:createMemoryHistory(), routes:['/login','/reset-pwd','/cr','/recent','/article/:id'].map(path=>({path,component:{}}))})
 await router.push('/cr?mode=full#chatroom45')

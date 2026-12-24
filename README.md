@@ -49,15 +49,15 @@ VITE_SITE_ORIGIN=https://fishpi.cn
 
 ### 双域名与新旧版分流
 
-同一份新版构建可服务两个域名。`new.fishpi.cn` 的页面始终走新版，`fishpi.cn` 的页面由 Nginx 选版。登录使用当前站内路径回跳，前端不按域名跳站、不写选版 Cookie。生产构建继续设置 `VITE_BROWSER_API_ORIGIN` 和 `VITE_API_TARGET` 为 `https://fishpi.cn`。
+`new.fishpi.cn` 提供新版页面，`fishpi.cn` 提供经典版页面。用户主动切换时由 Rhythm 管理首页跳转偏好。新版登录使用当前站内路径回跳，前端不写选版 Cookie。生产构建继续设置 `VITE_BROWSER_API_ORIGIN` 和 `VITE_API_TARGET` 为 `https://fishpi.cn`。
 
-「切换旧版」约定整页打开 `https://fishpi.cn/__frontend/classic?next=...`，主站入口待实现。仅 `/` 和 `/article/<正整数 ID>` 保留路径、查询和锚点，其他页面取 `/`。将整个相对地址用 `encodeURIComponent` 编码一次。主站应独立校验 `next`，拒绝外站地址。
+「切换旧版」整页打开 `https://fishpi.cn/__frontend/classic?next=...`。[切换链接](src/router/communityLinks.ts)与 Rhythm 的 `FrontendSwitchProcessor` 对齐，支持首页、文章、聊天室、最新与分类、热门、问答、优选、专栏、清风明月、个人主页及个人动态、标签、领域、搜索、下载和共有榜单。移除路径末尾的斜杠，只带目标页支持的查询字段和定位，将相对地址整体编码一次。SSR 没有锚点，挂载后补回文章和聊天消息定位。主站独立校验目标，并转换搜索词、聊天室消息 ID 和目录地址。登录、设置等不支持的页面回到旧版首页。
 
 Nginx 先匹配以下路径，再对普通页面分流。不要把接口、脚本或更新清单回退成 HTML。
 
 | 路径 | 固定去向 |
 | --- | --- |
-| 主站 `/__frontend/classic` | 主站切换处理器，保留查询参数 |
+| 主站 `/__frontend/classic`、`/__frontend/modern` | Rhythm 切换处理器，保留请求方法和 `next` 参数 |
 | 主站 `/api/v3/**`、`/admin`、`/admin/**` | Rhythm，保留认证和跨域预检，`/api/v3/realtime` 支持 WebSocket Upgrade |
 | `/captcha`、`/captcha/**`、`/test`、`/validateCaptcha`、`/gen`、`/gen/**` | 既有 Rhythm 验证及生成资源服务 |
 | 主站 `/games/**`、`/activity/**` 下的经典小游戏、`/activities/**`、`/images/clients/**` | 既有经典服务。保留 `/games` 和 `/activity` 页面分流 |

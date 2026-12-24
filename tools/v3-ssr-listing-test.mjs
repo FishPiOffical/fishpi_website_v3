@@ -58,6 +58,9 @@ try {
   ])
   const search = await render('/search?q=test&p=2')
   assert.equal(search.payload.articleListing, undefined)
+  assert.ok(search.appHtml.includes('href="https://fishpi.cn/__frontend/classic?next=%2Fsearch%3Fq%3Dtest%26p%3D2"'))
+  const chat = await render('/cr#chatroom789')
+  assert.ok(chat.appHtml.includes('href="https://fishpi.cn/__frontend/classic?next=%2Fcr"'))
   assert.equal(requests.length, 6)
   console.log('PASS SSR article listings honor page, order and category, reuse matching public pages only and skip search')
 } finally {
