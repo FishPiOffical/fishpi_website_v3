@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { TrialCrop } from '@/api/v3-farm-trial'
+import type { TrialId } from '@/api/v3-farm-trial'
 import type { Town } from '@/api/v3-town'
 import { nextGuest, type Banner, type Harvest } from '@/api/v3-town-harvest'
 import { useTownStore } from '@/stores/town'
@@ -26,13 +26,13 @@ const preparing = computed(() => !props.market.shift || (!order.value && again.v
 const route = useRoute()
 const router = useRouter()
 const menu = computed(() => props.state.farm?.trial)
-const selected = ref<TrialCrop>()
+const selected = ref<TrialId>()
 const special = computed(() => {
   const list = menu.value?.recipes
-  return list?.find(r => r.crop === selected.value)?.crop ?? menu.value?.featured ?? list?.[0]?.crop
+  return list?.find(r => r.id === selected.value)?.id ?? menu.value?.featured ?? list?.find(r => !r.servedDay)?.id ?? list?.[0]?.id
 })
 // 从田里过来时，小镇可能还在重读上一份农场快照。只定位本人确实学过的种法。
-watch(() => menu.value?.recipes.find(r => r.crop === route.query.special)?.crop, id => {
+watch(() => menu.value?.recipes.find(r => r.id === route.query.special)?.id, id => {
   if (id) {
     selected.value = id
     tab.value = 'regulars'
@@ -59,7 +59,7 @@ function select(id: Banner) {
   selection.value = id
   trying.value = true
 }
-function changeSpecial(id?: TrialCrop) {
+function changeSpecial(id?: TrialId) {
   if (id) selected.value = id
   if (route.query.special !== id) void router.replace({ query: { ...route.query, special: id }, hash: route.hash })
 }
@@ -107,7 +107,7 @@ async function focus(name: Tab) {
       <HarvestKitchen v-if="tab === 'kitchen'" :state="state" :market="market" :now="now" :preparing="preparing"
         v-model:picked="picked" :order="order" @show="focus" @prepare="again = $event" />
       <HarvestBook v-else-if="tab === 'book'" v-model:reading="reading" :state="state" :market="market" />
-      <TrialGuests v-else-if="tab === 'regulars' && state.farm && menu && special" :menu="menu" :crop="special"
+      <TrialGuests v-else-if="tab === 'regulars' && state.farm && menu && special" :menu="menu" :recipe="special"
         :day="state.day" :farm-revision="state.farm.revision" @select="changeSpecial" />
       <HarvestFlags v-else :market="market" :selection="selection" :trying="trying" @update:selection="select" />
     </aside>

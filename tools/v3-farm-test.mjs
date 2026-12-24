@@ -34,7 +34,7 @@ const { useFarmStore } = await import(await moduleFrom('src/stores/farm.ts', {
 }))
 const farmUtils = await moduleFrom('src/components/farm/farm.ts')
 const { tasks, stage, fieldLayout } = await import(farmUtils)
-const trialUtils = await moduleFrom('src/components/farm/trial.ts')
+const trialUtils = await moduleFrom('src/components/farm/trial.ts', { '@/api/v3-farm-trial': trialApi })
 const { default: FarmField } = await import(await moduleFrom('src/components/farm/FarmField.vue', {
   './farm': farmUtils, './trial': trialUtils,
 }))
@@ -214,7 +214,7 @@ const home = decodeTown({
   farm: { revision: 2, level: 1, plots: 6, space: 20, remaining: 353, bonus: 1, dates: [now, now+1],
     goods: cropIds.slice(0, 6).map(id => ({ id, name: id, stock: 3, total: 8 })) },
 })
-const trial = await checkTrial({ farm, home, decodeFarm, decodeTown, trialUtils, ApiError, FarmField })
+const trial = await checkTrial({ farm, home, decodeFarm, decodeTown, trialUtils, trialApi, ApiError, FarmField })
 assert.equal(panelName('constructor'), 'home')
 assert.equal(panelName(['pet']), 'home')
 assert.equal(panelName('delivery'), 'delivery')
@@ -541,7 +541,30 @@ town.leave()
 auth.revision++
 assert.equal(town.state, null)
 assert.equal(store.state, null)
-console.log('试验田旧存档、两条传承、挂牌、常客原键恢复和换号隔离验证通过')
+const rotationId = 'scallion-lettuce'
+const roll = { id: rotationId, plot: 1, day: home.day, servedDay: null }
+function rotatedTown(served) {
+  const rotation = { recipes: [{ ...roll, servedDay: served ? home.day : null }], featured: served ? rotationId : null }
+  return { ...home, farm: { ...home.farm, trial: { ...trial, rotation } } }
+}
+read = () => answer(rotatedTown(false))
+await town.enter()
+write = () => { throw new ApiError('上菜回执断流', 503) }
+await town.submit('trial-serve', { rotationId, day: home.day, farmRevision: home.farm.revision })
+const firstServe = writes.at(-1)
+assert.deepEqual(JSON.parse(firstServe.body), { rotationId, day: home.day, farmRevision: home.farm.revision, revision: home.revision })
+town.leave()
+await town.enter()
+write = () => answer({ action: 'trial-serve', message: '已上菜', featured: 'scallion' })
+read = () => answer(rotatedTown(true))
+await town.recover()
+assert.deepEqual(writes.at(-1), firstServe)
+assert.equal(town.state.farm.trial.featured, rotationId)
+assert.equal(town.pending, null)
+town.leave()
+auth.revision++
+assert.equal(town.state, null)
+console.log('试验田旧存档、18 条传承、挂牌、常客原键恢复和换号隔离验证通过')
 
 read = () => answer(home)
 await town.enter()

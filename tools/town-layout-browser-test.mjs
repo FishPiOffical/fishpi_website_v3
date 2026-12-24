@@ -304,6 +304,8 @@ const engine = process.argv.includes('--webkit') ? webkit : chromium
 const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {})
 try {
   const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' })
+  // 这里按 v3 路径提供隔离数据。开发环境默认聚合请求，测试标签页单独使用直连。
+  await page.addInitScript(() => sessionStorage.setItem('fp.bff.mode', 'direct'))
   const problems = []
   let valleyKey, serveKey, albumKey
   page.on('pageerror', error => problems.push(error.message))
@@ -385,7 +387,7 @@ try {
     if (url.protocol === 'blob:' && url.origin === origin && request.resourceType() === 'image') return route.continue()
     if (assets.has(url.href)) return route.fulfill({ path: assets.get(url.href) })
     if (url.origin === origin && request.method() === 'GET' &&
-      (path === '/town' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
+      (path === '/town' || path === '/__fp/version.json' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
       return route.continue()
     return route.abort()
   })
@@ -408,7 +410,7 @@ try {
   await checkVisits(page, town, tap)
   await checkPlantingControls(page, pond, tap, town)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换、小院、农场混种、渡口开饭、试验田和常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、地图、盖章、明信片、丰收夜市、冬日画册、游戏大厅直达、玩法切换、小院、农场混种、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

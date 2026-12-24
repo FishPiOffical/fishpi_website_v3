@@ -69,7 +69,7 @@ function readFarm(value: unknown, now: number) {
   const preview = f.preview === undefined ? undefined : list(f.preview, 3, 3).map(v => v === null ? null : bedPreview(row(v)))
   if (preview?.some(b => b && (b.plantedAt > now || !dates.includes(b.readyAt) || !goods.some(g => g.id === b.crop)))) return invalid()
   return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods, dates, preview,
-    ...(f.trial === undefined ? {} : { trial: readTrialMenu(f.trial, plots) }),
+    ...(f.trial === undefined ? {} : { trial: readTrialMenu(f.trial, plots, goods.map(g => g.id)) }),
     space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
 }
 

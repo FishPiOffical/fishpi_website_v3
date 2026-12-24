@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import type { TrialCrop } from '@/api/v3-farm-trial'
+import type { TrialId } from '@/api/v3-farm-trial'
 import TrialArt from '@/components/farm/TrialArt.vue'
 import type { Town } from '@/api/v3-town'
 import { guestIds, nextGuest, type Banner, type Harvest } from '@/api/v3-town-harvest'
@@ -18,7 +18,7 @@ import HarvestPlate from './HarvestPlate.vue'
 
 const props = defineProps<{
   state: Town; market: Harvest; now: number; preparing: boolean; stale: boolean
-  preview?: Plate; flag?: Banner; special?: TrialCrop
+  preview?: Plate; flag?: Banner; special?: TrialId
 }>()
 const emit = defineEmits<{ flags: []; kitchen: [] }>()
 const { play, ringing, silent, release } = useWindChime()
@@ -64,12 +64,12 @@ const line = computed(() => orders.value.length
           <TownArt v-else name="chime" />
         </button>
         <div v-if="ringing" class="tune" role="status">{{ silent ? '浏览器暂时不能播放声音' : state.tune && routes[state.tune].sound }}</div>
-        <TrialArt v-if="specialDish" class="plated" :crop="specialDish" kind="dish" />
+        <TrialArt v-if="specialDish" class="plated" :recipe="specialDish" kind="dish" />
         <HarvestPlate v-else-if="onCounter" class="plated" :class="onCounter.dish" :key="onCounter.name" :meal="onCounter" />
         <div v-if="pet" class="companion">
           <PetAnimation :key="pet.id" :species="pet.species" :image="'/images/pets/' + pet.species + '.webp'" :alt="pet.name + '陪你出摊'" />
         </div>
-        <span v-if="special" class="visitor local-guest" :class="special" aria-hidden="true"></span>
+        <TrialArt v-if="special" :key="special" class="visitor local-guest" :recipe="special" kind="visitor" />
         <button v-else-if="visitor" type="button" :key="visitor" class="visitor"
           :aria-label="guest ? '招呼' + guests[guest].name : '回到摊前'" @click="emit('kitchen')">
           <HarvestGuest :name="visitor" />
@@ -129,12 +129,10 @@ const line = computed(() => orders.value.length
   position: absolute; width: 14%; bottom: 42%; left: 36.6%; translate: -50% 0;
   filter: drop-shadow(0 .45cqw .25cqw #47170080); animation: plate-in .3s ease-out; transform-origin: 50% 90%;
 }
-.local-guest {
-  aspect-ratio: 1/2; background: url('/images/town/harvest/regulars.webp') no-repeat 0 0 / 200% 100%;
-  filter: drop-shadow(0 .5cqw .35cqw #521a0e4d);
-}
-.local-guest.tomato { background-position-x: 100%; }
+.local-guest { filter: drop-shadow(0 .5cqw .35cqw #521a0e4d); }
+.local-guest.rotation-art { width: 29%; left: 62%; }
 .plated.trial-art { scale: 1 .88; }
+.plated.rotation-art { width: 12.5%; scale: 1 .7; }
 .plated.bread { scale: 1 .63; }
 .plated.cake { scale: 1 .76; }
 .plated.soup { scale: 1 .88; }

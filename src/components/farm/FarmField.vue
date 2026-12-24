@@ -60,7 +60,7 @@ const cells = computed(() => {
     const batch = farm.mix?.supper.journey?.pending
     const supper = batch && !batch.changed && batch.plots.includes(id)
     const marked = farm.trial?.plot === id
-    const result = marked ? trialResult(farm.trial?.previous[id - 1], bed?.crop) : undefined
+    const result = marked ? trialResult(farm.trial?.previous[id - 1], bed?.crop, farm.trial?.expanded) : undefined
     const text = '第 ' + id + ' 块地，' + (marked ? '试验田，' : '') + (supper ? '渡口开饭，' : '')
       + (bed && crop ? (result ? heirlooms[result].name : crop.name) + '，' + remaining(bed.readyAt - props.now)
         : plan ? '空地，试排' + plan.name : '空地')
@@ -93,7 +93,7 @@ function turn(delta: number) {
         <div class="field-crops" aria-hidden="true">
           <template v-if="cell.bed">
             <template v-if="cell.state === 'ripe'">
-              <TrialArt v-if="cell.result" :crop="cell.result" kind="crop" class="field-plant special" />
+              <TrialArt v-if="cell.result" :recipe="cell.result" kind="crop" class="field-plant special" />
               <FarmArt v-else v-for="i in (cell.bed.crop === 'apple' ? 1 : 3)" :key="i" :name="cell.bed.crop" class="field-plant" />
             </template>
             <i v-else v-for="i in 3" :key="i" class="field-plant"></i>

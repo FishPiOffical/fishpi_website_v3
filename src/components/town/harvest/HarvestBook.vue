@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Town } from '@/api/v3-town'
+import { routesFor } from '@/components/farm/trial'
 import type { Harvest } from '@/api/v3-town-harvest'
 import { gameScene } from '@/utils/parkGameArt'
 import { menu } from '../town'
@@ -38,7 +39,7 @@ const learned = computed(() => props.market.pages.find(p => p.dish === reading.v
       <p v-else>这道原味菜用摊主的免费备料，端给客人就能记进食谱。</p>
     </section>
     <RouterLink v-if="state.farm?.trial" class="partners" :to="farmPath + '&tab=trial'">
-      <PetIcon name="growth" />去试验田学种法 · 田间食谱 {{ state.farm.trial.recipes.length }} / 2 <PetIcon name="chevron" />
+      <PetIcon name="growth" />去试验田学种法 · 田间食谱 {{ state.farm.trial.recipes.length }} / {{ routesFor(state.farm.trial).length }} <PetIcon name="chevron" />
     </RouterLink>
     <RouterLink class="partners" to="/partners?tab=stall&from=town&back=harvest">
       <span v-if="state.market.recipes.length" class="joint">

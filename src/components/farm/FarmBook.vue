@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useFarmStore } from '@/stores/farm'
 import type { CropId, Farm } from '@/api/v3-farm'
-import type { TrialCrop } from '@/api/v3-farm-trial'
+import type { TrialId } from '@/api/v3-farm-trial'
 import type { SeedCounts, SupperRoute } from '@/api/v3-farm-mix'
 import FarmArt from './FarmArt.vue'
 import FarmMixEditor from './FarmMixEditor.vue'
@@ -33,8 +33,8 @@ const planting = computed(() => modes.value.some(([id]) => id === tab.value))
 const freeDraft = ref<SeedCounts>({})
 const supperDraft = ref<SeedCounts>({})
 const choice = ref<SupperRoute>()
-const trialChoice = ref<TrialCrop>()
-const trip = ref<{ back: 'supper' | 'trial' | 'mix'; seed?: { id: CropId; quantity: number } }>()
+const trialChoice = ref<TrialId>()
+const trip = ref<{ back: 'supper' | 'trial' | 'mix'; expansion?: boolean; seed?: { id: CropId; quantity: number } }>()
 const journey = computed(() => props.farm.mix?.supper.journey)
 const supper = computed(() => journey.value?.route ?? props.farm.mix?.supper.display ?? 'takeout')
 function goMarket(id?: CropId, quantity?: number) {
@@ -42,7 +42,7 @@ function goMarket(id?: CropId, quantity?: number) {
   tab.value = id ? 'shop' : 'warehouse'
 }
 watch(tab, next => {
-  if (next !== (trip.value?.seed ? 'shop' : 'warehouse')) trip.value = undefined
+  if (next !== (trip.value?.expansion ? 'expand' : trip.value?.seed ? 'shop' : 'warehouse')) trip.value = undefined
   if (next !== 'trial' && trip.value?.back !== 'trial') trialChoice.value = undefined
 })
 // 进度真的变化才清理本轮试排，买种、刷新、凭据轮换都保留同账号草稿。
@@ -110,7 +110,8 @@ function expand() {
       <FarmMarket :farm="farm" :buy="tab === 'shop'" :restock="trip?.seed" />
     </template>
     <FarmTrial v-else-if="tab === 'trial' && farm.trial && !individual" v-model:choice="trialChoice" :farm="farm" :trial="farm.trial"
-      :plot="selected" :now="now" @target="emit('target', $event)" @shop="goMarket" @warehouse="goMarket()" />
+      :plot="selected" :now="now" @target="emit('target', $event)" @shop="goMarket" @warehouse="goMarket()"
+      @expand="trip = { back: 'trial', expansion: true }; tab = 'expand'" />
     <FarmMixEditor v-else-if="tab === 'mix' && farm.mix && !individual" v-model="freeDraft" :farm="farm" :now="now" :mix="farm.mix"
       @shop="goMarket" @planted="emit('pick', 0)" />
     <FarmSupper v-else-if="tab === 'supper' && farm.mix && !individual" v-model="supperDraft" v-model:choice="choice"
@@ -122,6 +123,7 @@ function expand() {
         <small v-if="farm.revision">{{ farm.level }} 级 · 已开垦 {{ farm.beds.length }} / {{ farm.tiers.at(-1)?.plots }}</small>
         <button v-else type="button" class="town-link" @click="tab = 'field'">返回开垦</button>
       </div>
+      <button v-if="trip?.expansion" type="button" class="town-link trip-back" @click="tab = trip.back">返回试验田</button>
       <div class="farm-tiers">
         <div v-for="tier in farm.tiers" :key="tier.plots" :class="{ next: tier === next }" :data-farm-plots="tier.plots" tabindex="-1">
           <span>{{ tier.level }} 级</span>
