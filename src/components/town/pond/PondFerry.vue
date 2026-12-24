@@ -12,6 +12,9 @@ const ferry = computed(() => props.state.ferry)
 </script>
 
 <template>
+  <button v-if="state.trail?.pet?.seat" type="button" class="town-secondary" @click="$emit('open', 'trail')">
+    <PetIcon name="pet" />船工给{{ state.trail.pet.name }}留了座 · 重走小路
+  </button>
   <SupperLetter v-if="state.supper" :route="state.supper.route" :menu="state.supper">
     <RouterLink class="town-link" to="/farm?from=town&back=pond&tab=supper">回农场换菜单</RouterLink>
   </SupperLetter>

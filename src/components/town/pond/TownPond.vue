@@ -13,11 +13,11 @@ import PondAlbum from './PondAlbum.vue'
 import PondFerry from './PondFerry.vue'
 
 const props = defineProps<{ initial: PondTab }>()
-const emit = defineEmits<{ home: [] }>()
+const emit = defineEmits<{ home: []; trail: [] }>()
 const game = useTownPond()
 const now = useGameClock(game)
 const book = ref<HTMLElement>()
-const tab = ref<PondTab>(props.initial)
+const tab = ref<PondTab>(props.initial === 'trail' ? 'story' : props.initial)
 const state = computed(() => game.state)
 const peer = shallowRef<PondFriend>()
 const preview = ref<LampColor>()
@@ -30,6 +30,7 @@ watch(() => game.identity, () => {
 
 async function open(page: PondTab, start = false) {
   if (game.confirming || game.busy) return
+  if (page === 'trail') return emit('trail')
   if (page !== tab.value) {
     peer.value = preview.value = undefined
     focusStory.value = start

@@ -167,6 +167,19 @@ try {
     tab('shop'); await flush(); requestPetActivitiesNavigation(new MouseEvent('click', { button: 0, ctrlKey: true })); await flush(); assert.equal(selectedSection(), 'shop', '新标签页点击不劫持本页')
     route.hash = ''; route.fullPath = '/pets'; await flush(); route.hash = '#pet-activities'; route.fullPath = '/pets#pet-activities'; pets.pet.activity = activity('course')
     await flush(); assert.equal(selectedSection(), 'activities'); assert.equal(document.querySelector('#pet-course-tab').getAttribute('aria-selected'), 'true')
+    tab('care'); pets.pet.activity = null; pets.catalogLoading = true
+    route.hash = '#pet-school-expression'; await flush()
+    assert.equal(selectedSection(), 'care', '目录未返回时不猜目标课')
+    pets.catalog.courses = ['exploration', 'expression'].map((id, i) => ({
+      id: 'lesson-' + i, name: '第' + i + '课', description: '练习', durationMs: 600000, requirements: [],
+      cost: { coins: 0, hunger: 1, water: 1, energy: 1 }, rewards: { ...rewards, skills: [{ id, experience: 5 }] },
+    }))
+    pets.catalogLoading = false; await flush()
+    assert.equal(document.activeElement.dataset.petEntry, 'lesson-1')
+    route.hash = '#pet-school-exploration'; await flush()
+    assert.equal(document.activeElement.dataset.petEntry, 'lesson-0')
+    assert.equal(writes, 1, '小路只定位到对应的入门课程，不代为上课')
+    pets.catalog.courses = []
     tab('care'); route.hash = ''; await flush(); pets.loading = true; route.hash = '#pet-activities'; await flush()
     tab('stories'); await flush(); pets.loading = false; await flush(); assert.equal(selectedSection(), 'stories', '初次迟到读取不能覆盖手动选择')
     route.hash = ''; await flush(); route.hash = '#pet-activities'; route.path = '/games'; await flush(); assert.equal(selectedSection(), 'stories', '离页取消迟到导航')

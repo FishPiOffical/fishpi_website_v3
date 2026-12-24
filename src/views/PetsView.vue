@@ -28,7 +28,9 @@ import PetGrowthSummary from '@/components/pets/PetGrowthSummary.vue'
 import PetHomeNavigation from '@/components/pets/PetHomeNavigation.vue'
 import PetHomeGuide from '@/components/pets/PetHomeGuide.vue'
 import PetBrawlEntry from '@/components/pets/PetBrawlEntry.vue'
-import { PET_ACTIVITIES_NAVIGATION_EVENT, type PetHomeSection, type PetHomeTarget } from '@/components/pets/petNavigation'
+import {
+  PET_ACTIVITIES_NAVIGATION_EVENT, petPanelHash, schoolLinks, skillCourse, type PetHomeSection, type PetHomeTarget,
+} from '@/components/pets/petNavigation'
 import { usePetClock } from '@/components/pets/usePetClock'
 import { petActivityStatus } from '@/components/pets/petActivityStatus'
 
@@ -117,13 +119,19 @@ function applyPanelRouteIntent() {
     void navigate({ section: 'courtyard' })
     return
   }
+  if (route.hash === schoolLinks.exploration || route.hash === schoolLinks.expression) {
+    if (pets.catalogLoading) return
+    const skill = route.hash === schoolLinks.exploration ? 'exploration' : 'expression'
+    void navigate({ section: 'activities', kind: 'course', entryId: skillCourse(pets.catalog, skill)?.id })
+    return
+  }
   if (route.hash !== '#pet-activities') return
   const activity = pets.pet.activity
   void navigate({ section: 'activities', kind: activity && activity.kind !== 'rest' ? activity.kind : undefined })
 }
 function requestActivityRouteIntent() {
   // 只响应本页当前锚点；其他页面的桌宠点击由正常 RouterLink 导航处理。
-  if (!atHome.value || !['#pet-activities', '#pet-courtyard'].includes(route.hash)) return
+  if (!atHome.value || !petPanelHash(route.hash)) return
   panelRouteIntent = { owner: owner.value }
   applyPanelRouteIntent()
 }
@@ -144,7 +152,7 @@ watch([atHome, () => route.hash, owner], () => {
   panelRouteIntent = null
   requestActivityRouteIntent()
 }, { immediate: true, flush: 'post' })
-watch([loggedIn, () => pets.pet?.id, () => pets.loading, () => pets.refreshNeeded], applyPanelRouteIntent, { flush: 'post' })
+watch([loggedIn, () => pets.pet?.id, () => pets.loading, () => pets.refreshNeeded, () => pets.catalogLoading], applyPanelRouteIntent, { flush: 'post' })
 onBeforeUnmount(() => {
   navigationVersion++; panelRouteIntent = null; history.close()
   window.removeEventListener(PET_ACTIVITIES_NAVIGATION_EVENT, requestActivityRouteIntent)

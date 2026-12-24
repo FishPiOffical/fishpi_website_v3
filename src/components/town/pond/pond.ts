@@ -2,6 +2,7 @@ import type { LampColor, Pond, Spot, Wish } from '@/api/v3-town-pond'
 
 export const tabs = {
   story: { label: '做灯', icon: 'craft' },
+  trail: { label: '小路', icon: 'outing' },
   friends: { label: '来访', icon: 'pet' },
   album: { label: '手记', icon: 'course' },
   ferry: { label: '共建', icon: 'shop' },

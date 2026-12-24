@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePetsStore } from '@/stores/pets'
 import { formatDate } from '@/utils/time'
 import PetIcon from './PetIcon.vue'
+import { skillCourse } from './petNavigation'
 import { petDuration, usePetClock } from './usePetClock'
 import { petActivityLabels, petJobNames, petSkillNames } from './petActivityStatus'
 
@@ -38,8 +39,7 @@ const skills = computed(() => {
   return definitions.map(skill => {
     const progress = pets.pet?.skills.find(entry => entry.id === skill.id)
     const detail = progress?.experienceBreakdown
-    const courses = catalog?.courses.filter(course => course.rewards.skills.some(gain => gain.id === skill.id && gain.experience > 0))
-    const course = courses?.find(entry => !entry.requirements.length) ?? courses?.[0]
+    const course = skillCourse(catalog, skill.id)
     // 每两点历练经验共用一档家园课业，下一档只算家园已学的部分。
     const needed = detail?.source && detail.remaining === 0
       ? Math.max(0, (Math.floor(detail.practice / 2) + 1) * 10 - detail.home)

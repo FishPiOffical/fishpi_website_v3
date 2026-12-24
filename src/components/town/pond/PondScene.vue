@@ -6,6 +6,7 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import TownFixture from '../TownFixture.vue'
 import { lamps, places, tabs, wharf, type PondTab } from './pond'
 import PondArt from './PondArt.vue'
+import TrailCompanion from './TrailCompanion.vue'
 import SupperArt from '@/components/farm/SupperArt.vue'
 import { stalls } from '@/components/farm/supper'
 
@@ -24,6 +25,7 @@ const display = computed(() => {
   return color.value || 'letter'
 })
 const right = computed(() => (view.value?.bank === 'lotus') !== across.value)
+const seat = computed(() => !props.peer && props.state?.trail?.pet?.seat ? props.state.trail.pet : null)
 const gather = computed(() => props.tab === 'story' && props.state && props.state.spots.length < spots.length)
 const active = computed(() => props.state?.ferry.stage ?? 0)
 const hint = computed(() => {
@@ -52,6 +54,9 @@ function sail() {
       <button class="dock" type="button" :class="'stage-' + active" :aria-label="wharf[active] + '，查看渡口共建'"
         @click="emit('open', 'ferry')">
         <TownFixture v-if="view?.stall" class="gift-light" :name="view.stall" />
+        <span v-if="seat" class="companion-seat" aria-hidden="true">
+          <TrailCompanion :pet="seat" action="idle" />
+        </span>
         <span class="plaque">{{ wharf[active] }}<PetIcon name="chevron" /></span>
       </button>
       <button v-if="!peer && state.supper" type="button" class="supper-landing"
@@ -71,10 +76,12 @@ function sail() {
         </button>
       </template>
       <nav class="pond-tabs" aria-label="池塘玩法">
-        <button v-for="(item, key) in tabs" :key="key" type="button" :aria-pressed="tab === key"
-          :disabled="game.confirming || game.busy" @click="emit('open', key)">
-          <PetIcon :name="item.icon" />{{ item.label }}
-        </button>
+        <template v-for="(item, key) in tabs" :key="key">
+          <button v-if="key !== 'trail' || (state.trail && !peer)" type="button" :aria-pressed="tab === key"
+            :aria-label="key === 'trail' ? '荷塘小路' : undefined" :disabled="game.confirming || game.busy" @click="emit('open', key)">
+            <PetIcon :name="item.icon" />{{ item.label }}
+          </button>
+        </template>
       </nav>
     </template>
   </section>
@@ -126,6 +133,14 @@ function sail() {
 }
 .dock::after { left: 31%; bottom: 11%; }
 .dock.stage-0::after { left: 38%; bottom: 29%; }
+.companion-seat { position: absolute; left: 11%; bottom: 33%; width: 34%; aspect-ratio: 1; }
+.companion-seat::before {
+  content: ""; position: absolute; inset: 73% -1% -3%; border-radius: 50%;
+  background: radial-gradient(ellipse, #ffde93 53%, #527699 56% 64%, #f4bf71 66%);
+  box-shadow: 0 3px #83522c, 0 5px 5px #40291b96;
+}
+.stage-0 .companion-seat { left: 37%; bottom: 39%; width: 29%; }
+.stage-3 .companion-seat { bottom: 29%; width: 30%; }
 .dock .gift-light { position: absolute; top: 52%; left: 49%; width: 21%; }
 .stage-3 .gift-light { top: 30%; left: 53%; }
 .paper-boat {
@@ -212,6 +227,12 @@ function sail() {
   .bridge { left: 48%; top: 32%; }
   /* 底栏高 52px，荷丛标牌比采集点中心低 35px，两者间至少留 11px。 */
   .lotus { left: 55%; top: min(67%, calc(97% - 98px)); }
+}
+@container (max-width: 640px) {
+  .pond-tabs:has(button:nth-child(5)) button { width: 18cqw; }
+}
+@container (max-width: 385px) {
+  .pond-tabs:has(button:nth-child(5)) button { flex-direction: column; gap: 1px; font-size: 12px; }
 }
 @media (max-width: 360px) {
   .pond-tabs button { flex-direction: column; gap: 1px; font-size: 12px; }

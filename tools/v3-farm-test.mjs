@@ -184,7 +184,10 @@ console.log('农场目录、成长、断线核单、切页和换号验证通过'
 const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common })
 const { nextGuest, flavors } = await import(harvestApi)
 const townCatalog = await moduleFrom('src/api/town-catalog.ts')
-const pondApi = await moduleFrom('src/api/v3-town-pond.ts', { './town-game': common, './v3-farm-mix': mixApi })
+const trailApi = await moduleFrom('src/api/v3-town-trail.ts', { './town-game': common })
+const pondApi = await moduleFrom('src/api/v3-town-pond.ts', {
+  './town-game': common, './v3-farm-mix': mixApi, './v3-town-trail': trailApi,
+})
 const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
   './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-town-pond': pondApi, './town-game': common,
 })
@@ -625,6 +628,27 @@ const invite = { color: 'moon', wish: 'dream', ticket: 11, expiresAt: now + 8640
 const friend = { id: '3', name: '小满', placed: '', bank: 'willow', stall: '', wave: null, invite, canWave: true, canInvite: true }
 const page = { items: [friend], more: false, page: 1 }
 assert.deepEqual(decodePond({ ...pondState, wallet: 1 }), pondState)
+const companion = { id: '17', name: '小禾', species: 'momota', busy: false, exploration: true, expression: false, seat: false }
+const trailRun = { story: 'basket', route: 'track', petId: '17', steps: ['willow'], miss: '', clue: '水边有圆叶。', hint: '' }
+const trailPage = { story: 'basket', route: 'track', petName: '小禾', steps: ['willow', 'lotus', 'pier'], at: now }
+const trail = { pet: companion, active: trailRun, pages: [] }
+const pondTrail = delta => decodePond({ ...pondState, trail: { ...trail, ...delta } }).trail
+assert.deepEqual(pondTrail({}), trail)
+assert.deepEqual(pondTrail({ active: null, pet: { ...companion, seat: true },
+  pages: [{ ...trailPage, petId: '99' }] }).pages, [trailPage])
+assert.equal(pondTrail({ pet: null, active: { ...trailRun, clue: null } }).active.clue, null)
+assert.equal(pondTrail({ active: { ...trailRun, petId: '', route: 'ask' }, pet: null }).active.petId, '')
+assert.equal(pondTrail({ active: { ...trailRun, miss: 'pier', hint: '朝荷丛走。' } }).active.hint, '朝荷丛走。')
+assert.deepEqual(decodePondFriends({ ...page, items: [{ ...friend, trail, pet: companion }] }, 1, '3'), page)
+for (const bad of [
+  { pet: { ...companion, busy: true } }, { pet: null }, { pet: { ...companion, exploration: 1 } },
+  { pet: { ...companion, seat: true } }, { active: { ...trailRun, route: 'ask' } },
+  { active: { ...trailRun, petId: '18' } }, { active: { ...trailRun, story: 'letter' } },
+  { active: { ...trailRun, steps: ['willow', 'willow'] } }, { active: { ...trailRun, steps: trailPage.steps } },
+  { active: { ...trailRun, miss: 'willow', hint: '重复地点' } }, { active: { ...trailRun, hint: '错误提示' } },
+  { pages: [trailPage, trailPage] }, { pages: [{ ...trailPage, story: 'rain' }] },
+  { pages: [{ ...trailPage, steps: ['garden', 'lotus', 'pier'] }] }, { pages: [{ ...trailPage, steps: [] }] },
+]) assert.throws(() => pondTrail(bad), ApiError)
 const supperMenu = { route: 'table', round: 1, counts: { rice: 2, wheat: 2, radish: 2 } }
 assert.deepEqual(decodePond({ ...pondState, supper: { ...supperMenu, plans: [] } }).supper, supperMenu)
 assert.throws(() => decodePond({ ...pondState, supper: { ...supperMenu, route: 'unknown' } }), ApiError)
@@ -679,11 +703,30 @@ await pond.reload()
 assert.equal(pond.state.revision, 9)
 assert.equal(pond.notice, '')
 assert.equal(writes.length, length)
+// 同行出发只传宠物编号。网络中断后换页复用原请求，换账号时不再显示上一位玩家的线索。
+read = () => answer({ ...pondState, revision: 10, trail: { ...trail, active: null } })
+await pond.reload()
+write = () => { throw new ApiError('网络断开', 0) }
+const depart = { story: 'basket', route: 'track', petId: '17' }
+await pond.submit('trail-start', depart)
+const lostStart = writes.at(-1)
+assert.equal(lostStart.path, '/api/v3/me/town/pond/trail-start')
+assert.deepEqual(JSON.parse(lostStart.body), { ...depart, revision: 10 })
+depart.petId = '18'
+pond.leave()
+auth.accessToken = 'renewed'
+read = () => answer({ ...pondState, revision: 11, trail })
+await pond.enter()
+assert.equal(pond.blocked, true)
+write = () => answer({ action: 'trail-start', message: '出发' })
+await pond.recover()
+assert.deepEqual(writes.at(-1), lostStart)
+assert.deepEqual(pond.state.trail.active, trailRun)
 const stale = Promise.withResolvers()
 read = () => stale.promise
 const loading = pond.reload()
 auth.accessToken = null
-stale.resolve(answer(pondState))
+stale.resolve(answer({ ...pondState, trail }))
 await loading
 assert.equal(pond.state, null)
 assert.equal(pond.notice, '')

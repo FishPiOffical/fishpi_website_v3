@@ -1,4 +1,4 @@
-import type { PetActivityKind, PetCatalog } from '@/api/v3-pets'
+import type { PetActivityKind, PetCatalog, PetSkillId } from '@/api/v3-pets'
 
 export interface PetPracticeVisit { source: 'boss' | 'encounter'; petId: string }
 
@@ -22,6 +22,21 @@ export function getPetMaterialSources(catalog: PetCatalog | null, itemId: string
     .map(place => ({ name: place.name, target: { section: 'activities', kind: 'outing', entryId: place.id } }))
   if (item.price !== null) sources.push({ name: '家园小铺', target: { section: 'shop', itemId } })
   return sources
+}
+
+// 只保留家园认识的路标。按本领在当次目录中找课程，不根据链接直接开始活动。
+export const schoolLinks = {
+  exploration: '#pet-school-exploration', expression: '#pet-school-expression',
+} as const
+
+export function petPanelHash(hash: string) {
+  return hash === '#pet-courtyard' || hash === '#pet-activities'
+    || hash === schoolLinks.exploration || hash === schoolLinks.expression ? hash : ''
+}
+
+export function skillCourse(catalog: PetCatalog | null, skill: PetSkillId) {
+  const courses = catalog?.courses.filter(course => course.rewards.skills.some(gain => gain.id === skill && gain.experience > 0))
+  return courses?.find(entry => !entry.requirements.length) ?? courses?.[0]
 }
 
 export const PET_ACTIVITIES_NAVIGATION_EVENT = 'fishpi:pet-activities-navigation'

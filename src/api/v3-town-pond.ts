@@ -1,5 +1,6 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
 import { decodeSupperDisplay } from './v3-farm-mix'
+import { decodeTrail } from './v3-town-trail'
 
 export const spots = ['willow', 'bridge', 'lotus'] as const
 export const colors = ['moon', 'sun'] as const
@@ -85,6 +86,7 @@ export function decodePond(value: unknown) {
     revision: count(s.revision), serverNow, nextDay: count(s.nextDay, serverNow + 1),
     visits: flag(s.visits), pattern: flag(s.pattern), spots: picked, dryMs: count(s.dryMs, 1),
     car: car && { id: label(car.id, 20), name: label(car.name), paint: text(car.paint, 32) },
+    ...(s.trail === undefined ? {} : { trail: decodeTrail(s.trail) }),
     ...(s.supper === undefined ? {} : { supper: decodeSupperDisplay(s.supper) }),
     ...display, lamps, memories, draft: making, ferry, contributions: count(s.contributions, ferry.contributed ? 1 : 0, ferry.total),
   }

@@ -4,13 +4,14 @@ import { cultivationImage } from '@/utils/cultivationImages'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { useTownPond } from '@/stores/townPond'
 import PondArt from './pond/PondArt.vue'
+import type { PondTab } from './pond/pond'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { guestReady } from '@/api/v3-town-harvest'
 import { remaining } from '@/components/farm/farm'
 import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
 
 const props = defineProps<{ state: Town; now: number; path: ValleyRoute }>()
-const emit = defineEmits<{ open: [panel: TownPanel] }>()
+const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab] }>()
 const pond = useTownPond()
 const pondTitle = computed(() => {
   if (pond.pending) return '核对操作'
@@ -60,6 +61,12 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
+  <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
+    <img src="/images/pets/weapons/leaf.png" width="36" height="36" alt="">
+    <strong>荷塘小路</strong>
+    <span>{{ pond.state.trail.active ? '接着走' : pond.state.trail.pages.length ? '重游渡口' : '去找菜篮' }}</span>
+    <PetIcon name="chevron" />
+  </button>
   <div class="town-col">
     <span class="town-kicker">小院故事　·　{{ state.tune ? '风从山里来' : '第一章' }}</span>
     <h2>{{ state.tune ? routes[state.tune].sound : '把山风挂在窗前' }}</h2>
@@ -87,6 +94,13 @@ const entry = computed(() => {
 </template>
 
 <style scoped>
+.trail-shortcut {
+  min-height: 46px; color: var(--town-green); gap: 7px; padding: 3px 10px;
+  border-block: 1px dashed var(--town-line); background: color-mix(in srgb, var(--town-tint) 62%, transparent);
+}
+.trail-shortcut img { object-fit: contain; }
+.trail-shortcut:hover { background: var(--town-tint); }
+.trail-shortcut span { font-size: 13px; margin-left: auto; }
 .town-stories { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .town-postcard {
   display: block; position: relative; width: calc(100% - 6px); margin: 5px 3px;

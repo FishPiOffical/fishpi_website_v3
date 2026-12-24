@@ -30,6 +30,7 @@ import '@/components/town/town.css'
 const loadPlot = () => import('@/components/town/TownPlot.vue')
 const TownAlbum = defineAsyncComponent(() => import('@/components/town/album/TownAlbum.vue'))
 const TownHarvest = defineAsyncComponent(() => import('@/components/town/harvest/TownHarvest.vue'))
+const PondTrail = defineAsyncComponent(() => import('@/components/town/pond/PondTrail.vue'))
 const TownWalk = defineAsyncComponent(() => import('@/components/town/walk/TownWalk.vue'))
 const route = useRoute()
 const router = useRouter()
@@ -65,7 +66,7 @@ const bed = ref(0)
 const seed = ref<CropId>()
 watch(bed, plot => { if (!plot) seed.value = undefined }, { flush: 'sync' })
 let plotLink: HTMLElement | undefined
-const { room, enter, leave, follow, backLabel, standalone, resetVisit } = useTownVisits({
+const { room, enter, leave, follow, backLabel, standalone, resetVisit, onPondTrail } = useTownVisits({
   panel, stop: lastStop, trail: path, openPlot, open,
 })
 const visited = ref(!room.value)
@@ -118,8 +119,10 @@ watch(() => game.identity, () => {
 async function open(page: TownPanel, initial: PondTab = 'story') {
   if (game.confirming || pond.confirming) return
   pondTab.value = initial
-  if (page !== panel.value) {
-    const query = page === 'home' ? {} : page === 'walk' ? { page, stop: lastStop.value } : { page }
+  const trail = page === 'pond' && initial === 'trail'
+  if (page !== panel.value || (page === 'pond' && trail !== onPondTrail.value)) {
+    const query = page === 'home' ? {} : page === 'walk' ? { page, stop: lastStop.value }
+      : trail ? { page, tab: 'trail' } : { page }
     await router.replace({ path: '/town', query })
   }
   await nextTick()
@@ -176,7 +179,8 @@ watch([writing, room, () => game.busy, () => game.confirming], ([busy, current, 
     townRead = game.reload()
   }
 })
-watch([panel, room], ([page, current], [previous]) => {
+// 走小路不会占活动位。回到渡口或重新出发时也要核对家园的最新状态。
+watch([panel, room, onPondTrail], ([page, current], [previous]) => {
   if (current) return
   visited.value = true
   if (page !== previous || !townRead || page === 'pond') void show(page, previous)
@@ -211,7 +215,9 @@ onBeforeUnmount(() => {
         @click="refresh"><PetIcon name="refresh" /><span>刷新</span></button>
     </nav>
     <section v-if="panel === 'pond'" ref="pondScene" aria-label="池塘来信" class="town-pond" tabindex="-1">
-      <TownPond :key="pond.identity" :initial="pondTab" @home="open('home')" />
+      <PondTrail v-if="onPondTrail" :key="pond.identity" :paused="!!room"
+        @back="open('pond')" @home="open('home')" />
+      <TownPond v-else :key="pond.identity" :initial="pondTab" @home="open('home')" @trail="open('pond', 'trail')" />
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity" :paused="!!room" @farm="enter('farm')"
       :initial="townStop(route.query.stop)" :state="town" :now="now" @open="open" @remember="lastStop = $event" />

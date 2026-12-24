@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch, type Ref } from 'vue'
 import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router'
 import { townStop, type TownStop, type ValleyRoute } from '@/api/v3-town'
+import { petPanelHash } from '@/components/pets/petNavigation'
 import { townTrail, type TownPanel } from './town'
 
 export const destinations = {
@@ -27,7 +28,7 @@ function options(key: Destination, query: LocationQuery, standalone: boolean): L
   return result
 }
 function petHash(key: Destination, hash: string) {
-  return key === 'pets' && ['#pet-courtyard', '#pet-activities'].includes(hash) ? hash : ''
+  return key === 'pets' ? petPanelHash(hash) : ''
 }
 
 export function useTownVisits({ panel, stop, trail, openPlot, open }: {
@@ -42,11 +43,15 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
   const room = computed(() => destination(route.query.visit))
   const home = useTemplateRef<HTMLElement>('home')
   const bar = useTemplateRef<HTMLElement>('bar')
-  const backLabel = computed(() => returns[panel.value])
+  // 各玩法都有自己的 tab。把池塘的来处独立记下，去家园上课时保留挂载的小路与选路状态。
+  const onPondTrail = computed(() => panel.value === 'pond'
+    && (room.value ? route.query.pondTab : route.query.tab) === 'trail')
+  const backLabel = computed(() => onPondTrail.value ? '回荷塘小路' : returns[panel.value])
   const scene = computed(() => {
     const page = panel.value
     return {
       page: page !== 'home' ? page : undefined,
+      pondTab: onPondTrail.value ? 'trail' : undefined,
       stop: page === 'walk' ? stop.value ?? townStop(route.query.stop) : undefined,
       trail: page === 'valley' || page === 'book' ? (room.value ? townTrail(route.query.trail) : trail.value) : undefined,
     }
@@ -91,7 +96,7 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
       router.back()
     } else {
       // 直接打开分享地址时，不能把人送回来源网站。
-      void router.replace({ path: '/town', query: scene.value })
+      void router.replace({ path: '/town', query: onPondTrail.value ? { page: 'pond', tab: 'trail' } : scene.value })
     }
   }
   // 仅处理小镇内的普通同站点击。链接本身仍是原地址，复制、新标签打开和独立页面不受影响。
@@ -140,5 +145,5 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
       trigger = undefined
     }
   })
-  return { room, backLabel, standalone, enter, leave, follow, resetVisit }
+  return { room, backLabel, standalone, enter, leave, follow, resetVisit, onPondTrail }
 }
