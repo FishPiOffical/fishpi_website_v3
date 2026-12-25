@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
+import { checkPost } from './helpers/town-post-browser.mjs'
 import { checkWindow } from './helpers/town-window-browser.mjs'
 import { checkVisits } from './helpers/town-visits.mjs'
 import { checkTrail } from './helpers/town-trail-browser.mjs'
@@ -446,9 +447,10 @@ try {
   await checkAlbum(page, tap)
   await checkVisits(page, town, tap)
   await checkPlantingControls(page, pond, tap, town)
+  await checkPost(page, tap, structuredClone(initial))
   await checkWindow(page, tap, initial.town, initial.pond, checkScene)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、渡口开饭、试验田、轮作和夜市常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

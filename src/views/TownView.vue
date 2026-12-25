@@ -28,6 +28,7 @@ import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
 const loadPlot = () => import('@/components/town/TownPlot.vue')
+const TownPost = defineAsyncComponent(() => import('@/components/town/post/TownPost.vue'))
 const TownWindow = defineAsyncComponent(() => import('@/components/town/window/TownWindow.vue'))
 const TownAlbum = defineAsyncComponent(() => import('@/components/town/album/TownAlbum.vue'))
 const TownHarvest = defineAsyncComponent(() => import('@/components/town/harvest/TownHarvest.vue'))
@@ -42,12 +43,13 @@ const town = computed(() => game.state)
 const book = ref<HTMLElement>()
 const quick = ref<{ refresh: () => Promise<void> | undefined }>()
 const panel = computed(() => panelName(route.query.page))
+const storyPages = ['harvest', 'album', 'window', 'post']
 const walking = computed(() => panel.value === 'walk')
 const fromWindow = computed(() => walking.value && route.query.from === 'window' && !!town.value?.window)
 const lastStop = ref<TownStop>()
 const fromAlbum = ref(false)
 watch(panel, page => {
-  if (page === 'album' || page === 'home' || page === 'window') fromAlbum.value = false
+  if (page === 'album' || page === 'home' || page === 'window' || page === 'post') fromAlbum.value = false
 })
 function visitChapter(page: TownPanel) {
   fromAlbum.value = page !== 'home'
@@ -55,7 +57,7 @@ function visitChapter(page: TownPanel) {
 }
 const walletLink = computed(() => {
   if (walking.value) return { path: '/garden', query: { from: 'town', back: 'walk', stop: lastStop.value } }
-  return ['album', 'harvest', 'window'].includes(panel.value) ? '/garden?from=town&back=' + panel.value : '/garden?from=town'
+  return storyPages.includes(panel.value) ? '/garden?from=town&back=' + panel.value : '/garden?from=town'
 })
 const decorations = computed(() => panel.value === 'home' || panel.value === 'market')
 const board = computed(() => panel.value === 'pond' ? pond : game)
@@ -132,7 +134,7 @@ async function open(page: TownPanel, initial: PondTab | 'tables' = 'story') {
   }
   await nextTick()
   if (page === 'walk') return
-  if (['pond', 'harvest', 'album', 'window'].includes(page)) {
+  if (page === 'pond' || storyPages.includes(page)) {
     const scene = page === 'pond' ? pondScene.value : storyScene.value
     scene?.focus({ preventScroll: true })
     scene?.scrollIntoView({ block: matchMedia('(max-width: 940px)').matches ? 'start' : 'nearest' })
@@ -229,9 +231,11 @@ onBeforeUnmount(() => {
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity" :paused="!!room" @farm="enter('farm')"
       :initial="townStop(route.query.stop)" :from-window="fromWindow" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
-    <section v-else-if="town && ['harvest', 'album', 'window'].includes(panel)" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
+    <section v-else-if="town && storyPages.includes(panel)" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
       tabindex="-1" :aria-label="panels[panel]">
-      <TownWindow v-if="panel === 'window' && town.window" :key="game.identity" :state="town"
+      <TownPost v-if="panel === 'post' && town.post" :key="game.identity" :state="town"
+        :post="town.post" :paused="!!room" @open="open" />
+      <TownWindow v-else-if="panel === 'window' && town.window" :key="game.identity" :state="town"
         :exhibition="town.window" :paused="!!room" @open="open" />
       <TownAlbum v-else-if="panel === 'album' && town.album !== undefined" :key="game.identity"
         :state="town" :saved="town.album" @open="visitChapter" />
@@ -263,7 +267,7 @@ onBeforeUnmount(() => {
           <TownDiary v-else-if="panel === 'home'" :state="town" :now="now" :path="path" @open="open" />
           <TownValley v-else-if="panel === 'valley'" :paused="!!room" v-model:path="path" :state="town" :now="now" @open="open" />
           <TownMarket v-else-if="panel === 'market'" :state="town" @open="open" />
-          <TownDelivery v-else-if="panel === 'delivery'" :state="town" :now="now" />
+          <TownDelivery v-else-if="panel === 'delivery'" :state="town" :now="now" @post="open('post')" />
           <TownPet v-else-if="panel === 'pet'" ref="quick" :paused="!!room" :state="town" :now="now" />
           <TownCollection v-else :state="town" v-model:path="path" @open="open" />
         </aside>

@@ -4,6 +4,7 @@ import { cultivationImage } from '@/utils/cultivationImages'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { useTownPond } from '@/stores/townPond'
 import PondArt from './pond/PondArt.vue'
+import PostMark from './post/PostMark.vue'
 import FarmArt from '@/components/farm/FarmArt.vue'
 import type { PondTab } from './pond/pond'
 import type { Town, ValleyRoute } from '@/api/v3-town'
@@ -68,14 +69,21 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.trail || tables || state.window || state.farm?.seedSeals != null" class="outings"
-    :class="{ trio: state.window && tables && pond.state?.trail, seasons: state.farm?.seedSeals != null }">
+  <div v-if="pond.state?.trail || tables || state.window || state.post || state.farm?.seedSeals != null" class="outings"
+    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!state.post || state.farm?.seedSeals != null }">
     <RouterLink v-if="state.farm?.seedSeals != null" class="trail-shortcut town-row fair-shortcut" to="/farm?from=town&tab=seed-fair">
       <FarmArt name="wheat" />
       <strong>邻里种子会</strong>
       <span>种子印 {{ state.farm.seedSeals }}/6</span>
       <PetIcon name="chevron" />
     </RouterLink>
+    <button v-if="state.post" type="button" class="trail-shortcut town-row postal" @click="emit('open', 'post')">
+      <span class="farm-art post-envelope"><PostMark /></span>
+      <strong>两岸通邮</strong>
+      <span>{{ state.post.active ? (state.post.active.stamps === 2 ? '找收信人' : '接着送信')
+        : state.post.letters.length ? '回信 ' + state.post.letters.length + '/18' : '去捎话' }}</span>
+      <PetIcon name="chevron" />
+    </button>
     <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
       <img src="/images/pets/weapons/leaf.png" width="36" height="36" alt="">
       <strong>荷塘小路</strong>
@@ -133,7 +141,10 @@ const entry = computed(() => {
 .outings .trail-shortcut { flex: 1; }
 .outings.seasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .outings .fair-shortcut { text-decoration: none; }
-.outings .fair-shortcut:only-child { grid-column: 1 / -1; }
+.outings.seasons .trail-shortcut:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.outings .postal { background: color-mix(in srgb, #249898 12%, transparent); }
+.outings .post-envelope { display: grid; place-items: center; }
+.outings .postal .post-envelope .post-mark { display: block; width: 100%; height: auto; grid-area: auto; }
 .outings .exhibit { color: var(--town-ink); background: color-mix(in srgb, #7198cf 14%, transparent); }
 .outings .exhibit:hover { background: color-mix(in srgb, #7198cf 23%, transparent); }
 .outings.trio { container-type: inline-size; }

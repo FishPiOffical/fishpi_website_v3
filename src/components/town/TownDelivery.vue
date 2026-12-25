@@ -8,6 +8,7 @@ import FarmArt from '@/components/farm/FarmArt.vue'
 import { remaining } from '@/components/farm/farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
+defineEmits<{ post: [] }>()
 const props = defineProps<{ state: Town; now: number }>()
 const game = useTownStore()
 const farm = computed(() => props.state.farm)
@@ -41,6 +42,9 @@ function recall() {
 
 <template>
   <div class="town-row"><h2>溪畔驿站</h2><small>每天一箱</small></div>
+  <button v-if="state.post" type="button" class="town-secondary" @click="$emit('post')">
+    <PetIcon name="journey" />两岸通邮 · {{ state.post.active ? '接着送信' : '替街坊捎话' }}
+  </button>
   <div v-if="car" class="town-inline town-relic">
     <ParkingCarImage :car="car.id" :paint="car.paint" alt="" width="100" height="90" small />
     <div class="town-col"><b>{{ car.name }}</b>

@@ -12,6 +12,15 @@ const useFarmWrites = defineStore('farmWrites', () => ({ farm: ref(false), town:
 type Command = { action: string; input: GameInput; key: string }
 type Confirmation = { title: string; message: string }
 
+function canRefreshConflict(area: GameArea, action: string, reason: ApiError) {
+  if (reason.status !== 409) return false
+  if (area === 'farm' && reason.code === 'farm_changed') {
+    return ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave'].includes(action)
+  }
+  return area === 'town' && reason.code === 'town_changed'
+    && ['post-start', 'post-stamp', 'post-give', 'post-cancel'].includes(action)
+}
+
 /** 农场、小镇和池塘各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
 export function townGame<T extends { revision: number; serverNow: number }>(area: GameArea, read: () => Promise<T>) {
   const auth = useAuthStore()
@@ -99,10 +108,9 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
       return epoch === generation
     } catch (reason) {
       if (epoch !== generation) return false
-      // 种子会不花费资产。原键若已提交会先重放回执，明确的 farm_changed 才表示该试排不能再推进。
-      // 重新读到当前存档后才解除阻塞。读取失败、结果未知及真实农场操作仍保留原命令。
-      if (recovering && active && area === 'farm' && ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave'].includes(command.action)
-        && reason instanceof ApiError && reason.status === 409 && reason.code === 'farm_changed') {
+      // 只有这两类不花资产的小游戏可在原键确认冲突、重读成功后换一轮。
+      // 比如车辆已被占用。未知结果、读取失败、真实交易一律保留原命令。
+      if (recovering && active && reason instanceof ApiError && canRefreshConflict(area, command.action, reason)) {
         stale.value = true
         await reload()
         if (epoch === generation && active && !stale.value && state.value && pending.value === command) {

@@ -9,6 +9,7 @@ import { checkTrial } from './helpers/farm-trial.mjs'
 import { checkSeedFair } from './helpers/farm-seed-fair.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
+import { checkPost } from './helpers/town-post.mjs'
 import { checkWindow } from './helpers/town-window.mjs'
 
 const auth = globalThis.farmAuth = reactive({ account: { oId: '1' }, accessToken: 'one', revision: 1 })
@@ -221,7 +222,12 @@ const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
 const windowApi = await moduleFrom('src/api/v3-town-window.ts', {
   './town-catalog': townCatalog, './town-game': common, './v3-town-trail': trailApi, './v3-harvest-tables': tablesApi,
 })
+const roads = await moduleFrom('src/api/town-road.ts')
+const postApi = await moduleFrom('src/api/v3-town-post.ts', {
+  './town-game': common, './town-road': roads, './v3-farm-trial': trialApi,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-town-post': postApi,
   './v3-town-window': windowApi,
   './town-catalog': townCatalog, './v3-town-album': albumApi,
   './v3-town-harvest': harvestApi, './v3-farm-trial': trialApi,
@@ -252,6 +258,8 @@ const home = decodeTown({
     goods: cropIds.slice(0, 6).map(id => ({ id, name: id, stock: 3, total: 8 })) },
 })
 checkWindow({ empty, home, decodeTown, panelName, ApiError })
+checkPost({ empty, home, decodeTown, panelName, ApiError }, await import(roads), await import(postApi),
+  await import(await moduleFrom('src/components/town/post/letters.ts')))
 const trial = await checkTrial({ farm, home, decodeFarm, decodeTown, trialUtils, trialApi, ApiError, FarmField })
 assert.equal(panelName('constructor'), 'home')
 assert.equal(panelName(['pet']), 'home')
@@ -423,12 +431,69 @@ for (const patch of [{ balance: null }, { day: 4 }, { revision: -1 }, { tune: 'c
   assert.throws(() => decodeTown({ ...home, ...patch }), ApiError)
 }
 
-// 切页时不能把一次未确认的发货变成卖菜。已核实后只重读，换号时要解除两边的限制。
 store.leave()
 auth.accessToken = 'second'
 const town = useTownStore()
-read = () => answer(home)
+// 选车后断网，再核对时车已停出。只有原键冲突且读到当前状态后才能改走石桥。
+read = () => answer({ ...home, post: { letters: [], active: null, idleCar: { id: 'creek', name: '皮卡', paint: '' } },
+  parking: { ...home.parking, parkedUntil: 0 } })
 await town.enter()
+write = () => { throw new ApiError('出发回执中断', 503) }
+await town.submit('post-start', { letter: 'lantern', car: 'creek' })
+const departure = writes.at(-1)
+assert.equal(departure.path, '/api/v3/me/town/post-start')
+assert.deepEqual(JSON.parse(departure.body), { revision: 4, letter: 'lantern', car: 'creek' })
+town.leave()
+auth.accessToken = 'updated-post'
+await town.enter()
+assert.equal(await town.submit('post-start', { letter: 'song', car: '' }), false)
+write = () => { throw new ApiError('结果仍不确定', 409, 'operation_outcome_unknown') }
+await town.recover()
+assert.equal(town.pending.key, departure.key)
+write = () => { throw new ApiError('车已停出', 409, 'town_changed') }
+read = () => { throw new Error('重读中断') }
+await town.recover()
+assert.equal(town.pending.key, departure.key)
+assert.equal(town.blocked, true)
+read = () => answer({ ...home, post: { letters: [], active: null, idleCar: null } })
+await town.recover()
+assert.equal(town.pending, null)
+assert.equal(town.blocked, false)
+assert.equal(town.state.parking.parkedUntil, now)
+for (const w of writes.slice(-4)) assert.deepEqual(w, departure)
+
+// 旧账号在途中离开。迟到的回信和写回执都不能覆盖新账号。
+const oldLetter = { letter: 'reed', car: 'creek', day: home.day }
+const oldOffice = { ...home, post: { letters: [oldLetter], active: null, idleCar: null } }
+read = () => answer(oldOffice)
+await town.reload()
+assert.deepEqual(town.state.post.letters, [oldLetter])
+const latePost = Promise.withResolvers()
+write = () => latePost.promise
+const sending = town.submit('post-start', { letter: 'patch', car: '' })
+assert.equal(town.pending.action, 'post-start')
+const nextOffice = { ...empty, post: { letters: [], active: null, idleCar: null } }
+read = () => answer(nextOffice)
+auth.account = { oId: '3' }
+assert.equal(town.pending, null)
+assert.equal(town.state, null)
+await town.reload()
+latePost.resolve(answer({ action: 'post-start', message: '旧账号已出发' }))
+assert.equal(await sending, false)
+assert.equal(town.notice, '')
+assert.deepEqual(town.state.post.letters, [])
+const lateBook = Promise.withResolvers()
+read = () => lateBook.promise
+const reading = town.reload()
+read = () => answer(nextOffice)
+auth.account = { oId: '2' }
+await town.reload()
+lateBook.resolve(answer(oldOffice))
+await reading
+assert.deepEqual(town.state.post.letters, [])
+assert.equal(town.state.revision, 0)
+
+// 切页时不能把一次未确认的发货变成卖菜。已核实后只重读，换号时要解除两边的限制。
 read = () => answer({ ...home, stamps: [] })
 await town.reload()
 write = () => { throw new ApiError('回执未确认', 503) }
