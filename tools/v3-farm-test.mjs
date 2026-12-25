@@ -9,6 +9,7 @@ import { checkTrial } from './helpers/farm-trial.mjs'
 import { checkSeedFair } from './helpers/farm-seed-fair.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
+import { checkLights } from './helpers/pond-lights.mjs'
 import { checkShift } from './helpers/town-shift.mjs'
 import { checkPost } from './helpers/town-post.mjs'
 import { checkWindow } from './helpers/town-window.mjs'
@@ -213,9 +214,10 @@ console.log('农场目录、成长、断线核单、切页和换号验证通过'
 const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common, './v3-harvest-tables': tablesApi })
 const { nextGuest, flavors } = await import(harvestApi)
 const townCatalog = await moduleFrom('src/api/town-catalog.ts')
+const lightsApi = await moduleFrom('src/api/v3-pond-lights.ts', { './town-game': common })
 const trailApi = await moduleFrom('src/api/v3-town-trail.ts', { './town-game': common })
 const pondApi = await moduleFrom('src/api/v3-town-pond.ts', {
-  './town-game': common, './v3-farm-mix': mixApi, './v3-town-trail': trailApi,
+  './town-game': common, './v3-farm-mix': mixApi, './v3-town-trail': trailApi, './v3-pond-lights': lightsApi,
 })
 const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
   './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-town-pond': pondApi, './town-game': common,
@@ -757,6 +759,7 @@ const pondState = {
 const invite = { color: 'moon', wish: 'dream', ticket: 11, expiresAt: now + 86400000 }
 const friend = { id: '3', name: '小满', placed: '', bank: 'willow', stall: '', wave: null, invite, canWave: true, canInvite: true }
 const page = { items: [friend], more: false, page: 1 }
+await checkLights({ lightsApi, pondState, decodePond, decodePondFriends, page, friend })
 assert.deepEqual(decodePond({ ...pondState, wallet: 1 }), pondState)
 const companion = { id: '17', name: '小禾', species: 'momota', busy: false, exploration: true, expression: false, seat: false }
 const trailRun = { story: 'basket', route: 'track', petId: '17', steps: ['willow'], miss: '', clue: '水边有圆叶。', hint: '' }
@@ -852,12 +855,42 @@ write = () => answer({ action: 'trail-start', message: '出发' })
 await pond.recover()
 assert.deepEqual(writes.at(-1), lostStart)
 assert.deepEqual(pond.state.trail.active, trailRun)
+// 点灯与池塘共用版本。写入未知时必须保留原请求，只有明确冲突且重读成功才可换局。
+const lights = { active: { pattern: 'snake', color: 'mix', initial: '11001001' }, pages: [] }
+read = () => answer({ ...pondState, revision: 12, lights })
+await pond.reload()
+write = () => { throw new ApiError('中断', 503) }
+await pond.submit('light-finish', { switches: '00010010' })
+const lostLight = writes.at(-1)
+assert.equal(lostLight.path, '/api/v3/me/town/pond/light-finish')
+assert.deepEqual(JSON.parse(lostLight.body), { revision: 12, switches: '00010010' })
+pond.leave()
+auth.accessToken = 'renewed-again'
+await pond.enter()
+assert.equal(await pond.submit('light-cancel'), false)
+write = () => { throw new ApiError('尚未确认', 409, 'operation_outcome_unknown') }
+await pond.recover()
+assert.equal(pond.pending.key, lostLight.key)
+write = () => { throw new ApiError('手记有变化', 409, 'pond_changed') }
+read = () => { throw new Error('读取中断') }
+await pond.recover()
+assert.equal(pond.pending.key, lostLight.key)
+read = () => answer({ ...pondState, revision: 13, lights })
+await pond.recover()
+assert.deepEqual(writes.at(-1), lostLight)
+assert.equal(pond.pending, null)
+assert.equal(pond.state.revision, 13)
+assert.deepEqual(pond.state.lights, lights)
+write = () => { throw new ApiError('未确认', 503) }
+await pond.submit('light-cancel')
+assert.ok(pond.pending)
 const stale = Promise.withResolvers()
 read = () => stale.promise
 const loading = pond.reload()
 auth.accessToken = null
-stale.resolve(answer({ ...pondState, trail }))
+stale.resolve(answer({ ...pondState, trail, lights }))
 await loading
 assert.equal(pond.state, null)
 assert.equal(pond.notice, '')
+assert.equal(pond.pending, null)
 console.log('池塘手记、互关来访、灯笺恢复与共建进度验证通过')

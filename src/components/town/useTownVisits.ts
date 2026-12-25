@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch, type Ref } from 'vue'
 import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router'
 import { townStop, type TownStop, type ValleyRoute } from '@/api/v3-town'
+import { pondChapter } from './pond/pond'
 import { petPanelHash } from '@/components/pets/petNavigation'
 import { townTrail, type TownPanel } from './town'
 
@@ -44,17 +45,18 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
   const room = computed(() => destination(route.query.visit))
   const home = useTemplateRef<HTMLElement>('home')
   const bar = useTemplateRef<HTMLElement>('bar')
-  // 各玩法都有自己的 tab。把池塘的来处独立记下，去家园上课时保留挂载的小路与选路状态。
-  const onPondTrail = computed(() => panel.value === 'pond'
-    && (room.value ? route.query.pondTab : route.query.tab) === 'trail')
+  // 各玩法都有自己的 tab。出门时单独保留池塘章节，返回时还能继续选路或试灯。
+  const chapter = computed(() => panel.value === 'pond'
+    ? pondChapter(room.value ? route.query.pondTab : route.query.tab) : undefined)
   const onTables = computed(() => panel.value === 'harvest'
     && (room.value ? route.query.harvestTab : route.query.tab) === 'tables')
-  const backLabel = computed(() => onPondTrail.value ? '回荷塘小路' : onTables.value ? '回丰收换桌' : returns[panel.value])
+  const backLabel = computed(() => chapter.value === 'trail' ? '回荷塘小路'
+    : chapter.value === 'lights' ? '回渡口点灯' : onTables.value ? '回丰收换桌' : returns[panel.value])
   const scene = computed(() => {
     const page = panel.value
     return {
       page: page !== 'home' ? page : undefined,
-      pondTab: onPondTrail.value ? 'trail' : undefined,
+      pondTab: chapter.value,
       harvestTab: onTables.value ? 'tables' : undefined,
       stop: page === 'walk' ? stop.value ?? townStop(route.query.stop) : undefined,
       trail: page === 'valley' || page === 'book' ? (room.value ? townTrail(route.query.trail) : trail.value) : undefined,
@@ -63,8 +65,8 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
   const standalone = computed(() => {
     const key = room.value
     if (!key) return '/town'
-    const { page, stop, trail, harvestTab } = scene.value
-    return { path: '/' + key, query: { from: 'town', back: page, stop, trail, harvestTab, ...options(key, route.query, true) },
+    const { page, stop, trail, pondTab, harvestTab } = scene.value
+    return { path: '/' + key, query: { from: 'town', back: page, stop, trail, pondTab, harvestTab, ...options(key, route.query, true) },
       hash: petHash(key, route.hash) }
   })
   let trigger: HTMLElement | undefined
@@ -100,7 +102,7 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
       router.back()
     } else {
       // 直接打开分享地址时，不能把人送回来源网站。
-      const query = onPondTrail.value ? { page: 'pond', tab: 'trail' }
+      const query = chapter.value ? { page: 'pond', tab: chapter.value }
         : onTables.value ? { page: 'harvest', tab: 'tables' } : scene.value
       void router.replace({ path: '/town', query })
     }
@@ -156,5 +158,5 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
       trigger = undefined
     }
   })
-  return { room, backLabel, standalone, enter, leave, follow, resetVisit, onPondTrail, onTables }
+  return { room, backLabel, standalone, enter, leave, follow, resetVisit, chapter, onTables }
 }

@@ -1,0 +1,85 @@
+.town-board.ferry-lights {
+  grid-template-columns: minmax(0, 1fr); scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px);
+}
+.ferry-lights :is(button, .town-issue) { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 10px); }
+.ferry-lights .town-issue { border-radius: 0; }
+/* 转场后的标题和灯册已经显示了结果。保留朗读提示，避免浮层挡住灯号和导航。 */
+.ferry-lights.announced > .town-notice {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0;
+}
+/* 复用画册的导出框。渡口独立加载，不能依赖冬日画册外层的纸色和按钮样式。 */
+.lights-export {
+  --ink: var(--town-ink); --ink-soft: var(--town-muted); --sheet: var(--town-paper);
+}
+.lights-export .export-paper .export-view { background: var(--town-plain); }
+.lights-export .album-link { min-height: 44px; color: var(--town-green); text-decoration: underline; }
+.lights-export .book-primary {
+  display: grid; place-items: center; min-height: 44px; font-weight: 700; font-size: 15px;
+  border-radius: 10px; background: #1d6755; color: #fffcf0; box-shadow: 0 3px #0e4035;
+}
+.lights-export .book-primary:hover { background: #135746; color: white; }
+.lights-header {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px;
+  border-bottom: 1px solid var(--town-line); background: var(--town-paper); padding: 6px clamp(14px, 2vw, 24px);
+}
+.lights-header h1 { outline: none; }
+.lights-header .town-fixture { width: 30px; }
+.lights-header button { font-weight: 700; color: var(--town-green); min-height: 44px; justify-self: start; }
+.lights-header button:first-child svg { transform: rotate(180deg); }
+.lights-header button:last-child { justify-self: end; }
+.lights-header button:hover, .lights-sheet button.town-label:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lights-header button span { color: var(--town-muted); font-size: 13px; }
+.lights-columns { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) clamp(350px, 32%, 408px); }
+.lights-sheet {
+  min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: clamp(15px, 1.55vw, 23px);
+  padding: clamp(19px, 2vw, 30px); border-left: 1px solid var(--town-line); font-size: 15px;
+  background: radial-gradient(#ac773112 1px, transparent 1px) 0 0 / 5px 5px, var(--town-paper);
+}
+.lights-sheet > header h2 { margin-top: 6px; }
+.lights-sheet > header p { color: var(--town-muted); font-size: 14px; margin-top: 7px; }
+.lights-sheet .lights-kicker { color: var(--town-amber); font-size: 13px; letter-spacing: .1em; font-weight: 750; }
+.lights-sheet small { color: var(--town-muted); font-size: 13px; font-weight: 500; line-height: 1.55; }
+.lights-sheet .town-label { min-height: 36px; font-size: 13px; }
+.lights-sheet > footer { margin-top: auto; }
+.lights-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lights-options button {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--town-plain); border: 1px solid var(--town-line); border-radius: 12px; font-weight: 700;
+}
+.lights-options button:hover:not(:disabled) { border-color: var(--town-green); }
+.lights-options button[aria-pressed=true] {
+  border-color: var(--town-green); background: var(--town-tint); color: var(--town-green);
+  box-shadow: inset 0 0 0 1px var(--town-green);
+}
+@media (max-width: 1250px) {
+  .lights-sheet { gap: 14px; padding: 16px 20px 20px; }
+}
+@media (max-width: 940px) {
+  .town-board.ferry-lights { max-width: 680px; margin-inline: auto; }
+  .lights-columns { grid-template-columns: minmax(0, 1fr); }
+  .lights-sheet { gap: 12px; padding: 12px 16px 18px; border-top: 1px solid var(--town-line); border-left: 0; }
+  .lights-sheet > header h2 { margin-top: 0; }
+  .lights-sheet > header p { margin-top: 4px; }
+  .lights-header { padding: 2px 12px; }
+}
+@media (max-width: 520px) {
+  .lights-header h1 { font-size: 18px; gap: 1px; }
+  .lights-header button { font-size: 13px; gap: 3px; }
+  .lights-header .town-fixture { width: 24px; }
+  .lights-sheet { padding-inline: 18px; }
+  .lights-sheet .town-col { gap: 7px; }
+  /* 窄屏把标题、页数和返回放一行，让首局按钮紧跟在选项下面。 */
+  .lights-sheet:has(.lights-heading) { padding-block: 8px 14px; gap: 8px; }
+  .lights-heading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
+  .lights-heading .town-row { grid-area: 1 / 2; }
+  .lights-heading .lights-kicker { font-size: 12px; letter-spacing: 0; }
+  .lights-heading h2 { grid-area: 1 / 1; font-size: 20px; }
+  .lights-sheet > .lights-heading p { grid-column: 1 / -1; margin-top: 0; }
+}
+@media (max-width: 370px) {
+  .lights-header .town-fixture, .lights-header button svg { display: none; }
+  .lights-header { gap: 3px; padding-inline: 8px; }
+  .lights-sheet { padding-inline: 16px; }
+  .lights-heading .town-row { justify-content: end; }
+  .lights-heading .lights-season { display: none; }
+}

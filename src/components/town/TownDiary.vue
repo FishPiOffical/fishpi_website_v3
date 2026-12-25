@@ -6,14 +6,15 @@ import { useTownPond } from '@/stores/townPond'
 import PondArt from './pond/PondArt.vue'
 import PostMark from './post/PostMark.vue'
 import FarmArt from '@/components/farm/FarmArt.vue'
-import type { PondTab } from './pond/pond'
+import TownFixture from './TownFixture.vue'
+import type { PondPage } from './pond/pond'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { guestReady } from '@/api/v3-town-harvest'
 import { remaining } from '@/components/farm/farm'
 import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
 
 const props = defineProps<{ state: Town; now: number; path: ValleyRoute }>()
-const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab | 'tables'] }>()
+const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondPage | 'tables'] }>()
 const pond = useTownPond()
 const pondTitle = computed(() => {
   if (pond.pending) return '核对操作'
@@ -69,8 +70,8 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.trail || tables || state.window || state.post || state.shift || state.farm?.seedSeals != null" class="outings"
-    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!state.post || !!state.shift || state.farm?.seedSeals != null }">
+  <div v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.farm?.seedSeals != null" class="outings"
+    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!pond.state?.lights || !!state.post || !!state.shift || state.farm?.seedSeals != null }">
     <RouterLink v-if="state.farm?.seedSeals != null" class="trail-shortcut town-row fair-shortcut" to="/farm?from=town&tab=seed-fair">
       <FarmArt name="wheat" />
       <strong>邻里种子会</strong>
@@ -89,6 +90,13 @@ const entry = computed(() => {
       <strong>换班掌勺</strong>
       <span>{{ state.shift.active ? (state.shift.active.first ? '搭档换位' : '接手菜单')
         : state.shift.pages.length ? '招牌 ' + state.shift.pages.length + '/9' : '去开摊' }}</span>
+      <PetIcon name="chevron" />
+    </button>
+    <button v-if="pond.state?.lights" type="button" class="trail-shortcut town-row winter" @click="emit('open', 'pond', 'lights')">
+      <TownFixture name="sun" />
+      <strong>渡口点灯</strong>
+      <span>{{ pond.state.lights.active ? '接着点灯' : pond.state.lights.pages.length
+        ? '灯册 ' + pond.state.lights.pages.length + '/9' : '去看灯会' }}</span>
       <PetIcon name="chevron" />
     </button>
     <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
@@ -150,6 +158,9 @@ const entry = computed(() => {
 .outings .fair-shortcut { text-decoration: none; }
 .outings.seasons .trail-shortcut:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .outings .cookery { color: var(--town-amber); background: color-mix(in srgb, #e37f3a 14%, transparent); }
+.outings .winter { color: var(--town-ink); background: color-mix(in srgb, #628ec6 14%, transparent); }
+.outings .winter:hover { background: color-mix(in srgb, #628ec6 22%, transparent); }
+.outings .winter .town-fixture { width: 30px; grid-row: 1/3; }
 .outings .postal { background: color-mix(in srgb, #249898 12%, transparent); }
 .outings .post-envelope { display: grid; place-items: center; }
 .outings .postal .post-envelope .post-mark { display: block; width: 100%; height: auto; grid-area: auto; }
@@ -164,7 +175,7 @@ const entry = computed(() => {
 .outings.trio svg { display: none; }
 @container (max-width: 350px) {
   .outings.trio .trail-shortcut { grid-template-columns: 1fr; justify-items: center; padding-inline: 1px; font-size: 13px; }
-  .outings.trio .trail-shortcut :is(img, .farm-art) { display: none; }
+  .outings.trio .trail-shortcut :is(img, .farm-art, .town-fixture) { display: none; }
 }
 .outings .feast { color: var(--town-amber); background: color-mix(in srgb, var(--town-amber) 9%, transparent); }
 .outings .feast:hover { background: color-mix(in srgb, var(--town-amber) 16%, transparent); }

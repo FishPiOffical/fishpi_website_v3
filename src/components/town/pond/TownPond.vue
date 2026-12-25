@@ -13,7 +13,7 @@ import PondAlbum from './PondAlbum.vue'
 import PondFerry from './PondFerry.vue'
 
 const props = defineProps<{ initial: PondTab }>()
-const emit = defineEmits<{ home: []; trail: [] }>()
+const emit = defineEmits<{ home: []; trail: []; lights: [] }>()
 const game = useTownPond()
 const now = useGameClock(game)
 const book = ref<HTMLElement>()
@@ -61,7 +61,7 @@ async function open(page: PondTab, start = false) {
           @open="open" @preview="preview = $event" />
         <PondFriends v-else-if="tab === 'friends'" :state="state" :now="now" @visit="peer = $event" @open="open" />
         <PondAlbum v-else-if="tab === 'album'" :state="state" @open="open" />
-        <PondFerry v-else :state="state" @open="open" />
+        <PondFerry v-else :state="state" @open="open" @lights="emit('lights')" />
       </template>
       <p v-else-if="!game.error && !game.pending" class="town-empty" role="status">正在展开信笺…</p>
     </aside>

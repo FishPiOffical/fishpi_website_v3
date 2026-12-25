@@ -17,6 +17,9 @@ function canRefreshConflict(area: GameArea, action: string, reason: ApiError) {
   if (area === 'farm' && reason.code === 'farm_changed') {
     return ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave'].includes(action)
   }
+  if (area === 'town/pond' && reason.code === 'pond_changed') {
+    return ['light-start', 'light-finish', 'light-cancel'].includes(action)
+  }
   return area === 'town' && reason.code === 'town_changed'
     && ['post-start', 'post-stamp', 'post-give', 'post-cancel',
       'shift-start', 'shift-pass', 'shift-serve', 'shift-cancel'].includes(action)

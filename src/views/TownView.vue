@@ -22,7 +22,7 @@ import TownValley from '@/components/town/TownValley.vue'
 import TownDelivery from '@/components/town/TownDelivery.vue'
 import TownCollection from '@/components/town/TownCollection.vue'
 import TownPond from '@/components/town/pond/TownPond.vue'
-import type { PondTab } from '@/components/town/pond/pond'
+import { pondChapter, type PondPage, type PondTab } from '@/components/town/pond/pond'
 import { farmNote, panelName, panels, petNote, townTrail, tripNote, type TownPanel } from '@/components/town/town'
 import '@/components/town/scene.css'
 import '@/components/town/town.css'
@@ -33,6 +33,7 @@ const TownPost = defineAsyncComponent(() => import('@/components/town/post/TownP
 const TownWindow = defineAsyncComponent(() => import('@/components/town/window/TownWindow.vue'))
 const TownAlbum = defineAsyncComponent(() => import('@/components/town/album/TownAlbum.vue'))
 const TownHarvest = defineAsyncComponent(() => import('@/components/town/harvest/TownHarvest.vue'))
+const FerryLights = defineAsyncComponent(() => import('@/components/town/lights/FerryLights.vue'))
 const PondTrail = defineAsyncComponent(() => import('@/components/town/pond/PondTrail.vue'))
 const TownWalk = defineAsyncComponent(() => import('@/components/town/walk/TownWalk.vue'))
 const route = useRoute()
@@ -71,7 +72,7 @@ const bed = ref(0)
 const seed = ref<CropId>()
 watch(bed, plot => { if (!plot) seed.value = undefined }, { flush: 'sync' })
 let plotLink: HTMLElement | undefined
-const { room, enter, leave, follow, backLabel, standalone, resetVisit, onPondTrail, onTables } = useTownVisits({
+const { room, enter, leave, follow, backLabel, standalone, resetVisit, chapter, onTables } = useTownVisits({
   panel, stop: lastStop, trail: path, openPlot, open,
 })
 const visited = ref(!room.value)
@@ -121,16 +122,16 @@ watch(() => game.identity, () => {
   lastStop.value = undefined
   fromAlbum.value = false
 }, { flush: 'sync' })
-async function open(page: TownPanel, initial: PondTab | 'tables' = 'story') {
+async function open(page: TownPanel, initial: PondPage | 'tables' = 'story') {
   if (game.confirming || pond.confirming) return
-  pondTab.value = initial === 'tables' ? 'story' : initial
+  pondTab.value = initial === 'tables' || initial === 'lights' ? 'story' : initial
   const tables = page === 'harvest' && initial === 'tables'
-  const trail = page === 'pond' && initial === 'trail'
-  if (page !== panel.value || (page === 'pond' && trail !== onPondTrail.value)
+  const pondPage = page === 'pond' ? pondChapter(initial) : undefined
+  if (page !== panel.value || pondPage !== chapter.value
     || (page === 'harvest' && tables !== onTables.value)) {
     const query = page === 'home' ? {} : page === 'walk' && panel.value === 'window'
       ? { page, from: 'window', stop: lastStop.value ?? 'home' } : page === 'walk' ? { page, stop: lastStop.value }
-      : trail || tables ? { page, tab: initial } : { page }
+      : pondPage || tables ? { page, tab: initial } : { page }
     await router.replace({ path: '/town', query })
   }
   await nextTick()
@@ -188,7 +189,7 @@ watch([writing, room, () => game.busy, () => game.confirming], ([busy, current, 
   }
 })
 // 走小路不会占活动位。回到渡口或重新出发时也要核对家园的最新状态。
-watch([panel, room, onPondTrail], ([page, current], [previous]) => {
+watch([panel, room, chapter], ([page, current], [previous]) => {
   if (current) return
   visited.value = true
   if (page !== previous || !townRead || page === 'pond') void show(page, previous)
@@ -226,9 +227,12 @@ onBeforeUnmount(() => {
         @click="refresh"><PetIcon name="refresh" /><span>刷新</span></button>
     </nav>
     <section v-if="panel === 'pond'" ref="pondScene" aria-label="池塘来信" class="town-pond" tabindex="-1">
-      <PondTrail v-if="onPondTrail" :key="pond.identity" :paused="!!room"
+      <FerryLights v-if="chapter === 'lights'" :key="pond.identity" :paused="!!room"
+        @back="open('pond', 'ferry')" @home="open('home')" />
+      <PondTrail v-else-if="chapter === 'trail'" :key="pond.identity" :paused="!!room"
         @back="open('pond')" @home="open('home')" />
-      <TownPond v-else :key="pond.identity" :initial="pondTab" @home="open('home')" @trail="open('pond', 'trail')" />
+      <TownPond v-else :key="pond.identity" :initial="pondTab" @home="open('home')"
+        @trail="open('pond', 'trail')" @lights="open('pond', 'lights')" />
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity" :paused="!!room" @farm="enter('farm')"
       :initial="townStop(route.query.stop)" :from-window="fromWindow" :state="town" :now="now" @open="open" @remember="lastStop = $event" />

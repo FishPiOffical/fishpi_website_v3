@@ -8,6 +8,12 @@ export const tabs = {
   ferry: { label: '共建', icon: 'shop' },
 } as const
 export type PondTab = keyof typeof tabs
+export type PondPage = PondTab | 'lights'
+
+export function pondChapter(value: unknown) {
+  return value === 'trail' || value === 'lights' ? value : undefined
+}
+
 export const places: Record<Spot, string> = { willow: '柳岸', bridge: '桥头', lotus: '荷丛' }
 export const lamps: Record<LampColor, string> = { moon: '夜航灯', sun: '晚霞灯' }
 export const greetings: Record<Wish, string> = { wind: '一路顺风', harvest: '岁岁丰收', dream: '今夜好梦' }
