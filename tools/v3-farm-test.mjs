@@ -9,6 +9,7 @@ import { checkTrial } from './helpers/farm-trial.mjs'
 import { checkSeedFair } from './helpers/farm-seed-fair.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
+import { checkShift } from './helpers/town-shift.mjs'
 import { checkPost } from './helpers/town-post.mjs'
 import { checkWindow } from './helpers/town-window.mjs'
 
@@ -226,7 +227,11 @@ const roads = await moduleFrom('src/api/town-road.ts')
 const postApi = await moduleFrom('src/api/v3-town-post.ts', {
   './town-game': common, './town-road': roads, './v3-farm-trial': trialApi,
 })
+const shiftApi = await moduleFrom('src/api/v3-town-shift.ts', {
+  './town-game': common, './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-farm-trial': trialApi,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-town-shift': shiftApi,
   './v3-town-post': postApi,
   './v3-town-window': windowApi,
   './town-catalog': townCatalog, './v3-town-album': albumApi,
@@ -239,8 +244,8 @@ const { useTownStore } = await import(townStoreModule)
 const { useAlbumDraft } = await import(await moduleFrom('src/components/town/album/draft.ts', {
   '@/stores/town': townStoreModule,
 }))
-const { nextTask, canHang, panelName, townTrail, farmNote, petCanSearch, petNote, tripNote, dayNotes } = await import(
-  await moduleFrom('src/components/town/town.ts', { '@/components/farm/farm': farmUtils, '@/api/v3-town-harvest': harvestApi }))
+const townUtils = await moduleFrom('src/components/town/town.ts', { '@/components/farm/farm': farmUtils, '@/api/v3-town-harvest': harvestApi })
+const { nextTask, canHang, panelName, townTrail, farmNote, petCanSearch, petNote, tripNote, dayNotes } = await import(townUtils)
 const empty = {
   revision: 0, serverNow: now, day: '2026-12-21', nextDay: now + 3600000, balance: null, season: '冬', weather: 'sun',
   pinwheel: false, tune: '', souvenirs: [], recipes: [], pet: null, parking: null, mountain: null, farm: null, delivery: null,
@@ -306,6 +311,11 @@ const handcart = { rounds: 0, pages: [], banner: '', banners: [], shift: null, c
 const readMarket = harvest => decodeTown({ ...empty, harvest }).harvest
 assert.deepEqual(readMarket(handcart), handcart)
 const menu = await moduleFrom('src/components/town/harvest/menu.ts', { '@/api/v3-town-harvest': harvestApi })
+const shiftBook = checkShift({ home, empty, decodeTown, panelName, ApiError }, await import(shiftApi),
+  await import(await moduleFrom('src/components/town/shift/counter.ts', {
+    '@/api/v3-town': townApi, '@/api/v3-town-harvest': harvestApi, '../harvest/menu': menu,
+    '../town': townUtils,
+  })))
 const tableUtils = await moduleFrom('src/components/town/harvest/tables.ts', { './menu': menu })
 await checkTables({ tablesApi, tableUtils, farm, home, handcart, decodeTown, decodeFarm, ApiError })
 const orders = [
@@ -461,6 +471,28 @@ assert.equal(town.pending, null)
 assert.equal(town.blocked, false)
 assert.equal(town.state.parking.parkedUntil, now)
 for (const w of writes.slice(-4)) assert.deepEqual(w, departure)
+
+// 双人结单在另一个窗口被换掉。读失败时保留开摊原键，重读成功才能选新菜单。
+read = () => answer({ ...home, shift: shiftBook })
+await town.reload()
+write = () => { throw new ApiError('开摊回执中断', 503) }
+await town.submit('shift-start', { lead: 'listen', pick: 'boat', ticket: '552' })
+const order = writes.at(-1)
+assert.equal(order.path, '/api/v3/me/town/shift-start')
+assert.deepEqual(JSON.parse(order.body), { lead: 'listen', pick: 'boat', ticket: '552', revision: 4 })
+town.leave()
+auth.accessToken = 'shift-token'
+await town.enter()
+write = () => { throw new ApiError('客单已变化', 409, 'town_changed') }
+read = () => { throw new Error('重读中断') }
+await town.recover()
+assert.equal(town.pending.key, order.key)
+read = () => answer({ ...home, shift: { ...shiftBook, offers: [] } })
+await town.recover()
+assert.equal(town.pending, null)
+assert.deepEqual(town.state.shift.offers, [])
+assert.equal(town.state.shift.pages.length, 1)
+for (const w of writes.slice(-3)) assert.deepEqual(w, order)
 
 // 旧账号在途中离开。迟到的回信和写回执都不能覆盖新账号。
 const oldLetter = { letter: 'reed', car: 'creek', day: home.day }

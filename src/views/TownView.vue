@@ -28,6 +28,7 @@ import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
 const loadPlot = () => import('@/components/town/TownPlot.vue')
+const TownShift = defineAsyncComponent(() => import('@/components/town/shift/TownShift.vue'))
 const TownPost = defineAsyncComponent(() => import('@/components/town/post/TownPost.vue'))
 const TownWindow = defineAsyncComponent(() => import('@/components/town/window/TownWindow.vue'))
 const TownAlbum = defineAsyncComponent(() => import('@/components/town/album/TownAlbum.vue'))
@@ -43,13 +44,13 @@ const town = computed(() => game.state)
 const book = ref<HTMLElement>()
 const quick = ref<{ refresh: () => Promise<void> | undefined }>()
 const panel = computed(() => panelName(route.query.page))
-const storyPages = ['harvest', 'album', 'window', 'post']
+const storyPages = ['harvest', 'album', 'window', 'post', 'shift']
 const walking = computed(() => panel.value === 'walk')
 const fromWindow = computed(() => walking.value && route.query.from === 'window' && !!town.value?.window)
 const lastStop = ref<TownStop>()
 const fromAlbum = ref(false)
 watch(panel, page => {
-  if (page === 'album' || page === 'home' || page === 'window' || page === 'post') fromAlbum.value = false
+  if (page === 'album' || page === 'home' || page === 'window' || page === 'post' || page === 'shift') fromAlbum.value = false
 })
 function visitChapter(page: TownPanel) {
   fromAlbum.value = page !== 'home'
@@ -233,7 +234,9 @@ onBeforeUnmount(() => {
       :initial="townStop(route.query.stop)" :from-window="fromWindow" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
     <section v-else-if="town && storyPages.includes(panel)" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
       tabindex="-1" :aria-label="panels[panel]">
-      <TownPost v-if="panel === 'post' && town.post" :key="game.identity" :state="town"
+      <TownShift v-if="panel === 'shift' && town.shift" :key="game.identity" :state="town"
+        :shift="town.shift" :paused="!!room" @open="open" />
+      <TownPost v-else-if="panel === 'post' && town.post" :key="game.identity" :state="town"
         :post="town.post" :paused="!!room" @open="open" />
       <TownWindow v-else-if="panel === 'window' && town.window" :key="game.identity" :state="town"
         :exhibition="town.window" :paused="!!room" @open="open" />

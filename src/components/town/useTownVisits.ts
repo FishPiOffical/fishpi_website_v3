@@ -15,6 +15,7 @@ const targets: Record<Destination, string[]> = {
 const returns: Record<TownPanel, string> = {
   home: '回小院', pet: '回伙伴身边', delivery: '回驿站', market: '回鱼丸摊', book: '回收藏',
   walk: '继续逛', valley: '回青竹谷', pond: '回池塘', harvest: '回夜市', album: '回画册', window: '回小展', post: '回两岸通邮',
+  shift: '回换班掌勺',
 }
 function destination(value: unknown) {
   return typeof value === 'string' && Object.hasOwn(destinations, value) ? value as Destination : undefined

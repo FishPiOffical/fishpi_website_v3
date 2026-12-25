@@ -4,7 +4,7 @@ import { remaining } from '@/components/farm/farm'
 
 export const panels = {
   home: '小院手记', valley: '青竹谷', market: '夜市鱼丸摊', delivery: '溪畔驿站', pet: '院里的伙伴', book: '我的收藏',
-  pond: '池塘来信', walk: '小镇漫游', harvest: '丰收夜市', album: '冬日画册', window: '窗前小展', post: '两岸通邮',
+  pond: '池塘来信', walk: '小镇漫游', harvest: '丰收夜市', album: '冬日画册', window: '窗前小展', post: '两岸通邮', shift: '换班掌勺',
 }
 export type TownPanel = keyof typeof panels
 export function panelName(value: unknown): TownPanel {

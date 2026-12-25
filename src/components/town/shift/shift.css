@@ -1,0 +1,68 @@
+.town-board.shift-house {
+  grid-template-columns: minmax(0, 1fr); scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px);
+}
+.shift-house :is(button, a, .town-issue) { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px); }
+.shift-header, .shift-columns { display: grid; align-items: stretch; min-width: 0; }
+.shift-header {
+  align-items: center; grid-template-columns: 1fr auto 1fr; gap: 5px; padding: 7px clamp(14px, 2vw, 24px);
+  border-bottom: 1px solid var(--town-line); background: var(--town-paper);
+}
+.shift-header h1 { color: var(--town-ink); outline: 0; }
+.shift-header img { object-fit: contain; }
+.shift-header button { min-height: 44px; color: var(--town-green); font-weight: 700; justify-self: start; }
+.shift-header button:first-child svg { transform: rotate(180deg); }
+.shift-header button:last-child { justify-self: end; }
+.shift-header button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.shift-header span { font-size: 13px; color: var(--town-muted); }
+.shift-house .town-issue { border-radius: 0; }
+.shift-house.announced > .town-notice {
+  position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%); padding: 0;
+}
+.shift-columns { grid-template-columns: minmax(0, 1fr) clamp(350px, 34%, 432px); }
+.shift-sheet {
+  display: flex; flex-direction: column; justify-content: center; min-width: 0; gap: clamp(14px, 1.3vw, 20px);
+  padding: clamp(18px, 2vw, 32px); font-size: 15px; border-left: 1px solid var(--town-line);
+  background: radial-gradient(#ae773713 1px, transparent 1px) 0 0 / 5px 5px, var(--town-paper);
+}
+.shift-sheet .shift-kicker {
+  color: var(--town-amber); letter-spacing: .1em; font-size: 13px; font-weight: 750;
+}
+.shift-sheet small { color: var(--town-muted); font-size: 13px; line-height: 1.6; }
+.shift-sheet h2 + small { display: block; margin-top: 6px; }
+.shift-sheet .town-secondary, .shift-sheet .town-cta { min-height: 46px; }
+.shift-tabs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px;
+  border: 1px solid var(--town-line); border-radius: 12px; background: var(--town-plain);
+}
+.shift-tabs button { border-radius: 8px; min-height: 44px; font-weight: 700; }
+.shift-tabs button[aria-pressed=true] { background: #1d6755; color: #fff9e9; }
+.shift-tabs button[aria-pressed=false]:hover { background: var(--town-tint); }
+@media (max-width: 880px) {
+  .town-board.shift-house { max-width: 640px; margin-inline: auto; }
+  .shift-columns { grid-template-columns: minmax(0, 1fr); }
+  .shift-sheet { padding: 16px 20px 20px; gap: 12px; border-top: 1px solid var(--town-line); border-left: 0; }
+  .shift-header { padding-block: 3px; }
+}
+@media (max-width: 520px) {
+  .shift-header { padding-inline: 10px; gap: 2px; }
+  .shift-header h1 { font-size: 18px; }
+  .shift-header img { width: 29px; height: 26px; }
+  .shift-header button, .shift-header span { font-size: 13px; gap: 3px; }
+  .shift-header svg { width: 16px; }
+  .shift-sheet { font-size: 14px; padding-block: 12px 16px; gap: 10px; }
+  .shift-sheet h2 { font-size: 21px; }
+}
+@media (max-width: 370px) {
+  .shift-header img, .shift-header button:last-child svg { display: none; }
+  .shift-sheet { padding-inline: 18px 12px; }
+}
+
+/* 手机横放时，读右侧留条仍能看到左边的餐台。 */
+@media (min-width: 550px) and (max-width: 880px) and (max-height: 500px) {
+  .town-board.shift-house { max-width: none; overflow: clip; }
+  .shift-columns { grid-template-columns: minmax(0, 1fr) clamp(248px, 41%, 314px); }
+  .shift-sheet { padding: 10px 12px 14px; gap: 8px; font-size: 13px; border-top: 0; border-left: 1px solid var(--town-line); }
+  .shift-sheet h2 { font-size: 19px; }
+  .shift-sheet small { font-size: 12px; }
+  .shift-sheet .town-cta { padding-inline: 8px; font-size: 14px; }
+}

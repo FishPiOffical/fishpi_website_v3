@@ -69,8 +69,8 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.trail || tables || state.window || state.post || state.farm?.seedSeals != null" class="outings"
-    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!state.post || state.farm?.seedSeals != null }">
+  <div v-if="pond.state?.trail || tables || state.window || state.post || state.shift || state.farm?.seedSeals != null" class="outings"
+    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!state.post || !!state.shift || state.farm?.seedSeals != null }">
     <RouterLink v-if="state.farm?.seedSeals != null" class="trail-shortcut town-row fair-shortcut" to="/farm?from=town&tab=seed-fair">
       <FarmArt name="wheat" />
       <strong>邻里种子会</strong>
@@ -82,6 +82,13 @@ const entry = computed(() => {
       <strong>两岸通邮</strong>
       <span>{{ state.post.active ? (state.post.active.stamps === 2 ? '找收信人' : '接着送信')
         : state.post.letters.length ? '回信 ' + state.post.letters.length + '/18' : '去捎话' }}</span>
+      <PetIcon name="chevron" />
+    </button>
+    <button v-if="state.shift" type="button" class="trail-shortcut town-row cookery" @click="emit('open', 'shift')">
+      <img src="/images/partners/night-market/kelp-pot.webp" alt="" width="36" height="36" />
+      <strong>换班掌勺</strong>
+      <span>{{ state.shift.active ? (state.shift.active.first ? '搭档换位' : '接手菜单')
+        : state.shift.pages.length ? '招牌 ' + state.shift.pages.length + '/9' : '去开摊' }}</span>
       <PetIcon name="chevron" />
     </button>
     <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
@@ -142,6 +149,7 @@ const entry = computed(() => {
 .outings.seasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .outings .fair-shortcut { text-decoration: none; }
 .outings.seasons .trail-shortcut:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.outings .cookery { color: var(--town-amber); background: color-mix(in srgb, #e37f3a 14%, transparent); }
 .outings .postal { background: color-mix(in srgb, #249898 12%, transparent); }
 .outings .post-envelope { display: grid; place-items: center; }
 .outings .postal .post-envelope .post-mark { display: block; width: 100%; height: auto; grid-area: auto; }

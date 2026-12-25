@@ -18,7 +18,8 @@ function canRefreshConflict(area: GameArea, action: string, reason: ApiError) {
     return ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave'].includes(action)
   }
   return area === 'town' && reason.code === 'town_changed'
-    && ['post-start', 'post-stamp', 'post-give', 'post-cancel'].includes(action)
+    && ['post-start', 'post-stamp', 'post-give', 'post-cancel',
+      'shift-start', 'shift-pass', 'shift-serve', 'shift-cancel'].includes(action)
 }
 
 /** 农场、小镇和池塘各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
@@ -108,7 +109,7 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
       return epoch === generation
     } catch (reason) {
       if (epoch !== generation) return false
-      // 只有这两类不花资产的小游戏可在原键确认冲突、重读成功后换一轮。
+      // 只有上述不花资产的小游戏可在原键确认冲突、重读成功后换一轮。
       // 比如车辆已被占用。未知结果、读取失败、真实交易一律保留原命令。
       if (recovering && active && reason instanceof ApiError && canRefreshConflict(area, command.action, reason)) {
         stale.value = true
