@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { checkPlanting } from './helpers/farm-planting.mjs'
 import { checkTrial } from './helpers/farm-trial.mjs'
+import { checkShop } from './helpers/farm-shop.mjs'
 import { checkSeedFair } from './helpers/farm-seed-fair.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
@@ -30,8 +31,12 @@ const puzzleApi = await moduleFrom('src/api/v3-farm-puzzles.ts', { './town-game'
 const fairApi = await moduleFrom('src/api/v3-farm-seed-fair.ts', {
   './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
 })
+const shopApi = await moduleFrom('src/api/v3-farm-shop.ts', {
+  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
+})
 const tablesApi = await moduleFrom('src/api/v3-harvest-tables.ts', { './town-game': common })
 const api = await moduleFrom('src/api/v3-farm.ts', {
+  './v3-farm-shop': shopApi,
   './v3-farm-seed-fair': fairApi,
   './v3-harvest-tables': tablesApi,
   './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi, './v3-farm-puzzles': puzzleApi,
@@ -67,6 +72,7 @@ const farm = {
 const decoded = decodeFarm(farm)
 await checkPlanting(farm, decodeFarm, mixApi, ApiError)
 await checkPuzzles({ farm, decodeFarm, mixApi, puzzleApi, ApiError })
+checkShop({ farm, decodeFarm, ApiError }, await import(shopApi))
 checkSeedFair({ farm, decodeFarm, fairApi: await import(fairApi), ApiError })
 for (const invalid of [{ balance: null }, { revision: -1 }, { beds: [] }, { crops: farm.crops.slice(1) },
   { beds: [{ ...farm.beds[0], readyAt: now-1 }, null, null, null, null, null] }, { sales: 400 }, { visitable: 0 },
@@ -192,6 +198,25 @@ assert.equal(await store.recover(), false)
 assert.equal(store.pending, null)
 assert.equal(store.blocked, false)
 assert.ok(writes.slice(-4).every(w => w.key === originalSeed.key))
+// 老铺的两样招牌须保留为数组，不能跟随改动中的草稿变形。非结算命令只在明确冲突并重读后解锁。
+const pair = ['scallion', 'lettuce']
+write = () => { throw new ApiError('结果未确认', 503) }
+await store.submit('shop-start', { kinds: 3, total: 11, pair })
+const pendingOrder = store.pending
+pair[0] = 'rice'
+auth.accessToken = 'rotated-again'
+store.leave()
+await store.enter()
+assert.equal(store.pending, pendingOrder)
+assert.deepEqual(JSON.parse(writes.at(-1).body).pair, ['scallion', 'lettuce'])
+write = () => { throw new ApiError('版本已变化', 409, 'farm_changed') }
+read = () => { throw new Error('暂时无法读取') }
+await store.recover()
+assert.equal(store.pending, pendingOrder)
+read = () => answer({ ...farm, revision: 4 })
+await store.recover()
+assert.equal(store.pending, null)
+assert.ok(writes.slice(-3).every(w => w.key === pendingOrder.key && w.body === writes.at(-1).body))
 let finish
 write = () => new Promise(resolve => { finish = resolve })
 const late = store.submit('open')
@@ -264,6 +289,12 @@ const home = decodeTown({
   farm: { revision: 2, level: 1, plots: 6, space: 20, remaining: 353, bonus: 1, dates: [now, now+1],
     goods: cropIds.slice(0, 6).map(id => ({ id, name: id, stock: 3, total: 8 })) },
 })
+const shopSummary = shopOrders => decodeTown({ ...home, farm: { ...home.farm, shopOrders } }).farm.shopOrders
+const shopNote = { total: 487, completed: 23, stage: 'second' }
+assert.equal(shopSummary(undefined), undefined)
+assert.deepEqual(shopSummary({ ...shopNote, pages: [] }), shopNote)
+for (const invalid of [null, { ...shopNote, completed: 488 }, { ...shopNote, total: 0 }, { ...shopNote, stage: 'closed' }])
+  assert.throws(() => shopSummary(invalid), ApiError)
 checkWindow({ empty, home, decodeTown, panelName, ApiError })
 checkPost({ empty, home, decodeTown, panelName, ApiError }, await import(roads), await import(postApi),
   await import(await moduleFrom('src/components/town/post/letters.ts')))

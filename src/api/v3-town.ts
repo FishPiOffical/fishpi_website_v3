@@ -59,6 +59,12 @@ function readMarket(value: unknown) {
   return { recipes, joined: flag(m.joined), partners: count(m.partners), order: option(m.order, ['', 'invited', 'accepted']), lantern: flag(m.lantern) }
 }
 
+function shopSummary(value: unknown) {
+  const info = row(value)
+  const total = count(info.total, 1)
+  return { total, completed: count(info.completed, 0, total), stage: option(info.stage, ['choose', 'first', 'second']) }
+}
+
 function readFarm(value: unknown, now: number) {
   const f = row(value)
   const goods = list(f.goods, cropIds.length, 6).map(item => {
@@ -73,6 +79,7 @@ function readFarm(value: unknown, now: number) {
   if (preview?.some(b => b && (b.plantedAt > now || !dates.includes(b.readyAt) || !goods.some(g => g.id === b.crop)))) return invalid()
   return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods, dates, preview,
     ...(f.trial === undefined ? {} : { trial: readTrialMenu(f.trial, plots, goods.map(g => g.id)) }),
+    ...(f.shopOrders === undefined ? {} : { shopOrders: shopSummary(f.shopOrders) }),
     ...(f.seedSeals === undefined ? {} : { seedSeals: count(f.seedSeals, 0, 6) }),
     space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
 }

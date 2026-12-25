@@ -70,8 +70,15 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.farm?.seedSeals != null" class="outings"
-    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!pond.state?.lights || !!state.post || !!state.shift || state.farm?.seedSeals != null }">
+  <div v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.farm?.seedSeals != null || state.farm?.shopOrders" class="outings"
+    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!pond.state?.lights || !!state.post || !!state.shift || state.farm?.seedSeals != null || !!state.farm?.shopOrders }">
+    <RouterLink v-if="state.farm?.shopOrders" class="trail-shortcut town-row shop-shortcut" to="/farm?from=town&tab=old-shop">
+      <FarmArt name="harvest" />
+      <strong>老铺新传</strong>
+      <span>{{ state.farm.shopOrders.stage === 'second' ? '换法重种' : state.farm.shopOrders.stage === 'first' ? '继续试排'
+        : state.farm.shopOrders.completed ? '成单 ' + state.farm.shopOrders.completed + '/' + state.farm.shopOrders.total : '六格出题' }}</span>
+      <PetIcon name="chevron" />
+    </RouterLink>
     <RouterLink v-if="state.farm?.seedSeals != null" class="trail-shortcut town-row fair-shortcut" to="/farm?from=town&tab=seed-fair">
       <FarmArt name="wheat" />
       <strong>邻里种子会</strong>
@@ -155,7 +162,9 @@ const entry = computed(() => {
 .outings { display: flex; gap: 5px; }
 .outings .trail-shortcut { flex: 1; }
 .outings.seasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.outings .fair-shortcut { text-decoration: none; }
+.outings :is(.fair-shortcut,.shop-shortcut) { text-decoration: none; }
+.outings .shop-shortcut { color: var(--town-amber); background: color-mix(in srgb, #e69b63 16%, transparent); }
+.outings .shop-shortcut:hover { background: color-mix(in srgb, #e69b63 24%, transparent); }
 .outings.seasons .trail-shortcut:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .outings .cookery { color: var(--town-amber); background: color-mix(in srgb, #e37f3a 14%, transparent); }
 .outings .winter { color: var(--town-ink); background: color-mix(in srgb, #628ec6 14%, transparent); }

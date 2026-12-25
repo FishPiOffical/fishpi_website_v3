@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkShopControls } from './farm-shop-browser.mjs'
 import { checkSeedFairControls } from './farm-seed-fair-browser.mjs'
 import { checkPuzzleControls } from './farm-puzzle-browser.mjs'
 import { checkTrialControls } from './farm-trial-browser.mjs'
@@ -133,5 +134,6 @@ export async function checkPlantingControls(page, pond, tap, town) {
   }
   await checkPuzzleControls(page, farm, tap)
   await checkSeedFairControls(page, farm, tap, town)
+  await checkShopControls(page, farm, tap, town)
   await checkTrialControls(page, farm, structuredClone(town), tap)
 }

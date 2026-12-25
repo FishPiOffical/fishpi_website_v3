@@ -454,7 +454,7 @@ try {
   await checkPost(page, tap, structuredClone(initial))
   await checkWindow(page, tap, initial.town, initial.pond, checkScene)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、换班掌勺、渡口点灯、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、渡口开饭、试验田、轮作和夜市常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、换班掌勺、渡口点灯、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、老铺新传、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

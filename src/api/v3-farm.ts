@@ -2,6 +2,7 @@ import { count, flag, gameData, invalid, label, list, option, row } from './town
 import { cropIds, decodeFarmMix } from './v3-farm-mix'
 import { decodeFarmTrial } from './v3-farm-trial'
 import { decodeFarmPuzzles } from './v3-farm-puzzles'
+import { decodeOldShop } from './v3-farm-shop'
 import { decodeSeedFair } from './v3-farm-seed-fair'
 import { readTablePrep } from './v3-harvest-tables'
 export { cropIds, type CropId } from './v3-farm-mix'
@@ -52,6 +53,7 @@ export function decodeFarm(value: unknown) {
   return {
     serverNow, nextDay: count(s.nextDay, serverNow + 1), revision, crops, tiers, tier, used, beds,
     ...(s.tablePrep === undefined ? {} : { tablePrep: readTablePrep(s.tablePrep, revision ? beds.length : 0) }),
+    ...(s.oldShop === undefined ? {} : { oldShop: decodeOldShop(s.oldShop, revision) }),
     ...(s.seedFair === undefined ? {} : { seedFair: decodeSeedFair(s.seedFair, crops, serverNow, revision) }),
     ...(s.puzzles === undefined ? {} : { puzzles: decodeFarmPuzzles(s.puzzles, crops, beds.length) }),
     ...(s.trial === undefined ? {} : { trial: decodeFarmTrial(s.trial, available, beds.length) }),

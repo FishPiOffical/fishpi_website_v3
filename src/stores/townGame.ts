@@ -15,7 +15,8 @@ type Confirmation = { title: string; message: string }
 function canRefreshConflict(area: GameArea, action: string, reason: ApiError) {
   if (reason.status !== 409) return false
   if (area === 'farm' && reason.code === 'farm_changed') {
-    return ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave'].includes(action)
+    return ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave',
+      'shop-start', 'shop-first', 'shop-finish', 'shop-leave'].includes(action)
   }
   if (area === 'town/pond' && reason.code === 'pond_changed') {
     return ['light-start', 'light-finish', 'light-cancel'].includes(action)
@@ -142,9 +143,9 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
     // 帮好友时校验对方的版本，其他写入均绑定当前显示的存档。
     const revision = action === 'help' ? input.revision : current.revision
     if (typeof revision !== 'number') return false
-    // 种法是单层数量表。确认前复制每一组，避免调份数改变已确认或待核对的同键请求。
+    // 确认前复制数量表和老铺的两样招牌，保留数组形状，核对原操作时不能跟着草稿变。
     const snapshot = Object.fromEntries(Object.entries(input).map(([field, value]) =>
-      [field, typeof value === 'object' ? Object.freeze({ ...value }) : value]))
+      [field, Array.isArray(value) ? Object.freeze([...value]) : typeof value === 'object' ? Object.freeze({ ...value }) : value]))
     const command: Command = { action, input: Object.freeze({ ...snapshot, revision }), key: profileOperationKey() }
     if (confirm) {
       const controller = new AbortController()

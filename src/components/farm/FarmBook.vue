@@ -87,7 +87,7 @@ function expand() {
       <button type="button" class="town-link" @click="tab = 'expand'">查看扩建条件</button>
     </div>
   </div>
-  <template v-else-if="tab !== 'challenge' && tab !== 'seed-fair'">
+  <template v-else-if="tab !== 'challenge' && tab !== 'seed-fair' && tab !== 'old-shop'">
     <nav v-if="farm.revision && !individual" class="farm-tabs" :class="{ 'with-challenge': farm.puzzles }" aria-label="农场功能">
       <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="id === 'field' ? planting : tab === id"
         @click="tab = id; if (id === 'field') emit('pick', 0)">
@@ -103,8 +103,16 @@ function expand() {
         <span v-if="id === 'supper' && journey" :aria-label="'已收齐 ' + journey.rounds.length + ' 茬'">{{ journey.rounds.length }}/3</span>
       </button>
     </div>
-    <div v-if="planting && !individual && (farm.tablePrep || farm.seedFair)" class="farm-events"
-      :class="{ paired: farm.seedFair && farm.tablePrep }">
+    <div v-if="planting && !individual && (farm.tablePrep || farm.seedFair || farm.oldShop)" class="farm-events"
+      :class="{ paired: [farm.seedFair, farm.tablePrep, farm.oldShop].filter(Boolean).length > 1,
+        triple: farm.seedFair && farm.tablePrep && farm.oldShop }">
+      <button v-if="farm.oldShop" class="farm-shop-entry" type="button" @click="tab = 'old-shop'">
+        <FarmArt name="harvest" />
+        <span>老铺新传</span>
+        <small>{{ farm.oldShop.active?.first ? '换法重种' : farm.oldShop.active ? '继续试排'
+          : farm.oldShop.completed ? '成单 ' + farm.oldShop.completed : '六格出题' }}</small>
+        <PetIcon name="chevron" />
+      </button>
       <button v-if="farm.seedFair" class="farm-fair-entry" type="button" @click="tab = 'seed-fair'">
         <FarmArt name="wheat" />
         <span>邻里种子会</span>
@@ -113,9 +121,11 @@ function expand() {
       </button>
       <RouterLink v-if="farm.tablePrep" class="table-prep" to="/town?page=harvest&tab=tables">
         <PetIcon name="shop" />
-        <span>丰收换桌 · {{ farm.tablePrep.plots.length }}/6</span>
-        <small>{{ farm.tablePrep.plots.length === 6 ? '去开席' : selected && farm.tablePrep.plots.includes(selected)
-          ? '这块已记过' : '查看本席' }}</small>
+        <span>丰收换桌<span v-if="!farm.oldShop || !farm.seedFair"> · {{ farm.tablePrep.plots.length }}/6</span></span>
+        <small v-if="farm.tablePrep.plots.length === 6">去开席</small>
+        <small v-else-if="selected && farm.tablePrep.plots.includes(selected)">这块已记过</small>
+        <small v-else-if="farm.oldShop && farm.seedFair">已收 {{ farm.tablePrep.plots.length }}/6</small>
+        <small v-else>查看本席</small>
         <PetIcon name="chevron" />
       </RouterLink>
     </div>
@@ -236,6 +246,12 @@ function expand() {
 @container (max-width: 297px) {
   .farm-events.paired :is(.farm-art, svg:first-child) { display: none; }
   .farm-events.paired > * { display: flex; flex-direction: column; gap: 0; padding-inline: 1px; }
+}
+.farm-events.triple { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.farm-events .farm-shop-entry { color: var(--town-amber); background: color-mix(in srgb, #e69b63 16%, transparent); }
+@container (max-width: 356px) {
+  .farm-events.triple > * { display: flex; flex-direction: column; gap: 0; padding-inline: 1px; justify-content: center; }
+  .farm-events.triple :is(.farm-art, svg:first-child) { display: none; }
 }
 .farm-events > :hover span { text-decoration: underline; text-underline-offset: 3px; }
 </style>

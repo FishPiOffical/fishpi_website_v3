@@ -11,6 +11,7 @@ import FarmField from '@/components/farm/FarmField.vue'
 import FarmBook from '@/components/farm/FarmBook.vue'
 import type { SeedCounts } from '@/api/v3-farm-mix'
 import { fpConfirm } from '@/composables/useDialog'
+import FarmShop from '@/components/farm/shop/FarmShop.vue'
 import FarmSeedFair from '@/components/farm/seedFair/FarmSeedFair.vue'
 import FarmChallenges from '@/components/farm/FarmChallenges.vue'
 import { tasks, weatherNames, type FarmTab } from '@/components/farm/farm'
@@ -37,7 +38,9 @@ const highlighted = computed(() => tab.value === 'trial' && farm.value?.trial
 const book = ref<HTMLElement>()
 const challenge = computed(() => tab.value === 'challenge' && !!farm.value?.revision && !!farm.value.puzzles)
 const atFair = computed(() => tab.value === 'seed-fair' && !!farm.value?.revision && !!farm.value.seedFair)
-const atTable = computed(() => challenge.value || atFair.value)
+const atShop = computed(() => tab.value === 'old-shop' && !!farm.value?.revision && !!farm.value.oldShop)
+const atTable = computed(() => challenge.value || atFair.value || atShop.value)
+defineExpose({ canRecoverOffline: computed(() => atShop.value && !!store.identity) })
 const draft = ref<SeedCounts>({})
 let importing: AbortController | undefined
 watch(atFair, open => { if (!open) importing?.abort() }, { flush: 'sync' })
@@ -57,7 +60,7 @@ async function tryMix(counts: SeedCounts) {
   await leaveTable('mix')
 }
 async function leaveTable(next: 'field' | 'mix') {
-  const entry = atFair.value ? '.farm-fair-entry' : '.farm-challenge-entry'
+  const entry = atShop.value ? '.farm-shop-entry' : atFair.value ? '.farm-fair-entry' : '.farm-challenge-entry'
   selected.value = 0
   tab.value = next
   await nextTick()
@@ -119,8 +122,8 @@ watch(() => store.identity, () => {
 // 只记录手记位置。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
 watch(tab, (next, before) => {
   if (before === 'trial') selected.value = 0
-  if (!farm.value || (next !== 'field' && !planning.value && next !== 'challenge' && next !== 'seed-fair')) return
-  if (next === 'field' && !['mix', 'supper', 'trial', 'challenge', 'seed-fair'].includes(String(route.query.tab))) return
+  if (!farm.value || (next !== 'field' && !planning.value && next !== 'challenge' && next !== 'seed-fair' && next !== 'old-shop')) return
+  if (next === 'field' && !['mix', 'supper', 'trial', 'challenge', 'seed-fair', 'old-shop'].includes(String(route.query.tab))) return
   const mode = next === 'field' ? undefined : next
   // 从小院带来的地号只定位一次。玩家移牌后刷新应以存档中的牌位为准。
   if (route.query.tab === mode && (mode !== 'trial' || route.query.plot == null)) return
@@ -131,7 +134,8 @@ watch(tab, (next, before) => {
 })
 // 服务器回到未支持题桌的版本时，落回正常的种植手记。
 watch(farm, current => {
-  if (current?.revision && ((!current.puzzles && tab.value === 'challenge') || (!current.seedFair && tab.value === 'seed-fair'))) pick(0)
+  if (current?.revision && ((!current.puzzles && tab.value === 'challenge') || (!current.seedFair && tab.value === 'seed-fair')
+    || (!current.oldShop && tab.value === 'old-shop'))) pick(0)
 })
 // 手机上提交按钮与错误提示可能相隔一整屏。失败后把核对入口带回可视区。
 watch(() => store.error, message => {
@@ -141,7 +145,8 @@ watch(() => store.error, message => {
 watch(farm, (current, previous) => {
   if (previous || !current) return
   const { plot, tab: target } = route.query
-  if (target === 'seed-fair' && current.seedFair) tab.value = 'seed-fair'
+  if (target === 'old-shop' && current.oldShop) tab.value = 'old-shop'
+  else if (target === 'seed-fair' && current.seedFair) tab.value = 'seed-fair'
   else if (target === 'challenge' && current.puzzles) tab.value = 'challenge'
   else if (target === 'trial' && current.trial) {
     tab.value = 'trial'
@@ -165,6 +170,8 @@ onBeforeUnmount(store.leave)
       <RouterLink to="/garden" class="town-purse"><PetIcon name="coin" />{{ farm?.balance == null ? '游园钱包' : farm.balance.toLocaleString('zh-CN') + ' 游园币' }}</RouterLink>
       <button type="button" :disabled="store.loading || store.busy" @click="store.reload()"><PetIcon name="refresh" />刷新</button>
     </nav>
+    <FarmShop v-if="atShop && farm?.oldShop" :key="store.identity" :farm="farm" :shop="farm.oldShop"
+      @back="leaveTable('field')" />
     <FarmSeedFair v-if="atFair && farm?.seedFair" :key="store.identity" :farm="farm" :fair="farm.seedFair"
       @back="leaveTable('field')" @mix="tryMix" />
     <FarmChallenges v-if="challenge && farm?.puzzles" :key="store.identity" :farm="farm" :puzzles="farm.puzzles"
@@ -197,7 +204,7 @@ onBeforeUnmount(store.leave)
     </div>
     <GameStatus v-else-if="store.error || store.pending" :game="store" />
     <p v-else class="town-empty" role="status">正在打开农场…</p>
-    <div v-if="farm?.revision && !atFair" class="farm-summary">
+    <div v-if="farm?.revision && !atFair && !atShop" class="farm-summary">
       <span><PetIcon name="growth" />{{ farm.nextXp ? farm.xp + ' / ' + farm.nextXp + ' 经验' : '农场满级' }}</span>
       <span><FarmArt name="fertilize" />肥料 {{ farm.fertilizer }}</span>
       <span><FarmArt name="warehouse" />仓库 {{ farm.used }} / {{ farm.tier.capacity }}</span>
