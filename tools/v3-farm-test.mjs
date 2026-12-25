@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { checkPlanting } from './helpers/farm-planting.mjs'
 import { checkTrial } from './helpers/farm-trial.mjs'
+import { checkSeedFair } from './helpers/farm-seed-fair.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
 import { checkWindow } from './helpers/town-window.mjs'
@@ -23,8 +24,12 @@ const common = await moduleFrom('src/api/town-game.ts', { './http': http })
 const mixApi = await moduleFrom('src/api/v3-farm-mix.ts', { './town-game': common })
 const trialApi = await moduleFrom('src/api/v3-farm-trial.ts', { './town-game': common })
 const puzzleApi = await moduleFrom('src/api/v3-farm-puzzles.ts', { './town-game': common, './v3-farm-mix': mixApi })
+const fairApi = await moduleFrom('src/api/v3-farm-seed-fair.ts', {
+  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
+})
 const tablesApi = await moduleFrom('src/api/v3-harvest-tables.ts', { './town-game': common })
 const api = await moduleFrom('src/api/v3-farm.ts', {
+  './v3-farm-seed-fair': fairApi,
   './v3-harvest-tables': tablesApi,
   './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi, './v3-farm-puzzles': puzzleApi,
 })
@@ -59,6 +64,7 @@ const farm = {
 const decoded = decodeFarm(farm)
 await checkPlanting(farm, decodeFarm, mixApi, ApiError)
 await checkPuzzles({ farm, decodeFarm, mixApi, puzzleApi, ApiError })
+checkSeedFair({ farm, decodeFarm, fairApi: await import(fairApi), ApiError })
 for (const invalid of [{ balance: null }, { revision: -1 }, { beds: [] }, { crops: farm.crops.slice(1) },
   { beds: [{ ...farm.beds[0], readyAt: now-1 }, null, null, null, null, null] }, { sales: 400 }, { visitable: 0 },
   { crops: [farm.crops[1], ...farm.crops.slice(1)] }, { weather: 'wrong' }, { nextDay: 0 }]) {
@@ -166,6 +172,23 @@ store.leave()
 await confirm
 assert.equal(writes.length, 5)
 await store.enter()
+// 接题未送达时好友收回，原键重试明确失效且成功读回后应可换袋。不影响任何真实田地写入。
+write = () => { throw new ApiError('连接中断', 503) }
+await store.submit('seed-join', { seedSource: 'friend', ownerId: '2', issue: 'db892ea0-c15d-4cf9-b57e-8edad00adca5' })
+const originalSeed = store.pending
+assert.ok(originalSeed)
+write = () => { throw new ApiError('结果待核对', 409, 'operation_outcome_unknown') }
+await store.recover()
+assert.equal(store.pending, originalSeed)
+write = () => { throw new ApiError('已收回', 409, 'farm_changed') }
+read = () => { throw new Error('读取失败') }
+await store.recover()
+assert.equal(store.pending, originalSeed)
+read = () => answer({ ...farm, revision: 3 })
+assert.equal(await store.recover(), false)
+assert.equal(store.pending, null)
+assert.equal(store.blocked, false)
+assert.ok(writes.slice(-4).every(w => w.key === originalSeed.key))
 let finish
 write = () => new Promise(resolve => { finish = resolve })
 const late = store.submit('open')

@@ -20,7 +20,7 @@ export function trialOrder(id: TrialId): { crop: typeof riceIds[number] } | { ro
   return id === 'scallion' || id === 'tomato' ? { crop: id } : { rotationId: id }
 }
 
-function date(value: unknown) {
+export function farmDay(value: unknown) {
   const day = label(value, 10)
   if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day))
     || new Date(day).toISOString().slice(0, 10) !== day) return invalid()
@@ -33,8 +33,8 @@ function readMenu(data: Record<string, unknown>, key: 'crop' | 'id', plots: numb
     const page = row(entry)
     const id = option(page[key], ids)
     if (trialPair(id).some(crop => !available.includes(crop))) return invalid()
-    const day = date(page.day)
-    const servedDay = page.servedDay === null ? null : date(page.servedDay)
+    const day = farmDay(page.day)
+    const servedDay = page.servedDay === null ? null : farmDay(page.servedDay)
     if (servedDay && servedDay < day) return invalid()
     return { id, plot: count(page.plot, 1, plots), day, servedDay }
   })

@@ -31,7 +31,7 @@ const next = computed(() => nextExpansion(props.farm))
 const options = [['field', '单种'], ['mix', '混种'], ['trial', '试验田'], ['supper', '渡口开饭']] as const
 const modes = computed(() => options.filter(([id]) => id === 'field' || (id === 'trial' ? props.farm.trial : props.farm.mix)))
 const planting = computed(() => modes.value.some(([id]) => id === tab.value))
-const freeDraft = ref<SeedCounts>({})
+const freeDraft = defineModel<SeedCounts>('draft', { default: () => ({}) })
 const supperDraft = ref<SeedCounts>({})
 const choice = ref<SupperRoute>()
 const trialChoice = ref<TrialId>()
@@ -87,7 +87,7 @@ function expand() {
       <button type="button" class="town-link" @click="tab = 'expand'">查看扩建条件</button>
     </div>
   </div>
-  <template v-else-if="tab !== 'challenge'">
+  <template v-else-if="tab !== 'challenge' && tab !== 'seed-fair'">
     <nav v-if="farm.revision && !individual" class="farm-tabs" :class="{ 'with-challenge': farm.puzzles }" aria-label="农场功能">
       <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="id === 'field' ? planting : tab === id"
         @click="tab = id; if (id === 'field') emit('pick', 0)">
@@ -103,13 +103,22 @@ function expand() {
         <span v-if="id === 'supper' && journey" :aria-label="'已收齐 ' + journey.rounds.length + ' 茬'">{{ journey.rounds.length }}/3</span>
       </button>
     </div>
-    <RouterLink v-if="farm.tablePrep && planting && !individual" class="table-prep" to="/town?page=harvest&tab=tables">
-      <PetIcon name="shop" />
-      <span>丰收换桌 · {{ farm.tablePrep.plots.length }}/6</span>
-      <small>{{ farm.tablePrep.plots.length === 6 ? '去开席' : selected && farm.tablePrep.plots.includes(selected)
-        ? '这块已记过' : '查看本席' }}</small>
-      <PetIcon name="chevron" />
-    </RouterLink>
+    <div v-if="planting && !individual && (farm.tablePrep || farm.seedFair)" class="farm-events"
+      :class="{ paired: farm.seedFair && farm.tablePrep }">
+      <button v-if="farm.seedFair" class="farm-fair-entry" type="button" @click="tab = 'seed-fair'">
+        <FarmArt name="wheat" />
+        <span>邻里种子会</span>
+        <small>{{ farm.seedFair.active?.expired ? '换一袋' : farm.seedFair.active ? '继续试种' : '种子印 ' + farm.seedFair.seals.length + '/6' }}</small>
+        <PetIcon name="chevron" />
+      </button>
+      <RouterLink v-if="farm.tablePrep" class="table-prep" to="/town?page=harvest&tab=tables">
+        <PetIcon name="shop" />
+        <span>丰收换桌 · {{ farm.tablePrep.plots.length }}/6</span>
+        <small>{{ farm.tablePrep.plots.length === 6 ? '去开席' : selected && farm.tablePrep.plots.includes(selected)
+          ? '这块已记过' : '查看本席' }}</small>
+        <PetIcon name="chevron" />
+      </RouterLink>
+    </div>
     <button v-if="tab === 'field' && farm.trial && selected" class="town-link trial-link" type="button" @click="tab = 'trial'">
       <PetIcon name="growth" />{{ selected === farm.trial.plot ? '查看试验田手记' : '在这块田试种' }}
     </button>
@@ -208,12 +217,25 @@ function expand() {
 </template>
 
 <style scoped>
-.table-prep {
+.farm-events { display: grid; gap: 7px; container-type: inline-size; }
+.farm-events.paired { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.farm-events > * {
   display: flex; gap: 6px; align-items: center; min-height: 40px; padding: 6px 10px;
   border-block: 1px dashed var(--town-line); color: var(--town-green); font-size: 13px;
   text-decoration: none; font-weight: 700; background: var(--town-tint);
 }
-.table-prep small { margin-left: auto; color: inherit; font-size: 12px; }
-.table-prep svg { width: 16px; height: 16px; }
-.table-prep:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.farm-events small { margin-left: auto; color: inherit; font-size: 12px; }
+.farm-events svg { width: 16px; height: 16px; }
+.farm-events .table-prep { white-space: nowrap; }
+.farm-events .farm-art { width: 25px; }
+.farm-events .farm-fair-entry { color: var(--town-amber); background: color-mix(in srgb, var(--town-amber) 10%, transparent); }
+.farm-events.paired > * { display: grid; text-align: left; grid-template-columns: auto 1fr; gap: 1px 6px; min-height: 48px; padding: 4px 7px; }
+.farm-events.paired small { margin: 0; grid-column: 2; }
+.farm-events.paired :is(.farm-art, svg:first-child) { grid-row: 1/3; width: 24px; height: 24px; }
+.farm-events.paired svg:last-child { display: none; }
+@container (max-width: 297px) {
+  .farm-events.paired :is(.farm-art, svg:first-child) { display: none; }
+  .farm-events.paired > * { display: flex; flex-direction: column; gap: 0; padding-inline: 1px; }
+}
+.farm-events > :hover span { text-decoration: underline; text-underline-offset: 3px; }
 </style>

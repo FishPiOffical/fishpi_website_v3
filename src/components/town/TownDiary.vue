@@ -68,7 +68,14 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.trail || tables || state.window" class="outings" :class="{ trio: state.window && tables && pond.state?.trail }">
+  <div v-if="pond.state?.trail || tables || state.window || state.farm?.seedSeals != null" class="outings"
+    :class="{ trio: state.window && tables && pond.state?.trail, seasons: state.farm?.seedSeals != null }">
+    <RouterLink v-if="state.farm?.seedSeals != null" class="trail-shortcut town-row fair-shortcut" to="/farm?from=town&tab=seed-fair">
+      <FarmArt name="wheat" />
+      <strong>邻里种子会</strong>
+      <span>种子印 {{ state.farm.seedSeals }}/6</span>
+      <PetIcon name="chevron" />
+    </RouterLink>
     <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
       <img src="/images/pets/weapons/leaf.png" width="36" height="36" alt="">
       <strong>荷塘小路</strong>
@@ -124,6 +131,9 @@ const entry = computed(() => {
 .trail-shortcut span:not(.farm-art) { font-size: 13px; margin-left: auto; }
 .outings { display: flex; gap: 5px; }
 .outings .trail-shortcut { flex: 1; }
+.outings.seasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.outings .fair-shortcut { text-decoration: none; }
+.outings .fair-shortcut:only-child { grid-column: 1 / -1; }
 .outings .exhibit { color: var(--town-ink); background: color-mix(in srgb, #7198cf 14%, transparent); }
 .outings .exhibit:hover { background: color-mix(in srgb, #7198cf 23%, transparent); }
 .outings.trio { container-type: inline-size; }
@@ -140,13 +150,13 @@ const entry = computed(() => {
 .outings .feast { color: var(--town-amber); background: color-mix(in srgb, var(--town-amber) 9%, transparent); }
 .outings .feast:hover { background: color-mix(in srgb, var(--town-amber) 16%, transparent); }
 .outings .farm-art { width: 32px; height: 32px; }
-.outings:not(.trio) button:not(:only-child) {
+.outings:not(.trio) .trail-shortcut:not(:only-child) {
   display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto;
   justify-items: start; padding: 6px; gap: 0 5px; line-height: 1.4;
 }
-.outings button:not(:only-child) :is(img, .farm-art) { grid-row: 1/3; width: 30px; height: 30px; }
-.outings button:not(:only-child) svg { grid-area: 1/3/3/4; width: 14px; }
-.outings button:not(:only-child) span:not(.farm-art) { margin: 0; font-size: 12px; }
+.outings .trail-shortcut:not(:only-child) :is(img, .farm-art) { grid-row: 1/3; width: 30px; height: 30px; }
+.outings .trail-shortcut:not(:only-child) svg { grid-area: 1/3/3/4; width: 14px; }
+.outings .trail-shortcut:not(:only-child) span:not(.farm-art) { margin: 0; font-size: 12px; }
 .town-stories { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .town-postcard {
   display: block; position: relative; width: calc(100% - 6px); margin: 5px 3px;

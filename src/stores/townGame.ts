@@ -99,6 +99,18 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
       return epoch === generation
     } catch (reason) {
       if (epoch !== generation) return false
+      // 种子会不花费资产。原键若已提交会先重放回执，明确的 farm_changed 才表示该试排不能再推进。
+      // 重新读到当前存档后才解除阻塞。读取失败、结果未知及真实农场操作仍保留原命令。
+      if (recovering && active && area === 'farm' && ['seed-join', 'seed-rotate', 'seed-finish', 'seed-leave'].includes(command.action)
+        && reason instanceof ApiError && reason.status === 409 && reason.code === 'farm_changed') {
+        stale.value = true
+        await reload()
+        if (epoch === generation && active && !stale.value && state.value && pending.value === command) {
+          pending.value = null
+          notice.value = reason.message
+        }
+        return false
+      }
       if (!recovering && reason instanceof ApiError && reason.status >= 400 && reason.status < 500
         && reason.status !== 408 && reason.code !== 'operation_outcome_unknown') {
         pending.value = null

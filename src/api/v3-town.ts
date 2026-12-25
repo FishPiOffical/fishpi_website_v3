@@ -71,6 +71,7 @@ function readFarm(value: unknown, now: number) {
   if (preview?.some(b => b && (b.plantedAt > now || !dates.includes(b.readyAt) || !goods.some(g => g.id === b.crop)))) return invalid()
   return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods, dates, preview,
     ...(f.trial === undefined ? {} : { trial: readTrialMenu(f.trial, plots, goods.map(g => g.id)) }),
+    ...(f.seedSeals === undefined ? {} : { seedSeals: count(f.seedSeals, 0, 6) }),
     space: count(f.space), remaining: count(f.remaining), bonus: count(f.bonus) }
 }
 

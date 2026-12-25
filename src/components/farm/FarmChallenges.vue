@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { Farm } from '@/api/v3-farm'
 import type { SeedCounts } from '@/api/v3-farm-mix'
-import { getFarmChallenges, goals, type ChallengePage, type FarmPuzzles, type PuzzleGoal } from '@/api/v3-farm-puzzles'
+import { useFarmChallenges } from './useFarmChallenges'
+import { goals, type FarmPuzzles, type PuzzleGoal } from '@/api/v3-farm-puzzles'
 import { useFarmStore } from '@/stores/farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
@@ -38,42 +39,8 @@ const goal = computed(() => {
   const allowed = batch.value?.goals
   return choice.value && allowed?.includes(choice.value) ? choice.value : allowed?.[0]
 })
-const peerPage = shallowRef<ChallengePage>()
-const page = ref(1), loading = ref(false), failure = ref('')
-// 初次进入自动挑第一道。原题消失时清掉旧题号，让玩家明确选择新题。
-const issue = ref<string>()
-const peer = computed(() => peerPage.value?.items.find(item => item.issue === issue.value))
-let sequence = 0
-async function readPeers(number = page.value) {
-  const current = ++sequence, identity = store.identity
-  failure.value = ''
-  peerPage.value = undefined
-  page.value = number
-  loading.value = false
-  if (!identity || mode.value !== 'friends' || store.stale) return
-  loading.value = true
-  try {
-    const list = await getFarmChallenges(number, props.farm.crops)
-    if (sequence !== current || identity !== store.identity) return
-    peerPage.value = list
-    if (issue.value === undefined) issue.value = list.items[0]?.issue
-    else if (!peer.value) issue.value = ''
-  } catch (error) {
-    if (sequence === current && identity === store.identity)
-      failure.value = error instanceof Error ? error.message : '读取好友题失败'
-  } finally {
-    if (sequence === current) loading.value = false
-  }
-}
-function turnPage(number: number) {
-  issue.value = undefined
-  void readPeers(number)
-}
-watch([mode, () => props.farm, () => store.stale, () => store.identity], () => {
-  if (mode.value !== 'friends') issue.value = undefined
-  void readPeers()
-}, { immediate: true })
-onBeforeUnmount(() => { ++sequence })
+const { peerPage, page, loading, failure, issue, peer, readPeers, turnPage } =
+  useFarmChallenges(() => props.farm, () => mode.value === 'friends')
 
 const task = computed(() => {
   if (mode.value === 'practice') return exercise.value
@@ -128,7 +95,9 @@ async function submit(counts: SeedCounts) {
 }
 function share() {
   void store.submit('puzzle-share', {}, { title: '确认挂出',
-    message: '互相关注的鱼友能看到你的名字、原种法和目标，可以来答题。你的解法和库存仍保密，随时可以收回。' })
+    message: props.farm.seedFair
+      ? '互关好友能看到你的名字、原种法和目标，可以答题或在种子会试种。解法和库存保密。收回后不能继续使用，好友已完成的成果会保留。'
+      : '互相关注的鱼友能看到你的名字、原种法和目标，可以来答题。你的解法和库存仍保密，随时可以收回。' })
 }
 async function next() {
   if (await store.submit('puzzle-next', { goal: book.value })) {
@@ -221,7 +190,8 @@ async function next() {
         <div class="town-row"><h2>我的题目</h2>
           <strong class="town-label"><PetIcon :name="post.shared ? 'care' : 'lock'" />{{ post.shared ? '仅互关好友可答' : '仅自己可见' }}</strong>
         </div>
-        <p>{{ post.shared ? '收回后，好友无法再提交这道题。' : '你的解法已经通过。挂出后，互关好友才能看到题面。' }}</p>
+        <p v-if="post.shared && farm.seedFair">收回后好友不能再交卷或继续试种，已完成的成果仍会保留。</p>
+        <p v-else>{{ post.shared ? '收回后，好友无法再提交这道题。' : '你的解法已经通过。挂出后，互关好友才能看到题面。' }}</p>
       </template>
     </section>
 

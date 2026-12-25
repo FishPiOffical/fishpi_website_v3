@@ -422,7 +422,7 @@ try {
     if (url.protocol === 'blob:' && url.origin === origin && request.resourceType() === 'image') return route.continue()
     if (assets.has(url.href)) return route.fulfill({ path: assets.get(url.href) })
     if (url.origin === origin && request.method() === 'GET' &&
-      (path === '/town' || path === '/__fp/version.json' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
+      (path === '/town' || path === '/farm' || path === '/__fp/version.json' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
       return route.continue()
     return route.abort()
   })
@@ -448,7 +448,7 @@ try {
   await checkPlantingControls(page, pond, tap, town)
   await checkWindow(page, tap, initial.town, initial.pond, checkScene)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、游戏大厅直达、玩法切换、小院、农场混种、渡口开饭、试验田、轮作和夜市常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

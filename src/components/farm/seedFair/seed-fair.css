@@ -1,0 +1,190 @@
+/* 小院与独立农场共用这一张种子摊。桌面沿用场景插画里的木纹和光线。 */
+.town-board.seed-fair {
+  grid-template-columns: minmax(0, 1fr);
+  --seed-green: #22644a;
+  --seed-ink: #4e3016;
+}
+.seed-fair :is(button, select) { min-height: 44px; touch-action: manipulation; }
+.seed-fair :is(button, select, .town-issue) { scroll-margin-block-start: calc(var(--fp-nav-h, 88px) + 10px); }
+.seed-fair :is(button, select):focus-visible { outline: 3px solid var(--town-green); outline-offset: 2px; }
+.seed-fair svg { width: 18px; height: 18px; flex: none; }
+.seed-fair .seed-header, .seed-back, .seed-log, .seed-steps, .seed-steps li, .seed-brief .town-link { display: flex; align-items: center; }
+.seed-fair .seed-header { gap: 16px; padding: 10px 22px; background: var(--town-plain); border-bottom: 1px solid var(--town-line); }
+.seed-fair .seed-back, .seed-log, .seed-brief .town-link { justify-content: center; gap: 5px; font-weight: 700; color: var(--town-green); }
+.seed-fair .seed-back svg { transform: rotate(180deg); }
+.seed-fair .seed-back::after { content: ""; margin-left: 11px; height: 22px; border-right: 1px solid var(--town-line); }
+.seed-fair .seed-header h1 { font-size: 24px; outline: none; scroll-margin-block-start: calc(var(--fp-nav-h, 88px) + 22px); }
+.seed-fair .seed-log { margin-left: auto; border: 1px solid var(--town-line); border-radius: 10px; padding-inline: 13px; }
+.seed-fair .seed-log:hover, .seed-log[aria-pressed=true] { background: var(--town-tint); }
+.seed-fair .seed-steps { margin: 0 0 0 auto; padding: 0; color: var(--town-muted); }
+.seed-fair .seed-steps li { gap: 7px; font-size: 13px; }
+.seed-fair .seed-steps li + li::before { content: ""; border-bottom: 1px solid var(--town-line); width: clamp(18px, 4vw, 52px); margin-inline: 9px; }
+.seed-fair .seed-steps b { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; background: var(--town-paper); border: 1px solid var(--town-line); }
+.seed-fair .seed-steps .complete b { background: var(--town-tint); color: var(--town-green); }
+.seed-fair .seed-steps [aria-current] { color: var(--town-green); font-weight: bold; }
+.seed-fair .seed-steps [aria-current] b { color: #fff; background: var(--seed-green); border-color: var(--seed-green); }
+.seed-fair > :is(.town-issue, .town-link) { margin: 10px 16px; }
+.seed-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(365px, 34%, 430px); }
+.seed-desk {
+  container-type: inline-size; min-width: 0; min-height: clamp(515px, 39vw, 558px); display: grid;
+  grid-template-rows: auto 1fr; place-items: center; color: var(--seed-ink);
+  background: #dfa052 url('/images/farm/seed-fair.webp') center bottom / 100% 159% no-repeat;
+}
+/* 上沿始终保留插画的原比例，下面的纯木纹随操作栏高度延伸。 */
+.seed-desk::before {
+  content: ""; width: 100%; aspect-ratio: 4.13; align-self: start;
+  background: url('/images/farm/seed-fair.webp') center top / 100% auto no-repeat;
+}
+.seed-tray {
+  grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2.3cqw, 22px);
+  width: min(83%, 584px); padding-block: 14px 19px;
+}
+.seed-empty {
+  grid-row: 2; padding: 22px 28px; border-radius: 14px; display: grid; justify-items: center; gap: 9px;
+  background: #fff4d5; font-weight: 700; box-shadow: 0 4px 0 #97612b, 0 6px 14px #74400d63;
+}
+.seed-empty .farm-art { width: 64px; }
+.seed-fair .seed-packet {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; isolation: isolate;
+  padding: 8px 3px; min-width: 0; min-height: clamp(121px, 16.5cqw, 145px); border-radius: 12px; border: 1px solid #aa6a28;
+  background: linear-gradient(#fffdf2, #fff4d5 45%, #fce6b1);
+  box-shadow: inset 0 0 0 3px #fff9dd, 0 3px 0 #92501f, 1px 7px 12px #703b1a5c;
+  color: var(--seed-ink); line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.seed-fair .seed-packet::before {
+  content: ""; position: absolute; inset: 6px; border: 1px dashed #d0984870;
+  border-radius: 7px; pointer-events: none; z-index: -1;
+}
+.seed-fair .seed-packet strong { font: 800 clamp(16px, 2.3cqw, 20px)/1.35 var(--town-title); letter-spacing: .06em; }
+.seed-fair .seed-packet .farm-art { width: clamp(60px, 9cqw, 84px); filter: drop-shadow(1px 3px 1px #823b1226); }
+.seed-price { margin-top: 3px; font-size: clamp(12px, 1.7cqw, 14px); color: #814116; font-weight: 650; }
+.seed-no, .seed-tag {
+  position: absolute; display: grid; place-items: center; width: 23px; height: 23px;
+  border-radius: 50%; top: 10px; left: 10px; font-size: 13px; font-weight: bold; color: #73451d; background: #f4ddab;
+}
+.seed-tag { left: auto; right: 10px; background: #ac4821; color: #fff; transform: rotate(8deg); border: 1px solid #8a3918; }
+.seed-fair .seed-packet.kept .seed-tag { background: var(--seed-green); border-color: #124636; }
+button.seed-packet { transition: transform .14s ease, box-shadow .14s ease; }
+.seed-fair .seed-packet:is(.kept, [aria-pressed=true]) {
+  background: linear-gradient(#fffef0, #d8efc4); border-color: var(--seed-green);
+  box-shadow: inset 0 0 0 3px #398459, 0 3px 0 #194e35, 0 7px 10px #51290d52;
+}
+.seed-packet[aria-pressed=true] .seed-no { color: #fff; background: var(--seed-green); }
+.seed-fair .seed-packet:focus-visible { outline: 3px solid #163e34; outline-offset: 4px; }
+@media (hover: hover) {
+  button.seed-packet:hover:not(:disabled) { transform: translateY(-3px); }
+  .seed-fair .seed-choice:hover:not(:disabled), .seed-sources button:hover:not(:disabled) { border-color: var(--town-green); }
+}
+
+.seed-fair .seed-brief { justify-content: center; gap: 13px; padding: clamp(17px, 2vw, 28px); }
+.seed-fair .seed-brief .town-row { min-width: 0; }
+.seed-fair .seed-brief .town-row button { flex: none; }
+.seed-fair .seed-brief h2 { margin: 6px 0 9px; }
+.seed-intro p { font-size: 15px; line-height: 1.75; }
+.seed-intro b { font-size: 18px; color: var(--town-green); }
+.seed-sources { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); padding: 4px; gap: 3px; border-radius: 13px; background: var(--town-plain); border: 1px solid var(--town-line); }
+.seed-sources button { font-weight: 650; border-radius: 9px; border: 1px solid transparent; }
+.seed-sources button[aria-pressed=true] { color: var(--town-green); background: var(--town-tint); border-color: currentColor; }
+.seed-fair .seed-advice {
+  padding-left: 12px; border-left: 3px solid var(--town-amber); color: var(--town-amber); font-weight: 600;
+}
+.seed-fair .seed-warning { color: var(--town-danger); border-color: var(--town-danger); overflow-wrap: anywhere; }
+.seed-select { display: grid; gap: 6px; font-weight: 650; grid-template-columns: minmax(0, 1fr); }
+.seed-select select {
+  width: 100%; min-width: 0; padding-inline: 10px; font: inherit; font-weight: 400; color: inherit;
+  border-radius: 9px; background-color: var(--town-plain); border: 1px solid var(--town-line); text-overflow: ellipsis;
+}
+.seed-choices { display: grid; gap: 7px; }
+.seed-choices .town-row { min-height: 44px; }
+.seed-fair .seed-choice {
+  display: flex; align-items: center; text-align: left; gap: 10px;
+  padding: 8px 12px; background: var(--town-plain); border: 1px solid var(--town-line); border-radius: 12px;
+}
+.seed-fair .seed-choice .farm-art { width: 44px; }
+.seed-fair .seed-choice small { display: block; }
+.seed-fair .seed-choice strong { margin-left: auto; color: var(--town-green); font-size: 13px; }
+.seed-choice[aria-pressed=true] { border-color: var(--town-green); background: var(--town-tint); }
+.seed-fair .seed-choice:disabled { opacity: .6; }
+.seed-fair .seed-prices {
+  margin: 6px 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); font-weight: 600;
+  text-align: center; color: var(--town-green); padding-block: 12px; border-block: 1px dashed var(--town-line);
+}
+.seed-fair .seed-prices div + div { border-left: 1px solid var(--town-line); }
+.seed-fair .seed-prices div:last-child { color: var(--town-amber); }
+.seed-fair .seed-prices dd { margin: 3px 0 0; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.seed-exit { padding-top: 4px; }
+.seed-stamps { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; margin-top: 9px; }
+.seed-mark { text-align: center; }
+.seed-brief .seed-mark small { display: block; margin-top: 5px; font-size: 12px; }
+.seed-stamp {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1; width: 100%; max-width: 54px; margin-inline: auto;
+  background: var(--town-tint); border-radius: 50%; border: 1px solid var(--town-green);
+}
+.seed-stamp .farm-art { width: 76%; }
+.seed-stamp.missing { background: var(--town-plain); border: 1px dashed var(--town-line); }
+.seed-stamp.missing .farm-art { filter: grayscale(1); opacity: .4; }
+.seed-stamp.gold { background: #ffea94; border: 2px double #ca7714; }
+.seed-stamp.gold > span:last-child {
+  position: absolute; bottom: -3px; right: -2px; border-radius: 50%; background: #9e4a09; font-size: 11px;
+  font-weight: 700; color: #fff9dc; width: 18px; line-height: 18px; text-align: center;
+}
+@media (max-width: 1000px) {
+  .seed-fair .seed-header { gap: 11px; padding-inline: 15px; }
+  .seed-fair .seed-header h1 { font-size: 21px; }
+  .seed-fair .seed-steps li + li::before { width: 13px; margin-inline: 4px; }
+  .seed-main { grid-template-columns: minmax(0,1fr) 338px; }
+  .seed-fair .seed-brief { padding: 15px; gap: 10px; }
+  .seed-intro p { font-size: 14px; }
+}
+@container (max-width: 600px) {
+  .seed-tray { width: 92%; gap: 12px; }
+  .seed-desk .seed-packet { min-height: 104px; padding-block: 9px; }
+  .seed-no, .seed-tag { top: 6px; left: 6px; width: 19px; height: 19px; font-size: 12px; }
+  .seed-tag { left: auto; right: 6px; }
+  .seed-fair .seed-packet .farm-art { width: min(69px, 14cqw); }
+  .seed-fair .seed-packet::before { inset: 4px; }
+}
+@media (max-width: 800px) {
+  .seed-fair .seed-header { flex-wrap: wrap; justify-content: space-between; padding: 4px 14px 9px; gap: 4px; }
+  .seed-fair .seed-back, .seed-fair .seed-log { gap: 3px; font-size: 13px; }
+  .seed-fair .seed-back::after { display: none; }
+  .seed-fair .seed-log { margin-left: 0; border: 0; padding: 0; }
+  .seed-fair .seed-steps { order: 2; width: 100%; justify-content: center; }
+  .seed-fair .seed-steps li { gap: 5px; font-size: 12px; }
+  .seed-fair .seed-steps b { width: 20px; height: 20px; }
+  .seed-main { grid-template-columns: minmax(0, 1fr); }
+  .seed-desk { min-height: 0; width: 100%; }
+  .seed-fair .seed-brief { padding: 18px 5%; gap: 12px; }
+  .seed-fair .seed-header h1 { font-size: 19px; }
+  .seed-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seed-choices .town-row, .seed-choice:last-child:nth-child(2) { grid-column: 1 / -1; }
+  .seed-intro h2 { margin-block: 3px 6px; font-size: 21px; }
+  .seed-fair .seed-brief .town-line { padding-top: 9px; }
+}
+@media (max-width: 640px) {
+  .seed-tray { width: 92%; padding: 9px 0 14px; gap: 9px; }
+  .seed-desk .seed-packet { min-height: 0; padding: 9px 2px; border-radius: 10px; }
+  .seed-fair .seed-packet .farm-art { width: 12cqw; }
+  .seed-price { margin: 0; }
+  .seed-fair .seed-packet strong { font-size: 15px; }
+  .seed-no, .seed-tag { top: 5px; left: 5px; font-size: 11px; width: 17px; height: 17px; }
+  .seed-tag { left: auto; right: 5px; }
+  .seed-empty { margin: 16px 5%; padding: 15px; min-height: 133px; }
+  .seed-fair .seed-brief { gap: 9px; padding: 13px 15px; }
+  .seed-fair .seed-choice { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 0 6px; padding: 7px; line-height: 1.3; }
+  .seed-fair .seed-choice .farm-art { grid-row: 1/3; width: 36px; }
+  .seed-fair .seed-choice small { font-size: 12px; }
+  .seed-fair .seed-choice strong { grid-column: 2; margin: 3px 0 0; font-size: 12px; }
+  .seed-choices { gap: 4px 7px; }
+  .seed-fair .seed-prices { margin: 0; font-size: 13px; padding-block: 8px; }
+  .seed-fair .seed-prices dd { font-size: 20px; }
+}
+@media (max-width: 359px) {
+  .seed-fair .seed-header { padding-inline: 7px; }
+  .seed-fair .seed-log svg { display: none; }
+  .seed-fair .seed-header h1 { font-size: 17px; }
+  .seed-fair .seed-brief { padding-inline: 11px; }
+  .seed-fair .seed-brief .town-row { gap: 4px; }
+  .seed-fair .seed-steps li + li::before { width: 8px; margin-inline: 2px; }
+  .seed-choices .farm-art { width: 27px; }
+}
