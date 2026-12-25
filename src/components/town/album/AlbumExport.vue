@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Album } from '@/api/v3-town-album'
 import PetIcon from '@/components/pets/PetIcon.vue'
-import { drawAlbum } from './print'
 
-const props = defineProps<{ album: Album }>()
+const props = defineProps<{ title: string; filename: string; alt: string; draw: () => Promise<Blob> }>()
 defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const url = ref('')
@@ -13,7 +11,7 @@ let live = true
 async function render() {
   failed.value = false
   try {
-    const image = await drawAlbum(props.album)
+    const image = await props.draw()
     if (live) url.value = URL.createObjectURL(image)
   } catch {
     if (live) failed.value = true
@@ -35,16 +33,16 @@ onBeforeUnmount(() => {
   <dialog ref="dialog" aria-labelledby="export-title" @close="$emit('close')" @click.self="dialog?.close()">
     <div class="export-paper">
       <header>
-        <h2 id="export-title">第 {{ album.edition }} 版 · 冬日画册</h2>
+        <h2 id="export-title">{{ title }}</h2>
         <button type="button" aria-label="关闭预览" @click="dialog?.close()"><PetIcon name="close" /></button>
       </header>
       <div class="export-view" tabindex="0" aria-label="长图预览">
-        <img v-if="url" :src="url" alt="冬日画册导出预览">
+        <img v-if="url" :src="url" :alt="alt">
         <p v-else-if="failed" role="alert">图片没生成。<button type="button" class="album-link" @click="render">重新生成</button></p>
         <p v-else role="status">正在把回忆印在一起…</p>
       </div>
       <p>图片只在本机生成，手机也可以长按保存。</p>
-      <a v-if="url" class="book-primary" :href="url" :download="'冬日画册-' + album.day + '-第' + album.edition + '版.png'">保存图片</a>
+      <a v-if="url" class="book-primary" :href="url" :download="filename">保存图片</a>
     </div>
   </dialog>
 </template>

@@ -34,7 +34,7 @@ export function pondPages(pond: Pond): NonNullable<Album['summer']>[] {
 
 // 图片一律使用站内素材。坐标相对 3:2 的相纸，预览、缩略图和导出共用同一份构图。
 export type Picture = { src: string; preview?: string; columns: number; rows: number; index: number }
-const pic = (src: string, columns = 1, rows = 1, index = 0): Picture => ({ src: '/images/' + src + '.webp', columns, rows, index })
+export const pic = (src: string, columns = 1, rows = 1, index = 0): Picture => ({ src: '/images/' + src + '.webp', columns, rows, index })
 export const snowPic = (friend: Album['snow']): Picture => ({
   ...pic('town/album/' + friend), preview: '/images/town/album/' + friend + '-small.webp',
 })

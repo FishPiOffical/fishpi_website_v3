@@ -1,6 +1,7 @@
+import { preparePaint, png } from './paper'
 import type { Album } from '@/api/v3-town-album'
 import { cover, dateLabel, messages, paper, photo, sealPic, seats, seasons, stampName, tabs,
-  type Photo, type Picture } from './pages'
+  type Photo } from './pages'
 
 const ink = '#284959'
 const soft = '#765e44'
@@ -17,26 +18,16 @@ export async function drawAlbum(album: Album): Promise<Blob> {
   })
   const winter = cover(album)
   const seal = album.stamp && sealPic(album.stamp)
-  const images = new Map<string, HTMLImageElement>()
-  function load(p: Picture) {
-    if (images.has(p.src)) return
-    const image = new Image()
-    image.src = p.src
-    images.set(p.src, image)
-  }
-  for (const frame of [winter, ...pages.map(p => p.frame)]) {
-    load(frame.image)
-    frame.layers.forEach(l => load(l.image))
-  }
-  if (seal) load(seal)
-  await Promise.all([...images.values()].map(i => i.decode()))
+  const pictures = [winter, ...pages.map(p => p.frame)].flatMap(frame => [frame.image, ...frame.layers.map(l => l.image)])
+  if (seal) pictures.push(seal)
+  const painter = await preparePaint(pictures)
   const sheet = document.createElement('canvas')
   const w = sheet.width = 1440
   const h = sheet.height = 1550 + pages.length * 490
   const context = sheet.getContext('2d')
   if (!context) throw new Error('当前浏览器无法生成图片')
   const c = context
-  c.imageSmoothingQuality = 'high'
+  const paint = painter(c)
 
   function line(x: number, y: number, width: number, color = gilt) {
     c.fillStyle = color
@@ -61,17 +52,6 @@ export async function drawAlbum(album: Album): Promise<Blob> {
     line(260, y, 395)
     line(785, y, 395)
     for (const offset of [-27, 0, 27]) diamond(720 + offset, y, offset ? 7 : 14)
-  }
-  function paint(p: Picture, x: number, y: number, width: number, height: number, background = false) {
-    const img = images.get(p.src)!
-    const cellW = img.naturalWidth / p.columns
-    const cellH = img.naturalHeight / p.rows
-    const scale = background ? Math.max(width / cellW, height / cellH) : 1
-    const sw = background ? width / scale : cellW
-    const sh = background ? height / scale : cellH
-    const sx = (p.index % p.columns) * cellW + (cellW - sw) / 2
-    const sy = Math.floor(p.index / p.columns) * cellH + (cellH - sh) / 2
-    c.drawImage(img, sx, sy, sw, sh, x, y, width, height)
   }
   function print(frame: Photo, x: number, y: number, width: number, tilt: number) {
     c.save()
@@ -162,7 +142,5 @@ export async function drawAlbum(album: Album): Promise<Blob> {
   flourish(h - 150)
   const mark = album.stamp ? stampName(album.stamp) + '印章　·　' + dateLabel(album.stamp.day) : '摸鱼小镇　·　冬日画册'
   text(mark, 720, h - 94, 28, soft, 500)
-  return new Promise<Blob>((resolve, reject) => {
-    sheet.toBlob(blob => blob ? resolve(blob) : reject(new Error('生成图片失败')), 'image/png')
-  })
+  return png(sheet)
 }

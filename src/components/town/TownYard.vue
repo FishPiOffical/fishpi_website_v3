@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { guestReady } from '@/api/v3-town-harvest'
 import { gameScene } from '@/utils/parkGameArt'
@@ -23,6 +23,8 @@ import { useWindChime } from './useWindChime'
 
 const props = defineProps<{ state: Town; now: number; panel: TownPanel; path: ValleyRoute; paused?: boolean; bed?: number }>()
 const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab] }>()
+const WindowFrame = defineAsyncComponent(() => import('./window/WindowFrame.vue'))
+const exhibit = computed(() => props.state.window?.active ?? props.state.window?.letters.at(-1))
 const store = useTownStore()
 const pond = useTownPond()
 const scene = computed(() => props.panel === 'market' ? gameScene('stall')
@@ -90,6 +92,9 @@ function ring() {
       </button>
       <button v-if="pet?.placed.includes('shell-frame')" type="button" class="town-frame" aria-label="翻开院里的收藏" @click="emit('open', 'book')">
         <img v-if="picture" :src="picture" alt="" class="town-photo" /><img :src="gameScene('frame')" alt="" />
+      </button>
+      <button v-if="exhibit" type="button" class="town-exhibit" aria-label="看看窗前的展品" @click="emit('open', 'window')">
+        <WindowFrame :piece="exhibit.piece" :ribbon="exhibit.ribbon" />
       </button>
       <button v-if="state.tune || pet?.placed.includes('forest-chime')" type="button" class="town-chime"
         :class="{ ringing, bamboo: !pet?.forestChime }" :aria-label="state.tune ? '敲响' + routes[state.tune].sound : '给风铃选音色'" @click="ring">

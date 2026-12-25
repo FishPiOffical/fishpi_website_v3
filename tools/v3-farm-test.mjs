@@ -8,6 +8,7 @@ import { checkPlanting } from './helpers/farm-planting.mjs'
 import { checkTrial } from './helpers/farm-trial.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
+import { checkWindow } from './helpers/town-window.mjs'
 
 const auth = globalThis.farmAuth = reactive({ account: { oId: '1' }, accessToken: 'one', revision: 1 })
 const http = moduleUrl(`
@@ -194,7 +195,11 @@ const pondApi = await moduleFrom('src/api/v3-town-pond.ts', {
 const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
   './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-town-pond': pondApi, './town-game': common,
 })
+const windowApi = await moduleFrom('src/api/v3-town-window.ts', {
+  './town-catalog': townCatalog, './town-game': common, './v3-town-trail': trailApi, './v3-harvest-tables': tablesApi,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-town-window': windowApi,
   './town-catalog': townCatalog, './v3-town-album': albumApi,
   './v3-town-harvest': harvestApi, './v3-farm-trial': trialApi,
   './town-game': common, './v3-farm': api, './v3-cultivation': await moduleFrom('src/api/v3-cultivation.ts', { './http': http }),
@@ -223,6 +228,7 @@ const home = decodeTown({
   farm: { revision: 2, level: 1, plots: 6, space: 20, remaining: 353, bonus: 1, dates: [now, now+1],
     goods: cropIds.slice(0, 6).map(id => ({ id, name: id, stock: 3, total: 8 })) },
 })
+checkWindow({ empty, home, decodeTown, panelName, ApiError })
 const trial = await checkTrial({ farm, home, decodeFarm, decodeTown, trialUtils, trialApi, ApiError, FarmField })
 assert.equal(panelName('constructor'), 'home')
 assert.equal(panelName(['pet']), 'home')

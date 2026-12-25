@@ -84,6 +84,10 @@
 .town-frame img.town-photo { position: absolute; z-index: -1; left: 9%; top: 19%; height: 53%; width: 82%; background: #fff1cb; object-fit: contain; border-radius: 3px; }
 .town-flag { top: 15%; left: 60%; width: max(44px, 9%); filter: drop-shadow(1px 3px 3px #40160180); }
 .town-flag .harvest-banner { width: 100%; transform-origin: 50% 0; animation: town-sway 3s ease-in-out infinite alternate; }
+.town-exhibit {
+  left: min(91%, 50% + max(33cqw, 43cqh)); top: 22%; width: max(44px, 12cqw); min-height: 44px;
+}
+.town-exhibit + .town-chime { left: 70%; width: min(13%, 19cqh); }
 .town-chime { left: 76%; top: 14%; width: min(17%, 24cqh); filter: drop-shadow(2px 4px 2px #461f124d); }
 .town-chime.bamboo { width: min(15%, 22cqh); }
 .town-chime img, .town-chime .town-art { display: block; width: 100%; transform-origin: 50% 0; animation: town-sway 2s ease-in-out infinite alternate; }

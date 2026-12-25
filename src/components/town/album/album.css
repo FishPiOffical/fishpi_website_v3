@@ -197,6 +197,7 @@ html[data-theme="classic-dark"] .winter-desk { --sheet: #efdfbf; filter: brightn
   .snow-friends { margin-top: 5px; gap: 6px; font-size: 13px; }
   .album-index button { min-height: 51px; font-size: 14px; }
   .album-index i { width: 38px; }
+  .winter-desk.rebinding .page-count { display: none; }
 }
 @media (max-width: 805px) {
   .desk-top .page-count { display: none; }
@@ -214,6 +215,8 @@ html[data-theme="classic-dark"] .winter-desk { --sheet: #efdfbf; filter: brightn
   .album-ribbons button { font-size: 14px; }
   .album-ribbons .chosen::before { width: 4px; height: 4px; right: 4px; top: 4px; }
   .album-left { border-radius: 6px 6px 0 0; padding: 17px var(--page-width) 13px; margin-bottom: 0; box-shadow: none; }
+  /* 改版时有三个操作，让书名独占下一行。 */
+  .winter-desk.rebinding .album-left { padding-top: 55px; }
   .album-left h1 { font-size: 22px; line-height: 1.3; margin: 0 0 14px; }
   .album-left .chop { font-size: 11px; padding: 3px 2px; }
   .album-ornament { display: none; }

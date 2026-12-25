@@ -4,6 +4,7 @@ import { readTrialMenu } from './v3-farm-trial'
 import { readHarvest } from './v3-town-harvest'
 import { readCultivationLook } from './v3-cultivation'
 import { readAlbum } from './v3-town-album'
+import { readWindow } from './v3-town-window'
 import { dishes, townStops, valleyRoutes } from './town-catalog'
 
 export { dishes, townStops, valleyRoutes }
@@ -103,6 +104,7 @@ export function decodeTown(value: unknown) {
     balance: s.balance === null && !farm ? null : count(s.balance), pinwheel: flag(s.pinwheel), tune, souvenirs,
     weather: option(s.weather, ['sun', 'rain', 'cloud']), season: option(s.season, ['春', '夏', '秋', '冬']),
     album: readAlbum(s.album, revision, serverNow),
+    window: readWindow(s.window, day, !!farm),
     stamps: readStamps(s.stamps), recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
     market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow, farm, day), farm,

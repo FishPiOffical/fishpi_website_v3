@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
+import { checkWindow } from './helpers/town-window-browser.mjs'
 import { checkVisits } from './helpers/town-visits.mjs'
 import { checkTrail } from './helpers/town-trail-browser.mjs'
 import { checkHarvestTables } from './helpers/harvest-tables-browser.mjs'
@@ -241,7 +242,9 @@ async function checkAlbum(page, tap) {
   await page.goto(origin + '/town')
   await page.locator('.harvest-post').waitFor()
   assert.equal(await page.locator('.winter-post').count(), 0)
+  assert.equal(await page.getByRole('button', { name: /窗前小展/ }).count(), 0)
   town.album = null
+  town.window = { suppers: [], active: null, letters: [] }
   await tap('刷新')
   await tap('第四章，冬日画册')
   await tap('围巾雪兔')
@@ -287,9 +290,26 @@ async function checkAlbum(page, tap) {
   await tap('关闭预览')
   await page.reload()
   await tap('重新编排')
+  await page.getByRole('button', { name: '取消改版' }).waitFor()
+  for (const width of [320, 390, 720, 721, 806, 1081, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    const clear = await desk.evaluate(el => {
+      const title = document.createRange()
+      title.selectNodeContents(el.querySelector('h1'))
+      const avoid = [title.getBoundingClientRect(), el.querySelector('.album-ribbons').getBoundingClientRect()]
+      return [...el.querySelectorAll('.desk-top > *')].every(item => {
+        const box = item.getBoundingClientRect()
+        return !box.width || avoid.every(b => b.right <= box.left || box.right <= b.left || b.bottom <= box.top || box.bottom <= b.top)
+      })
+    })
+    assert.ok(clear, width + 'px 画册操作挡住标题或书签')
+  }
   await tap('落款')
   assert.equal(await page.getByRole('button', { name: '保存第 2 版' }).isDisabled(), true)
   await tap('不盖')
+  await tap('窗前小展')
+  await page.locator('.town-window').waitFor()
+  await tap('冬日画册')
   await tap('导出原版')
   await page.locator('dialog img').waitFor()
   await tap('关闭预览')
@@ -308,15 +328,28 @@ try {
   const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' })
   // 这里按 v3 路径提供隔离数据。开发环境默认聚合请求，测试标签页单独使用直连。
   await page.addInitScript(() => sessionStorage.setItem('fp.bff.mode', 'direct'))
+  const initial = structuredClone({ town, pond })
   const problems = []
   let valleyKey, serveKey, albumKey
   page.on('pageerror', error => problems.push(error.message))
-  await page.routeWebSocket(/.*/, socket => socket.onMessage(() => {}))
+  // 通知和私信留在隔离页。按约定应答，避免不断重试票据干扰整页刷新。
+  await page.routeWebSocket(/.*/, socket => socket.onMessage(raw => {
+    const message = JSON.parse(raw)
+    if (message.type === 'ping') socket.send(JSON.stringify({ type: 'pong' }))
+    if (message.type !== 'authenticate') return
+    for (const channel of ['notifications', 'messages']) {
+      if (message.ticket === 'local-' + channel) socket.send(JSON.stringify({ type: 'ready', data: { channel } }))
+    }
+  }))
   await page.route('**/*', route => {
     const request = route.request()
     const url = new URL(request.url())
     const path = url.pathname
     const ok = data => route.fulfill({ json: { code: 0, data } })
+    if (path === '/api/v3/realtime/tickets' || path === '/api/v3/me/messages/realtime-ticket') {
+      const channel = path.endsWith('/tickets') ? 'notifications' : 'messages'
+      return ok({ path: '/api/v3/realtime', ticket: 'local-' + channel, channel })
+    }
     if (path === '/api/v3/auth/refresh') return ok({ accessToken: 'town-layout-fixture' })
     if (path === '/api/v3/auth/session') return ok({ linked: true, revision: null, userId: '1' })
     if (path === '/api/v3/fish-games') return ok({ list: [], pagination: { p: 1, size: 18, total: 0, pageCount: 0 } })
@@ -413,8 +446,9 @@ try {
   await checkAlbum(page, tap)
   await checkVisits(page, town, tap)
   await checkPlantingControls(page, pond, tap, town)
+  await checkWindow(page, tap, initial.town, initial.pond, checkScene)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、游戏大厅直达、玩法切换、小院、农场混种、渡口开饭、试验田、轮作和夜市常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、游戏大厅直达、玩法切换、小院、农场混种、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

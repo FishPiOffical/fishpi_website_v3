@@ -12,6 +12,7 @@ import { chapters, dateLabel, figures, messages, paper, photo, sealPic, seasons,
 import AlbumPhoto from './AlbumPhoto.vue'
 import SeasonPicker from './SeasonPicker.vue'
 import AlbumExport from './AlbumExport.vue'
+import { drawAlbum } from './print'
 import './album.css'
 
 const props = defineProps<{ state: Town; saved: Album | null }>()
@@ -85,10 +86,11 @@ function bind() {
 </script>
 
 <template>
-  <section ref="desk" class="winter-desk" :data-page="page" tabindex="-1" :aria-label="'画册 · ' + tabs[page]">
+  <section ref="desk" class="winter-desk" :class="{ rebinding: saved && draft.editing && state.window }" :data-page="page" tabindex="-1" :aria-label="'画册 · ' + tabs[page]">
     <header class="desk-top">
       <button type="button" @click="emit('open', 'home')"><PetIcon name="chevron" />回小院</button>
       <button v-if="draft.editing && saved" type="button" :disabled="saving" @click="edit(false)"><PetIcon name="close" />取消改版</button>
+      <button v-if="state.window" type="button" @click="emit('open', 'window')">窗前小展<PetIcon name="chevron" /></button>
       <span v-if="draft.editing" class="page-count">已选 {{ filled }} / 3 页回忆</span>
     </header>
     <div class="album-binding wrap">
@@ -195,6 +197,7 @@ function bind() {
         </template>
       </div>
     </div>
-    <AlbumExport v-if="exporting && saved" :album="saved" @close="exporting = false" />
+    <AlbumExport v-if="exporting && saved" :title="'第 ' + saved.edition + ' 版 · 冬日画册'" alt="冬日画册导出预览"
+      :draw="() => drawAlbum(saved!)" :filename="'冬日画册-' + saved.day + '-第' + saved.edition + '版.png'" @close="exporting = false" />
   </section>
 </template>
