@@ -7,6 +7,7 @@ import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
 import { checkPlanting } from './helpers/farm-planting.mjs'
 import { checkTrial } from './helpers/farm-trial.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
+import { checkTables } from './helpers/harvest-tables.mjs'
 
 const auth = globalThis.farmAuth = reactive({ account: { oId: '1' }, accessToken: 'one', revision: 1 })
 const http = moduleUrl(`
@@ -21,7 +22,9 @@ const common = await moduleFrom('src/api/town-game.ts', { './http': http })
 const mixApi = await moduleFrom('src/api/v3-farm-mix.ts', { './town-game': common })
 const trialApi = await moduleFrom('src/api/v3-farm-trial.ts', { './town-game': common })
 const puzzleApi = await moduleFrom('src/api/v3-farm-puzzles.ts', { './town-game': common, './v3-farm-mix': mixApi })
+const tablesApi = await moduleFrom('src/api/v3-harvest-tables.ts', { './town-game': common })
 const api = await moduleFrom('src/api/v3-farm.ts', {
+  './v3-harvest-tables': tablesApi,
   './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi, './v3-farm-puzzles': puzzleApi,
 })
 const { cropIds, decodeFarm, getFarmFriends } = await import(api)
@@ -181,7 +184,7 @@ assert.equal(store.state, null)
 assert.equal(store.blocked, true)
 console.log('农场目录、成长、断线核单、切页和换号验证通过')
 
-const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common })
+const harvestApi = await moduleFrom('src/api/v3-town-harvest.ts', { './town-game': common, './v3-harvest-tables': tablesApi })
 const { nextGuest, flavors } = await import(harvestApi)
 const townCatalog = await moduleFrom('src/api/town-catalog.ts')
 const trailApi = await moduleFrom('src/api/v3-town-trail.ts', { './town-game': common })
@@ -265,6 +268,9 @@ assert.deepEqual(Object.values(flavors).flat().filter(Boolean).sort(), [...cropI
 const handcart = { rounds: 0, pages: [], banner: '', banners: [], shift: null, cartMs: 60000, carMs: 30000 }
 const readMarket = harvest => decodeTown({ ...empty, harvest }).harvest
 assert.deepEqual(readMarket(handcart), handcart)
+const menu = await moduleFrom('src/components/town/harvest/menu.ts', { '@/api/v3-town-harvest': harvestApi })
+const tableUtils = await moduleFrom('src/components/town/harvest/tables.ts', { './menu': menu })
+await checkTables({ tablesApi, tableUtils, farm, home, handcart, decodeTown, decodeFarm, ApiError })
 const orders = [
   { guest: 'boat', dish: 'soup', crop: '', readyAt: now },
   { guest: 'post', dish: 'bread', crop: null, readyAt: now + 60000 },
@@ -278,9 +284,7 @@ assert.equal(nextGuest(readMarket(served)).guest, 'post')
 const hungry = { ...home, harvest: readMarket(served) }
 assert.equal(nextTask(hungry, now + 59999).panel, 'market')
 assert.equal(nextTask(hungry, now + 60000).panel, 'harvest')
-const { source, plate, recipes } = await import(await moduleFrom('src/components/town/harvest/menu.ts', {
-  '@/api/v3-town-harvest': harvestApi,
-}))
+const { source, plate, recipes } = await import(menu)
 assert.equal(new Set(recipes.map(p => p.name)).size, 12)
 assert.equal(new Set(recipes.map(p => p.row * 4 + p.col)).size, 12)
 assert.equal(source(empty, plate('soup')), 'house')

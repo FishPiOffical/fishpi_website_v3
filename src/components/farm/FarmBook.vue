@@ -103,6 +103,13 @@ function expand() {
         <span v-if="id === 'supper' && journey" :aria-label="'已收齐 ' + journey.rounds.length + ' 茬'">{{ journey.rounds.length }}/3</span>
       </button>
     </div>
+    <RouterLink v-if="farm.tablePrep && planting && !individual" class="table-prep" to="/town?page=harvest&tab=tables">
+      <PetIcon name="shop" />
+      <span>丰收换桌 · {{ farm.tablePrep.plots.length }}/6</span>
+      <small>{{ farm.tablePrep.plots.length === 6 ? '去开席' : selected && farm.tablePrep.plots.includes(selected)
+        ? '这块已记过' : '查看本席' }}</small>
+      <PetIcon name="chevron" />
+    </RouterLink>
     <button v-if="tab === 'field' && farm.trial && selected" class="town-link trial-link" type="button" @click="tab = 'trial'">
       <PetIcon name="growth" />{{ selected === farm.trial.plot ? '查看试验田手记' : '在这块田试种' }}
     </button>
@@ -199,3 +206,14 @@ function expand() {
     </template>
   </template>
 </template>
+
+<style scoped>
+.table-prep {
+  display: flex; gap: 6px; align-items: center; min-height: 40px; padding: 6px 10px;
+  border-block: 1px dashed var(--town-line); color: var(--town-green); font-size: 13px;
+  text-decoration: none; font-weight: 700; background: var(--town-tint);
+}
+.table-prep small { margin-left: auto; color: inherit; font-size: 12px; }
+.table-prep svg { width: 16px; height: 16px; }
+.table-prep:hover span { text-decoration: underline; text-underline-offset: 3px; }
+</style>

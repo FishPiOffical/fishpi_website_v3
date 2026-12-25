@@ -14,8 +14,9 @@ import HarvestKitchen from './HarvestKitchen.vue'
 import HarvestBook from './HarvestBook.vue'
 import HarvestFlags from './HarvestFlags.vue'
 import TrialGuests from './TrialGuests.vue'
+import HarvestTables from './HarvestTables.vue'
 
-const props = defineProps<{ state: Town; market: Harvest; now: number }>()
+const props = defineProps<{ state: Town; market: Harvest; now: number; tables: boolean }>()
 const emit = defineEmits<{ open: [panel: TownPanel] }>()
 const game = useTownStore()
 const counter = ref<HTMLElement>()
@@ -25,6 +26,11 @@ const order = computed(() => nextGuest(props.market))
 const preparing = computed(() => !props.market.shift || (!order.value && again.value))
 const route = useRoute()
 const router = useRouter()
+async function visitTables(enter: boolean) {
+  if (game.confirming) return
+  const failure = await router.replace({ query: { ...route.query, tab: enter ? 'tables' : undefined, special: undefined }, hash: route.hash })
+  if (!failure && !enter) await focus('kitchen')
+}
 const menu = computed(() => props.state.farm?.trial)
 const selected = ref<TrialId>()
 const special = computed(() => {
@@ -85,32 +91,39 @@ async function focus(name: Tab) {
 
 <template>
   <div class="town-board harvest-board" :aria-busy="game.loading || game.busy">
-    <HarvestScene :state="state" :market="market" :now="now" :preparing="preparing" :stale="game.stale"
-      :special="tab === 'regulars' ? special : undefined" :preview="preview" :flag="flag" @flags="focus('flags')" @kitchen="focus('kitchen')" />
-    <aside ref="counter" class="town-book register" tabindex="-1" aria-label="餐车手记">
-      <nav class="sections" :class="{ expanded: special }" aria-label="夜市手记">
-        <button type="button" :aria-pressed="tab === 'kitchen'" @click="show('kitchen')">
-          <PetIcon name="shop" />摊前<i v-if="ready && tab !== 'kitchen'" aria-label="客人到了" />
+    <HarvestTables v-if="tables && market.tables" :state="state" :tables="market.tables" :now="now"
+      :arrival="ready" @back="visitTables(false)" />
+    <template v-else>
+      <HarvestScene :state="state" :market="market" :now="now" :preparing="preparing" :stale="game.stale"
+        :special="tab === 'regulars' ? special : undefined" :preview="preview" :flag="flag" @flags="focus('flags')" @kitchen="focus('kitchen')" />
+      <aside ref="counter" class="town-book register" tabindex="-1" aria-label="餐车手记">
+        <nav class="sections" :class="{ expanded: special || market.tables }" aria-label="夜市手记">
+          <button type="button" :aria-pressed="tab === 'kitchen'" @click="show('kitchen')">
+            <PetIcon name="shop" />摊前<i v-if="ready && tab !== 'kitchen'" aria-label="客人到了" />
+          </button>
+          <button v-if="market.tables" type="button" @click="visitTables(true)">
+            换桌<i v-if="market.tables.active?.harvest.length === 6" aria-label="可以开席了" />
+          </button>
+          <button type="button" :aria-pressed="tab === 'book'" @click="show('book')"><PetIcon name="course" />食谱</button>
+          <button v-if="special" type="button" :aria-pressed="tab === 'regulars'" @click="show('regulars')">
+            <PetIcon name="growth" />常客
+          </button>
+          <button type="button" :aria-pressed="tab === 'flags'" @click="show('flags')"><PetIcon name="gift" />摊旗</button>
+          <button type="button" @click="emit('open', 'home')"><PetIcon name="home" />回小院</button>
+        </nav>
+        <GameStatus :game="game" />
+        <RouterLink v-if="game.crossPending" class="town-link" :to="farmPath">去农场核对上次的操作后再解锁新口味</RouterLink>
+        <button v-if="tab !== 'kitchen' && ready" type="button" class="town-inline arrival" @click="focus('kitchen')">
+          客人到摊前了，去招呼<PetIcon name="chevron" />
         </button>
-        <button type="button" :aria-pressed="tab === 'book'" @click="show('book')"><PetIcon name="course" />食谱</button>
-        <button v-if="special" type="button" :aria-pressed="tab === 'regulars'" @click="show('regulars')">
-          <PetIcon name="growth" />常客
-        </button>
-        <button type="button" :aria-pressed="tab === 'flags'" @click="show('flags')"><PetIcon name="gift" />摊旗</button>
-        <button type="button" @click="emit('open', 'home')"><PetIcon name="home" />回小院</button>
-      </nav>
-      <GameStatus :game="game" />
-      <RouterLink v-if="game.crossPending" class="town-link" :to="farmPath">去农场核对上次的操作后再解锁新口味</RouterLink>
-      <button v-if="tab !== 'kitchen' && ready" type="button" class="town-inline arrival" @click="focus('kitchen')">
-        客人到摊前了，去招呼<PetIcon name="chevron" />
-      </button>
-      <HarvestKitchen v-if="tab === 'kitchen'" :state="state" :market="market" :now="now" :preparing="preparing"
-        v-model:picked="picked" :order="order" @show="focus" @prepare="again = $event" />
-      <HarvestBook v-else-if="tab === 'book'" v-model:reading="reading" :state="state" :market="market" />
-      <TrialGuests v-else-if="tab === 'regulars' && state.farm && menu && special" :menu="menu" :recipe="special"
-        :day="state.day" :farm-revision="state.farm.revision" @select="changeSpecial" />
-      <HarvestFlags v-else :market="market" :selection="selection" :trying="trying" @update:selection="select" />
-    </aside>
+        <HarvestKitchen v-if="tab === 'kitchen'" :state="state" :market="market" :now="now" :preparing="preparing"
+          v-model:picked="picked" :order="order" @show="focus" @prepare="again = $event" />
+        <HarvestBook v-else-if="tab === 'book'" v-model:reading="reading" :state="state" :market="market" />
+        <TrialGuests v-else-if="tab === 'regulars' && state.farm && menu && special" :menu="menu" :recipe="special"
+          :day="state.day" :farm-revision="state.farm.revision" @select="changeSpecial" />
+        <HarvestFlags v-else :market="market" :selection="selection" :trying="trying" @update:selection="select" />
+      </aside>
+    </template>
   </div>
 </template>
 
@@ -124,7 +137,8 @@ async function focus(name: Tab) {
 }
 .sections svg { width: 17px; height: 17px; }
 .sections.expanded { gap: 4px; }
-.sections.expanded button { flex: 1 0 auto; }
+.sections.expanded button { flex: 1; min-width: 40px; }
+.sections.expanded i { top: 1px; right: 0; width: 7px; height: 7px; }
 .sections.expanded svg { display: none; }
 .sections button[aria-pressed=true], .sections button:hover { color: var(--town-green); }
 .sections button[aria-pressed=true]::after {

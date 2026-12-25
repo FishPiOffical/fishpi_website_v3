@@ -105,7 +105,7 @@ export function decodeTown(value: unknown) {
     album: readAlbum(s.album, revision, serverNow),
     stamps: readStamps(s.stamps), recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
-    market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow), farm,
+    market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow, farm, day), farm,
     parking: parking && { id: label(parking.id, 20), name: label(parking.name), paint: text(parking.paint, 32), parkedUntil: count(parking.parkedUntil) },
     delivery: delivery && { crop: option(delivery.crop, cropIds), name: label(delivery.name), count: count(delivery.count, 1),
       total: count(delivery.total, 1), car: text(delivery.car, 20), readyAt: count(delivery.readyAt, 1) },

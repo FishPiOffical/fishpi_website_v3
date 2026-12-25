@@ -4,6 +4,7 @@ import { cultivationImage } from '@/utils/cultivationImages'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { useTownPond } from '@/stores/townPond'
 import PondArt from './pond/PondArt.vue'
+import FarmArt from '@/components/farm/FarmArt.vue'
 import type { PondTab } from './pond/pond'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { guestReady } from '@/api/v3-town-harvest'
@@ -11,7 +12,7 @@ import { remaining } from '@/components/farm/farm'
 import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
 
 const props = defineProps<{ state: Town; now: number; path: ValleyRoute }>()
-const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab] }>()
+const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondTab | 'tables'] }>()
 const pond = useTownPond()
 const pondTitle = computed(() => {
   if (pond.pending) return '核对操作'
@@ -21,6 +22,12 @@ const pondTitle = computed(() => {
   return pond.state?.lamps.length ? '我的池塘' : '池塘来信'
 })
 const ready = computed(() => guestReady(props.state.harvest, props.now))
+const tables = computed(() => props.state.harvest?.tables)
+const tableNote = computed(() => {
+  const seat = tables.value?.active
+  if (!seat) return tables.value?.memories.length ? '再摆一席' : '去接单'
+  return seat.orders.length ? '接着上菜' : seat.harvest.length === 6 ? '去开席' : '已收 ' + seat.harvest.length + '/6'
+})
 const next = computed(() => nextTask(props.state, props.now))
 const farmLink = computed(() => props.state.farm?.space === 0 ? '/farm?from=town&tab=warehouse' : '/farm?from=town')
 const today = computed(() => dayNotes(props.state, props.now))
@@ -61,12 +68,20 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
-    <img src="/images/pets/weapons/leaf.png" width="36" height="36" alt="">
-    <strong>荷塘小路</strong>
-    <span>{{ pond.state.trail.active ? '接着走' : pond.state.trail.pages.length ? '重游渡口' : '去找菜篮' }}</span>
-    <PetIcon name="chevron" />
-  </button>
+  <div v-if="pond.state?.trail || tables" class="outings">
+    <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
+      <img src="/images/pets/weapons/leaf.png" width="36" height="36" alt="">
+      <strong>荷塘小路</strong>
+      <span>{{ pond.state.trail.active ? '接着走' : pond.state.trail.pages.length ? '重游渡口' : '去找菜篮' }}</span>
+      <PetIcon name="chevron" />
+    </button>
+    <button v-if="tables" type="button" class="trail-shortcut town-row feast" @click="emit('open', 'harvest', 'tables')">
+      <FarmArt name="harvest" />
+      <strong>丰收换桌</strong>
+      <span>{{ tableNote }}</span>
+      <PetIcon name="chevron" />
+    </button>
+  </div>
   <div class="town-col">
     <span class="town-kicker">小院故事　·　{{ state.tune ? '风从山里来' : '第一章' }}</span>
     <h2>{{ state.tune ? routes[state.tune].sound : '把山风挂在窗前' }}</h2>
@@ -100,7 +115,19 @@ const entry = computed(() => {
 }
 .trail-shortcut img { object-fit: contain; }
 .trail-shortcut:hover { background: var(--town-tint); }
-.trail-shortcut span { font-size: 13px; margin-left: auto; }
+.trail-shortcut span:not(.farm-art) { font-size: 13px; margin-left: auto; }
+.outings { display: flex; gap: 5px; }
+.outings .trail-shortcut { flex: 1; }
+.outings .feast { color: var(--town-amber); background: color-mix(in srgb, var(--town-amber) 9%, transparent); }
+.outings .feast:hover { background: color-mix(in srgb, var(--town-amber) 16%, transparent); }
+.outings .farm-art { width: 32px; height: 32px; }
+.outings:has(.feast) button:not(:only-child) {
+  display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto;
+  justify-items: start; padding: 6px; gap: 0 5px; line-height: 1.4;
+}
+.outings button:not(:only-child) :is(img, .farm-art) { grid-row: 1/3; width: 30px; height: 30px; }
+.outings button:not(:only-child) svg { grid-area: 1/3/3/4; width: 14px; }
+.outings button:not(:only-child) span:not(.farm-art) { margin: 0; font-size: 12px; }
 .town-stories { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .town-postcard {
   display: block; position: relative; width: calc(100% - 6px); margin: 5px 3px;

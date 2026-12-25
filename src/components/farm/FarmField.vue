@@ -59,12 +59,14 @@ const cells = computed(() => {
     const plan = !bed && props.preview?.[id] ? farm.crops.find(c => c.id === props.preview?.[id]) : undefined
     const batch = farm.mix?.supper.journey?.pending
     const supper = batch && !batch.changed && batch.plots.includes(id)
+    const gathered = farm.tablePrep?.plots.includes(id)
     const marked = farm.trial?.plot === id
     const result = marked ? trialResult(farm.trial?.previous[id - 1], bed?.crop, farm.trial?.expanded) : undefined
     const text = '第 ' + id + ' 块地，' + (marked ? '试验田，' : '') + (supper ? '渡口开饭，' : '')
       + (bed && crop ? (result ? heirlooms[result].name : crop.name) + '，' + remaining(bed.readyAt - props.now)
         : plan ? '空地，试排' + plan.name : '空地')
-    return { bed, id, state, text, style, plan, supper, marked, result }
+      + (gathered ? '，本席已记过' : '')
+    return { bed, id, state, text, style, plan, supper, marked, result, gathered }
   })
 })
 
@@ -102,6 +104,7 @@ function turn(delta: number) {
           <span v-else-if="cell.plan" class="farm-planned"><FarmArt :name="cell.plan.id" /></span>
           <span v-else class="farm-plus"></span>
           <span v-if="cell.supper" class="supper-marker"></span>
+          <span v-if="cell.gathered" class="gathered"><PetIcon name="check" /></span>
           <span v-if="cell.marked" class="trial-marker"><PetIcon name="growth" /></span>
         </div>
         <button type="button" class="farm-hit" :aria-label="cell.text" :title="cell.text" :aria-pressed="selected === cell.id"
@@ -205,6 +208,12 @@ function turn(delta: number) {
   background: linear-gradient(90deg,#854d20,#f8c06b 48%,#8a4b19); border-radius: 0 0 3px 3px;
 }
 .trial-marker svg { width: 78%; height: 78%; }
+.gathered {
+  position: absolute; left: 20%; top: 40%; display: grid; place-items: center; width: max(13px, 16%);
+  aspect-ratio: 1; border-radius: 50%; background: #904014; color: #fff9ea; border: 1px solid #ffe6a0;
+}
+.gathered svg { width: 80%; height: 80%; stroke-width: 3; }
+.supper-marker + .gathered { left: 36%; top: 65%; }
 .supper-marker {
   position: absolute; left: 21%; top: 37%; width: 13%; aspect-ratio: 1.3; background: #cc4827;
   border-left: 2px solid #fff6cd; clip-path: polygon(0 0,100% 0,70% 36%,100% 70%,17% 70%,17% 100%,0 100%);

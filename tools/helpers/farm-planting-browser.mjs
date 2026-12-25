@@ -46,6 +46,20 @@ export async function checkPlantingControls(page, pond, tap, town) {
   }
   await page.route(routes, serve)
   try {
+    const original = structuredClone(town)
+    farm.tablePrep = { story: 'swap', plots: [1, 24] }
+    town.farm.plots = 24
+    town.harvest.tables = { active: { story: 'swap', orders: [],
+      harvest: [{ plot: 1, crop: 'scallion' }, { plot: 24, crop: 'wheat' }] }, memories: [] }
+    await page.goto(base + '/town?visit=farm&page=harvest&harvestTab=tables', { waitUntil: 'domcontentloaded' })
+    await page.getByText('丰收换桌 · 2/6').waitFor()
+    await page.locator('.farm-hit[aria-label*="第 1 块地"][aria-label*="本席已记过"]').waitFor()
+    assert.equal(await page.locator('.table-prep').getAttribute('href'), '/town?page=harvest&tab=tables')
+    await page.locator('.table-prep').tap()
+    await page.waitForURL(base + '/town?page=harvest&tab=tables')
+    await page.getByText('2 / 6 块').waitFor()
+    Object.assign(town, original)
+    delete farm.tablePrep
     await page.goto(base + '/town?visit=farm&tab=mix')
     const number = name => page.getByRole('spinbutton', { name: name + '地块数' })
     await number('水稻').fill('24')

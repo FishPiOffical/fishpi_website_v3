@@ -66,7 +66,7 @@ const bed = ref(0)
 const seed = ref<CropId>()
 watch(bed, plot => { if (!plot) seed.value = undefined }, { flush: 'sync' })
 let plotLink: HTMLElement | undefined
-const { room, enter, leave, follow, backLabel, standalone, resetVisit, onPondTrail } = useTownVisits({
+const { room, enter, leave, follow, backLabel, standalone, resetVisit, onPondTrail, onTables } = useTownVisits({
   panel, stop: lastStop, trail: path, openPlot, open,
 })
 const visited = ref(!room.value)
@@ -116,13 +116,15 @@ watch(() => game.identity, () => {
   lastStop.value = undefined
   fromAlbum.value = false
 }, { flush: 'sync' })
-async function open(page: TownPanel, initial: PondTab = 'story') {
+async function open(page: TownPanel, initial: PondTab | 'tables' = 'story') {
   if (game.confirming || pond.confirming) return
-  pondTab.value = initial
+  pondTab.value = initial === 'tables' ? 'story' : initial
+  const tables = page === 'harvest' && initial === 'tables'
   const trail = page === 'pond' && initial === 'trail'
-  if (page !== panel.value || (page === 'pond' && trail !== onPondTrail.value)) {
+  if (page !== panel.value || (page === 'pond' && trail !== onPondTrail.value)
+    || (page === 'harvest' && tables !== onTables.value)) {
     const query = page === 'home' ? {} : page === 'walk' ? { page, stop: lastStop.value }
-      : trail ? { page, tab: 'trail' } : { page }
+      : trail || tables ? { page, tab: initial } : { page }
     await router.replace({ path: '/town', query })
   }
   await nextTick()
@@ -226,7 +228,7 @@ onBeforeUnmount(() => {
       <TownAlbum v-if="panel === 'album' && town.album !== undefined" :key="game.identity"
         :state="town" :saved="town.album" @open="visitChapter" />
       <TownHarvest v-else-if="panel === 'harvest' && town.harvest" :key="game.identity" :state="town"
-        :market="town.harvest" :now="now" @open="open" />
+        :market="town.harvest" :tables="onTables" :now="now" @open="open" />
       <div v-else class="town-col town-empty">
         <GameStatus :game="game" />
         <p>当前版本还没开放{{ panels[panel] }}。</p>

@@ -1,5 +1,6 @@
 import { count, invalid, label, list, option, row } from './town-game'
 import type { CropId } from './v3-farm'
+import { readTables } from './v3-harvest-tables'
 
 export const guestIds = ['boat', 'post', 'herb'] as const
 export const bannerIds = [...guestIds, 'koi'] as const
@@ -45,7 +46,7 @@ function shift(value: unknown, now: number, cartMs: number, carMs: number) {
   return { openedAt, car, orders }
 }
 
-export function readHarvest(value: unknown, now: number) {
+export function readHarvest(value: unknown, now: number, farm: Parameters<typeof readTables>[1], day: string) {
   // 旧服务没有第三章。隐藏开摊入口，不能默认成能写入的新存档。
   if (value === undefined) return undefined
   const h = row(value)
@@ -63,7 +64,8 @@ export function readHarvest(value: unknown, now: number) {
     || served.some(o => !pages.some(p => p.dish === o.dish && p.crop === o.crop && (rounds || p.guest === o.guest)))
     || guestIds.some(g => banners.includes(g) !== (rounds > 0 || served.some(o => o.guest === g)))
     || banners.includes('koi') !== dishIds.every(d => pages.some(p => p.dish === d && p.crop))) return invalid()
-  return { rounds, cartMs, carMs, banner, banners, pages, shift: current }
+  return { rounds, cartMs, carMs, banner, banners, pages, shift: current,
+    ...(h.tables === undefined ? {} : { tables: readTables(h.tables, farm, day) }) }
 }
 
 export type Harvest = NonNullable<ReturnType<typeof readHarvest>>

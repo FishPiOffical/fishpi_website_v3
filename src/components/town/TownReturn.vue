@@ -10,6 +10,7 @@ const back = computed(() => route.query.from === 'town')
 const target = computed(() => {
   if (!back.value) return '/town'
   const page = panelName(route.query.back ?? props.page)
+  if (page === 'harvest' && route.query.harvestTab === 'tables') return { path: '/town', query: { page, tab: 'tables' } }
   if (page === 'walk') return { path: '/town', query: { page, stop: townStop(route.query.stop) } }
   if (page === 'home') return '/town'
   return { path: '/town', query: { page, trail: townTrail(route.query.trail) } }

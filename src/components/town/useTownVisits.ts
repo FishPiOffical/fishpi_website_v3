@@ -46,12 +46,15 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
   // 各玩法都有自己的 tab。把池塘的来处独立记下，去家园上课时保留挂载的小路与选路状态。
   const onPondTrail = computed(() => panel.value === 'pond'
     && (room.value ? route.query.pondTab : route.query.tab) === 'trail')
-  const backLabel = computed(() => onPondTrail.value ? '回荷塘小路' : returns[panel.value])
+  const onTables = computed(() => panel.value === 'harvest'
+    && (room.value ? route.query.harvestTab : route.query.tab) === 'tables')
+  const backLabel = computed(() => onPondTrail.value ? '回荷塘小路' : onTables.value ? '回丰收换桌' : returns[panel.value])
   const scene = computed(() => {
     const page = panel.value
     return {
       page: page !== 'home' ? page : undefined,
       pondTab: onPondTrail.value ? 'trail' : undefined,
+      harvestTab: onTables.value ? 'tables' : undefined,
       stop: page === 'walk' ? stop.value ?? townStop(route.query.stop) : undefined,
       trail: page === 'valley' || page === 'book' ? (room.value ? townTrail(route.query.trail) : trail.value) : undefined,
     }
@@ -59,8 +62,8 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
   const standalone = computed(() => {
     const key = room.value
     if (!key) return '/town'
-    const { page, stop, trail } = scene.value
-    return { path: '/' + key, query: { from: 'town', back: page, stop, trail, ...options(key, route.query, true) },
+    const { page, stop, trail, harvestTab } = scene.value
+    return { path: '/' + key, query: { from: 'town', back: page, stop, trail, harvestTab, ...options(key, route.query, true) },
       hash: petHash(key, route.hash) }
   })
   let trigger: HTMLElement | undefined
@@ -96,7 +99,9 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
       router.back()
     } else {
       // 直接打开分享地址时，不能把人送回来源网站。
-      void router.replace({ path: '/town', query: onPondTrail.value ? { page: 'pond', tab: 'trail' } : scene.value })
+      const query = onPondTrail.value ? { page: 'pond', tab: 'trail' }
+        : onTables.value ? { page: 'harvest', tab: 'tables' } : scene.value
+      void router.replace({ path: '/town', query })
     }
   }
   // 仅处理小镇内的普通同站点击。链接本身仍是原地址，复制、新标签打开和独立页面不受影响。
@@ -108,6 +113,11 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
     // 农场的送货、换粮和开饭入口直接翻到相应手记，手机上也能看见操作区。
     if (room.value === 'farm' && anchor.pathname === '/town') {
       const page = new URLSearchParams(anchor.search).get('page') ?? 'home'
+      if (page === 'harvest' && onTables.value && new URLSearchParams(anchor.search).get('tab') === 'tables') {
+        event.preventDefault()
+        leave()
+        return
+      }
       if (page !== 'delivery' && page !== 'pet' && page !== 'home' && page !== 'pond') return
       event.preventDefault()
       if (page === panel.value) leave()
@@ -145,5 +155,5 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
       trigger = undefined
     }
   })
-  return { room, backLabel, standalone, enter, leave, follow, resetVisit, onPondTrail }
+  return { room, backLabel, standalone, enter, leave, follow, resetVisit, onPondTrail, onTables }
 }
