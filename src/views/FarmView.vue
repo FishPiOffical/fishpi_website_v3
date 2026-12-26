@@ -7,6 +7,7 @@ import { useGameClock } from '@/composables/useGameClock'
 import { useFarmStore } from '@/stores/farm'
 import type { CropId } from '@/api/v3-farm'
 import FarmArt from '@/components/farm/FarmArt.vue'
+import PondArt from '@/components/town/pond/PondArt.vue'
 import FarmField from '@/components/farm/FarmField.vue'
 import FarmBook from '@/components/farm/FarmBook.vue'
 import type { SeedCounts } from '@/api/v3-farm-mix'
@@ -53,7 +54,13 @@ const hints = computed(() => {
     : n.soil.flatMap(s => s.neighbors).filter(p => data.beds[p - 1]?.crop === l.partner)
   return { targets, neighbors, partner: l.partner }
 })
+const meadow = ref<HTMLElement>()
 const book = ref<HTMLElement>()
+const sheet = ref<HTMLElement>()
+const tabs = [
+  ['field', '种植', 'sow'], ['warehouse', '仓库', 'warehouse'], ['shop', '商店', 'shop'],
+  ['expand', '扩建', 'expand'], ['friends', '好友', 'friends'],
+] as const
 const challenge = computed(() => tab.value === 'challenge' && !!farm.value?.revision && !!farm.value.puzzles)
 const atFair = computed(() => tab.value === 'seed-fair' && !!farm.value?.revision && !!farm.value.seedFair)
 const atShop = computed(() => tab.value === 'old-shop' && !!farm.value?.revision && !!farm.value.oldShop)
@@ -95,6 +102,14 @@ function pick(plot: number) {
   selected.value = plot
   tab.value = 'field'
 }
+function openTab(id: typeof tabs[number][0]) {
+  if (id === 'field') pick(0)
+  else tab.value = id
+  resetSheet()
+}
+function resetSheet() {
+  if (sheet.value) sheet.value.scrollTop = 0
+}
 function showControls(plot: number) {
   if (plot && (tab.value === 'trial' || tab.value === 'nursery')) selected.value = plot
   else pick(plot)
@@ -102,9 +117,8 @@ function showControls(plot: number) {
     if (!book.value) return
     const control = book.value.querySelector<HTMLElement>('.nursery-book select, .farm-trial select, .farm-items [aria-pressed="true"], .town-cta:not(:disabled)')
     control?.focus({ preventScroll: true })
-    if (control && (control.getBoundingClientRect().bottom > window.innerHeight || control.getBoundingClientRect().top < 0)) {
-      book.value.scrollIntoView({ block: 'nearest' })
-    }
+    book.value.scrollIntoView({ block: 'nearest' })
+    control?.scrollIntoView({ block: 'nearest' })
   })
 }
 async function showExpansion(plots: number) {
@@ -138,14 +152,20 @@ watch(() => store.identity, () => {
   seed.value = breeding.value = undefined
   pick(0)
 }, { flush: 'sync' })
+// 换页时只复位手记正文。等内容挂载后再定位扩建档位或选中的种子。
+watch([tab, () => tab.value === 'field' ? selected.value : 0], resetSheet, { flush: 'post' })
+// 从未开垦变为已开垦时，手机上原来的按钮可能已经在田地下面一整屏。
+watch(() => farm.value?.revision, (revision, previous) => {
+  if (previous !== 0 || !revision || !meadow.value) return
+  resetSheet()
+  meadow.value.querySelector<HTMLButtonElement>('.farm-tools button')?.focus({ preventScroll: true })
+  meadow.value.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
 // 只记录手记位置。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
 watch(tab, (next, before) => {
   if (before === 'trial') selected.value = 0
   if (next === 'nursery' && farm.value?.nursery && !breeding.value) {
     breeding.value = suggested(farm.value, selected.value)?.crop ?? farm.value.nursery.growing[0] ?? 'lettuce'
-  }
-  if (['nursery', 'workshop', 'shop', 'warehouse', 'expand'].includes(next) || before === 'nursery' || before === 'workshop') {
-    void nextTick(() => { if (book.value) book.value.scrollTop = 0 })
   }
   if (!farm.value || (next !== 'field' && !planning.value && next !== 'challenge' && next !== 'seed-fair' && next !== 'old-shop')) return
   if (next === 'field' && !['mix', 'supper', 'trial', 'challenge', 'seed-fair', 'old-shop', 'nursery', 'workshop'].includes(String(route.query.tab))) return
@@ -164,7 +184,7 @@ watch(farm, current => {
 })
 // 手机上提交按钮与错误提示可能相隔一整屏。失败后把核对入口带回可视区。
 watch(() => store.error, message => {
-  if (message && planning.value) book.value?.querySelector('.town-issue')?.scrollIntoView({ block: 'center' })
+  if (message && !atTable.value) book.value?.querySelector('.town-issue')?.scrollIntoView({ block: 'center' })
 }, { flush: 'post' })
 // 只定位手记和田地，不触发播种或收获。换号、刷新存档后不重复选中。
 watch(farm, (current, previous) => {
@@ -203,8 +223,8 @@ onBeforeUnmount(store.leave)
     <FarmChallenges v-if="challenge && farm?.puzzles" :key="store.identity" :farm="farm" :puzzles="farm.puzzles"
       @back="leaveTable('field')" @mix="leaveTable('mix')" />
     <!-- 暂离田地时只保留手记里的混种、备菜草稿。田地操作和状态提示只挂载一份。 -->
-    <div v-if="farm" v-show="!atTable" class="town-board" :aria-busy="store.loading || store.busy">
-      <section v-if="!atTable" class="town-scene farm-meadow" :data-weather="farm.weather" aria-label="溪畔田地">
+    <div v-if="farm" v-show="!atTable" class="town-board farm-board" :aria-busy="store.loading || store.busy">
+      <section v-if="!atTable" ref="meadow" class="town-scene farm-meadow" :data-weather="farm.weather" aria-label="溪畔田地">
         <div class="farm-landscape" aria-hidden="true"></div>
         <div class="town-hud">
           <div class="town-badge farm-heading">
@@ -222,17 +242,27 @@ onBeforeUnmount(store.leave)
           </button>
         </div>
       </section>
-      <aside ref="book" class="town-book" aria-label="农场手记">
-        <GameStatus v-if="!atTable" :game="store" />
-        <RouterLink v-if="!atTable && store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
-        <FarmBook :key="store.identity" v-model:tab="tab" v-model:draft="draft" v-model:seed="seed" v-model:breeding="breeding"
-          :farm="farm" :now="now" :selected="highlighted"
-          @target="selected = $event" @pick="pick" @preview="preview = $event" />
+      <aside ref="book" class="town-book farm-journal" aria-label="农场手记">
+        <nav v-if="farm.revision && !atTable" class="farm-tabs" :class="{ 'with-challenge': farm.puzzles }" aria-label="农场功能">
+          <button v-for="[id, label, art] in tabs" :key="id" type="button"
+            :aria-pressed="id === tab || (id === 'field' && planning)" @click="openTab(id)">
+            <FarmArt :name="art" />{{ label }}
+          </button>
+          <button v-if="farm.puzzles" class="farm-challenge-entry" type="button" aria-label="街坊出题"
+            @click="tab = 'challenge'"><PondArt name="letter" />出题</button>
+        </nav>
+        <div ref="sheet" class="farm-sheet">
+          <GameStatus v-if="!atTable" :game="store" />
+          <RouterLink v-if="!atTable && store.crossPending" class="town-link" to="/town">请先回小镇核对上次的操作</RouterLink>
+          <FarmBook :key="store.identity" v-model:tab="tab" v-model:draft="draft" v-model:seed="seed" v-model:breeding="breeding"
+            :farm="farm" :now="now" :selected="highlighted"
+            @target="selected = $event" @pick="pick" @preview="preview = $event" />
+        </div>
       </aside>
     </div>
     <GameStatus v-else-if="store.error || store.pending" :game="store" />
     <p v-else class="town-empty" role="status">正在打开农场…</p>
-    <div v-if="farm?.revision && !atFair && !atShop" class="farm-summary">
+    <div v-if="farm?.revision" class="farm-summary">
       <span><PetIcon name="growth" />{{ farm.nextXp ? farm.xp + ' / ' + farm.nextXp + ' 经验' : '农场满级' }}</span>
       <span><FarmArt name="fertilize" />肥料 {{ farm.fertilizer }}</span>
       <span><FarmArt name="warehouse" />仓库 {{ farm.used }} / {{ farm.tier.capacity }}</span>

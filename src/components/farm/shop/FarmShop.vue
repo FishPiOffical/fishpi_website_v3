@@ -4,6 +4,7 @@ import type { Farm } from '@/api/v3-farm'
 import { sameRecipe, shopKey, type OldShop, type ShopPage } from '@/api/v3-farm-shop'
 import { starterIds, type SeedCounts } from '@/api/v3-farm-mix'
 import { useFarmStore } from '@/stores/farm'
+import { focusFarmTitle } from '../farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
 import ShopPicker from './ShopPicker.vue'
@@ -30,15 +31,7 @@ const names = computed(() => Object.fromEntries(props.farm.crops.map(c => [c.id,
 const stages = ['六格出题', '先解一遍', '换法重种']
 let delivery: { revision: number; key: string; first: SeedCounts; second: SeedCounts } | undefined
 
-function locate() {
-  const el = title.value
-  if (!el) return
-  el.focus({ preventScroll: true })
-  const top = el.getBoundingClientRect().top
-  const margin = parseFloat(getComputedStyle(el).scrollMarginTop)
-  if (top < margin || top > margin + 15)
-    el.scrollIntoView({ block: 'start' })
-}
+const locate = () => focusFarmTitle(title.value)
 function toggle() {
   book.value = !book.value
   finished.value = false

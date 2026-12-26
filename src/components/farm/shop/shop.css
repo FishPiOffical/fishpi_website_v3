@@ -2,7 +2,6 @@
   --shop-blue: #294d70;
   --shop-crimson: #aa402c;
   --shop-edge: #e2bf82;
-  grid-template-columns: minmax(0, 1fr);
 }
 .old-shop :is(button, select) { min-height: 44px; touch-action: manipulation; }
 .old-shop :is(button, select, .town-issue, .shop-work) { scroll-margin-block: calc(var(--fp-nav-h, 88px) + 14px) 12px; }
@@ -25,15 +24,15 @@
 .shop-head .shop-history:is(:hover, [aria-pressed=true]) { background: var(--town-tint); }
 .shop-return::after { content: ""; height: 22px; margin-left: 10px; border-right: 1px solid var(--town-line); }
 .shop-return svg, .shop-total button:first-of-type svg, .shop-paging button:first-child svg { transform: rotate(180deg); }
-.shop-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 34%, 436px); }
+.shop-main { display: grid; }
 /* 上半幅始终保持插画比例，操作区较高时只延伸木纹。 */
 .shop-counter {
-  container-type: inline-size; min-width: 0; display: grid; grid-template-rows: auto 1fr;
+  container-type: inline-size; min-width: 0; display: grid; grid-template-rows: minmax(0, auto) 1fr;
   place-items: center; color: #4c3018;
   background: #edb46b url(/images/farm/old-shop.webp) center bottom / 100% 168% no-repeat;
 }
 .shop-counter::before {
-  content: ""; display: block; width: 100%; aspect-ratio: 2.54;
+  content: ""; display: block; width: 100%; aspect-ratio: 2.54; max-height: 100%;
   background: url(/images/farm/old-shop.webp) center top / 100% auto no-repeat;
 }
 .shop-ticket {
@@ -91,7 +90,7 @@
 .shop-proof b { text-align: center; color: #fff8d8; font-size: clamp(12px, 2.3cqw, 19px); }
 
 .old-shop .shop-side {
-  gap: clamp(12px, 1.1vw, 17px); justify-content: center; padding: clamp(20px, 2vw, 32px);
+  gap: clamp(10px, 1.5svh, 17px); padding: clamp(16px, 2.5svh, 30px) clamp(20px, 2vw, 32px);
 }
 .shop-side .shop-lead, .shop-instruction { justify-content: space-between; gap: 6px; }
 .shop-lead, .shop-instruction span, .shop-note, .shop-reference { color: var(--town-muted); font-size: 13px; }
@@ -184,14 +183,7 @@
   .shop-ticket-sum { margin-left: auto; }
   .shop-goods { display: none; }
 }
-@media (min-width: 760px) and (max-width: 939px) {
-  .shop-main { grid-template-columns: minmax(0, 1fr) 355px; }
-  .shop-head ol { display: none; }
-  .shop-counter::before { aspect-ratio: 2; background-size: 130% auto; }
-  .shop-ticket { flex-wrap: wrap; padding-block: 6cqw; }
-}
-@media (max-width: 759px) {
-  .shop-main { grid-template-columns: minmax(0,1fr); }
+@media (max-width: 940px) {
   .old-shop .shop-side { gap: 11px; padding: 18px max(18px, calc((100% - 490px)/2)); border-left: 0; border-top: 1px solid var(--town-line); }
   .shop-head ol { display: none; }
   .shop-counter { max-width: 100%; }

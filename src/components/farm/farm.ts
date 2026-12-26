@@ -3,6 +3,15 @@ import type { Bed, Farm } from '@/api/v3-farm'
 export const weatherNames = { sun: '晴', rain: '雨', cloud: '多云' }
 export type FarmTab = 'field' | 'mix' | 'trial' | 'supper' | 'warehouse' | 'shop' | 'expand' | 'friends' | 'challenge' | 'seed-fair' | 'old-shop' | 'nursery' | 'workshop'
 
+// 切换活动桌时接回键盘焦点。标题已在视野上半部时，不挪动整个农场。
+export function focusFarmTitle(title?: HTMLElement) {
+  if (!title) return
+  title.focus({ preventScroll: true })
+  const top = title.getBoundingClientRect().top
+  if (top < parseFloat(getComputedStyle(title).scrollMarginTop) || top > window.innerHeight / 2)
+    title.scrollIntoView({ block: 'start' })
+}
+
 // 按开垦顺序从中间向外生长。数字是服务端地号，扩建不挪动原有作物。
 const fieldMap = [
   17, 13, 14, 15, 16, 21,

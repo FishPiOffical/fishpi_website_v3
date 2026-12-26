@@ -1,6 +1,5 @@
 /* 小院与独立农场共用这一张种子摊。桌面沿用场景插画里的木纹和光线。 */
 .town-board.seed-fair {
-  grid-template-columns: minmax(0, 1fr);
   --seed-green: #22644a;
   --seed-ink: #4e3016;
 }
@@ -24,15 +23,15 @@
 .seed-fair .seed-steps [aria-current] { color: var(--town-green); font-weight: bold; }
 .seed-fair .seed-steps [aria-current] b { color: #fff; background: var(--seed-green); border-color: var(--seed-green); }
 .seed-fair > :is(.town-issue, .town-link) { margin: 10px 16px; }
-.seed-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(365px, 34%, 430px); }
+.seed-main { display: grid; }
 .seed-desk {
-  container-type: inline-size; min-width: 0; min-height: clamp(515px, 39vw, 558px); display: grid;
-  grid-template-rows: auto 1fr; place-items: center; color: var(--seed-ink);
+  container-type: inline-size; min-width: 0; display: grid;
+  grid-template-rows: minmax(0, auto) 1fr; place-items: center; color: var(--seed-ink);
   background: #dfa052 url('/images/farm/seed-fair.webp') center bottom / 100% 159% no-repeat;
 }
 /* 上沿始终保留插画的原比例，下面的纯木纹随操作栏高度延伸。 */
 .seed-desk::before {
-  content: ""; width: 100%; aspect-ratio: 4.13; align-self: start;
+  content: ""; width: 100%; aspect-ratio: 4.13; max-height: 100%; align-self: start;
   background: url('/images/farm/seed-fair.webp') center top / 100% auto no-repeat;
 }
 .seed-tray {
@@ -76,7 +75,7 @@ button.seed-packet { transition: transform .14s ease, box-shadow .14s ease; }
   .seed-fair .seed-choice:hover:not(:disabled), .seed-sources button:hover:not(:disabled) { border-color: var(--town-green); }
 }
 
-.seed-fair .seed-brief { justify-content: center; gap: 13px; padding: clamp(17px, 2vw, 28px); }
+.seed-fair .seed-brief { gap: 13px; padding: clamp(17px, 2vw, 28px); }
 .seed-fair .seed-brief .town-row { min-width: 0; }
 .seed-fair .seed-brief .town-row button { flex: none; }
 .seed-fair .seed-brief h2 { margin: 6px 0 9px; }
@@ -132,7 +131,6 @@ button.seed-packet { transition: transform .14s ease, box-shadow .14s ease; }
   .seed-fair .seed-header { gap: 11px; padding-inline: 15px; }
   .seed-fair .seed-header h1 { font-size: 21px; }
   .seed-fair .seed-steps li + li::before { width: 13px; margin-inline: 4px; }
-  .seed-main { grid-template-columns: minmax(0,1fr) 338px; }
   .seed-fair .seed-brief { padding: 15px; gap: 10px; }
   .seed-intro p { font-size: 14px; }
 }
@@ -144,7 +142,7 @@ button.seed-packet { transition: transform .14s ease, box-shadow .14s ease; }
   .seed-fair .seed-packet .farm-art { width: min(69px, 14cqw); }
   .seed-fair .seed-packet::before { inset: 4px; }
 }
-@media (max-width: 800px) {
+@media (max-width: 940px) {
   .seed-fair .seed-header { flex-wrap: wrap; justify-content: space-between; padding: 4px 14px 9px; gap: 4px; }
   .seed-fair .seed-back, .seed-fair .seed-log { gap: 3px; font-size: 13px; }
   .seed-fair .seed-back::after { display: none; }
@@ -152,8 +150,7 @@ button.seed-packet { transition: transform .14s ease, box-shadow .14s ease; }
   .seed-fair .seed-steps { order: 2; width: 100%; justify-content: center; }
   .seed-fair .seed-steps li { gap: 5px; font-size: 12px; }
   .seed-fair .seed-steps b { width: 20px; height: 20px; }
-  .seed-main { grid-template-columns: minmax(0, 1fr); }
-  .seed-desk { min-height: 0; width: 100%; }
+  .seed-desk { width: 100%; }
   .seed-fair .seed-brief { padding: 18px 5%; gap: 12px; }
   .seed-fair .seed-header h1 { font-size: 19px; }
   .seed-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }

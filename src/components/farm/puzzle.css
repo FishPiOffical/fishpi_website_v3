@@ -1,7 +1,7 @@
-.farm-puzzle {
-  grid-template-columns: minmax(0, 1fr) clamp(374px, 35%, 452px);
+.town-board.farm-puzzle {
+  grid-template-columns: minmax(0, 1fr) var(--farm-side);
   grid-template-areas: "head head" "desk brief" "desk score";
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto minmax(0, 1fr);
   --puzzle-inset: clamp(16px, 1.7vw, 25px);
   background: radial-gradient(#ab814212 .9px, transparent 1px) 0 0 / 4px 4px, var(--town-paper);
 }
@@ -28,7 +28,7 @@
 .puzzle-modes button { min-width: 100px; border-radius: 9px; font-weight: 650; color: var(--town-muted); }
 .puzzle-modes [aria-pressed=true] { background: #1d6755; color: white; box-shadow: 0 2px 3px #2b371a26; }
 .puzzle-brief { grid-area: brief; padding: var(--puzzle-inset) var(--puzzle-inset) 0; }
-.puzzle-score { grid-area: score; padding: 14px var(--puzzle-inset) 10px; }
+.puzzle-score { grid-area: score; padding: 14px var(--puzzle-inset) 10px; overflow-y: auto; scrollbar-width: thin; }
 .puzzle-brief, .puzzle-score { border-left: 1px solid var(--town-line); }
 .puzzle-brief h2, .puzzle-score h2 { font-size: 21px; }
 .puzzle-select { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 10px; font-weight: 650; }
@@ -77,7 +77,7 @@
 /* 桌面只接收试排操作。画面上方保留水车、石桥和稻田的空间。 */
 .puzzle-desk {
   grid-area: desk; container-type: inline-size; color: #513219; min-width: 0; display: grid;
-  grid-template-rows: 3fr 7fr; min-height: 525px;
+  grid-template-rows: 3fr 7fr; min-height: 0; overflow-y: auto; scrollbar-width: thin;
   background: #d9934d url('/images/farm/puzzle-desk.webp') center top / cover no-repeat;
 }
 .puzzle-table {
@@ -125,7 +125,6 @@
 .puzzle-seeds button .farm-art { width: clamp(31px, 6cqw, 50px); }
 .puzzle-seeds small { color: #805023; font-size: 12px; font-weight: 500; }
 .puzzle-desk :is(button, button[aria-pressed]):focus-visible { outline: 3px solid #125ba1; outline-offset: 1px; }
-.puzzle-empty { min-height: 420px; }
 .puzzle-desk.puzzle-empty > :is(.farm-art,.pond-art) { grid-row: 2; align-self: center; justify-self: center; width: min(46%, 210px); filter: drop-shadow(0 10px 8px #662e1266); }
 @media (hover: hover) {
   .puzzle-grid button:hover:not(:disabled) { transform: translateY(-3px); }
@@ -148,14 +147,17 @@
   .puzzle-seeds small { font-size: 11px; }
 }
 @media (max-width: 940px) {
-  .farm-puzzle { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; grid-template-areas: "head" "brief" "desk" "score"; }
-  .puzzle-head { padding: 9px 15px; gap: 10px; }
+  .town-board.farm-puzzle {
+    grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto minmax(min-content,1fr) auto;
+    grid-template-areas: "head" "brief" "desk" "score"; overflow-y: auto; scrollbar-width: thin;
+  }
+  .puzzle-head { padding: 9px 15px; gap: 10px; position: sticky; top: 0; z-index: 2; }
   .puzzle-modes button { min-width: 80px; }
   .puzzle-brief, .puzzle-score { border: 0; padding: 12px var(--puzzle-inset); }
   .puzzle-guest { min-height: 0; }
   .puzzle-guest .trial-art { width: 55px; }
   .puzzle-target { padding: 0; border: 0; }
-  .puzzle-desk { min-height: 0; }
+  .puzzle-desk, .puzzle-score { overflow: visible; }
   .puzzle-empty { min-height: 245px; }
   .puzzle-desk.puzzle-empty > :is(.farm-art,.pond-art) { width: 115px; }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { CropId, Farm } from '@/api/v3-farm'
 import { soils, type Nursery } from '@/api/v3-farm-nursery'
 import { useFarmStore } from '@/stores/farm'
@@ -53,6 +53,15 @@ const manual = computed(() => {
 function pick(id: CropId) {
   if (id !== props.seed) emit('choose', id)
 }
+// 翻页和筛选也会选中首项，只有主动点品种才回看上面的配方。
+const recipeTitle = ref<HTMLElement>()
+async function readRecipe(id: CropId) {
+  pick(id)
+  await nextTick()
+  if (!recipeTitle.value || props.seed !== id) return
+  recipeTitle.value.focus({ preventScroll: true })
+  recipeTitle.value.scrollIntoView({ block: 'nearest' })
+}
 function plant(all = false) {
   if (!slots.value.includes(props.plot) || occupied.value || !crop.value.seeds) return
   if (all && (mode.value !== 'stable' || crop.value.seeds < empty.value)) return
@@ -96,7 +105,7 @@ async function copy() {
       <FarmArt :name="seed" variant />
       <div>
         <span class="town-kicker">{{ line.family }} · {{ line.grade }} 级 · {{ duration(crop.minutes) }} · {{ line.season }}季</span>
-        <h3>{{ line.variant }} <small>{{ progressText(line) }}</small></h3>
+        <h3 ref="recipeTitle" tabindex="-1">{{ line.variant }} <small>{{ progressText(line) }}</small></h3>
         <small>{{ line.grown === 2 ? '已解锁' : '留种后' }} · {{ line.use }}</small>
       </div>
     </div>
@@ -163,7 +172,7 @@ async function copy() {
     </div>
     <SeedShelf v-slot="{ items }" catalog :crops="farm.crops" :current="seed" :ready="ready" @select="pick">
       <div class="catalog-grid">
-        <button v-for="c in items" :key="c.id" type="button" :aria-pressed="c.id === seed" :title="c.line?.variant" @click="pick(c.id)">
+        <button v-for="c in items" :key="c.id" type="button" :aria-pressed="c.id === seed" :title="c.line?.variant" @click="readRecipe(c.id)">
           <FarmArt :name="c.id" :variant="c.line?.found" />
           <b>{{ c.name }}</b>
           <small v-if="c.line">{{ c.line.grade }} 级 · {{ ready.includes(c.id) ? '可培育' : progressText(c.line) }}</small>
@@ -181,7 +190,10 @@ async function copy() {
 .seed-detail, .formula { display: flex; gap: 9px; align-items: center; }
 .seed-detail { padding-top: 4px; }
 .seed-detail .farm-art { width: 63px; }
-.seed-detail h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 21px; }
+.seed-detail h3 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 21px;
+  scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px);
+}
 .seed-detail h3 small, .condition-met { color: var(--town-green); font-size: 13px; }
 .formula { background: var(--town-tint); padding: 7px 10px; font-size: 13px; border-radius: 9px; }
 .formula .farm-art { width: 30px; }

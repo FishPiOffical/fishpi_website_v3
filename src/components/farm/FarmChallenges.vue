@@ -6,6 +6,7 @@ import type { SeedCounts } from '@/api/v3-farm-mix'
 import { useFarmChallenges } from './useFarmChallenges'
 import { goals, type FarmPuzzles, type PuzzleGoal } from '@/api/v3-farm-puzzles'
 import { useFarmStore } from '@/stores/farm'
+import { focusFarmTitle } from './farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
 import PondArt from '@/components/town/pond/PondArt.vue'
@@ -58,14 +59,7 @@ const locked = computed(() => store.busy || store.confirming || !!store.pending)
 const available = computed(() => mode.value === 'practice' ? goals : batch.value?.goals ?? [])
 const guest = computed(() => objective.value && heirlooms[objective.value.guest].guest)
 
-function locate() {
-  const el = title.value
-  if (!el) return
-  el.focus({ preventScroll: true })
-  const top = el.getBoundingClientRect().top
-  if (top < parseFloat(getComputedStyle(el).scrollMarginTop) || top > innerHeight * .5)
-    el.scrollIntoView({ block: 'start' })
-}
+const locate = () => focusFarmTitle(title.value)
 onMounted(locate)
 watch(() => store.error, message => {
   if (message) title.value?.closest('.puzzle-head')?.querySelector('.town-issue')?.scrollIntoView({ block: 'center' })

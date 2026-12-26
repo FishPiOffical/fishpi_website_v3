@@ -1,5 +1,39 @@
-.farm-meadow { min-height: 550px; }
-.farm-meadow::before { content: ""; display: block; width: 100%; aspect-ratio: 1.41; }
+/* 田地、手记和三张活动桌共用同一外框。桌面预留导航、钱包和农场概况的位置。 */
+.town-play.farm-page {
+  --farm-height: clamp(580px, 100svh - var(--fp-nav-h, 64px) - 120px, clamp(660px, 60vw, 836px));
+  --farm-side: clamp(396px, 34%, 430px);
+  --farm-inset: 18px;
+}
+.farm-page > .town-board { height: var(--farm-height); }
+.farm-page .farm-board {
+  container: farm-board / size;
+  grid-template-columns: minmax(0, 1fr) var(--farm-side);
+  grid-template-rows: minmax(0, 1fr);
+}
+.farm-board .farm-journal { min-height: 0; padding: 0; gap: 0; }
+.farm-board :is(.farm-meadow, .farm-journal) { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px); }
+.farm-journal .farm-tabs { flex: none; margin: 12px var(--farm-inset) 0; padding-bottom: 8px; }
+.farm-journal .farm-tabs .farm-art { width: 29px; }
+.farm-sheet {
+  container: farm-sheet / inline-size;
+  flex: 1; display: flex; flex-direction: column; gap: 11px; min-height: 0;
+  padding: 12px var(--farm-inset) 18px; scroll-padding-block: 12px;
+  overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; overflow-anchor: none;
+}
+.farm-sheet > * { flex-shrink: 0; }
+.farm-sheet .farm-items { max-height: none; overflow: visible; }
+/* 活动桌的标题栏和返回入口常驻。翻手记、打开结算说明都不撑高场景。 */
+.farm-page :is(.old-shop, .seed-fair) { display: flex; flex-direction: column; }
+.farm-page :is(.shop-main, .seed-main) {
+  flex: 1; min-height: 0;
+  grid-template-columns: minmax(0, 1fr) var(--farm-side);
+  grid-template-rows: minmax(0, 1fr);
+}
+.farm-page :is(.shop-main, .seed-main) > * {
+  min-height: 0; overflow-y: auto; scrollbar-width: thin;
+}
+.farm-page :is(.shop-side, .seed-brief) { justify-content: safe center; scrollbar-gutter: stable; }
+.farm-page :is(.shop-side, .seed-brief, .puzzle-score) > * { flex-shrink: 0; }
 .farm-landscape { position: absolute; inset: 0; background: url(/images/farm/meadow.webp) center center / cover no-repeat; z-index: -2; }
 .farm-meadow[data-weather='rain'] .farm-landscape { filter: saturate(.83) brightness(.87); }
 .farm-meadow[data-weather='cloud'] .farm-landscape { filter: saturate(.86); }
@@ -23,7 +57,7 @@
   color: white; background: #1b6750; border: 2px solid #fff3d0; line-height: 19px;
 }
 .farm-tools button:disabled { filter: saturate(.55); color: #876e4a; }
-.farm-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; border-bottom: 1px dashed var(--town-line); padding-bottom: 14px; }
+.farm-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; border-bottom: 1px dashed var(--town-line); }
 .farm-tabs.with-challenge { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .farm-tabs .farm-challenge-entry .pond-art { width: 29px; }
 .farm-tabs button {
@@ -31,7 +65,6 @@
   border-radius: 10px; color: var(--town-muted); font-weight: 650; font-size: 13px;
 }
 .farm-tabs button[aria-pressed=true], .farm-tabs button:hover { color: var(--town-green); background: var(--town-tint); }
-.farm-tabs .farm-art { width: 33px; }
 .farm-start { align-self: center; width: 100%; margin: auto 0; padding: 8px 0; gap: 15px; }
 .farm-start > .farm-art { width: 100px; align-self: center; transform: rotate(-6deg); }
 .farm-start h2 { margin-top: -9px; }
@@ -51,12 +84,13 @@
 .farm-option:hover, .farm-option[aria-pressed=true] { border-color: var(--town-green); }
 .farm-option[aria-pressed=true] { background: var(--town-tint); box-shadow: inset 0 0 0 1px var(--town-green); }
 .farm-yield span { color: var(--town-amber); font-size: 12px; }
+.farm-yield .town-row { flex-wrap: wrap; gap: 4px 8px; }
+.farm-sheet .farm-yield { padding-top: 8px; gap: 5px; }
 .farm-summary { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; font-size: 13px; color: var(--fp-muted); padding: 14px 0; }
 .farm-summary > span { display: flex; align-items: center; gap: 5px; }
 .farm-summary .farm-art { width: 22px; }
 .farm-selected { display: flex; align-items: center; gap: 20px; padding: 10px; }
 .farm-selected .farm-art { width: 88px; }
-.farm-list { overflow: auto; max-height: 325px; }
 .farm-list button { width: 100%; padding: 7px 0; border-bottom: 1px dashed var(--town-line); }
 .farm-list button:hover { color: var(--town-green); }
 .farm-list small { min-width: 20px; }
@@ -69,20 +103,31 @@
 .farm-tiers > .next { color: var(--town-green); background: var(--town-tint); border-radius: 8px; }
 .farm-tiers span { font-size: 13px; font-weight: 600; }
 @media (max-width: 940px) {
-  .farm-meadow { min-height: unset; }
+  /* 竖排时按实际宽度算出田地高度，再留出工具栏和一页手记。 */
+  .town-play.farm-page {
+    container-type: inline-size;
+    --farm-ratio: 1.41;
+    --farm-tools-height: 0px;
+    --farm-height: calc(100cqw / var(--farm-ratio) + var(--farm-tools-height) + clamp(460px, 62svh, 560px));
+  }
+  .farm-page .farm-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .farm-page :is(.shop-main, .seed-main) {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr;
+    overflow-y: auto; scrollbar-width: thin;
+  }
+  .farm-page :is(.shop-main, .seed-main) > * { overflow: visible; min-height: auto; }
+  .farm-meadow::before { content: ""; display: block; width: 100%; aspect-ratio: var(--farm-ratio); }
   .farm-items, .farm-gifts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .farm-tabs .farm-art { width: 29px; }
-  .farm-tabs { padding-bottom: 9px; }
   .farm-start > .farm-art { display: none; }
 }
 @media (max-width: 660px) {
+  .town-play.farm-page { --farm-ratio: 1.23; --farm-tools-height: 81px; --farm-inset: 14px; }
   .farm-page .town-path :is(a, button), .farm-page .town-row > button.town-link { min-height: 44px; }
-  .farm-meadow::before { aspect-ratio: 1.23; }
-  .farm-meadow:has(.farm-tools) { padding-bottom: 81px; }
-  .farm-meadow:has(.farm-tools) .farm-landscape { bottom: 81px; }
-  .farm-meadow:has(.farm-tools) .farm-grid { top: calc((100% - 81px) * .535); }
-  .farm-meadow:has(.farm-tools) :is(.farm-paging, .farm-overview) { bottom: 88px; }
-  .farm-tools { bottom: 0; height: 81px; background: var(--town-paper); border-bottom: 1px dashed var(--town-line); }
+  .farm-meadow:has(.farm-tools) { padding-bottom: var(--farm-tools-height); }
+  .farm-meadow:has(.farm-tools) .farm-landscape { bottom: var(--farm-tools-height); }
+  .farm-meadow:has(.farm-tools) .farm-grid { top: calc((100% - var(--farm-tools-height)) * .535); }
+  .farm-meadow:has(.farm-tools) :is(.farm-paging, .farm-overview) { bottom: calc(var(--farm-tools-height) + 7px); }
+  .farm-tools { bottom: 0; height: var(--farm-tools-height); background: var(--town-paper); border-bottom: 1px dashed var(--town-line); }
   .farm-tools .town-tool { flex-direction: row; width: min(20vw, 100px); height: 50px; border-radius: 12px; }
   .farm-tools .farm-art { width: 40%; }
   .farm-tools b { font-size: 10px; right: -5px; top: -8px; line-height: 16px; padding: 0 4px; }
@@ -90,13 +135,25 @@
   .farm-option { min-height: 55px; padding: 6px; gap: 6px; }
   .farm-heading progress { width: 45px; }
   .farm-summary { gap: 6px 10px; }
-  .farm-page .town-book { border-top: 0; }
+  .farm-board .farm-journal { border-top: 0; }
 }
 @media (max-width: 370px) {
-  .farm-page .town-book { padding: 11px; gap: 11px; }
+  .town-play.farm-page { --farm-inset: 10px; }
   .farm-option { padding: 5px 3px; gap: 3px; font-size: 13px; }
   .farm-option .farm-art { width: 26px; }
   .farm-option b { font-size: 11px; }
+}
+
+/* 根据手记的实际可用宽度排种子，给三位数库存单独留一行。 */
+@container farm-sheet (min-width: 342px) {
+  .farm-sheet .farm-seeds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .farm-seeds .farm-option {
+    display: grid; grid-template-columns: 39px 1fr; gap: 0 5px;
+    padding: 4px 5px; min-height: 58px;
+  }
+  .farm-seeds .farm-option .farm-art { width: 30px; justify-self: center; }
+  .farm-seeds .farm-option b { margin: 0; justify-self: center; font-variant-numeric: tabular-nums; }
+  .farm-seeds .farm-option > span:not(.farm-art) { grid-area: 1 / 2 / 3 / 3; }
 }
 
 .farm-modes {
@@ -118,15 +175,16 @@
 .farm-modes .supper-art { width: 30px; }
 .farm-modes span:not(.supper-art) { font-size: 12px; color: var(--town-amber); }
 .farm-page .trip-back { align-self: flex-start; min-height: 38px; }
-@media (min-width: 941px) {
-  /* 同一块田在单种、混种和筹备之间切换时保持位置。 */
-  .farm-page .town-board:has(.farm-tabs) { grid-template-columns: minmax(0, 1fr) clamp(396px, 34%, 430px); }
-  .farm-page .town-book:has(.farm-tabs) {
-    gap: 11px; padding: 15px 18px; min-height: 630px; max-height: max(700px, 82dvh); overflow-y: auto;
-    scroll-padding-block: 15px;
-  }
-  .farm-page .farm-tabs { padding-bottom: 7px; }
-  .farm-page .farm-tabs .farm-art { width: 29px; }
+/* 短屏把图标和菜单名并排，给种子和播种操作留出空间。 */
+@container farm-board (max-height: 675px) {
+  .farm-journal .farm-tabs { margin-top: 8px; padding-bottom: 6px; }
+  .farm-tabs button { flex-direction: row; justify-content: center; min-height: 44px; }
+  .farm-journal .farm-tabs :is(.farm-art, .pond-art) { width: 23px; }
+  .farm-sheet { gap: 7px; padding-block: 8px 14px; }
+  .farm-sheet > .town-row h2 { font-size: 22px; }
+  .farm-sheet .farm-modes button { min-height: 36px; }
+  .farm-sheet .farm-option { min-height: 52px; padding-block: 3px; }
+  .farm-sheet .farm-seeds .farm-art { width: 26px; }
 }
 @media (max-width: 660px) {
   .farm-modes button, .farm-page .trip-back { min-height: 44px; }

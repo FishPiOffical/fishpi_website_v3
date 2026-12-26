@@ -4,6 +4,7 @@ import type { Farm } from '@/api/v3-farm'
 import type { SeedFair } from '@/api/v3-farm-seed-fair'
 import type { SeedCounts } from '@/api/v3-farm-mix'
 import { useFarmStore } from '@/stores/farm'
+import { focusFarmTitle } from '../farm'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
 import SeedBoard from './SeedBoard.vue'
@@ -25,14 +26,7 @@ const busy = computed(() => store.busy || store.loading || store.confirming)
 const steps = ['选种袋', '试轮作', '算本钱']
 let lastAction: string | undefined
 
-function locate() {
-  const el = title.value
-  if (!el) return
-  el.focus({ preventScroll: true })
-  const top = el.getBoundingClientRect().top
-  if (top < parseFloat(getComputedStyle(el).scrollMarginTop) || top > innerHeight * .45)
-    el.scrollIntoView({ block: 'start' })
-}
+const locate = () => focusFarmTitle(title.value)
 function togglePages() {
   history.value = !history.value
   finished.value = false

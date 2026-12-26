@@ -10,7 +10,6 @@ import FarmWorkshop from './nursery/FarmWorkshop.vue'
 import SeedShelf from './nursery/SeedShelf.vue'
 import { openSpots, strainName, suggested } from './nursery/nursery'
 import { soils } from '@/api/v3-farm-nursery'
-import PondArt from '@/components/town/pond/PondArt.vue'
 import FarmMixEditor from './FarmMixEditor.vue'
 import FarmTrial from './FarmTrial.vue'
 import FarmSupper from './FarmSupper.vue'
@@ -79,10 +78,6 @@ watch([tab, freeDraft, supperDraft, () => props.farm], () => {
   const draft = tab.value === 'mix' ? freeDraft.value : tab.value === 'supper' && !journey.value?.pending ? supperDraft.value : {}
   emit('preview', placement(props.farm, draft))
 })
-const tabs = [
-  ['field', '种植', 'sow'], ['warehouse', '仓库', 'warehouse'], ['shop', '商店', 'shop'],
-  ['expand', '扩建', 'expand'], ['friends', '好友', 'friends'],
-] as const
 async function sow() {
   if (await store.submit('sow', { crop: crop.value.id, plot: props.selected }) && !props.individual) emit('pick', 0)
 }
@@ -110,14 +105,13 @@ function expand() {
     </div>
   </div>
   <template v-else-if="tab !== 'challenge' && tab !== 'seed-fair' && tab !== 'old-shop'">
-    <nav v-if="farm.revision && !individual" class="farm-tabs" :class="{ 'with-challenge': farm.puzzles }" aria-label="农场功能">
-      <button v-for="[id, label, art] in tabs" :key="id" type="button" :aria-pressed="id === 'field' ? planting : tab === id"
-        @click="tab = id; if (id === 'field') emit('pick', 0)">
-        <FarmArt :name="art" />{{ label }}
+    <div v-if="modes.length > 1 && farm.revision && !individual && (!selected || tab === 'trial') && planting"
+      class="farm-modes" :class="{ extended: farm.trial }" role="group" aria-label="种植方式">
+      <button v-for="[id, label] in modes" :key="id" type="button" :aria-pressed="tab === id" @click="tab = id">
+        <SupperArt v-if="id === 'supper'" :route="supper" />{{ label }}
+        <span v-if="id === 'supper' && journey" :aria-label="'已收齐 ' + journey.rounds.length + ' 茬'">{{ journey.rounds.length }}/3</span>
       </button>
-      <button v-if="farm.puzzles" class="farm-challenge-entry" type="button" aria-label="街坊出题"
-        @click="tab = 'challenge'"><PondArt name="letter" />出题</button>
-    </nav>
+    </div>
     <div v-if="farm.nursery && farm.revision && !individual && ['field', 'nursery', 'workshop'].includes(tab)"
       class="nursery-tabs" role="group" aria-label="土地与留种">
       <button type="button" :aria-pressed="tab === 'nursery'" @click="tab === 'nursery' ? tab = 'field' : openBook()">
@@ -138,13 +132,6 @@ function expand() {
     <button v-if="individual && farm.nursery && selected" type="button" class="town-link" @click="openBook">
       {{ soil && soils[soil.rank] }} · {{ hint ? '可培育' + hint.variant : '土地与育种' }}
     </button>
-    <div v-if="modes.length > 1 && farm.revision && !individual && (!selected || tab === 'trial') && planting"
-      class="farm-modes" :class="{ extended: farm.trial }" role="group" aria-label="种植方式">
-      <button v-for="[id, label] in modes" :key="id" type="button" :aria-pressed="tab === id" @click="tab = id">
-        <SupperArt v-if="id === 'supper'" :route="supper" />{{ label }}
-        <span v-if="id === 'supper' && journey" :aria-label="'已收齐 ' + journey.rounds.length + ' 茬'">{{ journey.rounds.length }}/3</span>
-      </button>
-    </div>
     <div v-if="planting && !individual && (farm.tablePrep || farm.seedFair || farm.oldShop)" class="farm-events"
       :class="{ paired: [farm.seedFair, farm.tablePrep, farm.oldShop].filter(Boolean).length > 1,
         triple: farm.seedFair && farm.tablePrep && farm.oldShop }">
@@ -246,7 +233,7 @@ function expand() {
       <template v-if="current.empty">
         <SeedShelf :crops="available" :current="crop.id" @select="chosen = $event">
           <template #default="{ items }">
-            <div class="farm-items" role="group" aria-label="选择种子">
+            <div class="farm-items farm-seeds" role="group" aria-label="选择种子">
               <button v-for="c in items" :key="c.id" class="farm-option" type="button" :aria-pressed="crop.id === c.id" @click="chosen = c.id">
                 <FarmArt :name="c.id" /><span>{{ c.name }}<small>{{ duration(c.minutes) }}</small></span><b>×{{ c.seeds }}</b>
               </button>
@@ -254,11 +241,14 @@ function expand() {
           </template>
           <template #selection>
             <div class="town-col town-line farm-yield">
-              <div class="town-row"><strong>{{ crop.name }} <span v-if="crop.inSeason">当季</span></strong><small>{{ farm.nextXp === null ? '每块收获 1 份' : '每块 +' + harvestXp(farm, crop.xp) + ' 经验' }}</small></div>
-              <button v-if="crop.line && canBreed && !individual" type="button" class="town-link" @click="breed(crop.id)">
-                {{ crop.line.grown === 2 ? '种下' : crop.line.found ? '复种' : '试育' }}{{ crop.line.variant }}
-              </button>
-              <p class="town-small">每块地消耗 1 份种子，成熟后可卖 {{ crop.sell }} 币。{{ selected ? '' : '也可以点选单块田地。' }}</p>
+              <div class="town-row">
+                <strong>{{ crop.name }} <span v-if="crop.inSeason">当季</span></strong>
+                <button v-if="crop.line && canBreed && !individual" type="button" class="town-link" @click="breed(crop.id)">
+                  {{ crop.line.grown === 2 ? '种下' : crop.line.found ? '复种' : '试育' }}{{ crop.line.variant }}
+                </button>
+                <small>{{ farm.nextXp === null ? '每块收获 1 份' : '每块 +' + harvestXp(farm, crop.xp) + ' 经验' }}</small>
+              </div>
+              <p class="town-small">每块用 1 份种子，收成可卖 {{ crop.sell }} 币。{{ selected ? '' : '点田地可单种。' }}</p>
             </div>
             <button v-if="farm.relief" type="button" class="town-cta" :disabled="store.blocked" @click="store.submit('relief')">免费领 6 份应急葱种</button>
             <button v-else-if="crop.seeds < amount" type="button" class="town-cta" @click="goMarket(crop.id, amount - crop.seeds)">种子不足，去商店</button>
@@ -320,6 +310,14 @@ function expand() {
 }
 .farm-events.triple { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .farm-events .farm-shop-entry { color: var(--town-amber); background: color-mix(in srgb, #e69b63 16%, transparent); }
+@container farm-board (max-height: 675px) {
+  @media (pointer: fine) {
+    .farm-events.paired:not(.triple) > * {
+      display: flex; justify-content: center; min-height: 36px; gap: 4px; padding: 3px;
+    }
+    .farm-events.paired:not(.triple) .farm-art { width: 20px; height: 20px; }
+  }
+}
 @container (max-width: 356px) {
   .farm-events.triple > * { display: flex; flex-direction: column; gap: 0; padding-inline: 1px; justify-content: center; }
   .farm-events.triple :is(.farm-art, svg:first-child) { display: none; }

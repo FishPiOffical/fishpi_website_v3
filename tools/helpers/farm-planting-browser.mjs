@@ -4,6 +4,33 @@ import { checkSeedFairControls } from './farm-seed-fair-browser.mjs'
 import { checkPuzzleControls } from './farm-puzzle-browser.mjs'
 import { checkTrialControls } from './farm-trial-browser.mjs'
 
+async function checkFarmMenus(page, tap) {
+  const viewport = page.viewportSize()
+  const board = page.locator('.farm-board')
+  const layout = () => board.evaluate(root => {
+    const frame = root.getBoundingClientRect()
+    return ['.farm-meadow', '.farm-grid', '.farm-tools', '.farm-tabs', '.farm-sheet'].map(selector => {
+      const r = root.querySelector(selector).getBoundingClientRect()
+      return [r.width, r.height, r.left - frame.left, r.top - frame.top].map(Math.round)
+    })
+  })
+  const sheet = board.locator('.farm-sheet')
+  for (const [width, height] of [[1366, 768], [768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    await tap('种植')
+    const expected = await layout()
+    await sheet.evaluate(el => { el.scrollTop = el.scrollHeight })
+    for (const name of ['仓库', '商店', '扩建', '好友', '种植', '渡口开饭', '混种']) {
+      await tap(name)
+      if (name === '好友') await page.getByText('这一页暂时没有开放农场的好友。').waitFor()
+      assert.deepEqual(await layout(), expected, width + 'px 切换到' + name + '时田地或菜单移动')
+      assert.ok(await sheet.evaluate(el => !el.scrollTop && el.scrollWidth <= el.clientWidth + 1),
+        width + 'px ' + name + '手记没有复位或横向溢出')
+    }
+  }
+  await page.setViewportSize(viewport)
+}
+
 // 只把隔离快照交给页面。三轮配比、实际库存和事务由 Rhythm 的 FarmPlantingTest 单独验证。
 export async function checkPlantingControls(page, pond, tap, town) {
   const base = new URL(page.url()).origin
@@ -32,6 +59,7 @@ export async function checkPlantingControls(page, pond, tap, town) {
     const req = route.request(), path = new URL(req.url()).pathname
     const ok = data => route.fulfill({ json: { code: 0, data } })
     if (req.method() === 'GET' && path.endsWith('/farm')) return ok(farm)
+    if (req.method() === 'GET' && path.endsWith('/farm/friends')) return ok({ page: 1, more: false, items: [] })
     if (req.method() === 'GET' && path.endsWith('/pond')) {
       const choice = mix.supper.display
       return ok({ ...pond, supper: choice && { route: choice, ...mix.supper.opened[choice] } })
@@ -63,6 +91,7 @@ export async function checkPlantingControls(page, pond, tap, town) {
     Object.assign(town, original)
     delete farm.tablePrep
     await page.goto(base + '/town?visit=farm&tab=mix')
+    await checkFarmMenus(page, tap)
     const number = name => page.getByRole('spinbutton', { name: name + '地块数' })
     await number('水稻').fill('24')
     await page.getByText('350 币', { exact: true }).waitFor()

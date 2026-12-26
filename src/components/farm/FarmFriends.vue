@@ -63,7 +63,6 @@ onBeforeUnmount(() => { ++sequence })
 </template>
 
 <style scoped>
-.farm-neighbors { max-height: 300px; overflow: auto; }
 .neighbor { padding: 9px 0; overflow-wrap: anywhere; }
 .neighbor button { flex: none; }
 </style>
