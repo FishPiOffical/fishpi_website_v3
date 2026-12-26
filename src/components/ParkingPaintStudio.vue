@@ -56,8 +56,11 @@ function pay() {
     </header>
     <div class="workbench">
       <div class="preview">
-        <ParkingCarImage class="car-portrait" :car="car.id" :paint="selected" :alt="car.name + ' · ' + (current?.name || '原厂车漆')" width="420" height="292" />
-        <div class="bay-preview"><span class="bay-sample"><ParkingCarImage :car="car.id" :paint="selected" width="96" height="68" alt="" small /></span><span>车位效果</span></div>
+        <ParkingCarImage class="car-portrait" :car="car.id" :paint="selected" :alt="car.name + ' · ' + (current?.name || '原厂车漆')" width="420" height="292" garage />
+        <div class="bay-preview">
+          <ParkingCarImage class="bay-sample" :car="car.id" :paint="selected" width="96" height="68" alt="" small garage />
+          <span>车位效果</span>
+        </div>
       </div>
       <fieldset class="paints">
         <legend>试选车漆</legend>
@@ -106,11 +109,9 @@ function pay() {
 .studio-head button { flex: none; white-space: nowrap; }
 .workbench { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); padding: 16px 20px; gap: 20px; align-items: start; }
 .preview { min-width: 0; overflow: hidden; border: 1px solid var(--fp-border); border-radius: 10px; }
-.car-portrait { width: 100%; aspect-ratio: 1.42; background: #fcebd7; }
+.car-portrait { width: 100%; aspect-ratio: 1.5; }
 .bay-preview { justify-content: start; padding: 6px 10px; border-top: 1px solid var(--fp-border); background: var(--fp-elevated); }
-.bay-sample { width: 88px; height: 64px; box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center; overflow: hidden; background: #fcebd7; border-radius: 6px; }
-.bay-sample .parking-car-image { width: 100%; height: 100%; }
+.bay-sample { width: 88px; height: 61px; border-radius: 6px; }
 .paints { min-width: 0; padding: 0; margin: 0; border: 0; display: grid; gap: 5px; }
 .paints legend { padding: 0 0 6px; }
 .paints label { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; position: relative; align-items: center; gap: 8px; padding: 6px 9px;
@@ -120,7 +121,7 @@ function pay() {
 .paints label.chosen { background: var(--fp-primary-soft); border-color: var(--fp-primary); }
 .paints label:has(:focus-visible) { outline: 2px solid var(--fp-primary); outline-offset: 1px; }
 .swatch { display: block; height: 21px; border-radius: 5px; box-shadow: inset 0 0 0 1px #0002; }
-.swatch.factory { width: 32px; object-fit: contain; background: #fcebd7; }
+.swatch.factory { width: 32px; object-fit: contain; }
 .paint-result { color: var(--fp-text); padding: 0 20px 10px; font-size: 14px; }
 .checkout { border-top: 1px solid var(--fp-border); padding: 12px 20px; flex-wrap: wrap; }
 .checkout strong { color: var(--fp-text); }.actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -129,9 +130,9 @@ function pay() {
   .studio-head, .checkout { padding: 10px 12px; }
   .studio-head h2 { font-size: clamp(16px, 5vw, 18px); }
   .car-portrait { height: clamp(108px, 18vh, 180px); }
-  .preview { display: grid; grid-template-columns: minmax(0, 1fr) auto; background: #fcebd7; }
-  .bay-preview { display: grid; justify-content: center; align-content: end; border: 0; background: transparent; gap: 2px; padding: 6px; }
-  .bay-sample { width: 65px; height: 48px; border: 1px solid #c7b8a0; }
-  .bay-preview > span:last-child { color: #634d38; text-align: center; font-size: 11px; }
+  .preview { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .bay-preview { display: grid; justify-content: center; align-content: center; border: 0; gap: 4px; padding: 6px; }
+  .bay-sample { width: 65px; height: 45px; }
+  .bay-preview > span:last-child { text-align: center; font-size: 11px; }
 }
 </style>

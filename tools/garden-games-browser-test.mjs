@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { parkingImageUrls } from '../src/utils/parkingImageUrls.ts'
+import { townImage } from '../src/utils/townImageUrls.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
 
 const origin = 'http://127.0.0.1:5173'
@@ -10,6 +11,7 @@ const out = process.env.GARDEN_OUTPUT || '/tmp/fp-garden'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 mkdirSync(out, { recursive: true })
 const assets = new Map(Object.entries(parkingImageUrls).map(([file, url]) => [url, 'public/images/parking/' + file]))
+assets.set(townImage('town/garage-bay.webp'), 'public/images/town/garage-bay.webp')
 assets.set(gameScene('stall'), 'public/images/partners/night-market/stall.webp')
 
 const hour = 3600000
@@ -23,6 +25,7 @@ const catalog = [
   ['waffle','鱼饼喵·午后餐车',1200,32], ['tide','青潮',1800,42], ['nightbus','夜班末车',2400,50],
   ['pine','松岭',3000,60], ['moon','清风明月·望月跑车',4200,75], ['fin','橙鳍',6000,90],
   ['scarlet','绯红八六',6000,90], ['nightray','夜鳐 GT',18888,105],
+  ['qingluan','青鸾 S',18888,105], ['flamekoi','焰鲤 RS',18888,105], ['cloudwhale','云鲸 V',18888,105],
 ].map(([id, name, price, rate], i) => ({ id, name, price, rate, enabled: true, starter: i < 3 }))
 const paintShop = { owned: [], equipped: [], catalog: [['koi','锦鲤游金'],['celadon','青瓷听雨'],['nightfin','夜港飞鱼'],['soda','橘子汽水']]
   .map(([paint, name]) => ({ car: 'creek', paint, name, price: 360 })) }

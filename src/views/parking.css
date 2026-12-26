@@ -33,10 +33,9 @@
 .bay-body { display:grid; grid-template-columns:clamp(100px,13vw,172px) minmax(0,1fr); align-items:center; gap:16px; }
 .bay-art {
   aspect-ratio:1.45; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); place-items:center;
-  overflow:hidden; border-radius:12px; background:#fcebd7;
+  overflow:hidden; border-radius:12px; background:var(--cult-paper, #faf6ea);
 }
-.bay-art.vacant { background:var(--cult-paper, #faf6ea); }
-.bay-art .bay-garden { width:100%; aspect-ratio:3 / 2; background:var(--art-town-garage) no-repeat 100% 100% / 200% 200%; }
+.bay-art .empty-bay { width:100%; height:100%; object-fit:cover; }
 .bay-art .parking-car-image { width:100%; height:100%; }
 .bay-info { display:grid; justify-items:start; gap:5px; overflow-wrap:anywhere; }
 .bay-info p, .showroom > p, .spaces > p { font-size:13px; }
@@ -83,7 +82,7 @@
 .showroom > p { margin:6px 0 16px; }
 .cars { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr)); gap:12px; }
 .cars article { display:flex; flex-direction:column; min-width:0; border:1px solid var(--fp-border); border-radius:12px; overflow:hidden; }
-.cars article > .parking-car-image { width:100%; height:135px; background:#fcebd7; }
+.cars article > .parking-car-image { width:100%; aspect-ratio:1.6; }
 .details { flex:1; display:flex; flex-direction:column; align-items:stretch; padding:12px; }
 .details h3 { font-size:15px; }
 .details small { margin-top:6px; }
@@ -91,9 +90,11 @@
 .rates dd { font-size:13px; font-weight:650; }
 .car-actions { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 8px; margin-top:auto; }
 .car-actions > button { flex:1 0 auto; }
+.car-actions .buy-car { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; column-gap:3px; }
+.buy-car span, .details small span { white-space:nowrap; }
 .owned { flex:1 0 auto; min-height:36px; font-size:13px; gap:4px; }
 .purchase-summary { display:flex; align-items:center; gap:14px; }
-.purchase-summary .parking-car-image { width:80px; height:80px; overflow:hidden; border-radius:8px; }
+.purchase-summary .parking-car-image { flex:none; width:96px; height:64px; border-radius:8px; }
 .purchase-summary p { margin:5px 0 0; color:var(--fp-muted); }
 @media (max-width:900px) {
   .settlements { grid-template-columns:minmax(0,1fr); }
@@ -113,13 +114,13 @@
   .trip-options .passenger-choice { min-height:42px; }
   .trip-options select { padding-left:8px; }
   .cars { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  .cars article > .parking-car-image { height:100px; }
   .details { padding:10px; }
   .rates { justify-content:space-between; gap:4px 6px; }
   .car-actions button, .car-actions button:first-child:enabled { padding-inline:5px; font-size:13px; }
 }
 @media (max-width:360px) {
   .details { padding:8px; }
+  .car-actions .buy-car, .car-actions .buy-car:first-child:enabled { padding-inline:2px; font-size:12px; }
   .rates > div { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
   .parking .filters button { font-size:13px; padding-inline:7px; }
 }

@@ -11,6 +11,7 @@ import FpDialog from '@/components/FpDialog.vue'
 import ParkingPaintStudio from '@/components/ParkingPaintStudio.vue'
 import ShowcaseLink from '@/components/garden/ShowcaseLink.vue'
 import ParkingCarImage from '@/components/ParkingCarImage.vue'
+import { townImage } from '@/utils/townImageUrls'
 import { parkingPaintSwatch } from '@/utils/parkingPaint'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { useGeetest4 } from '@/composables/useGeetest4'
@@ -187,10 +188,10 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
             <button v-else-if="!driving" class="text-action" type="button" @click="jumpTo(showroomHead)">逛车行 ↓</button>
           </header>
           <div class="bay-body">
-            <div class="bay-art" :class="{ vacant: !driving && !trip }">
-              <ParkingCarImage v-if="trip" :car="trip.car" :paint="trip.paint" alt="" width="156" height="112" small />
-              <ParkingCarImage v-else-if="driving" :car="activeCar" :paint="equippedPaint(activeCar)" alt="" width="156" height="112" small />
-              <span v-else class="bay-garden" aria-hidden="true"></span>
+            <div class="bay-art">
+              <ParkingCarImage v-if="trip" :car="trip.car" :paint="trip.paint" alt="" width="156" height="112" small garage />
+              <ParkingCarImage v-else-if="driving" :car="activeCar" :paint="equippedPaint(activeCar)" alt="" width="156" height="112" small garage />
+              <img v-else class="empty-bay" :src="townImage('town/garage-bay.webp')" alt="" width="156" height="112">
             </div>
             <div class="bay-info">
               <template v-if="trip">
@@ -283,15 +284,17 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
         <p class="muted">按实际停放时间计费，每次最多 8 小时。收车或被贴条时，收益进入车主钱包。</p>
         <p v-if="!fleet.length" role="status">{{ fleetFilter === '未入库' && game.state.owned.length ? '在售车型均已入库。' : '暂无可选车辆。' }}</p>
         <div class="cars"><article v-for="car in fleet" :key="car.id">
-          <ParkingCarImage :car="car.id" :paint="equippedPaint(car.id)" :alt="car.name" loading="lazy" width="320" height="188" />
+          <ParkingCarImage :car="car.id" :paint="equippedPaint(car.id)" :alt="car.name" loading="lazy" width="320" height="188" garage />
           <div class="details"><h3>{{ car.name }}</h3><dl class="rates"><div><dt>每小时</dt><dd>{{ car.rate }} 币</dd></div><div><dt>单次最多</dt><dd>{{ car.rate * 8 }} 币</dd></div></dl>
             <div class="car-actions">
               <button v-if="!game.state.owned.length" :disabled="locked" @click="game.submit({ action: 'starter', car: car.id })">免费领取</button>
               <span v-else-if="game.state.owned.includes(car.id)" class="owned"><PetIcon name="check" />已入库</span>
-              <button v-else :disabled="locked || game.state.coins < car.price" @click="purchase = car">{{ car.price.toLocaleString() }} 游园币购买</button>
+              <button v-else class="buy-car" :disabled="locked || game.state.coins < car.price" @click="purchase = car">
+                <span>{{ car.price.toLocaleString() }} 游园币</span>购买
+              </button>
               <button v-if="hasPaints(car.id)" type="button" aria-haspopup="dialog" @click="paintCarId = car.id">{{ game.state.owned.includes(car.id) ? '车库喷漆' : '免费试色' }}</button>
             </div>
-            <small v-if="game.state.owned.length && !game.state.owned.includes(car.id) && game.state.coins < car.price">还差 {{ (car.price - game.state.coins).toLocaleString() }} 游园币</small>
+            <small v-if="game.state.owned.length && !game.state.owned.includes(car.id) && game.state.coins < car.price">还差 <span>{{ (car.price - game.state.coins).toLocaleString() }} 游园币</span></small>
           </div>
         </article></div>
       </section>
@@ -301,7 +304,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
     </template>
     <FpDialog :open="!!purchase" title="确认购车" @close="purchase = null">
       <div v-if="purchase" class="purchase-summary">
-        <ParkingCarImage :car="purchase.id" alt="" width="80" height="80" small />
+        <ParkingCarImage :car="purchase.id" alt="" width="96" height="64" small garage />
         <div><strong>{{ purchase.name }}</strong><p>需支付 {{ purchase.price.toLocaleString() }} 游园币</p></div>
       </div>
       <template #footer>

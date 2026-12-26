@@ -1,4 +1,3 @@
-import { townImage } from './townImageUrls.ts'
 import { parkingImageUrls } from './parkingImageUrls.ts'
 
 type PaintColors = readonly [string, string, string?]
@@ -47,6 +46,18 @@ const palettes: Record<string, Record<string, PaintColors>> = {
     glacier: ['#ece4d7', '#526382', '#b9e5ff'], ember: ['#af5144', '#563c3a', '#ffbc60'],
     ion: ['#74557c', '#c8b1c5', '#ffc2eb'], eclipse: ['#d5a663', '#57413b', '#fff0b4'],
   },
+  qingluan: {
+    frost: ['#f6ecd9', '#9ebedc', '#56b9bd'], peony: ['#a43a35', '#f4a89d', '#efc46b'],
+    iris: ['#754584', '#c6a7e0', '#f5d5ae'], midnight: ['#243457', '#edbd61'],
+  },
+  flamekoi: {
+    indigo: ['#faf1df', '#3a649f'], tangerine: ['#f98928', '#ffe8b1', '#eeb443'],
+    obsidian: ['#383031', '#d44525', '#f1a042'], lotus: ['#9dc6ad', '#ffa68c', '#fff2d4'],
+  },
+  cloudwhale: {
+    blush: ['#e79898', '#fff1de'], forest: ['#466452', '#b7c5a6', '#f8e7ca'],
+    sunset: ['#f4ae4a', '#bc5239', '#fff2cb'], aurora: ['#48416d', '#a0e5d8', '#c5a6de'],
+  },
 }
 
 export function parkingPaintSwatch(car: string, paint: string) {
@@ -65,15 +76,11 @@ export function parkingCarArt(car: string, paint?: string) {
 }
 
 export function parkingCarMotion(car: string, paint?: string, small = false) {
-  if (car !== 'nightray' || (paint && !parkingPaintSwatch(car, paint))) return
+  if (!Object.hasOwn(palettes, car) || (paint && !parkingPaintSwatch(car, paint))) return
   return parkingImageUrls['motion/' + (small ? 'small/' : '') + car + (paint ? '-' + paint : '') + '.webp']
 }
 
-// 小镇的夜鳐与手绘车队共用画风。先按原目录检查车漆，未知涂装只显示原厂静帧。
+// 小院、散步和池塘都用车行同款的透明原画。
 export function townCarArt(car: string, paint?: string, motion?: 'small' | 'full') {
-  if (car !== 'nightray') return motion ? parkingCarMotion(car, paint, motion === 'small') : parkingCarArt(car, paint)
-  const known = paint && parkingPaintSwatch(car, paint)
-  if (motion && paint && !known) return
-  const prefix = motion === 'small' ? 'small-' : motion === 'full' ? 'motion-' : ''
-  return townImage('town/cars/' + prefix + 'nightray' + (known ? '-' + paint : '') + '.webp')
+  return motion ? parkingCarMotion(car, paint, motion === 'small') : parkingCarArt(car, paint)
 }

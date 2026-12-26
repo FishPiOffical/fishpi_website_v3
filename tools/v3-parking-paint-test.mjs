@@ -4,8 +4,9 @@ import { sep } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
-import { parkingCarArt, parkingCarMotion, parkingPaintSwatch } from '../src/utils/parkingPaint.ts'
+import { parkingCarArt, parkingCarMotion, parkingPaintSwatch, townCarArt } from '../src/utils/parkingPaint.ts'
 import { parkingImageUrls } from '../src/utils/parkingImageUrls.ts'
+import { townImage } from '../src/utils/townImageUrls.ts'
 
 const assets = new URL('../public/images/parking/', import.meta.url)
 const files = (await readdir(assets, { recursive: true })).filter(file => file.endsWith('.webp')).map(file => file.split(sep).join('/'))
@@ -16,7 +17,13 @@ for (const url of Object.values(parkingImageUrls)) {
   assert.match(url, /\.webp$/)
 }
 const paints = (await readdir(new URL('paint/', assets))).filter(file => file.endsWith('.webp'))
-for (const original of (await readdir(assets)).filter(file => file.endsWith('.webp'))) {
+const originals = (await readdir(assets)).filter(file => file.endsWith('.webp'))
+assert.equal(originals.length, 14)
+assert.equal(paints.length, 56)
+const animated = new Set(['nightray', 'qingluan', 'flamekoi', 'cloudwhale'])
+assert.equal(files.filter(file => file.startsWith('motion/')).length, animated.size * 5 * 2)
+assert.equal(new URL(townImage('town/garage-bay.webp')).origin, 'https://file.fishpi.cn')
+for (const original of originals) {
   const car = original.slice(0, -5)
   const variants = paints.filter(file => file.startsWith(car + '-'))
   assert.equal(variants.length, 4, car + ' 应有四张专属车漆')
@@ -27,20 +34,38 @@ for (const original of (await readdir(assets)).filter(file => file.endsWith('.we
   }
   assert.equal(parkingCarArt(car), parkingImageUrls[original])
   assert.equal(parkingCarArt(car, 'unknown-finish'), parkingImageUrls[original])
-}
-assert.equal(parkingCarArt('unknown-car'), undefined)
-assert.notEqual(parkingCarArt('waffle', 'berry'), parkingCarArt('pine', 'berry'))
-assert.equal(parkingCarMotion('scarlet', 'glacier'), undefined)
-assert.equal(parkingCarMotion('nightray', 'unknown-finish'), undefined)
-for (const paint of ['', 'glacier', 'ember', 'ion', 'eclipse']) {
-  for (const small of [false, true]) {
-    const path = 'motion/' + (small ? 'small/' : '') + 'nightray' + (paint ? '-' + paint : '') + '.webp'
-    assert.equal(parkingCarMotion('nightray', paint, small), parkingImageUrls[path])
-    const bytes = await readFile(new URL(path, assets))
-    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', path)
-    assert.ok(bytes[20] & 2, '应包含动图帧：' + path)
+  assert.equal(parkingCarMotion(car, 'unknown-finish'), undefined)
+  for (const paint of ['', ...variants.map(file => file.slice(car.length + 1, -5))]) {
+    const name = car + (paint ? '-' + paint : '') + '.webp'
+    const path = (paint ? 'paint/' : '') + name
+    assert.equal(townCarArt(car, paint), parkingImageUrls[path])
+    const still = await readFile(new URL(path, assets))
+    assert.equal(still.toString('ascii', 8, 16), 'WEBPVP8X', path)
+    assert.ok(still[20] & 0x10, '车身必须保留透明通道：' + path)
+    for (const small of [false, true]) {
+      const url = parkingCarMotion(car, paint, small)
+      assert.equal(townCarArt(car, paint, small ? 'small' : 'full'), url)
+      if (!animated.has(car)) {
+        assert.equal(url, undefined)
+        continue
+      }
+      const motion = 'motion/' + (small ? 'small/' : '') + name
+      assert.ok(url, motion)
+      assert.equal(url, parkingImageUrls[motion])
+      const bytes = await readFile(new URL(motion, assets))
+      assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', motion)
+      assert.equal(bytes[20] & 0x12, 0x12, '应为透明动图：' + motion)
+      assert.equal(bytes.readUIntLE(24, 3) + 1, small ? 160 : 480, motion)
+      assert.equal(bytes.readUIntLE(27, 3) + 1, small ? 96 : 288, motion)
+    }
   }
 }
+assert.equal(parkingCarArt('unknown-car'), undefined)
+assert.equal(parkingCarMotion('unknown-car'), undefined)
+assert.equal(parkingCarMotion('qingluan-midnight'), undefined)
+assert.notEqual(parkingCarArt('waffle', 'berry'), parkingCarArt('pine', 'berry'))
+assert.equal(parkingCarMotion('scarlet', 'glacier'), undefined)
+console.log('PASS 14 辆车、56 款车漆、40 张透明动图和车库背景')
 
 setActivePinia(createPinia())
 const auth = reactive({ account: { oId: '1' }, accessToken: 'first' })
