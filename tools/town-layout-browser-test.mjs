@@ -4,6 +4,8 @@ import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
 import { checkLights } from './helpers/pond-lights-browser.mjs'
 import { checkGuide } from './helpers/town-guide-browser.mjs'
+import { checkHostBrowser } from './helpers/town-host-browser.mjs'
+import { checkExhibitBrowser } from './helpers/town-exhibit-browser.mjs'
 import { checkShift } from './helpers/town-shift-browser.mjs'
 import { checkPost } from './helpers/town-post-browser.mjs'
 import { checkWindow } from './helpers/town-window-browser.mjs'
@@ -426,7 +428,7 @@ try {
     if (url.protocol === 'blob:' && url.origin === origin && request.resourceType() === 'image') return route.continue()
     if (assets.has(url.href)) return route.fulfill({ path: assets.get(url.href) })
     if (url.origin === origin && request.method() === 'GET' &&
-      (path === '/town' || path === '/farm' || path === '/__fp/version.json' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
+      (path === '/town' || path === '/town/riddle' || path === '/farm' || path === '/__fp/version.json' || path === '/server/bff-routes.ts' || /^\/(src|node_modules|@vite|@id|@fs|images|assets|fonts)\//.test(path) || path === '/logo.png'))
       return route.continue()
     return route.abort()
   })
@@ -453,10 +455,12 @@ try {
   await checkLights(page, tap, structuredClone(initial))
   await checkShift(page, tap, structuredClone(initial))
   await checkGuide(page, tap, structuredClone(initial))
+  await checkHostBrowser(page, tap, structuredClone(initial))
+  await checkExhibitBrowser(page, tap, structuredClone(initial))
   await checkPost(page, tap, structuredClone(initial))
   await checkWindow(page, tap, initial.town, initial.pond, checkScene)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、小镇导游、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、换班掌勺、渡口点灯、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、老铺新传、渡口开饭、试验田、轮作和夜市常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、小镇导游、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、换班掌勺、渡口点灯、一日东家、三年小展、匿名题卡、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、老铺新传、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

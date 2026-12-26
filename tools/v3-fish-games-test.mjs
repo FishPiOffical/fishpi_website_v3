@@ -60,6 +60,8 @@ const links = [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1])
 for (const path of ['/town', '/town?page=walk', '/farm', '/garden']) assert.equal(links.filter(href => href === path).length, 1)
 const town = html.match(/<article [^>]*class="town-entry"[^>]*>.*?<\/article>/gs)
 assert.equal(town?.length, 1)
+assert.equal(links.filter(href => href === '/town/riddle').length, 1)
+assert.ok(town[0].includes('输入题码'))
 for (const [id, title] of Object.entries({ pets: '宠物家园', cultivation: '灵宠修仙', parking: '抢车位', partners: '抢搭子' })) {
   const target = '/town?visit=' + id
   assert.ok(town[0].includes(`href="${target}"`) && town[0].includes(title))

@@ -71,8 +71,23 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.guide || state.farm?.seedSeals != null || state.farm?.shopOrders" class="outings"
-    :class="{ trio: state.window && tables && pond.state?.trail, seasons: !!pond.state?.lights || !!state.post || !!state.shift || !!state.guide || state.farm?.seedSeals != null || !!state.farm?.shopOrders }">
+  <div v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.guide || state.host || state.exhibit || state.farm?.seedSeals != null || state.farm?.shopOrders" class="outings"
+    :class="{ trio: state.host || state.exhibit || (state.window && tables && pond.state?.trail),
+      seasons: state.host || state.exhibit || !!pond.state?.lights || !!state.post || !!state.shift || !!state.guide || state.farm?.seedSeals != null || !!state.farm?.shopOrders }">
+    <button v-if="state.host" type="button" class="trail-shortcut town-row hosting cookery" @click="emit('open', 'host')">
+      <img src="/images/partners/night-market/clear-cup-fishpi.webp" alt="" width="36" height="36" />
+      <strong>一日东家</strong>
+      <span>{{ state.host.active ? (state.host.active.order ? '招待回访' : state.host.active.menu ? '安排出餐' : '拟定菜单')
+        : state.host.pages.length ? '回访 ' + state.host.pages.length + '/12' : '去请客' }}</span>
+      <PetIcon name="chevron" />
+    </button>
+    <button v-if="state.exhibit" type="button" class="trail-shortcut town-row showcase winter" @click="emit('open', 'exhibit')">
+      <img src="/images/town/album/bird-small.webp" alt="" width="36" height="36" />
+      <strong>三年小展</strong>
+      <span>{{ state.exhibit.active ? (state.exhibit.active.revisited ? '给新人留题' : '重访老店')
+        : state.exhibit.edition ? '第 ' + state.exhibit.edition.edition + ' 版' : '去办展' }}</span>
+      <PetIcon name="chevron" />
+    </button>
     <button v-if="state.guide" type="button" class="trail-shortcut town-row guiding" @click="emit('open', 'guide')">
       <TownArt name="chime" />
       <strong>小镇导游</strong>

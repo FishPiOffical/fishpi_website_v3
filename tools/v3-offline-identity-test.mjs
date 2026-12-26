@@ -66,6 +66,9 @@ try{
  await Promise.resolve();await Promise.resolve();model.onApiOffline();rejectRefresh=true;await api.refreshAccessToken();assert.equal(model.apiOffline.value,false,'definitive credential loss must clear prior signed-in notice');rejectRefresh=false
 
  route.name='offline';await Promise.resolve();await Promise.resolve();model.onApiOffline();assert.equal(model.apiOffline.value,false)
+ route.name='town-riddle';route.fullPath='/town/riddle#XZ-1874'
+ const beforeRiddle=navigation.length
+ model.onApiOffline();assert.equal(navigation.length,beforeRiddle);assert.equal(model.apiOffline.value,false)
  route.name='cultivation';route.fullPath='/cultivation'
  const beforeCultivation=navigation.length
  routeView.value={canRecoverOffline:true}
@@ -74,12 +77,15 @@ try{
  model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
  route.name='farm';route.fullPath='/farm?tab=old-shop'
  model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
- route.name='town';route.query={page:'guide'};route.fullPath='/town?page=guide'
- model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
- routeView.value={canRecoverOffline:false}
- model.onApiOffline();assert.deepEqual(navigation.at(-1),{path:'/offline',query:{from:'/town?page=guide'}})
- await Promise.resolve();await Promise.resolve()
- routeView.value={canRecoverOffline:true}
+ for (const page of ['guide','host','exhibit']) {
+  const beforeStory=navigation.length
+  route.name='town';route.query={page};route.fullPath='/town?page='+page
+  model.onApiOffline();assert.equal(navigation.length,beforeStory);assert.equal(model.apiOffline.value,false)
+  routeView.value={canRecoverOffline:false}
+  model.onApiOffline();assert.deepEqual(navigation.at(-1),{path:'/offline',query:{from:route.fullPath}})
+  await Promise.resolve();await Promise.resolve()
+  routeView.value={canRecoverOffline:true}
+ }
  const afterGuide=navigation.length
  route.name='town';route.query={visit:'farm',tab:'old-shop'};route.fullPath='/town?visit=farm&tab=old-shop'
  model.onApiOffline();assert.equal(navigation.length,afterGuide);assert.equal(model.apiOffline.value,false)

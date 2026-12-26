@@ -425,6 +425,7 @@ const routes = [
     component: () => import('@/views/CultivationPortraitStudy.vue'), meta: { robots: 'noindex' },
   }] : []),
   { path: '/partners', name: 'partners', component: () => import('@/views/PartnersView.vue'), meta: { auth: true, robots: 'noindex' } },
+  { path: '/town/riddle', name: 'town-riddle', component: () => import('@/views/TownRiddleView.vue'), meta: { robots: 'noindex' } },
   { path: '/town', name: 'town', component: () => import('@/views/TownView.vue'), meta: { auth: true, robots: 'noindex' } },
   { path: '/farm', name: 'farm', component: () => import('@/views/FarmView.vue'), meta: { auth: true, robots: 'noindex' } },
   { path: '/garden', name: 'garden', component: () => import('@/views/GardenView.vue'), meta: { auth: true, robots: 'noindex' } },

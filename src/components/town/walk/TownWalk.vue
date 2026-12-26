@@ -11,7 +11,7 @@ import { landscape, nearbyNote, places, walkLink } from './guide'
 import WalkMap from './WalkMap.vue'
 import WalkPostcard from './WalkPostcard.vue'
 
-const props = defineProps<{ state: Town; now: number; initial?: TownStop; paused?: boolean; fromWindow?: boolean }>()
+const props = defineProps<{ state: Town; now: number; initial?: TownStop; paused?: boolean; fromWindow?: boolean; fromExhibit?: boolean }>()
 const emit = defineEmits<{
   open: [page: TownPanel, initial?: PondTab]
   remember: [stop: TownStop]
@@ -108,7 +108,8 @@ function showCard() {
           <p>{{ text }}</p>
           <div class="interact">
             <template v-if="here">
-              <button v-if="fromWindow && stamp(here)" type="button" class="main-action" @click="emit('open', 'window')">带章回小展<PetIcon name="chevron" /></button>
+              <button v-if="fromExhibit && stamp(here)" type="button" class="main-action" @click="emit('open', 'exhibit')">带章回三年小展<PetIcon name="chevron" /></button>
+              <button v-else-if="fromWindow && stamp(here)" type="button" class="main-action" @click="emit('open', 'window')">带章回小展<PetIcon name="chevron" /></button>
               <button v-else type="button" class="main-action" @click="enter(here)">{{ places[here].enter }}<PetIcon name="chevron" /></button>
               <button v-if="stamps" type="button" class="collect" :class="{ done: !!stamp(here) }"
                 :aria-disabled="!!stamp(here) || game.blocked" :aria-busy="game.busy && game.pending?.action === 'stamp'" @click="collect">

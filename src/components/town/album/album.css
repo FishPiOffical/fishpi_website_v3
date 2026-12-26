@@ -153,7 +153,7 @@
 .album-line, .album-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .album-line .album-link { flex: none; }
 .album-line strong { font-size: 16px; }
-.album-actions { padding-top: 18px; border-top: 1px dashed #b79d735e; }
+.album-actions { flex-wrap: wrap; padding-top: 18px; border-top: 1px dashed #b79d735e; }
 .winter-desk .book-primary {
   border-radius: 9px; min-height: 47px; padding: 6px 16px; gap: 9px; font-weight: 700; font-size: 16px;
   min-width: 51%; color: #fffdeb; background: var(--active); border: 1px solid #4e2f1338;

@@ -122,6 +122,9 @@ async function focus(name: Tab) {
         <TrialGuests v-else-if="tab === 'regulars' && state.farm && menu && special" :menu="menu" :recipe="special"
           :day="state.day" :farm-revision="state.farm.revision" @select="changeSpecial" />
         <HarvestFlags v-else :market="market" :selection="selection" :trying="trying" @update:selection="select" />
+        <button v-if="state.host && tab === 'kitchen'" type="button" class="town-inline arrival" @click="emit('open', 'host')">
+          一日东家 · {{ state.host.active ? '接着招待' : '请街坊吃饭' }}<PetIcon name="chevron" />
+        </button>
       </aside>
     </template>
   </div>

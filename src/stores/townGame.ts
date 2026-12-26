@@ -24,7 +24,9 @@ function canRefreshConflict(area: GameArea, action: string, reason: ApiError) {
   return area === 'town' && reason.code === 'town_changed'
     && ['post-start', 'post-stamp', 'post-give', 'post-cancel',
       'shift-start', 'shift-pass', 'shift-serve', 'shift-cancel',
-      'guide-start', 'guide-ring', 'guide-find', 'guide-cancel'].includes(action)
+      'guide-start', 'guide-ring', 'guide-find', 'guide-cancel',
+      'host-start', 'host-menu', 'host-serve', 'host-return', 'host-cancel',
+      'exhibit-start', 'exhibit-revisit', 'exhibit-bind', 'exhibit-cancel'].includes(action)
 }
 
 /** 农场、小镇和池塘各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
@@ -144,7 +146,7 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
     // 帮好友时校验对方的版本，其他写入均绑定当前显示的存档。
     const revision = action === 'help' ? input.revision : current.revision
     if (typeof revision !== 'number') return false
-    // 确认前复制数量表、老铺招牌和导游路线，保留数组形状，核对原操作时不能跟着草稿变。
+    // 确认前复制数量表和有序选项，保留数组形状，核对原操作时不能跟着草稿变。
     const snapshot = Object.fromEntries(Object.entries(input).map(([field, value]) =>
       [field, Array.isArray(value) ? Object.freeze([...value]) : typeof value === 'object' ? Object.freeze({ ...value }) : value]))
     const command: Command = { action, input: Object.freeze({ ...snapshot, revision }), key: profileOperationKey() }

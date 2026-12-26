@@ -12,6 +12,8 @@ import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
 import { checkLights } from './helpers/pond-lights.mjs'
 import { checkGuide } from './helpers/town-guide.mjs'
+import { checkHost } from './helpers/town-host.mjs'
+import { checkExhibit } from './helpers/town-exhibit.mjs'
 import { checkShift } from './helpers/town-shift.mjs'
 import { checkPost } from './helpers/town-post.mjs'
 import { checkWindow } from './helpers/town-window.mjs'
@@ -261,7 +263,14 @@ const shiftApi = await moduleFrom('src/api/v3-town-shift.ts', {
 const guideApi = await moduleFrom('src/api/v3-town-guide.ts', {
   './town-game': common, './town-catalog': townCatalog, './v3-farm-trial': trialApi,
 })
+const hostApi = await moduleFrom('src/api/v3-town-host.ts', {
+  './town-game': common, './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-farm-trial': trialApi,
+})
+const exhibitApi = await moduleFrom('src/api/v3-town-exhibit.ts', {
+  './town-game': common, './town-catalog': townCatalog, './v3-farm-trial': trialApi,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-town-host': hostApi, './v3-town-exhibit': exhibitApi,
   './v3-town-guide': guideApi,
   './v3-town-shift': shiftApi,
   './v3-town-post': postApi,
@@ -408,6 +417,10 @@ const walkPaths = await moduleFrom('src/components/town/walk/paths.ts')
 const walkSites = await moduleFrom('src/components/town/walk/guide.ts', {
   '@/api/v3-town': townApi, '@/api/v3-town-harvest': harvestApi, '../town': townUtils, './paths': walkPaths,
 })
+checkHost({ home, empty, decodeTown, ApiError, panelName }, await import(hostApi))
+checkExhibit({ home, empty, decodeTown, ApiError, panelName }, await import(exhibitApi),
+  await import(await moduleFrom('src/components/town/exhibit/riddle.ts', { '@/api/town-catalog': townCatalog })),
+  await import(await moduleFrom('src/components/town/exhibit/story.ts')))
 checkGuide({ home, empty, decodeTown, ApiError, panelName }, await import(walkPaths),
   await import(await moduleFrom('src/components/town/guide/itinerary.ts', {
     '@/api/town-catalog': townCatalog, '../walk/paths': walkPaths, '../walk/guide': walkSites,
@@ -567,9 +580,48 @@ assert.equal(town.pending, null)
 assert.equal(town.state.mountain.pages[0].route, 'cart')
 for (const w of writes.slice(-4)) assert.deepEqual(w, tour)
 
+// 菜单、上菜顺序和小展摆件都要冻结。换页、换令牌、原操作冲突和重读失败不能换掉还未核实的内容。
+const supperDraft = { group: 'street', menu: null, order: null }
+const fallMenu = ['soup', 'pepper-skewer', 'cake']
+const snowDraft = { piece: 'stamp-pond', day: home.day, stop: 'pond', revisited: true }
+const kitchen = { known: [], active: supperDraft, pages: [] }
+const show = { choices: [], active: snowDraft, edition: null }
+for (const [action, body, current] of [
+  ['host-menu', { menu: [...fallMenu] }, { host: kitchen }],
+  ['host-serve', { order: ['boat', 'herb', 'post'] }, { host: { ...kitchen, active: { ...supperDraft, menu: fallMenu } } }],
+  ['exhibit-bind', { cover: 'lamp', question: ['boat', 'basket', 'mail'] }, { exhibit: show }],
+]) {
+  read = () => answer({ ...home, ...current })
+  await town.reload()
+  const original = structuredClone(body)
+  write = () => { throw new ApiError('回执中断', 503) }
+  await town.submit(action, body)
+  const sent = writes.at(-1)
+  Object.values(body).find(Array.isArray).reverse()
+  assert.deepEqual(JSON.parse(sent.body), { revision: home.revision, ...original })
+  assert.equal(sent.path, '/api/v3/me/town/' + action)
+  town.leave()
+  auth.accessToken = action + '-refreshed'
+  await town.enter()
+  write = () => { throw new ApiError('还未核实', 409, 'operation_outcome_unknown') }
+  await town.recover()
+  assert.equal(town.pending.key, sent.key)
+  write = () => { throw new ApiError('另一页有变化', 409, 'town_changed') }
+  read = () => { throw new Error('重读中断') }
+  await town.recover()
+  assert.equal(town.pending.key, sent.key)
+  read = () => answer({ ...empty, host: { ...kitchen, active: null }, exhibit: { ...show, active: null } })
+  await town.recover()
+  assert.equal(town.pending, null)
+  assert.equal(town.state.exhibit.active, null)
+  assert.equal(town.state.host.active, null)
+  for (const w of writes.slice(-4)) assert.deepEqual(w, sent)
+}
+console.log('一日东家和三年小展有序选择、原键重试、冲突重读验证通过')
+
 // 旧账号在途中离开。迟到的回信和写回执都不能覆盖新账号。
 const oldLetter = { letter: 'reed', car: 'creek', day: home.day }
-const oldOffice = { ...home, post: { letters: [oldLetter], active: null, idleCar: null } }
+const oldOffice = { ...home, host: kitchen, exhibit: show, post: { letters: [oldLetter], active: null, idleCar: null } }
 read = () => answer(oldOffice)
 await town.reload()
 assert.deepEqual(town.state.post.letters, [oldLetter])
@@ -585,6 +637,8 @@ assert.equal(town.state, null)
 await town.reload()
 latePost.resolve(answer({ action: 'post-start', message: '旧账号已出发' }))
 assert.equal(await sending, false)
+assert.equal(town.state.host, undefined)
+assert.equal(town.state.exhibit, undefined)
 assert.equal(town.notice, '')
 assert.deepEqual(town.state.post.letters, [])
 const lateBook = Promise.withResolvers()

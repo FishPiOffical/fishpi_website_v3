@@ -70,6 +70,7 @@ watch(selected,id=>{if(id)void nextTick(()=>{if(selected.value===id)detailPanel.
         <div class="town-actions">
           <RouterLink to="/town" class="town-enter" aria-label="摸鱼小镇，进小院">进小院 <span aria-hidden="true">→</span></RouterLink>
           <RouterLink to="/town?page=walk" class="town-map">逛小镇</RouterLink>
+          <RouterLink to="/town/riddle" class="town-code" aria-label="小镇留题，输入题码">输入题码</RouterLink>
         </div>
         <div class="town-shortcuts">
           <span>直达</span>
@@ -175,7 +176,7 @@ html[data-theme='classic-dark'] .town-entry {
 .town-entry .town-art { width: 40px; }
 .town-entry p { margin: 8px 0 16px; font-size: 14px; line-height: 1.6; }
 .town-entry a { color: var(--ink); font-weight: 700; text-decoration: none; }
-.town-actions { display: flex; gap: 10px; }
+.town-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .town-actions a {
   display: inline-flex; gap: 10px; align-items: center; justify-content: center;
   padding: 0 18px; min-height: 42px; font-size: 14px; border-radius: 10px;
@@ -186,6 +187,7 @@ html[data-theme='classic-dark'] .town-entry {
 .town-enter:hover { background: #104736; }
 .town-enter span { font-size: 17px; }
 .town-map { position: relative; background: var(--wash); border: 1px solid #96af95; }
+.town-actions .town-code { position: relative; padding-inline: 7px; text-decoration: underline; text-underline-offset: 4px; }
 .town-map:hover { background: color-mix(in srgb, var(--ink) 10%, var(--wash)); }
 .town-shortcuts {
   margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; width: fit-content;

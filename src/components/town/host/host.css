@@ -1,0 +1,83 @@
+.town-board.host-house {
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px);
+}
+.host-house :is(button, .town-issue) { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 10px); }
+.host-house .town-issue { border-radius: 0; }
+.host-house.announced > .town-notice {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0;
+}
+.host-header {
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 5px; padding: 5px clamp(14px, 2vw, 24px); border-bottom: 1px solid var(--town-line);
+}
+.host-header h1 { outline: none; }
+.host-header .host-dish { width: 34px; }
+.host-link {
+  display: inline-flex; gap: 6px; justify-content: center; align-items: center; min-width: 44px; min-height: 44px;
+  color: var(--town-green); font-weight: 700;
+}
+.host-link svg { width: 17px; height: 17px; }
+.host-link:enabled:hover { text-decoration: underline; text-underline-offset: 4px; }
+.host-link:disabled { color: var(--town-muted); opacity: .7; }
+.host-header button:first-child { justify-self: start; }
+.host-header button:first-child svg { transform: rotate(180deg); }
+.host-header button:last-child { justify-self: end; }
+.host-header small, .host-sheet small, .host-note { color: var(--town-muted); font-size: 13px; line-height: 1.6; }
+.host-columns {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(348px, 34%, 432px); min-width: 0;
+}
+.host-backdrop {
+  display: flex; flex-direction: column; justify-content: center; min-width: 0;
+  background: #4b281b; color: #fff6db;
+}
+.host-caption {
+  min-height: 52px; padding: 5px 22px; display: flex; align-items: center; justify-content: space-between; gap: 7px;
+  font-weight: 700; letter-spacing: .04em;
+}
+.host-caption small { font-size: 13px; color: #ffe1aa; font-weight: 500; }
+.host-sheet {
+  display: flex; flex-direction: column; justify-content: center; min-width: 0; gap: clamp(12px, 1.15vw, 17px);
+  padding: clamp(18px, 2vw, 30px); border-left: 1px solid var(--town-line); font-size: 15px;
+  background: radial-gradient(#b5803b17 1px, transparent 1px) 0 0 / 5px 5px, var(--town-paper);
+}
+.host-sheet .host-kicker { color: var(--town-amber); letter-spacing: .1em; font-size: 13px; font-weight: 750; margin-bottom: 4px; }
+.host-sheet .host-copy { margin-top: 6px; line-height: 1.7; }
+.host-sheet .host-note { text-align: center; margin-top: 10px; }
+.host-sheet .town-secondary { min-height: 44px; }
+@media (max-width: 1160px) {
+  .host-sheet { padding: 16px 18px; font-size: 14px; gap: 11px; }
+  .host-caption { min-height: 44px; padding-inline: 16px; }
+}
+@media (max-width: 880px) {
+  .town-board.host-house { max-width: 650px; margin-inline: auto; }
+  .host-columns { grid-template-columns: minmax(0, 1fr); }
+  .host-sheet { padding-inline: 20px; border-left: 0; border-top: 1px solid var(--town-line); }
+  .host-header { padding-block: 2px; }
+  .host-header h1 { font-size: 19px; }
+  .host-header .host-dish { width: 29px; }
+  .host-caption { padding-inline: 20px 14px; font-size: 13px; min-height: 39px; }
+  .host-caption small { font-size: 12px; }
+}
+@media (max-width: 540px), (max-width: 880px) and (max-height: 510px) {
+  .host-sheet { padding: 11px 14px 14px 19px; gap: 9px; }
+  .host-sheet .host-kicker { font-size: 12px; margin-bottom: 1px; }
+  .host-sheet .host-copy { line-height: 1.6; margin-top: 4px; }
+  .host-sheet h2 { font-size: 20px; }
+  .host-sheet small, .host-header small, .host-sheet .host-note { font-size: 12px; }
+  .host-header { padding-inline: 15px 10px; gap: 2px; }
+  .host-header .host-link { font-size: 13px; gap: 3px; }
+}
+@media (max-width: 385px) {
+  .host-header .host-link:last-child svg { display: none; }
+  .host-header h1 { font-size: 17px; gap: 3px; }
+  .host-sheet { padding-inline: 20px 10px; }
+  .host-header .host-dish { width: 24px; }
+}
+@media (min-width: 560px) and (max-width: 880px) and (max-height: 510px) {
+  .town-board.host-house { max-width: none; overflow: clip; }
+  .host-columns { grid-template-columns: minmax(0, 1fr) clamp(262px, 43%, 340px); }
+  .host-sheet { border-left: 1px solid var(--town-line); border-top: 0; padding-inline: 10px; font-size: 13px; }
+  .host-backdrop { position: sticky; top: calc(var(--fp-nav-h, 64px) + 3px); align-self: start; }
+  .host-caption { padding-inline-end: 8px; letter-spacing: 0; }
+}

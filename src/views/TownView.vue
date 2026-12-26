@@ -28,6 +28,8 @@ import '@/components/town/scene.css'
 import '@/components/town/town.css'
 
 const loadPlot = () => import('@/components/town/TownPlot.vue')
+const TownHost = defineAsyncComponent(() => import('@/components/town/host/TownHost.vue'))
+const TownExhibit = defineAsyncComponent(() => import('@/components/town/exhibit/TownExhibit.vue'))
 const TownGuide = defineAsyncComponent(() => import('@/components/town/guide/TownGuide.vue'))
 const TownShift = defineAsyncComponent(() => import('@/components/town/shift/TownShift.vue'))
 const TownPost = defineAsyncComponent(() => import('@/components/town/post/TownPost.vue'))
@@ -46,13 +48,14 @@ const town = computed(() => game.state)
 const book = ref<HTMLElement>()
 const quick = ref<{ refresh: () => Promise<void> | undefined }>()
 const panel = computed(() => panelName(route.query.page))
-const storyPages = ['harvest', 'album', 'window', 'post', 'shift', 'guide']
+const storyPages = ['harvest', 'album', 'window', 'post', 'shift', 'guide', 'host', 'exhibit']
 const walking = computed(() => panel.value === 'walk')
 const fromWindow = computed(() => walking.value && route.query.from === 'window' && !!town.value?.window)
+const fromExhibit = computed(() => walking.value && route.query.from === 'exhibit' && !!town.value?.exhibit)
 const lastStop = ref<TownStop>()
 const fromAlbum = ref(false)
 watch(panel, page => {
-  if (page === 'album' || page === 'home' || page === 'window' || page === 'post' || page === 'shift' || page === 'guide') fromAlbum.value = false
+  if (page === 'home' || (storyPages.includes(page) && page !== 'harvest')) fromAlbum.value = false
 })
 function visitChapter(page: TownPanel) {
   fromAlbum.value = page !== 'home'
@@ -79,7 +82,7 @@ const { room, enter, leave, follow, backLabel, standalone, resetVisit, chapter, 
 const visited = ref(!room.value)
 const visitPage = ref<InstanceType<typeof TownVisit>>()
 defineExpose({ canRecoverOffline: computed(() => room.value ? !!visitPage.value?.canRecoverOffline
-  : panel.value === 'guide' && !!game.identity && !!town.value?.guide) })
+  : !!game.identity && (panel.value === 'guide' || panel.value === 'host' || panel.value === 'exhibit') && !!town.value?.[panel.value]) })
 usePageSeo(() => ({ title: room.value ? destinations[room.value] + ' · 摸鱼小镇' : '摸鱼小镇', path: '/town', robots: 'noindex' }))
 
 function openPlot(plot: number, source: HTMLElement) {
@@ -131,8 +134,8 @@ async function open(page: TownPanel, initial: PondPage | 'tables' = 'story') {
   const pondPage = page === 'pond' ? pondChapter(initial) : undefined
   if (page !== panel.value || pondPage !== chapter.value
     || (page === 'harvest' && tables !== onTables.value)) {
-    const query = page === 'home' ? {} : page === 'walk' && panel.value === 'window'
-      ? { page, from: 'window', stop: lastStop.value ?? 'home' } : page === 'walk' ? { page, stop: lastStop.value }
+    const query = page === 'home' ? {} : page === 'walk' && (panel.value === 'window' || panel.value === 'exhibit')
+      ? { page, from: panel.value, stop: lastStop.value ?? 'home' } : page === 'walk' ? { page, stop: lastStop.value }
       : pondPage || tables ? { page, tab: initial } : { page }
     await router.replace({ path: '/town', query })
   }
@@ -216,6 +219,9 @@ onBeforeUnmount(() => {
       <button v-if="fromWindow" type="button" class="town-walk-link" @click="open('window')">
         <PetIcon name="home" />回小展
       </button>
+      <button v-else-if="fromExhibit" type="button" class="town-walk-link" @click="open('exhibit')">
+        <PetIcon name="course" />回三年小展
+      </button>
       <button v-else-if="fromAlbum" type="button" class="town-walk-link" @click="open('album')">
         <PetIcon name="course" />回画册
       </button>
@@ -237,10 +243,14 @@ onBeforeUnmount(() => {
         @trail="open('pond', 'trail')" @lights="open('pond', 'lights')" />
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity" :paused="!!room" @farm="enter('farm')"
-      :initial="townStop(route.query.stop)" :from-window="fromWindow" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
+      :initial="townStop(route.query.stop)" :from-window="fromWindow" :from-exhibit="fromExhibit" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
     <section v-else-if="town && storyPages.includes(panel)" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
       tabindex="-1" :aria-label="panels[panel]">
-      <TownGuide v-if="panel === 'guide' && town.guide" :key="game.identity" :state="town" :guide="town.guide"
+      <TownExhibit v-if="panel === 'exhibit' && town.exhibit" :key="game.identity" :state="town"
+        :exhibit="town.exhibit" :paused="!!room" @open="open" />
+      <TownHost v-else-if="panel === 'host' && town.host" :key="game.identity" :state="town"
+        :host="town.host" :paused="!!room" @open="open" />
+      <TownGuide v-else-if="panel === 'guide' && town.guide" :key="game.identity" :state="town" :guide="town.guide"
         :paused="!!room" :now="now" @open="open" />
       <TownShift v-else-if="panel === 'shift' && town.shift" :key="game.identity" :state="town"
         :shift="town.shift" :paused="!!room" @open="open" />
