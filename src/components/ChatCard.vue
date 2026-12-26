@@ -80,13 +80,17 @@ const weather = computed(() => {
   return {
     title: c.t || '天气',
     sub: c.st || '',
-    days: dates.map((date, i) => ({
-      date,
-      code: codes[i] || '',
-      name: WEATHER_NAMES[codes[i] || ''] || codes[i] || '',
-      max: max[i] ?? '',
-      min: min[i] ?? '',
-    })),
+    days: dates.map((date, i) => {
+      const code = codes[i] || ''
+      const known = Object.hasOwn(WEATHER_NAMES, code)
+      return {
+        date,
+        icon: known ? `https://fishpi.cn/images/weather/svg/${code}.svg` : '',
+        name: known ? WEATHER_NAMES[code] : code,
+        max: max[i] ?? '',
+        min: min[i] ?? '',
+      }
+    }),
   }
 })
 </script>
@@ -119,7 +123,7 @@ const weather = computed(() => {
           </template>
           <span v-else>{{ d.date }}</span>
         </time>
-        <img v-if="d.code" :src="`${SITE_ORIGIN}/images/weather/svg/${d.code}.svg`" :alt="d.name" />
+        <img v-if="d.icon" :src="d.icon" alt="" />
         <span class="name">{{ d.name }}</span>
         <span class="temp">
           <b>{{ d.max }}°</b><i>{{ d.min }}°</i>
