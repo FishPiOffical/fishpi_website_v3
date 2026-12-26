@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { townStops, type TownStop } from '@/api/v3-town'
-import { landscape, places } from '../walk/guide'
+import { places } from '../walk/guide'
+import { landscape } from '../walk/landscape'
 import { doors, height, square, width } from '../walk/paths'
 import { names, trace } from './itinerary'
 

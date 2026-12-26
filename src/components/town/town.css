@@ -7,18 +7,20 @@
   container-type: size;
   background: #c8d79d;
 }
-.town-yard .yard-craft { position: absolute; left: 12%; bottom: 26%; width: clamp(39px, 10%, 96px); z-index: 3; }
+.town-yard .yard-craft { position: absolute; left: 83%; bottom: 22%; width: clamp(34px, min(10cqw, 11cqh), 90px); z-index: 3; }
 .town-yard .yard-craft.stall { left: 24%; bottom: 29%; }
 .town-yard .yard-craft .craft-art { display: block; width: 100%; }
 .town-yard img { width: 100%; display: block; user-select: none; }
 .town-land {
   position: absolute; z-index: -1; left: 50%; top: 50%; width: max(100%, 131cqh); height: max(100%, 61cqw);
-  translate: -50% -50%; background-repeat: no-repeat; background-size: 100% 100%; background-position: center;
+  translate: -50% -50%;
 }
+.town-land img { height: 100%; }
 .town-land::after {
   content: ""; position: absolute; inset: 0; background: linear-gradient(#462d151f, transparent 22%, transparent 70%, #3a210e55);
 }
-.town-yard.journey .town-land { background-size: cover; width: 100%; height: 100%; }
+.town-yard.journey .town-land { width: 100%; height: 100%; }
+.town-yard.journey .town-land img { object-fit: cover; }
 .town-sign { padding: 6px 13px 6px 7px; rotate: -1deg; }
 .town-sign img { width: 34px; border-radius: 9px; }
 .town-time { align-self: center; gap: 7px; font-variant-numeric: tabular-nums; }
@@ -26,6 +28,7 @@
 .town-time svg { color: #b96114; }
 .town-yard .town-tools { position: absolute; inset: auto 0 4.2%; z-index: 5; gap: clamp(9px, 1.8cqw, 17px); }
 .town-yard .town-tool { width: min(15.5cqw, 86px, 13cqh); }
+.town-yard .town-tool .station-car { mix-blend-mode: multiply; }
 .town-yard .town-tool img, .town-yard .town-tool .farm-art { width: 58%; height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 10px; }
 .town-yard .town-tool[aria-pressed="true"] {
   border-color: #1b674d; background: linear-gradient(#f2ffe7, #cee5c1); box-shadow: 0 3px #24674c, inset 0 0 0 2px #fffbec;

@@ -106,7 +106,7 @@ function sail() {
 <style scoped>
 .pond-scene {
   isolation: isolate; container-type: size;
-  background: #145863 url(/images/town/pond.webp) 15% 22% / cover no-repeat;
+  background: #145863 var(--art-town-pond) 15% 22% / cover no-repeat;
 }
 .pond-scene::before {
   content: ""; position: absolute; inset: 0; z-index: -1;
@@ -126,7 +126,7 @@ function sail() {
 .plaque svg { width: 14px; height: 14px; }
 .dock {
   position: absolute; width: min(42cqw, 55cqh); aspect-ratio: 1; top: 56%; translate: 0 -50%; right: -4%;
-  background: url(/images/town/dock.webp) no-repeat 0 0 / 200% 200%; filter: drop-shadow(0 5px 2px #0d393b7d);
+  background: var(--art-town-dock) no-repeat 0 0 / 200% 200%; filter: drop-shadow(0 5px 2px #0d393b7d);
 }
 .supper-landing {
   position: absolute; left: 2%; bottom: max(19%, 64px); width: min(27cqw, 34cqh);

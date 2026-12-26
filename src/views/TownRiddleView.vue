@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { townBackdrops } from '@/components/town/backdrops'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePageSeo } from '@/composables/usePageSeo'
@@ -79,7 +80,7 @@ watch(answer, () => { feedback.value = '' })
 </script>
 
 <template>
-  <section class="town-play riddle-page">
+  <section class="town-play riddle-page" :style="townBackdrops">
     <nav class="town-path" aria-label="小镇留题导航">
       <RouterLink to="/games">游戏大厅</RouterLink>
       <RouterLink to="/town?page=exhibit">我也去办展</RouterLink>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { townImage } from '@/utils/townImageUrls'
+import { gameScene } from '@/utils/parkGameArt'
 import { computed, ref } from 'vue'
 import { cultivationImage } from '@/utils/cultivationImages'
 import PetIcon from '@/components/pets/PetIcon.vue'
@@ -78,17 +80,17 @@ const entry = computed(() => {
       <span>青竹谷</span>
     </button>
     <button type="button" class="town-postcard pond-post" aria-label="第二章，池塘来信" @click="emit('open', 'pond')">
-      <img src="/images/town/pond.webp" alt="" />
+      <img :src="townImage('town/pond.webp')" alt="" />
       <PondArt :name="pond.state?.placed || 'letter'" />
       <span>{{ pondTitle }}</span>
     </button>
     <button v-if="state.harvest" type="button" class="town-postcard harvest-post" :class="{ ready }"
       :aria-label="ready ? '第三章，丰收夜市，有客人到了' : '第三章，丰收夜市'" @click="emit('open', 'harvest')">
-      <img src="/images/town/harvest/postcard.webp" alt="" />
+      <img :src="townImage('town/harvest/postcard.webp')" alt="" />
       <span>丰收夜市</span>
     </button>
     <button v-if="state.album !== undefined" type="button" class="town-postcard winter-post" aria-label="第四章，冬日画册" @click="emit('open', 'album')">
-      <img src="/images/town/album/postcard.webp" alt="" />
+      <img :src="townImage('town/album/postcard.webp')" alt="" />
       <i v-if="state.album" :class="state.album.snow" aria-hidden="true"></i>
       <span>冬日画册</span>
     </button>
@@ -100,14 +102,14 @@ const entry = computed(() => {
     :class="{ trio: state.host || state.exhibit || (state.window && tables && pond.state?.trail),
       seasons: state.host || state.exhibit || !!pond.state?.lights || !!state.post || !!state.shift || !!state.guide || state.farm?.seedSeals != null || !!state.farm?.shopOrders }">
     <button v-if="state.host" type="button" class="trail-shortcut town-row hosting cookery" @click="emit('open', 'host')">
-      <img src="/images/partners/night-market/clear-cup-fishpi.webp" alt="" width="36" height="36" />
+      <img :src="gameScene('clear-cup')" alt="" width="36" height="36" />
       <strong>一日东家</strong>
       <span>{{ state.host.active ? (state.host.active.order ? '招待回访' : state.host.active.menu ? '安排出餐' : '拟定菜单')
         : state.host.pages.length ? '回访 ' + state.host.pages.length + '/12' : '去请客' }}</span>
       <PetIcon name="chevron" />
     </button>
     <button v-if="state.exhibit" type="button" class="trail-shortcut town-row showcase winter" @click="emit('open', 'exhibit')">
-      <img src="/images/town/album/bird-small.webp" alt="" width="36" height="36" />
+      <img :src="townImage('town/album/bird-small.webp')" alt="" width="36" height="36" />
       <strong>三年小展</strong>
       <span>{{ state.exhibit.active ? (state.exhibit.active.revisited ? '给新人留题' : '重访老店')
         : state.exhibit.edition ? '第 ' + state.exhibit.edition.edition + ' 版' : '去办展' }}</span>
@@ -141,7 +143,7 @@ const entry = computed(() => {
       <PetIcon name="chevron" />
     </button>
     <button v-if="state.shift" type="button" class="trail-shortcut town-row cookery" @click="emit('open', 'shift')">
-      <img src="/images/partners/night-market/kelp-pot.webp" alt="" width="36" height="36" />
+      <img :src="gameScene('kelp-pot')" alt="" width="36" height="36" />
       <strong>换班掌勺</strong>
       <span>{{ state.shift.active ? (state.shift.active.first ? '搭档换位' : '接手菜单')
         : state.shift.pages.length ? '招牌 ' + state.shift.pages.length + '/9' : '去开摊' }}</span>
@@ -155,7 +157,7 @@ const entry = computed(() => {
       <PetIcon name="chevron" />
     </button>
     <button v-if="pond.state?.trail" type="button" class="trail-shortcut town-row" @click="emit('open', 'pond', 'trail')">
-      <img src="/images/pets/weapons/leaf.png" width="36" height="36" alt="">
+      <img :src="townImage('pets/weapons/leaf.png')" width="36" height="36" alt="">
       <strong>荷塘小路</strong>
       <span>{{ pond.state.trail.active ? '接着走' : pond.state.trail.pages.length ? '重游渡口' : '去找菜篮' }}</span>
       <PetIcon name="chevron" />
@@ -167,7 +169,7 @@ const entry = computed(() => {
       <PetIcon name="chevron" />
     </button>
     <button v-if="state.window" type="button" class="trail-shortcut town-row exhibit" @click="emit('open', 'window')">
-      <img src="/images/town/album/rabbit-small.webp" width="36" height="36" alt="">
+      <img :src="townImage('town/album/rabbit-small.webp')" width="36" height="36" alt="">
       <strong>窗前小展</strong>
       <span>{{ state.window.active ? (state.window.active.end ? '去寄画' : '听风辨路') : state.window.letters.length ? '看回信' : '去布展' }}</span>
       <PetIcon name="chevron" />
@@ -276,9 +278,9 @@ const entry = computed(() => {
   position: absolute; left: 26%; bottom: 23%; width: 48%; aspect-ratio: 1; max-width: 49px;
   background: center / contain no-repeat;
 }
-.winter-post .rabbit { background-image: url('/images/town/album/rabbit-small.webp'); }
-.winter-post .cat { background-image: url('/images/town/album/cat-small.webp'); }
-.winter-post .bird { background-image: url('/images/town/album/bird-small.webp'); }
+.winter-post .rabbit { background-image: var(--art-town-album-rabbit-small); }
+.winter-post .cat { background-image: var(--art-town-album-cat-small); }
+.winter-post .bird { background-image: var(--art-town-album-bird-small); }
 .winter-post::before { background: #aeccd9db; rotate: 7deg; }
 .winter-post span:last-child { color: #325484; rotate: -5deg; }
 .four { gap: 4px; }

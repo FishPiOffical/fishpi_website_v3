@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { CropId, Farm } from '@/api/v3-farm'
 import { soils } from '@/api/v3-farm-nursery'
-import { rankLabels, strainName } from './nursery/nursery'
+import { rankLabels } from './nursery/nursery'
 import { fieldLayout, nextExpansion, remaining, stage } from './farm'
-import { heirlooms, trialResult } from './trial'
+import { plotArt } from './trial'
 import TrialArt from './TrialArt.vue'
 import FarmArt from './FarmArt.vue'
+import TownArt from '@/components/town/TownArt.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
 const props = defineProps<{
@@ -60,20 +61,20 @@ const cells = computed(() => {
     }
     const bed = farm.beds[id - 1]
     const state = stage(bed, props.now)
-    const crop = farm.crops.find(c => c.id === bed?.crop)
+    const plant = plotArt(farm, id)
     const plan = !bed && props.preview?.[id] ? farm.crops.find(c => c.id === props.preview?.[id]) : undefined
     const batch = farm.mix?.supper.journey?.pending
     const supper = batch && !batch.changed && batch.plots.includes(id)
     const gathered = farm.tablePrep?.plots.includes(id)
     const marked = farm.trial?.plot === id
-    const result = marked ? trialResult(farm.trial?.previous[id - 1], bed?.crop, farm.trial?.expanded) : undefined
+    const result = plant?.recipe
     const soil = farm.nursery?.soil[id - 1]
     const target = props.hints?.targets.includes(id)
     const neighbor = props.hints?.neighbors.includes(id)
-    const variant = !!bed?.strain && bed.strain !== 'trial'
-    const water = crop?.line?.family === '水生'
+    const variant = plant?.variant
+    const water = plant?.crop.line?.family === '水生'
     const text = '第 ' + id + ' 块地，' + (marked ? '试验田，' : '') + (supper ? '渡口开饭，' : '')
-      + (bed && crop ? (result && !bed.strain ? heirlooms[result].name : strainName(crop, bed.strain)) + '，' + remaining(bed.readyAt - props.now)
+      + (bed && plant ? plant.title + '，' + remaining(bed.readyAt - props.now)
         : plan ? '空地，试排' + plan.name : '空地')
       + (gathered ? '，本席已记过' : '')
       + (soil ? '，' + soils[soil.rank] : '') + (target ? '，适合培育' : '') + (neighbor ? '，共边田' : '')
@@ -114,7 +115,7 @@ function turn(delta: number) {
           </span>
           <template v-if="cell.bed">
             <template v-if="cell.state === 'ripe'">
-              <TrialArt v-if="cell.result && !cell.bed.strain" :recipe="cell.result" kind="crop" class="field-plant special" />
+              <TrialArt v-if="cell.result" :recipe="cell.result" kind="crop" class="field-plant special" />
               <FarmArt v-else v-for="i in (cell.variant || cell.bed.crop === 'apple' ? 1 : 3)" :key="i"
                 :name="cell.bed.crop" :variant="cell.variant" class="field-plant" :class="{ special: cell.variant || cell.bed.crop === 'apple' }" />
             </template>
@@ -133,14 +134,10 @@ function turn(delta: number) {
       </template>
     </div>
     <div v-if="farm.beds.length === 24" class="estate" aria-hidden="true">
-      <svg viewBox="0 0 60 88"><path fill="#865125" d="M28 32h5l2 55h-9z"/><g><path v-for="n in 4" :key="n"
-        :transform="'rotate(' + 90 * (n - 1) + ' 30 30)'" :fill="n % 2 ? '#de622a' : '#ffdc5a'"
-        stroke="#984d1b" stroke-width=".8" d="M30 30 17 6 30 1Q39 19 30 30Z"/></g>
-        <circle cx="30" cy="30" r="4" fill="#fff2b7" stroke="#95471a"/></svg>
+      <TownArt name="pinwheel" />
       <FarmArt v-if="farm.nursery?.workshop.windmill" :name="farm.nursery.workshop.windmill" variant />
     </div>
   </div>
-  <span v-if="preview && Object.keys(preview).length" class="farm-preview-label">试排中 · 尚未播种</span>
   <button v-if="small && farm.revision" type="button" class="farm-overview" :aria-pressed="overview" @click="overview = !overview">
     {{ overview ? '放大田地' : '全景' }}
   </button>
@@ -157,7 +154,7 @@ function turn(delta: number) {
 .farm-cell:has(.farm-sign) { z-index: 10; }
 .farm-bed, .field-crops, .farm-hit, .farm-turf { position: absolute; inset: 0; width: 100%; height: 100%; }
 .farm-bed {
-  background: url(/images/farm/soil.webp) no-repeat 0 0 / 200% 200%;
+  background: var(--art-farm-soil) no-repeat 0 0 / 200% 200%;
   filter: drop-shadow(1px 4px 2px #58431169);
   transition: filter .15s, transform .15s;
 }
@@ -168,7 +165,7 @@ function turn(delta: number) {
 }
 /* 草皮图集的四个菱形与翻好的田埂共用同一中心和点击轮廓。 */
 .farm-turf {
-  background: url(/images/farm/meadow-tiles.webp) no-repeat 4% -6% / 218% 154%;
+  background: var(--art-farm-meadow-tiles) no-repeat 4% -6% / 218% 154%;
 }
 .farm-turf[data-patch="1"] { background-position-x: 96%; }
 .farm-turf[data-patch="2"] { background-position-y: 126%; }
@@ -223,7 +220,7 @@ function turn(delta: number) {
 .soil-pin, .strain-pin, .plot-no {
   position: absolute; z-index: 2; display: grid; place-items: center; color: #fff7db; font-size: clamp(9px,9cqw,15px);
   width: max(14px,16%); aspect-ratio: 1; border-radius: 50%; background: #78441d; border: 1px solid #ffdf8b;
-  box-shadow: 0 2px 3px #3c1c0099; font-weight: 750;
+  box-shadow: 0 2px 3px #3c1c0099; font-weight: 750; line-height: 1;
 }
 .soil-pin { bottom: 31%; left: 30%; }
 .soil-pin .farm-art { width: 100%; }
@@ -235,20 +232,14 @@ function turn(delta: number) {
 .farm-cell.candidate:not(.active) .farm-bed { filter: drop-shadow(0 2px #63ffcb) drop-shadow(0 -2px #bfed79); }
 .farm-cell.nearby:not(.active) .farm-bed { filter: drop-shadow(0 2px #75d8ff) drop-shadow(0 -2px #459ccc); }
 .farm-cell.paired .farm-bed { filter: drop-shadow(0 2px #afffff) drop-shadow(0 0 6px #24caff); }
-.estate .farm-art { position: absolute; bottom: 0; right: -20%; width: 85%; background-color: #fff1c8; border-radius: 50%; border: 2px solid #805020; }
 .farm-planned {
   display: grid; place-items: center; width: 33%; aspect-ratio: 1; border: 2px dashed #fff7da; border-radius: 50%;
   background: #fff6dccc; box-shadow: 0 2px 4px #74431c66; translate: 0 -5%;
 }
 .farm-planned .farm-art { width: 85%; }
-.farm-preview-label {
-  position: absolute; z-index: 11; top: 17%; left: 50%; translate: -50%; pointer-events: none;
-  background: #124d40ec; color: #fff9ed; border: 1px dashed #fff2c0; padding: 4px 12px; border-radius: 20px;
-  font-size: 13px; font-weight: 700; white-space: nowrap;
-}
 .trial-marker {
-  position: absolute; right: 13%; top: 30%; display: grid; place-items: center;
-  width: max(19px, 23%); aspect-ratio: 1.15; color: #fff6c7; background: linear-gradient(#418457,#13634a);
+  position: absolute; right: 24%; top: 24%; display: grid; place-items: center;
+  width: max(11px, 21%); aspect-ratio: 1.15; color: #fff6c7; background: linear-gradient(#418457,#13634a);
   border: 1.6cqw solid #ffdd91; border-radius: 5cqw; transform: rotate(7deg);
   box-shadow: 0 1.6cqw #80502b, 0 5cqw 4cqw #44260c66;
 }
@@ -274,20 +265,36 @@ function turn(delta: number) {
 .farm-plus::before, .farm-plus::after { content: ''; grid-area: 1 / 1; width: 56%; height: max(1.5px, 1.5cqw); background: currentColor; border-radius: 1px; }
 .farm-plus::after { transform: rotate(90deg); }
 .active .farm-plus { background: #fff4c7; color: #8c511a; }
+/* 隔两排的田心相距 52%，成熟叶冠从格子顶部 17% 处开始，给后排土标留白。 */
 .field-plant {
-  display: block; position: absolute; width: 31%; aspect-ratio: 1; bottom: 59%; left: 34%;
+  display: block; position: absolute; width: 28%; aspect-ratio: 1; bottom: 55%; left: 36%;
   filter: drop-shadow(1px 3px 1px #48260b85);
 }
-.field-plant:nth-child(2 of .field-plant) { left: 18%; bottom: 45%; }
-.field-plant:nth-child(3 of .field-plant) { left: 50%; bottom: 45%; }
-.field-plant.special { left: 20%; width: 60%; bottom: 44%; }
-i.field-plant { background: url(/images/farm/soil.webp) no-repeat 100% 100% / 200% 200%; }
+.field-plant:nth-child(2 of .field-plant) { left: 21%; bottom: 44%; }
+.field-plant:nth-child(3 of .field-plant) { left: 51%; bottom: 44%; }
+.field-plant.special { left: 29%; width: 42%; bottom: 41%; }
+i.field-plant { background: var(--art-farm-soil) no-repeat 100% 100% / 200% 200%; }
 [data-state="sprout"] i.field-plant { background-position: 0 100%; }
 [data-state="seed"] i.field-plant {
   width: 6%; margin-left: 12%; height: 4%; background: #ffe28a; border-radius: 70% 15% 65% 35%; transform: rotate(-25deg);
 }
 .farm-glint { position: absolute; right: 16%; top: 16%; color: #fff7b4; font-size: 16cqw; text-shadow: 0 0 3px #e97900; }
-.estate { position: absolute; width: 8%; right: 8%; top: 30%; }
+.field-crops:has(.trial-marker) .farm-glint { right: 58%; }
+/* 全景和窄分栏按单格实际宽度简化。土级沿用原色，地块名称和详情仍保留文字。 */
+@container (max-width: 82px) {
+  .soil-pin { width: 15%; font-size: 0; box-shadow: 0 1px 1px #3c1c0066; }
+  .strain-pin { width: max(11px, 19%); font-size: max(8px, 13cqw); right: 27%; bottom: 29%; }
+  .field-plant:not(i) { width: 42%; left: 29%; bottom: 43%; filter: drop-shadow(0 1px 1px #48260b85); }
+  .field-plant:nth-child(n+2 of .field-plant):not(i) { display: none; }
+}
+.estate { position: absolute; width: 9%; aspect-ratio: 2 / 3; right: 7%; top: 30%; pointer-events: none; }
+.estate::before {
+  content: ''; position: absolute; inset: 34% 46% 0;
+  background: linear-gradient(90deg, #704328, #e2ae64 37%, #976133 80%, #623717);
+  border-radius: 35% 35% 15% 15%; box-shadow: 1px 2px 2px #613e2840;
+}
+.estate .town-art { position: relative; width: 100%; filter: drop-shadow(0 2px 2px #553d2266); }
+.estate .farm-art { position: absolute; bottom: -19%; left: 14%; width: 72%; background-color: #fff1c8; border-radius: 50%; border: 2px solid #805020; }
 .farm-paging, .farm-overview {
   display: flex; align-items: center; position: absolute; z-index: 10; bottom: 10px; color: #58371a;
   background: #fff5dded; border-radius: 20px; font-size: 12px; font-weight: 700;
@@ -297,7 +304,7 @@ i.field-plant { background: url(/images/farm/soil.webp) no-repeat 100% 100% / 20
 .farm-paging button { padding: 0; height: 44px; width: 44px; font-size: 23px; border: none; background: none; color: inherit; }
 @media (prefers-reduced-motion: no-preference) {
   .farm-glint { animation: field-sparkle 2.6s ease-in-out infinite; }
-  .estate g { transform-origin: 30px 30px; animation: field-turn 10s linear infinite; }
+  .estate .town-art { animation: field-turn 10s linear infinite; }
 }
 @keyframes field-sparkle { 50% { opacity: .6; transform: scale(.74); } }
 @keyframes field-turn { to { transform: rotate(360deg); } }

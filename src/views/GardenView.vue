@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gardenBackdrops } from '@/components/town/backdrops'
 import TownReturn from '@/components/town/TownReturn.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -6,7 +7,7 @@ import type { GardenTab } from '@/api/v3-garden'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { usePageSeo } from '@/composables/usePageSeo'
 import { coins, provideGardenAction } from '@/components/garden/WalletActions'
-import WalletScene from '@/components/garden/WalletScene.vue'
+import GardenPanorama from '@/components/garden/GardenPanorama.vue'
 import WalletPanel from '@/components/garden/WalletPanel.vue'
 import CommissionPanel from '@/components/garden/CommissionPanel.vue'
 import MarketPanel from '@/components/garden/MarketPanel.vue'
@@ -114,9 +115,9 @@ onBeforeUnmount(() => { ready.value = false; store.leave() })
 </script>
 
 <template>
-  <main ref="pageRoot" class="garden-page fp-page fp-page--wide fp-ui">
+  <main ref="pageRoot" class="garden-page fp-page fp-page--wide fp-ui" :style="gardenBackdrops">
     <header class="gp-mast">
-      <WalletScene />
+      <GardenPanorama scene="garden" />
       <div class="gp-heading">
         <template v-if="!inTown">
           <RouterLink to="/games">鱼游</RouterLink>

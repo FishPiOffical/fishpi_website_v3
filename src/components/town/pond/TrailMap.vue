@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { trailSpots, trailStories, type Trail, type TrailPage, type TrailSpot, type TrailStory } from '@/api/v3-town-trail'
 import PetIcon from '@/components/pets/PetIcon.vue'
-import { landscape } from '../walk/guide'
+import { landscape } from '../walk/landscape'
 import { places, scenes } from './trail'
 import TrailArt from './TrailArt.vue'
 import TrailCompanion from './TrailCompanion.vue'

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { exhibits, type Curio } from '@/api/town-catalog'
-import { spriteStyle } from '../album/pages'
-import { ornaments, positions } from './art'
+import { ornamentStyle, positions } from './art'
 import { curios } from './riddle'
 
 const items = defineModel<Curio[]>({ required: true })
@@ -26,7 +25,7 @@ function toggle(item: Curio) {
       <button v-for="id in exhibits" :key="id" type="button" :data-curio="id"
         :aria-pressed="items.includes(id)" :disabled="disabled || (items.length === 3 && !items.includes(id))"
         @click="toggle(id)">
-        <span class="winter-object" :style="spriteStyle(ornaments[id])"></span>
+        <span class="winter-object" :style="ornamentStyle(id)"></span>
         <b>{{ curios[id].name }}</b>
         <span v-if="items.includes(id)" class="curio-tag">{{ positions[items.indexOf(id)] }}</span>
       </button>

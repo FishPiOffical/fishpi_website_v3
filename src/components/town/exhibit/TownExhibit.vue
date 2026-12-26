@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { imageThumbnail } from '@/utils/avatar'
 import { computed, nextTick, ref, watch } from 'vue'
 import { exhibitCovers, type Curio, type ExhibitCover } from '@/api/town-catalog'
 import type { Town } from '@/api/v3-town'
@@ -8,8 +9,8 @@ import { useTownPond } from '@/stores/townPond'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '../GameStatus.vue'
 import AlbumExport from '../album/AlbumExport.vue'
-import { chinaDay, pic, spriteStyle } from '../album/pages'
-import { ornaments } from './art'
+import { chinaDay, pic } from '../album/pages'
+import { ornamentStyle } from './art'
 import { arrangement, frames, type Puzzle } from './riddle'
 import { labelFor, signFor, story } from './story'
 import { drawEdition } from './print'
@@ -160,7 +161,7 @@ watch(() => game.error, error => {
           <div class="winter-choices" role="group" aria-label="我的回忆">
             <button v-for="entry in visible" :key="entry.piece" type="button" :data-piece="entry.piece"
               :aria-pressed="entry.piece === picked.piece" :disabled="held" @click="selected = entry.piece">
-              <span class="winter-object" :style="spriteStyle(ornaments[signFor(entry)])"></span>
+              <span class="winter-object" :style="ornamentStyle(signFor(entry))"></span>
               <span><b>{{ labelFor(entry) }}</b><small>{{ entry.day ?? '开饭手记' }}</small></span>
               <PetIcon v-if="entry.piece === picked.piece" name="check" />
             </button>
@@ -189,7 +190,7 @@ watch(() => game.error, error => {
         <div class="winter-frames" role="group" aria-label="冬景与玩法">
           <button v-for="id in exhibitCovers" :key="id" type="button" :data-frame="id" :aria-pressed="cover === id"
             :disabled="held" @click="cover = id">
-            <img :src="pic(frames[id].view).src" alt="" width="120" height="54">
+            <img :src="imageThumbnail(pic(frames[id].view).src, 120)" alt="" width="120" height="54">
             <strong>{{ frames[id].name }}</strong><small>{{ frames[id].subject }}</small>
           </button>
         </div>

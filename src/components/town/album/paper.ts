@@ -1,13 +1,12 @@
+import { illustration } from '@/utils/illustration'
 import type { Picture } from './pages'
 
-// 只解码由本地插画目录选出的图片。所有画片共用裁切规则，避免导出时把相邻格画进来。
+// 只解码由小镇插画目录选出的图片。所有画片共用裁切规则，避免导出时把相邻格画进来。
 export async function preparePaint(pictures: Picture[]) {
   const images = new Map<string, HTMLImageElement>()
   function load(p: Picture) {
     if (images.has(p.src)) return
-    const image = new Image()
-    image.src = p.src
-    images.set(p.src, image)
+    images.set(p.src, illustration(p.src))
   }
   pictures.forEach(load)
   await Promise.all([...images.values()].map(i => i.decode()))

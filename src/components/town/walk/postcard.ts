@@ -1,15 +1,14 @@
 import { townStops, type Town } from '@/api/v3-town'
+import { illustration } from '@/utils/illustration'
+import { townImage } from '@/utils/townImageUrls'
 import { places } from './guide'
+import { landscape } from './landscape'
 
-function localImage(path: string) {
-  const image = new Image()
-  image.src = path
-  return image.decode().then(() => image)
-}
-
-/** 明信片只合成同源插画、地点和首次盖章日，不截取账号信息、宠物名或玩家页面。 */
-export async function drawPostcard(picture: string, stamps: NonNullable<Town['stamps']>) {
-  const [map, seals] = await Promise.all([localImage(picture), localImage('/images/town/walk/seals.webp')])
+/** 明信片只合成小镇插画、地点和首次盖章日，不截取账号信息、宠物名或玩家页面。 */
+export async function drawPostcard(season: Town['season'], night: boolean, stamps: NonNullable<Town['stamps']>) {
+  const map = illustration(landscape(season, night))
+  const seals = illustration(townImage('town/walk/seals.webp'))
+  await Promise.all([map.decode(), seals.decode()])
   const canvas = document.createElement('canvas')
   canvas.width = 1504
   canvas.height = 1520
@@ -27,7 +26,7 @@ export async function drawPostcard(picture: string, stamps: NonNullable<Town['st
   c.fillText('摸鱼小镇', 72, 1090)
   c.font = '500 34px ' + type
   c.fillStyle = '#705635'
-  c.fillText(picture.includes('night') ? '两岸灯火，照着回家的路。' : '走过两座桥，带回一袖风。', 385, 1084)
+  c.fillText(night ? '两岸灯火，照着回家的路。' : '走过两座桥，带回一袖风。', 385, 1084)
   c.fillStyle = '#a0381f'
   c.font = 'bold 30px ' + type
   c.textAlign = 'right'

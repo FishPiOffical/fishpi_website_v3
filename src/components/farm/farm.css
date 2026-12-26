@@ -34,7 +34,9 @@
 }
 .farm-page :is(.shop-side, .seed-brief) { justify-content: safe center; scrollbar-gutter: stable; }
 .farm-page :is(.shop-side, .seed-brief, .puzzle-score) > * { flex-shrink: 0; }
-.farm-landscape { position: absolute; inset: 0; background: url(/images/farm/meadow.webp) center center / cover no-repeat; z-index: -2; }
+/* 雨线延伸到田地外。聚焦工具时不允许浏览器滚动这层，否则底部会露出空白。 */
+.farm-board .farm-meadow { overflow: clip; }
+.farm-landscape { position: absolute; inset: 0; background: var(--art-farm-meadow) center center / cover no-repeat; z-index: -2; }
 .farm-meadow[data-weather='rain'] .farm-landscape { filter: saturate(.83) brightness(.87); }
 .farm-meadow[data-weather='cloud'] .farm-landscape { filter: saturate(.86); }
 .farm-meadow[data-weather='rain']::after {
@@ -51,6 +53,20 @@
 .farm-page progress::-webkit-progress-bar { background: #c9b38a33; }
 .farm-page progress::-webkit-progress-value { background: #4b9648; border-radius: 10px; }
 .farm-heading progress { width: 65px; height: 6px; }
+/* 试排跟等级、天气排在同一行，给第一块地和试种牌留出位置。 */
+.farm-preview-label {
+  background: #124d40ec; color: #fff9ed; border: 1px dashed #fff2c0; padding: 4px 12px; border-radius: 20px;
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+@container farm-board (max-width: 385px) {
+  .farm-preview-label { font-size: 12px; padding: 4px 7px; }
+  .farm-preview-label span { display: none; }
+}
+@container farm-board (max-width: 300px) {
+  .farm-meadow .town-hud { inset: 8px 8px auto; gap: 4px; }
+  .farm-meadow .town-badge { padding-inline: 7px; }
+  .farm-preview-label + .town-badge svg { display: none; }
+}
 .farm-tools { position: absolute; inset: auto 0 21px; z-index: 14; }
 .farm-tools b {
   position: absolute; right: -4px; top: -5px; padding: 0 6px; font-size: 12px; border-radius: 12px;
@@ -139,9 +155,22 @@
 }
 @media (max-width: 370px) {
   .town-play.farm-page { --farm-inset: 10px; }
+  .farm-tools { padding-inline: 10px; }
+  .farm-tools .town-tool { flex-direction: column; height: 56px; gap: 1px; }
+  .farm-tools .farm-art { width: 26px; }
+  .farm-tools b { top: -6px; right: -3px; }
   .farm-option { padding: 5px 3px; gap: 3px; font-size: 13px; }
   .farm-option .farm-art { width: 26px; }
   .farm-option b { font-size: 11px; }
+}
+/* 特别窄时让田名和等级并排，进度留在下沿，首排和末排都能避开浮在田上的按钮。 */
+@container farm-board (max-width: 350px) {
+  .farm-heading { position: relative; padding-block: 4px 8px; }
+  .farm-heading > div { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .farm-heading h1 { font-size: 15px; }
+  .farm-heading p { font-size: 11px; }
+  .farm-heading progress { position: absolute; left: 8px; bottom: 4px; width: calc(100% - 16px); height: 3px; }
+  .farm-meadow:has(.farm-tools) .farm-grid { top: calc((100% - var(--farm-tools-height)) * .505); }
 }
 
 /* 根据手记的实际可用宽度排种子，给三位数库存单独留一行。 */
@@ -175,10 +204,13 @@
 .farm-modes .supper-art { width: 30px; }
 .farm-modes span:not(.supper-art) { font-size: 12px; color: var(--town-amber); }
 .farm-page .trip-back { align-self: flex-start; min-height: 38px; }
-/* 短屏把图标和菜单名并排，给种子和播种操作留出空间。 */
+/* 短屏有足够宽度时才并排，窄屏保持图标在上，避免两字菜单竖排。 */
+@container farm-board (min-width: 660px) and (max-height: 675px) {
+  .farm-tabs button { flex-direction: row; }
+}
 @container farm-board (max-height: 675px) {
   .farm-journal .farm-tabs { margin-top: 8px; padding-bottom: 6px; }
-  .farm-tabs button { flex-direction: row; justify-content: center; min-height: 44px; }
+  .farm-tabs button { justify-content: center; min-height: 44px; }
   .farm-journal .farm-tabs :is(.farm-art, .pond-art) { width: 23px; }
   .farm-sheet { gap: 7px; padding-block: 8px 14px; }
   .farm-sheet > .town-row h2 { font-size: 22px; }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { townImage } from '@/utils/townImageUrls'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { guestReady } from '@/api/v3-town-harvest'
 import { gameScene } from '@/utils/parkGameArt'
 import { cultivationImage } from '@/utils/cultivationImages'
-import { parkingCarArt } from '@/utils/parkingPaint'
+import { townCarArt } from '@/utils/parkingPaint'
 import { petAnimationClip } from '@/components/pets/animations'
 import PetAnimation from '@/components/pets/PetAnimation.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
@@ -69,11 +70,11 @@ function ring() {
 
 <template>
   <section class="town-scene town-yard" :class="{ journey: !atHome }" :aria-label="atHome ? '我的小院' : panels[panel]">
-    <div class="town-land" :style="{ backgroundImage: 'url(' + scene + ')' }" aria-hidden="true"></div>
+    <div class="town-land" aria-hidden="true"><img :src="scene" alt="" fetchpriority="high" /></div>
     <RouterLink v-if="craft" to="/farm?from=town&tab=workshop" class="yard-craft"
       :class="{ stall: panel === 'market' }" title="去余粮工坊更换摆件"><CraftArt :crop="craft" /></RouterLink>
     <div class="town-hud">
-      <div class="town-badge town-sign"><img src="/logo.png" alt="" /><h1>摸鱼小镇</h1></div>
+      <div class="town-badge town-sign"><img :src="townImage('town/logo.png')" alt="" /><h1>摸鱼小镇</h1></div>
       <div class="town-badge town-time">
         <template v-if="rainyYard"><PetIcon name="water" />雨夜窗台</template>
         <template v-else><PetIcon :name="state.weather === 'rain' ? 'water' : 'wake'" />{{ state.season }} · {{ weatherNames[state.weather] }}</template>
@@ -136,11 +137,11 @@ function ring() {
       </div>
     </template>
     <nav class="town-tools" aria-label="小镇地点">
-      <RouterLink class="town-tool" to="/farm?from=town"><FarmArt name="shop" />农场<b v-if="ready">{{ ready }}</b></RouterLink>
+      <RouterLink class="town-tool" to="/farm?from=town"><FarmArt name="harvest" />农场<b v-if="ready">{{ ready }}</b></RouterLink>
       <button type="button" class="town-tool" :aria-pressed="panel === 'valley'" @click="emit('open', 'valley')">
         <img :src="cultivationImage('flower-0.webp')" alt="" />山谷</button>
       <button type="button" class="town-tool" :aria-pressed="panel === 'delivery'" @click="emit('open', 'delivery')">
-        <img :src="parkingCarArt(state.parking?.id ?? 'creek', state.parking?.paint)" alt="" />驿站</button>
+        <img :src="state.parking ? townCarArt(state.parking.id, state.parking.paint) : townImage('town/car.webp')" class="station-car" alt="" />驿站</button>
       <button type="button" class="town-tool" :aria-pressed="panel === 'market'" @click="emit('open', 'market')">
         <img :src="gameScene('clear-cup')" alt="" />夜市</button>
       <button type="button" class="town-tool" :aria-pressed="panel === 'book'" @click="emit('open', 'book')">

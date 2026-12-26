@@ -91,6 +91,7 @@
   padding: 3px; border-radius: 50%; border: 1px solid var(--town-plain);
 }
 .guide-pages p { grid-column: 2 / 4; font-size: 14px; align-self: center; padding: 0 8px; color: var(--town-muted); }
+.guide-tags { container: guide-tags / inline-size; }
 .guide-tags button { line-height: 1.32; padding-bottom: 6px; }
 .guide-tags small { font-weight: 500; }
 .guide-blank {
@@ -224,4 +225,8 @@
   .guide-tags .guide-blank, .guide-tags .guide-picture { width: 28px; }
   .guide-subhead h3 { font-size: 15px; }
   .guide-subhead button, .guide-subhead small { font-size: 12px; }
+}
+/* 窄卡片把画签放到地名上面，给“青竹谷”和“待收集”分别留出完整一行。 */
+@container guide-tags (width < 300px) {
+  .guide-tags button { display: flex; flex-direction: column; gap: 2px; }
 }

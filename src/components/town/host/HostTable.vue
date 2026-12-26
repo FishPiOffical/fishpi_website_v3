@@ -48,7 +48,7 @@ function label(seat: Seat) {
 .host-guests {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); container-type: inline-size;
   width: 100%; aspect-ratio: 3/2; padding-inline: 6%; gap: 1.5%; overflow: hidden;
-  background: #7c3b1d url('/images/town/shift.webp') center / cover no-repeat;
+  background: #7c3b1d var(--art-town-shift) center / cover no-repeat;
 }
 .host-guests button {
   position: relative; min-width: 0; color: #572e10; touch-action: manipulation; user-select: none;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { townImage } from '@/utils/townImageUrls'
 import { computed, watch } from 'vue'
 import type { TrialId } from '@/api/v3-farm-trial'
 import TrialArt from '@/components/farm/TrialArt.vue'
@@ -50,8 +51,8 @@ const line = computed(() => orders.value.length
   <section class="quay" :class="{ night }" aria-label="河畔餐车">
     <div class="backdrop">
       <div class="stage">
-        <img src="/images/town/harvest/dusk.webp" class="scenery" alt="" fetchpriority="high" />
-        <img src="/images/town/harvest/night.webp" class="scenery after-dark" alt="" />
+        <img :src="townImage('town/harvest/dusk.webp')" class="scenery" alt="" fetchpriority="high" />
+        <img :src="townImage('town/harvest/night.webp')" class="scenery after-dark" alt="" />
         <div class="glow" aria-hidden="true"></div>
         <div class="steam" aria-hidden="true"><i></i><i></i><i></i></div>
         <h1 class="shop-title"><span>秋</span>丰收夜市</h1>
@@ -67,7 +68,7 @@ const line = computed(() => orders.value.length
         <TrialArt v-if="specialDish" class="plated" :recipe="specialDish" kind="dish" />
         <HarvestPlate v-else-if="onCounter" class="plated" :class="onCounter.dish" :key="onCounter.name" :meal="onCounter" />
         <div v-if="pet" class="companion">
-          <PetAnimation :key="pet.id" :species="pet.species" :image="'/images/pets/' + pet.species + '.webp'" :alt="pet.name + '陪你出摊'" />
+          <PetAnimation :key="pet.id" :species="pet.species" :image="petPortrait(pet.species)!" :alt="pet.name + '陪你出摊'" />
         </div>
         <TrialArt v-if="special" :key="special" class="visitor local-guest" :recipe="special" kind="visitor" />
         <button v-else-if="visitor" type="button" :key="visitor" class="visitor"

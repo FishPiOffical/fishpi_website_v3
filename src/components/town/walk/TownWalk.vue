@@ -7,7 +7,8 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '../GameStatus.vue'
 import type { TownPanel } from '../town'
 import type { PondTab } from '../pond/pond'
-import { landscape, nearbyNote, places, walkLink } from './guide'
+import { nearbyNote, places, walkLink } from './guide'
+import { landscape } from './landscape'
 import WalkMap from './WalkMap.vue'
 import WalkPostcard from './WalkPostcard.vue'
 
@@ -225,7 +226,7 @@ function showCard() {
   width: clamp(60px, 5vw, 76px); aspect-ratio: 1; position: relative; border-radius: 50%;
   background: color-mix(in srgb, var(--town-line) 14%, transparent); border: 1px dashed var(--town-line);
 }
-.print i { position: absolute; inset: 6%; opacity: .35; background: url(/images/town/walk/seals.webp) 0 0 / 300% 200%; filter: grayscale(1) sepia(.75); }
+.print i { position: absolute; inset: 6%; opacity: .35; background: var(--art-town-walk-seals) 0 0 / 300% 200%; filter: grayscale(1) sepia(.75); }
 html[data-theme="classic-dark"] .seals button:not(.inked) .print i { filter: grayscale(1) invert(1) sepia(.5); opacity: .55; }
 .inked .print { background: #fff5da; border-color: transparent; }
 .inked .print i { opacity: .94; inset: -1px; filter: none; }

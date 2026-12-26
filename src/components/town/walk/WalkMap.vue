@@ -4,7 +4,7 @@ import { guestReady } from '@/api/v3-town-harvest'
 import { townStops, type Town, type TownStop } from '@/api/v3-town'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import PetAnimation from '@/components/pets/PetAnimation.vue'
-import { parkingCarArt } from '@/utils/parkingPaint'
+import { townCarArt } from '@/utils/parkingPaint'
 import { petPortrait } from '@/components/pets/animations'
 import { dayNotes, petCanSearch } from '../town'
 import TownArt from '../TownArt.vue'
@@ -59,7 +59,7 @@ const work = computed(() => {
 const car = computed(() => {
   const parking = props.state.parking
   if (!parking || props.stale || parking.parkedUntil || props.state.delivery?.car) return
-  return parkingCarArt(parking.id, parking.paint)
+  return townCarArt(parking.id, parking.paint)
 })
 const failedCar = ref('')
 
@@ -155,7 +155,7 @@ defineExpose({ visit, halt, focusMap })
           </span>
         </button>
         <div v-if="companion" class="walking-pet" :style="{ ...coords(follower), zIndex: follower.y > position.y ? 5 : 3 }">
-          <PetAnimation :key="companion.id" :species="companion.species" :image="'/images/pets/' + companion.species + '.webp'"
+          <PetAnimation :key="companion.id" :species="companion.species" :image="petPortrait(companion.species)!"
             :alt="companion.name + '在身边'" :action="moving ? 'explore' : 'idle'" />
         </div>
         <div class="actor" :style="coords(position)" :data-direction="direction">

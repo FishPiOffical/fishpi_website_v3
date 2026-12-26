@@ -1,3 +1,13 @@
+/* 小镇的左边还有站点设置、私信两个浮动入口，给它们留出独立的窄边。 */
+.shell > main:not(.main--immersive):has(> :is(.town-visiting, .town-home, .riddle-page)) {
+  max-width: calc(var(--fp-page-wide) + 72px);
+  padding-inline: 36px;
+}
+@media (max-width: 740px) {
+  .shell > main:not(.main--immersive):has(> :is(.town-visiting, .town-home, .riddle-page)) {
+    padding-inline: 30px clamp(6px, 3vw - 4px, 14px);
+  }
+}
 .town-play {
   --town-paper: #fff9ed;
   --town-plain: #fffef9;

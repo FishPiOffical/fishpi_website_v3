@@ -11,7 +11,7 @@ defineProps<{ route: SupperRoute }>()
 <style scoped>
 .supper-art {
   display: inline-block; flex: none; width: 72px; aspect-ratio: 1;
-  background: url(/images/town/supper.webp) no-repeat 0 0 / 200% 100%;
+  background: var(--art-town-supper) no-repeat 0 0 / 200% 100%;
 }
 .supper-art.table { background-position: 100% 0; }
 </style>

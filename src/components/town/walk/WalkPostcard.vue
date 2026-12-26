@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Town } from '@/api/v3-town'
 import PetIcon from '@/components/pets/PetIcon.vue'
-import { landscape, seasons } from './guide'
+import { seasons } from './landscape'
 import { drawPostcard } from './postcard'
 
 const props = defineProps<{ stamps: NonNullable<Town['stamps']>; season: Town['season']; night: boolean }>()
@@ -20,8 +20,7 @@ async function paint() {
   if (preview.value) URL.revokeObjectURL(preview.value)
   preview.value = ''
   try {
-    const picture = landscape(season.value, night.value)
-    const data = await drawPostcard(picture, props.stamps)
+    const data = await drawPostcard(season.value, night.value, props.stamps)
     if (serial === ticket) preview.value = URL.createObjectURL(data)
   } catch {
     if (serial === ticket) failed.value = true
@@ -85,4 +84,23 @@ p { margin: 12px 0; color: var(--town-muted); font-size: 13px; }
 .actions > * { padding: 8px 12px; min-height: 44px; justify-content: center; font-weight: 700; border-radius: 11px; }
 .actions button { gap: 6px; color: var(--town-green); background: var(--town-tint); }
 .actions a { flex: 1; background: #19604c; color: #fff9e8; text-decoration: none; }
+@media (min-width: 540px) and (max-height: 680px) {
+  /* 横屏并排展示预览和操作，换季重绘时也为明信片保留位置。 */
+  dialog { width: min(94vw, 720px); }
+  .postcard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 10px 18px;
+    align-items: center;
+    padding: 12px 16px;
+  }
+  header, .seasons, p { margin: 0; }
+  .preview {
+    grid-area: 1 / 1 / 5 / 2;
+    min-width: 0;
+    min-height: 0;
+    height: min(82dvh, 46vw, 350px);
+  }
+  .preview img { max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+}
 </style>

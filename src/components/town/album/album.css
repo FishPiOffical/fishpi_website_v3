@@ -13,7 +13,7 @@
   --ribbon: #c9d8da;
   position: relative;
   color: var(--ink);
-  background: #764322 url('/images/town/album/desk.webp') center / cover;
+  background: #764322 var(--art-town-album-desk) center / cover;
   padding: 67px var(--desk-side) 55px;
   border-radius: 21px;
   box-shadow: inset 0 0 38px #4319003b, 0 8px 24px #71360c17;
@@ -203,7 +203,7 @@ html[data-theme="classic-dark"] .winter-desk { --sheet: #efdfbf; filter: brightn
   .desk-top .page-count { display: none; }
 }
 @media (max-width: 720px) {
-  .winter-desk { background-image: url('/images/town/album/desk-portrait.webp'); padding: 54px 9px 16px; --page-width: clamp(12px, 4vw, 22px); border-radius: 14px; }
+  .winter-desk { background-image: var(--art-town-album-desk-portrait); padding: 54px 9px 16px; --page-width: clamp(12px, 4vw, 22px); border-radius: 14px; }
   .desk-top { top: 66px; left: 20px; right: 20px; justify-content: space-between; gap: 6px; font-size: 13px; z-index: 2; }
   .desk-top button { min-height: 44px; padding-inline: 4px; color: var(--deep); background: none; border: 0; gap: 1px; }
   .desk-top button:hover { background: #94794b1c; }

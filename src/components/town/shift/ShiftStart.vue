@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gameScene } from '@/utils/parkGameArt'
 import { computed, ref } from 'vue'
 import { dishes, type Town, type TownDish } from '@/api/v3-town'
 import { guestIds, type Guest } from '@/api/v3-town-harvest'
@@ -7,7 +8,7 @@ import { useTownStore } from '@/stores/town'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { guests } from '../harvest/menu'
 import { menu } from '../town'
-import { invitations, mainArt, openings, roles, stallLink } from './counter'
+import { invitations, openings, roles, stallLink } from './counter'
 import ShiftScene from './ShiftScene.vue'
 
 const props = defineProps<{ shift: TownShift; market: Town['market'] }>()
@@ -87,7 +88,7 @@ function start() {
         <button v-for="item in shift.offers" :key="item.ticket" type="button" :disabled="game.blocked"
           :aria-pressed="ticket === item.ticket" :aria-label="'带上' + menu[item.dish].name + '，上回' + roles[item.role] + '，' + item.stars + '星'"
           @click="ticket = item.ticket">
-          <img :src="mainArt(item.dish)" alt="" width="40" height="29" />
+          <img :src="gameScene(item.dish)" alt="" width="40" height="29" />
           {{ menu[item.dish].name.slice(0, 2) }}
         </button>
       </div>

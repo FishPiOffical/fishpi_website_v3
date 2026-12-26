@@ -188,7 +188,8 @@ async function plant() {
 .mix-step button:disabled { opacity: .42; }
 .mix-step button:not(:disabled):hover { background: var(--town-green); color: var(--town-paper); }
 .mix-step input[type=number] {
-  width: 100%; min-width: 0; height: 29px; padding: 0; appearance: textfield; text-align: center; color: var(--town-ink);
+  /* 地块数最窄只有 32px，避免通用输入框的左右内边距截掉十位数。 */
+  width: 100%; min-width: 0; height: 36px; padding: 0 !important; appearance: textfield; text-align: center; color: var(--town-ink);
   background: var(--town-plain); border: 1px solid var(--town-line); border-radius: 7px; font: inherit; font-size: 15px;
 }
 .mix-step input:focus-visible { outline: 2px solid var(--town-green); outline-offset: 1px; }

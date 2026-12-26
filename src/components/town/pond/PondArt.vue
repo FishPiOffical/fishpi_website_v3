@@ -10,7 +10,7 @@ defineProps<{ name: 'letter' | 'reeds' | LampColor }>()
 <style scoped>
 .pond-art {
   display: inline-block; flex: none; width: 46px; aspect-ratio: 1;
-  background: url(/images/town/boats.webp) 0 0 / 200% 200% no-repeat;
+  background: var(--art-town-boats) 0 0 / 200% 200% no-repeat;
 }
 .pond-reeds { background-position: 100% 0; }
 .pond-moon { background-position: 0 100%; }

@@ -55,7 +55,8 @@ function recall() {
   <div v-if="car" class="town-inline town-relic">
     <ParkingCarImage :car="car.id" :paint="car.paint" alt="" width="100" height="90" small />
     <div class="town-col"><b>{{ car.name }}</b>
-      <small>{{ car.parkedUntil ? (car.parkedUntil > now ? '停车计费中，收车后可以配送' : '停车收益已满，记得收车') : '车库空闲，可以快速送货' }}</small>
+      <small v-if="car.parkedUntil">{{ car.parkedUntil > now ? '停车计费中，收车后可以配送' : '停车收益已满，记得收车' }}</small>
+      <small v-else-if="!delivery && !state.sentToday">车库空闲，可以快速送货</small>
     </div>
   </div>
   <p v-else>没有车也能步行送货。每箱装 {{ state.boxSize }} 份同种作物，送达后回来收款。</p>

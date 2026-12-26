@@ -38,9 +38,6 @@ export type Piece = { name: string; guest?: Guest; dish?: TownDish; side?: Dish 
 export const patrons: Piece[] = guestIds.map(guest => ({ name: guests[guest].short, guest }))
 export const mains: Piece[] = dishes.map(dish => ({ name: menu[dish].name, dish }))
 export const sides: Piece[] = dishIds.map(side => ({ name: plate(side).name, side }))
-export function mainArt(dish: TownDish) {
-  return '/images/partners/night-market/' + (dish === 'clear-cup' ? 'clear-cup-fishpi' : dish) + '.webp'
-}
 
 // 选择先听要求时，三位客人不动。先选菜则固定三道主菜。把挑中的第一位放在最左边。
 function startAt<T>(items: T[], index: number) {

@@ -5,7 +5,9 @@ import { soils, type Nursery } from '@/api/v3-farm-nursery'
 import { useFarmStore } from '@/stores/farm'
 import { duration, remaining } from '../farm'
 import FarmArt from '../FarmArt.vue'
-import { busy, matches, openSpots, progressText, strainName, unlockedHint } from './nursery'
+import TrialArt from '../TrialArt.vue'
+import { plotArt } from '../trial'
+import { busy, matches, openSpots, progressText, unlockedHint } from './nursery'
 import SoilCard from './SoilCard.vue'
 import SeedShelf from './SeedShelf.vue'
 
@@ -18,7 +20,7 @@ const crop = computed(() => props.farm.crops.find(c => c.id === props.seed)!)
 const line = computed(() => crop.value.line!)
 const partner = computed(() => props.farm.crops.find(c => c.id === line.value.partner)!)
 const bed = computed(() => props.farm.beds[props.plot - 1])
-const planted = computed(() => props.farm.crops.find(c => c.id === bed.value?.crop))
+const planted = computed(() => plotArt(props.farm, props.plot))
 const soil = computed(() => props.nursery.soil[props.plot - 1]!)
 const slots = computed(() => openSpots(props.farm, line.value))
 const ready = computed(() => props.nursery.lines.filter(l => l.grown < 2 && !busy(props.nursery, l)
@@ -29,6 +31,16 @@ const mode = computed(() => line.value.grown === 2 ? 'stable' : line.value.found
 const occupied = computed(() => busy(props.nursery, line.value))
 const active = computed(() => props.farm.beds.findIndex(b => b?.strain && b.crop === props.seed) + 1)
 const prepared = computed(() => matches(props.farm, line.value, props.plot - 1))
+// 新档第一次插牌前，土壤已经有上茬，试验田未必有相同的记录。
+const trialTip = computed(() => {
+  const { farm: { trial }, plot } = props
+  if (line.value.crop !== 'lettuce' || !trial?.expanded || trial.recipes.some(r => r.id === 'scallion-lettuce')) return ''
+  const sign = trial.plot === plot ? plot + ' 号田已插牌。'
+    : trial.plot ? '试种牌在 ' + trial.plot + ' 号田，先去「试验田」移牌。' : '先给这块田插牌。'
+  if (trial.previous[plot - 1] === 'scallion') return sign + '已记下小葱，下一茬收生菜就能学会春露生菜。'
+  const missing = prepared.value ? '育种用的上茬小葱还没记入试验田。' : ''
+  return missing + sign + '要学春露生菜，需在这块田依次收小葱、生菜。'
+})
 const pairPlot = computed(() => line.value.adjacent
   ? soil.value.neighbors.find(n => !props.farm.beds[n - 1]) : props.plot)
 const adjacent = computed(() => soil.value.neighbors.map(n => {
@@ -87,7 +99,7 @@ async function copy() {
 
 <template>
   <section class="nursery-book town-col" aria-label="育种手记">
-    <div class="town-row">
+    <div class="town-row nursery-heading">
       <div>
         <span class="town-kicker">已发现 {{ discovered }} · 已留种 {{ stable.length }} / {{ nursery.lines.length }}</span>
         <h2>种子册</h2>
@@ -113,8 +125,9 @@ async function copy() {
     <small v-if="line.adjacent && !line.tries">相邻田为{{ adjacent }}。播种时看共边，之后可收邻作。</small>
     <p class="town-small">{{ manual }}{{ mode !== 'stable' ? ' 收成照常入仓。' : '' }}</p>
     <div v-if="bed && planted" class="town-row current-plant">
-      <FarmArt :name="bed.crop" :variant="!!bed.strain && bed.strain !== 'trial'" />
-      <div><b>{{ strainName(planted, bed.strain) }}</b><small>{{ remaining(bed.readyAt - now) }}</small></div>
+      <TrialArt v-if="planted.recipe" :recipe="planted.recipe" kind="crop" />
+      <FarmArt v-else :name="bed.crop" :variant="planted.variant" />
+      <div><b>{{ planted.title }}</b><small>{{ remaining(bed.readyAt - now) }}</small></div>
       <button v-if="bed.readyAt <= now && lack" type="button" class="town-link" @click="emit('warehouse')">整理仓库</button>
       <button v-else-if="bed.readyAt <= now" type="button" class="town-secondary" :disabled="store.blocked"
         @click="emit('target', plot); store.submit('harvest', { plot })">收获</button>
@@ -156,10 +169,9 @@ async function copy() {
     </template>
     <button v-if="slots.length && !slots.includes(plot) && !occupied" type="button" class="town-link switch-plot"
       @click="emit('target', slots[0]!)">换到 {{ slots[0] }} 号田 · 可{{ mode === 'stable' ? '种植' : mode === 'trial' ? '试育' : '复种' }}</button>
-    <div v-if="line.crop === 'lettuce' && !line.found && farm.trial" class="town-row">
-      <small>收生菜前插上试种牌，还能记下小葱接生菜的种法。</small>
+    <div v-if="trialTip && farm.trial" class="town-row">
+      <small>{{ trialTip }}</small>
       <button v-if="!farm.trial.plot" type="button" :disabled="store.blocked" class="town-link" @click="store.submit('trial-mark', { plot })">插牌</button>
-      <small v-else>{{ farm.trial.plot }} 号有牌</small>
     </div>
     <div v-if="line.found" class="town-row">
       <button type="button" class="town-link" @click="copy">复制公开配方</button>
@@ -185,11 +197,12 @@ async function copy() {
 
 <style scoped>
 .nursery-book label { display: grid; gap: 2px; font-size: 12px; color: var(--town-muted); }
-.nursery-book select { max-width: 142px; font-size: 13px; color: var(--town-ink); background: var(--town-plain); border: 1px solid var(--town-line); padding: 7px; border-radius: 7px; }
+.nursery-heading select { width: 156px; max-width: 100%; font-size: 13px; color: var(--town-ink); background: var(--town-plain); border: 1px solid var(--town-line); border-radius: 7px; padding-inline: 8px 24px !important; background-position: right 6px center !important; }
 .nursery-book .town-link { flex-shrink: 0; }
 .seed-detail, .formula { display: flex; gap: 9px; align-items: center; }
 .seed-detail { padding-top: 4px; }
 .seed-detail .farm-art { width: 63px; }
+.current-plant .trial-art { width: 40px; }
 .seed-detail h3 {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 21px;
   scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px);
@@ -205,5 +218,11 @@ async function copy() {
 .catalog-grid button:hover { border-color: var(--town-green); }
 .catalog-grid .farm-art { width: 36px; }
 .catalog-grid small { font-size: 11px; }
-@media (max-width: 360px) { .nursery-book select { max-width: 112px; } .seed-detail .farm-art { width: 48px; } }
+@container farm-sheet (max-width: 340px) {
+  .nursery-heading { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 2px 6px; }
+  .nursery-heading > div { display: contents; }
+  .nursery-heading .town-kicker { grid-column: 1 / -1; }
+  .nursery-heading label { justify-self: end; max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 360px) { .seed-detail .farm-art { width: 48px; } }
 </style>

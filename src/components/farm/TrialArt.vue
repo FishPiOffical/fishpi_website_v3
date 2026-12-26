@@ -20,17 +20,17 @@ const position = computed(() => {
 <style scoped>
 .trial-art {
   display: inline-block; aspect-ratio: 1; flex: none; background-repeat: no-repeat;
-  background-image: url('/images/farm/heirlooms.webp'); background-size: 300% 200%;
+  background-image: var(--art-farm-heirlooms); background-size: 300% 200%;
 }
 .dish { background-position-x: 50%; }
 .guest { background-position-x: 100%; }
 .tomato { background-position-y: 100%; }
-.visitor { aspect-ratio: 1/2; background-image: url('/images/town/harvest/regulars.webp'); background-size: 200% 100%; }
+.visitor { aspect-ratio: 1/2; background-image: var(--art-town-harvest-regulars); background-size: 200% 100%; }
 .visitor.tomato { background-position: 100% 0; }
 .rotation-art { background-size: 400% 400%; }
-.rotation-art.crop { background-image: url('/images/farm/rotation-crops.webp'); }
-.rotation-art.dish { background-image: url('/images/town/harvest/rotation-dishes.webp'); }
-.rotation-art:is(.visitor, .guest) { background-image: url('/images/town/harvest/rotation-visitors.webp'); }
+.rotation-art.crop { background-image: var(--art-farm-rotation-crops); }
+.rotation-art.dish { background-image: var(--art-town-harvest-rotation-dishes); }
+.rotation-art:is(.visitor, .guest) { background-image: var(--art-town-harvest-rotation-visitors); }
 .rotation-art.visitor { aspect-ratio: 2/3; }
 .rotation-art.guest { background-size: 500% 750%; border-radius: 0 0 50% 50% / 0 0 22% 22%; }
 </style>

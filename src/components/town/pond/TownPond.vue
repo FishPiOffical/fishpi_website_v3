@@ -80,7 +80,7 @@ html[data-theme="classic-dark"] .pond-board { --pond-red: #ffb49c; }
   color: var(--town-green); border-color: currentColor; background: var(--town-tint); box-shadow: inset 0 0 0 1px currentColor;
 }
 .pond-book :deep(.pond-snapshot) {
-  background: url(/images/town/pond.webp) center / cover; display: flex; justify-content: center; align-items: end;
+  background: var(--art-town-pond) center / cover; display: flex; justify-content: center; align-items: end;
   position: relative; border: 5px solid #fffcf2; box-shadow: 0 0 0 1px var(--town-line), 0 3px 7px #582b0a24;
   rotate: -1deg; margin: 4px; min-height: 134px;
 }

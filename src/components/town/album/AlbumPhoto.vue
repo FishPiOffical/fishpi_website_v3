@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { townImage } from '@/utils/townImageUrls'
 import { computed } from 'vue'
 import { snowSeats, type Arrangement } from '@/api/v3-town-album'
 import { dateLabel, messages, paper, photo, seats, sealPic, spriteStyle, stampName, type Chapter } from './pages'
 
 const props = defineProps<{ page: Chapter; layout: Arrangement; movable: boolean }>()
 const emit = defineEmits<{ move: [seat: Arrangement['seat']] }>()
+const snowSources = `${townImage('town/album/postcard.webp')} 344w, ${townImage('town/album/snow-preview.webp')} 660w`
 const frame = computed(() => photo(props.layout, props.page))
 const scene = computed(() => props.page === 'seal' ? 'winter' : props.page)
 const caption = computed(() => scene.value === 'winter' ? messages[props.layout.note] : frame.value?.line)
@@ -33,8 +35,8 @@ function step(delta: number) {
   <div class="album-photo" :key="scene">
     <div class="print">
       <div v-if="frame" class="picture" :class="scene" role="img" :aria-label="frame.title + (scene === 'winter' ? '在' + seats[layout.seat] : '')">
-        <img v-if="scene === 'winter'" src="/images/town/album/snow-preview.webp" width="660" height="440"
-          srcset="/images/town/album/postcard.webp 344w, /images/town/album/snow-preview.webp 660w"
+        <img v-if="scene === 'winter'" :src="townImage('town/album/snow-preview.webp')" width="660" height="440"
+          :srcset="snowSources"
           sizes="(max-width: 720px) min(83vw, 39svh, 390px), 450px" alt="" draggable="false">
         <img v-else :src="frame.image.src" width="660" height="440" alt="" draggable="false">
         <i v-for="(item, index) in frame.layers" :key="item.image.src" class="piece" :class="{ visitor: index === 1 }"
@@ -43,7 +45,7 @@ function step(delta: number) {
         <span v-if="scene === 'winter'" class="snow" aria-hidden="true"></span>
       </div>
       <div v-else-if="scene !== 'winter'" class="picture blank">
-        <img :src="'/images/town/walk/' + scene + '-day.webp'" width="1536" height="1024" alt="" draggable="false">
+        <img :src="townImage('town/walk/' + scene + '-day.webp')" width="1536" height="1024" alt="" draggable="false">
         <span>{{ paper[scene].title }}<small>这页暂时留白</small></span>
       </div>
       <button v-if="movable" class="move-here" type="button" aria-label="移动雪伙伴，可用左右方向键"

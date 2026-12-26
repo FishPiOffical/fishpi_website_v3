@@ -1,6 +1,9 @@
+import { cultivationImage } from '@/utils/cultivationImages'
 import type { FairPage, FlowerFair } from '@/api/v3-town-fair'
 import type { CropId } from '@/api/v3-farm'
-import { pic } from '../album/pages'
+import { rotationIds } from '@/api/v3-farm-trial'
+import { cropArt } from '../../farm/cropArt'
+import { pic, wholePicture } from '../picture'
 
 export const guests = {
   gardener: '花匠青禾', herb: '采药人阿桂', painter: '小画师', boat: '摆渡婆婆', post: '小邮差',
@@ -23,10 +26,31 @@ export function souvenir(page: FairPage) {
   return (page.byCar ? '驿车' : '步行') + ' · ' + spots[page.destination!] + '邮戳'
 }
 export function illustration(spot?: FairPage['destination']) {
-  return pic(spot === 'market' ? 'town/walk/spring-night' : 'town/walk/spring-day')
+  return pic(spot === 'market' ? 'town/flower-night' : 'town/flower-bridge')
 }
+
+// 摊位原画为 23:22，场景与导出按同一张 460 × 440 的底稿摆放货品。
+export function stallArt(crop: FairPage['crop'], decoration: FairPage['decoration'], motif: FairPage['motif']) {
+  const goods = crop ? cropArt(crop, true) : cropArt('sunflower')
+  return {
+    flag: motif === 'sample' ? cropArt('daisy') : wholePicture(cultivationImage('page-0-' + motif + '.webp')),
+    layers: [
+      { image: pic('town/flower-stall'), x: 0, y: 0, w: 460, h: 440 },
+      { image: goods, x: 130, y: 143, w: 140, h: 140 },
+      { image: crop ? goods : cropArt('daisy'), x: 66, y: 182, w: 104, h: 104 },
+      ...(decoration === 'box'
+        ? [{ image: pic('town/flower-box'), x: 158, y: 205, w: 92, h: 84 }]
+        : [{ image: pic('town/flower-garland'), x: 118, y: 56, w: 224, h: 96 }]),
+    ],
+  }
+}
+
 export function customer(guest: FairPage['guest']) {
-  if (guest === 'gardener' || guest === 'painter') return pic('town/album/' + (guest === 'painter' ? 'cat' : 'rabbit'))
+  // 青禾和画师与夜市常客、两岸通邮共用人物原画。
+  if (guest === 'gardener' || guest === 'painter') {
+    const recipe = guest === 'painter' ? 'berry-lettuce' : 'scallion-lettuce'
+    return pic('town/harvest/rotation-visitors', 4, 4, rotationIds.indexOf(recipe))
+  }
   return pic('town/harvest/visitors', 3, 1, ['boat', 'post', 'herb'].indexOf(guest))
 }
 

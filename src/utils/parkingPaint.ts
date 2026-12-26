@@ -1,3 +1,4 @@
+import { townImage } from './townImageUrls.ts'
 import { parkingImageUrls } from './parkingImageUrls.ts'
 
 type PaintColors = readonly [string, string, string?]
@@ -31,20 +32,20 @@ const palettes: Record<string, Record<string, PaintColors>> = {
     mesa: ['#b45e46', '#e3aa79'], berry: ['#673e70', '#ba99c3', '#514771'],
   },
   moon: {
-    osmanthus: ['#ede6cc', '#c89746'], rosemoon: ['#9a4056', '#e8a5a2'],
-    starchart: ['#253c63', '#d3ad62'], jadebay: ['#2c7666', '#b9cabe'],
+    osmanthus: ['#f4e7d3', '#c9914b'], rosemoon: ['#9c5054', '#eab7a7'],
+    starchart: ['#454663', '#d4aa64'], jadebay: ['#517166', '#f0dcb9'],
   },
   fin: {
-    bluering: ['#224d86', '#43c9de'], hornet: ['#f0be3c', '#393737'],
-    shark: ['#bfc4c6', '#5c6066'], manta: ['#e56d65', '#613c51', '#f2acac'],
+    bluering: ['#364e73', '#87b4c6'], hornet: ['#efb558', '#503d37'],
+    shark: ['#c3b7aa', '#655c61'], manta: ['#d46e62', '#813f50', '#f7d6c3'],
   },
   scarlet: {
-    panda: ['#ede9dd', '#373942'], sakura: ['#483746', '#e99db0'],
-    rally: ['#d26740', '#f6e5c4'], glacier: ['#a7d5e4', '#325788'],
+    panda: ['#eddfc9', '#493933'], sakura: ['#65414c', '#e6a89e'],
+    rally: ['#c96743', '#f7e7ce'], glacier: ['#c0ccd2', '#526484'],
   },
   nightray: {
-    glacier: ['#e5e7ed', '#294977', '#48d5f7'], ember: ['#be2925', '#373139', '#ffab26'],
-    ion: ['#752caa', '#c0b9e1', '#fd58de'], eclipse: ['#dbad6a', '#302d32', '#fff0b4'],
+    glacier: ['#ece4d7', '#526382', '#b9e5ff'], ember: ['#af5144', '#563c3a', '#ffbc60'],
+    ion: ['#74557c', '#c8b1c5', '#ffc2eb'], eclipse: ['#d5a663', '#57413b', '#fff0b4'],
   },
 }
 
@@ -66,4 +67,13 @@ export function parkingCarArt(car: string, paint?: string) {
 export function parkingCarMotion(car: string, paint?: string, small = false) {
   if (car !== 'nightray' || (paint && !parkingPaintSwatch(car, paint))) return
   return parkingImageUrls['motion/' + (small ? 'small/' : '') + car + (paint ? '-' + paint : '') + '.webp']
+}
+
+// 小镇的夜鳐与手绘车队共用画风。先按原目录检查车漆，未知涂装只显示原厂静帧。
+export function townCarArt(car: string, paint?: string, motion?: 'small' | 'full') {
+  if (car !== 'nightray') return motion ? parkingCarMotion(car, paint, motion === 'small') : parkingCarArt(car, paint)
+  const known = paint && parkingPaintSwatch(car, paint)
+  if (motion && paint && !known) return
+  const prefix = motion === 'small' ? 'small-' : motion === 'full' ? 'motion-' : ''
+  return townImage('town/cars/' + prefix + 'nightray' + (known ? '-' + paint : '') + '.webp')
 }

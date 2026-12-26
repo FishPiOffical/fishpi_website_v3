@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useCultivationStore } from '@/stores/cultivation'
 
-const props = defineProps<{ host: HTMLDialogElement | null; suspended: boolean }>()
+const props = defineProps<{ host: HTMLDialogElement | null; suspended: boolean; inline?: boolean }>()
 defineEmits<{ refresh: [] }>()
 const game = useCultivationStore()
 const box = ref<HTMLElement | null>(null)
@@ -24,13 +24,13 @@ watch([message, success, visible, hovered, focused], ([text, done, shown, hover,
   onCleanup(() => clearTimeout(timer))
 })
 
-watch([box, () => props.host], async ([el], _, onCleanup) => {
+watch([box, () => props.host, () => props.inline], async ([el], _, onCleanup) => {
   if (!el) {
     hovered.value = focused.value = false
     previousFocus = null
     return
   }
-  if (typeof el.showPopover !== 'function') return
+  if (props.inline || typeof el.showPopover !== 'function') return
   let current = true
   onCleanup(() => { current = false })
   await nextTick()
@@ -52,7 +52,7 @@ function dismiss() {
 
 <template>
   <Teleport :to="host ?? 'body'" :disabled="!host">
-    <div v-if="visible" ref="box" popover="manual" role="region" aria-label="修仙操作提示" class="cult-feedback"
+    <div v-if="visible" ref="box" :popover="inline ? undefined : 'manual'" role="region" aria-label="修仙操作提示" class="cult-feedback"
       :class="{ 'needs-action': attention, 'refine-notice': success && game.noticeAction === 'refine' && game.refined,
         'invite-sent-notice': success && game.noticeAction === 'trip-invite' }"
       @mouseenter="hovered = true" @mouseleave="hovered = false" @focusin="focusIn" @focusout="focusOut">
@@ -100,8 +100,16 @@ function dismiss() {
   border-color: #a9493b;
   background: linear-gradient(180deg, #fcf4ef, #f6e7de);
 }
+.cult-feedback:not([popover]) {
+  position: static;
+  margin-block: 1rem;
+  max-inline-size: 100%;
+  color: var(--cult-ink);
+  background: var(--cult-paper-elevated);
+  box-shadow: none;
+}
 @supports selector(:popover-open) {
-  .cult-feedback:not(:popover-open) { display: none; }
+  .cult-feedback[popover]:not(:popover-open) { display: none; }
 }
 .feedback-mark {
   flex: none;

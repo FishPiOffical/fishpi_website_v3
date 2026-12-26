@@ -784,7 +784,7 @@ onBeforeUnmount(() => {
       </dialog>
     </template>
     <CultivationFeedback v-if="mounted && auth.isLoggedIn" :host="workspace && game.state && game.catalog ? dialog : null"
-      :suspended="interrupted" @refresh="refresh" />
+      :inline="inTown && !(game.state && game.catalog)" :suspended="interrupted" @refresh="refresh" />
   </section>
 </template>
 <style src="@/components/cultivation/cultivation.css"></style>

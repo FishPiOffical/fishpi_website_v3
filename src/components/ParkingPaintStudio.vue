@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import type { ParkingCar, ParkingInput, ParkingState } from '@/api/v3-parking'
-import { parkingCarArt, parkingPaintSwatch } from '@/utils/parkingPaint'
+import { townCarArt, parkingPaintSwatch } from '@/utils/parkingPaint'
 import ParkingCarImage from './ParkingCarImage.vue'
 
 const props = defineProps<{
@@ -63,7 +63,7 @@ function pay() {
         <legend>试选车漆</legend>
         <label :class="{ chosen: selected === '' }">
           <input v-model="selected" name="parking-paint" type="radio" value="" :autofocus="selected === ''">
-          <img class="swatch factory" :src="parkingCarArt(car.id)" alt="" width="32" height="21"><b>原厂车漆</b><small>{{ equipped === '' && ownsCar ? '使用中' : '免费' }}</small>
+          <img class="swatch factory" :src="townCarArt(car.id)" alt="" width="32" height="21"><b>原厂车漆</b><small>{{ equipped === '' && ownsCar ? '使用中' : '免费' }}</small>
         </label>
         <label v-for="p in paints" :key="p.paint" :class="{ chosen: selected === p.paint }">
           <input v-model="selected" name="parking-paint" type="radio" :value="p.paint" :autofocus="selected === p.paint">
@@ -102,7 +102,8 @@ function pay() {
 .studio-head, .checkout, .actions, .bay-preview { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .studio-head { padding: 16px 20px 12px; border-bottom: 1px solid var(--fp-border); }
 .studio-head span, .paints legend, .checkout > span, .bay-preview, .paints small { font-size: 13px; color: var(--fp-muted); }
-.studio-head h2 { margin: 2px 0 0; font-size: clamp(18px, 3vw, 23px); color: var(--fp-title); }
+.studio-head h2 { margin: 2px 0 0; font-size: clamp(18px, 3vw, 23px); color: var(--fp-title); text-wrap: balance; }
+.studio-head button { flex: none; white-space: nowrap; }
 .workbench { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); padding: 16px 20px; gap: 20px; align-items: start; }
 .preview { min-width: 0; overflow: hidden; border: 1px solid var(--fp-border); border-radius: 10px; }
 .car-portrait { width: 100%; aspect-ratio: 1.42; background: #fcebd7; }
@@ -126,6 +127,7 @@ function pay() {
 @media (max-width: 550px) {
   .workbench { grid-template-columns: 1fr; gap: 10px; padding: 12px; }
   .studio-head, .checkout { padding: 10px 12px; }
+  .studio-head h2 { font-size: clamp(16px, 5vw, 18px); }
   .car-portrait { height: clamp(108px, 18vh, 180px); }
   .preview { display: grid; grid-template-columns: minmax(0, 1fr) auto; background: #fcebd7; }
   .bay-preview { display: grid; justify-content: center; align-content: end; border: 0; background: transparent; gap: 2px; padding: 6px; }

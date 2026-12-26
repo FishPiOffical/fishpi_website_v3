@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { colors, type LampColor, type Pond } from '@/api/v3-town-pond'
-import { parkingCarArt } from '@/utils/parkingPaint'
+import { townCarArt } from '@/utils/parkingPaint'
 import { useTownPond } from '@/stores/townPond'
 import { day, greetings, lamps, places, type PondTab } from './pond'
 import PondArt from './PondArt.vue'
@@ -56,7 +56,7 @@ watch(() => props.state.placed, () => { pick.value = undefined })
   <div v-if="pages.length" class="town-col town-line">
     <strong>沿途纪念</strong>
     <article v-for="p in pages" :key="p.color + ('role' in p ? p.role : !!p.car)" class="town-inline">
-      <img v-if="'car' in p && p.car && parkingCarArt(p.car)" :src="parkingCarArt(p.car)" alt="" />
+      <img v-if="'car' in p && p.car && townCarArt(p.car)" :src="townCarArt(p.car)" alt="" />
       <PondArt v-else :name="p.color" />
       <div>
         <b>{{ lamps[p.color] }} · {{ 'role' in p ? (p.role === 'host' ? '挂灯' : '送灯') : p.car ? '驿车合影' : '手写路牌' }}</b>

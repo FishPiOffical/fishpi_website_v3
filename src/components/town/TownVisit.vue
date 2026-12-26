@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { townImage } from '@/utils/townImageUrls'
 import { computed, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { cultivationImage } from '@/utils/cultivationImages'
-import { parkingCarArt } from '@/utils/parkingPaint'
 import { gameScene } from '@/utils/parkGameArt'
 import { petPortrait } from '@/components/pets/animations'
 import PetIcon from '@/components/pets/PetIcon.vue'
@@ -22,7 +22,8 @@ const rooms = {
 }
 const pictures = {
   pets: petPortrait('hexiaotun'), cultivation: cultivationImage('flower-0.webp'),
-  parking: parkingCarArt('creek'), partners: gameScene('clear-cup'),
+  parking: townImage('town/car.webp'), partners: gameScene('clear-cup'),
+  garden: cultivationImage('materials/catalyst-1.webp'),
 }
 const page = ref<{ canRecoverOffline?: boolean }>()
 defineExpose({ canRecoverOffline: computed(() => !!page.value?.canRecoverOffline) })
@@ -36,9 +37,8 @@ defineExpose({ canRecoverOffline: computed(() => !!page.value?.canRecoverOffline
     <div class="destinations">
       <button v-for="(label, key) in destinations" :key="key" type="button" :aria-pressed="room === key"
         @click="room !== key && emit('enter', key)">
-        <FarmArt v-if="key === 'farm'" name="shop" />
-        <PetIcon v-else-if="key === 'garden'" name="coin" />
-        <img v-else :src="pictures[key]" alt="" />
+        <FarmArt v-if="key === 'farm'" name="harvest" />
+        <img v-else :src="pictures[key]" width="28" height="28" alt="" />
         {{ label }}
       </button>
     </div>
@@ -50,13 +50,15 @@ defineExpose({ canRecoverOffline: computed(() => !!page.value?.canRecoverOffline
       </svg>
     </RouterLink>
   </nav>
-  <TownSection :load="rooms[room]" :label="destinations[room]" v-slot="{ content }">
-    <div class="visit-body" @click.capture="emit('follow', $event)">
+  <div :key="room" class="visit-body" :style="{ '--art-pet-yard': 'url(' + gameScene('yard') + ')' }" @click.capture="emit('follow', $event)">
+    <TownSection :load="rooms[room]" :label="destinations[room]" v-slot="{ content }">
       <component :is="content" ref="page" in-town />
-    </div>
-  </TownSection>
+    </TownSection>
+  </div>
 </template>
 
+<style src="@/components/cultivation/paper.css"></style>
+<style src="./visit.css"></style>
 <style scoped>
 .visit-nav {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -76,8 +78,7 @@ defineExpose({ canRecoverOffline: computed(() => !!page.value?.canRecoverOffline
 .visit-back svg { rotate: 180deg; }
 .destinations { display: flex; gap: clamp(3px, 1vw, 14px); }
 .destinations button[aria-pressed="true"] { background: var(--town-green); color: var(--town-plain); }
-.destinations :is(img,.farm-art,svg) { width: 28px; height: 28px; object-fit: contain; }
-.destinations svg { color: #985914; fill: #ffdb77; width: 23px; }
+.destinations :is(img,.farm-art) { width: 28px; height: 28px; object-fit: contain; flex: none; }
 @media (min-height: 540px) {
   .visit-nav { position: sticky; top: calc(var(--fp-nav-h, 64px) + 4px); z-index: 12; }
   /* 游戏内的锚点一直以站点导航高度为基准，给切换栏也留出位置。 */
@@ -98,6 +99,6 @@ defineExpose({ canRecoverOffline: computed(() => !!page.value?.canRecoverOffline
   .visit-back span { display: none; }
   .destinations { flex: 1; gap: 1px; }
   .destinations button { flex: 1; flex-direction: column; font-size: 12px; gap: 1px; border-radius: 9px; }
-  .destinations :is(img,.farm-art,svg) { width: 23px; height: 23px; }
+  .destinations :is(img,.farm-art) { width: 23px; height: 23px; }
 }
 </style>

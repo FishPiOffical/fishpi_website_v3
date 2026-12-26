@@ -78,7 +78,7 @@
 .puzzle-desk {
   grid-area: desk; container-type: inline-size; color: #513219; min-width: 0; display: grid;
   grid-template-rows: 3fr 7fr; min-height: 0; overflow-y: auto; scrollbar-width: thin;
-  background: #d9934d url('/images/farm/puzzle-desk.webp') center top / cover no-repeat;
+  background: #d9934d var(--art-farm-puzzle-desk) center top / cover no-repeat;
 }
 .puzzle-table {
   grid-row: 2; width: 100%; max-width: 670px; margin: auto; display: grid; justify-items: center;

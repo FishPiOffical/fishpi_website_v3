@@ -29,11 +29,11 @@
 .shop-counter {
   container-type: inline-size; min-width: 0; display: grid; grid-template-rows: minmax(0, auto) 1fr;
   place-items: center; color: #4c3018;
-  background: #edb46b url(/images/farm/old-shop.webp) center bottom / 100% 168% no-repeat;
+  background: #edb46b var(--art-farm-old-shop) center bottom / 100% 168% no-repeat;
 }
 .shop-counter::before {
   content: ""; display: block; width: 100%; aspect-ratio: 2.54; max-height: 100%;
-  background: url(/images/farm/old-shop.webp) center top / 100% auto no-repeat;
+  background: var(--art-farm-old-shop) center top / 100% auto no-repeat;
 }
 .shop-ticket {
   gap: 3cqw; justify-content: center; width: 86%; margin: 5cqw 0; padding: 3.5cqw 4cqw;
@@ -218,14 +218,17 @@
   .shop-side .shop-note { font-size: 12px; }
   .shop-pages .shop-next { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 }
-@media (max-width: 389px) {
+@media (max-width: 410px) {
+  .shop-head { padding-inline: 8px; gap: 5px; white-space: nowrap; }
+  .shop-head h1 { font-size: 18px; }
+  .shop-return::after { display: none; }
   .shop-head .shop-history { padding-inline: 6px; border: none; }
   .shop-head .shop-history svg { display: none; }
   .shop-kinds, .shop-crops { gap: 5px; }
   .shop-crops button { padding-inline: 2px; gap: 1px; font-size: 13px; }
   .shop-crops .farm-art { width: 29px; }
-  .shop-total { grid-template-columns: 1fr 44px 102px 44px; gap: 3px; font-size: 13px; }
-  .shop-total select { padding-inline: 1px; font-size: 14px; }
+  .shop-total { grid-template-columns: 44px minmax(0,1fr) 44px; gap: 6px; font-size: 13px; }
+  .shop-total span { grid-column: 1 / -1; display: flex; justify-content: space-between; }
   .shop-aids svg { display: none; }
   .shop-ticket h2 { font-size: 18px; }
   .shop-instruction span { font-size: 12px; }

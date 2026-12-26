@@ -35,8 +35,9 @@
   aspect-ratio:1.45; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); place-items:center;
   overflow:hidden; border-radius:12px; background:#fcebd7;
 }
-.bay-art.vacant { background:linear-gradient(160deg,#eaf8ee,#c2e4dc); }
-.bay-art .parking-car-image, .bay-art svg { width:100%; height:100%; }
+.bay-art.vacant { background:var(--cult-paper, #faf6ea); }
+.bay-art .bay-garden { width:100%; aspect-ratio:3 / 2; background:var(--art-town-garage) no-repeat 100% 100% / 200% 200%; }
+.bay-art .parking-car-image { width:100%; height:100%; }
 .bay-info { display:grid; justify-items:start; gap:5px; overflow-wrap:anywhere; }
 .bay-info p, .showroom > p, .spaces > p { font-size:13px; }
 .bay-info p.forecast, .meter b, .owned { color:var(--game-ink); }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { townBackdrops } from '@/components/town/backdrops'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
@@ -13,6 +14,7 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import GameStatus from '@/components/town/GameStatus.vue'
 import TownSection from '@/components/town/TownSection.vue'
 import TownVisit from '@/components/town/TownVisit.vue'
+import { recoverTownImage } from '@/components/town/townArtwork'
 import { destinations, useTownVisits } from '@/components/town/useTownVisits'
 import TownYard from '@/components/town/TownYard.vue'
 import TownDiary from '@/components/town/TownDiary.vue'
@@ -117,6 +119,20 @@ watch(() => route.query.trail, value => {
   const trail = townTrail(value)
   if (trail) path.value = trail
 })
+// 只记录玩家实际选中的路线，不把初始化时的默认路线写回地址。
+function chooseTrail(trail: ValleyRoute) {
+  path.value = trail
+  if (!room.value && route.query.trail !== trail && (panel.value === 'valley' || panel.value === 'book')) {
+    void router.replace({ query: { ...route.query, trail }, hash: route.hash })
+  }
+}
+function rememberStop(stop: TownStop) {
+  lastStop.value = stop
+  // 只在到站时更新，走路中刷新仍能回到上一站，浏览器后退也不会逐站回放。
+  if (walking.value && !room.value && route.query.stop !== stop) {
+    void router.replace({ query: { ...route.query, stop }, hash: route.hash })
+  }
+}
 let refreshDue = false
 watch(() => game.identity, () => {
   resetVisit()
@@ -137,7 +153,8 @@ async function open(page: TownPanel, initial: PondPage | 'tables' = 'story') {
     || (page === 'harvest' && tables !== onTables.value)) {
     const query = page === 'home' ? {} : page === 'walk' && (panel.value === 'window' || panel.value === 'exhibit')
       ? { page, from: panel.value, stop: lastStop.value ?? 'home' } : page === 'walk' ? { page, stop: lastStop.value }
-      : pondPage || tables ? { page, tab: initial } : { page }
+      : pondPage || tables ? { page, tab: initial }
+      : page === 'book' || page === 'valley' ? { page, trail: path.value } : { page }
     await router.replace({ path: '/town', query })
   }
   await nextTick()
@@ -209,12 +226,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="room" ref="bar" class="town-visiting" tabindex="-1" :aria-label="destinations[room]">
+  <section v-if="room" ref="bar" class="town-visiting" tabindex="-1" :aria-label="destinations[room]" @error.capture="recoverTownImage">
     <TownVisit ref="visitPage" :key="game.identity" :room="room" :back-label="backLabel" :standalone="standalone"
       @back="leave" @enter="enter" @follow="follow" />
   </section>
-  <main v-if="visited" v-show="!room" ref="home" class="town-play town-home" tabindex="-1"
-    :inert="!!room" @click.capture="follow">
+  <main v-if="visited" v-show="!room" ref="home" class="town-play town-home" :style="townBackdrops" tabindex="-1"
+    :inert="!!room" @click.capture="follow" @error.capture="recoverTownImage">
     <nav class="town-path" aria-label="小镇导航">
       <RouterLink to="/games" class="town-return" aria-label="游戏大厅"><PetIcon name="chevron" /><span>游戏大厅</span></RouterLink>
       <button v-if="fromWindow" type="button" class="town-walk-link" @click="open('window')">
@@ -244,7 +261,7 @@ onBeforeUnmount(() => {
         @trail="open('pond', 'trail')" @lights="open('pond', 'lights')" />
     </section>
     <TownWalk v-else-if="town && walking" :key="game.identity" :paused="!!room" @farm="enter('farm')"
-      :initial="townStop(route.query.stop)" :from-window="fromWindow" :from-exhibit="fromExhibit" :state="town" :now="now" @open="open" @remember="lastStop = $event" />
+      :initial="townStop(route.query.stop)" :from-window="fromWindow" :from-exhibit="fromExhibit" :state="town" :now="now" @open="open" @remember="rememberStop" />
     <section v-else-if="town && storyPages.includes(panel)" ref="storyScene" class="town-story" :class="{ 'town-harvest': panel === 'harvest' }"
       tabindex="-1" :aria-label="panels[panel]">
       <TownFlower v-if="panel === 'flower' && town.fair" :key="game.identity" :state="town" :fair="town.fair" :paused="!!room" @open="open" />
@@ -280,7 +297,7 @@ onBeforeUnmount(() => {
             <button v-else-if="panel !== 'home'" type="button" class="town-inline" @click="open('home')"><PetIcon name="home" />回小院</button>
             <button v-else type="button" class="town-inline" @click="open('pet')"><PetIcon name="pet" />我的伙伴</button>
           </div>
-          <GameStatus :game="game" />
+          <GameStatus :key="panel" :game="game" />
           <RouterLink v-if="game.crossPending && !bed" class="town-link" to="/farm?from=town">请先去农场核对上次的操作</RouterLink>
           <template v-if="bed">
             <TownSection v-if="!room" :load="loadPlot" label="菜畦手记" compact v-slot="{ content }">
@@ -289,11 +306,11 @@ onBeforeUnmount(() => {
           </template>
           <button v-if="town.fair?.active && !bed && panel !== 'home'" type="button" class="town-link" @click="open('flower')">回花市继续筹备</button>
           <TownDiary v-if="!bed && panel === 'home'" :state="town" :now="now" :path="path" @open="open" />
-          <TownValley v-else-if="panel === 'valley'" :paused="!!room" v-model:path="path" :state="town" :now="now" @open="open" />
+          <TownValley v-else-if="panel === 'valley'" :paused="!!room" :path="path" @update:path="chooseTrail" :state="town" :now="now" @open="open" />
           <TownMarket v-else-if="panel === 'market'" :state="town" @open="open" />
           <TownDelivery v-else-if="panel === 'delivery'" :state="town" :now="now" @post="open('post')" />
           <TownPet v-else-if="panel === 'pet'" ref="quick" :paused="!!room" :state="town" :now="now" />
-          <TownCollection v-else-if="!bed" :state="town" v-model:path="path" @open="open" />
+          <TownCollection v-else-if="!bed" :state="town" :path="path" @update:path="chooseTrail" @open="open" />
         </aside>
       </div>
       <nav class="town-outings" aria-label="镇上近况">
@@ -314,7 +331,7 @@ onBeforeUnmount(() => {
 .town-visiting, .town-home { outline: none; }
 .town-visiting {
   --town-nav-offset: calc(var(--fp-nav-h, 64px) + 60px);
-  scroll-margin-top: calc(var(--fp-nav-h, 64px) + 8px);
+  scroll-margin-top: calc(var(--fp-nav-h, 64px) + var(--fp-page-top));
 }
 .town-story { scroll-margin-top: calc(var(--fp-nav-h, 64px) + 6px); outline: none; }
 .town-path .town-walk-link {

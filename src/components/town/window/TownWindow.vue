@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { townImage } from '@/utils/townImageUrls'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Town } from '@/api/v3-town'
 import { windowNotes, type Ribbon, type WindowNote, type WindowState } from '@/api/v3-town-window'
@@ -132,7 +133,7 @@ watch(step, async () => {
           <img :src="sill.src" alt="" width="1536" height="1024">
           <WindowFrame v-if="shown && strand" :piece="shown.piece" :ribbon="strand" />
           <template v-else>
-            <img class="window-cat" src="/images/town/album/cat.webp" width="240" height="240" alt="">
+            <img class="window-cat" :src="townImage('town/album/cat.webp')" width="240" height="240" alt="">
             <i class="window-letter" aria-hidden="true"></i>
           </template>
           <span v-if="recipient" class="window-guest"><HarvestGuest :name="recipient" /></span>

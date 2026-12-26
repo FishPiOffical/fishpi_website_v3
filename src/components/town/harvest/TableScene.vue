@@ -76,10 +76,10 @@ const dishes = computed(() => Array.from({ length: 6 }, (_, i) => {
 }
 .lakeside { flex: 1; position: relative; min-height: clamp(270px, 44cqw, 442px); isolation: isolate; overflow: hidden; }
 .lakeside::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; background: url('/images/town/harvest/dusk.webp') center 36% / cover;
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--art-town-harvest-dusk) center 36% / cover;
 }
 .full .lakeside { min-height: min(70cqw, 600px); }
-.night .lakeside::before { background-image: url('/images/town/harvest/night.webp'); }
+.night .lakeside::before { background-image: var(--art-town-harvest-night); }
 h1 { position: absolute; inset: 5% auto auto 3%; gap: 10px; font-size: clamp(18px, 3.1cqw, 28px); z-index: 1; }
 h1 small { padding: 3px 6px; color: #fff7dd; background: #a0391e; font: 700 .6em/1.45 var(--town-title); border-radius: 5px; }
 .visitors {
@@ -100,7 +100,7 @@ h1 small { padding: 3px 6px; color: #fff7dd; background: #a0391e; font: 700 .6em
 }
 .counter {
   display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); align-items: stretch; padding: 3.2cqw 2.5cqw 2.5cqw;
-  gap: 1cqw; background: url('/images/farm/puzzle-desk.webp') center bottom / 100% 165%;
+  gap: 1cqw; background: var(--art-farm-puzzle-desk) center bottom / 100% 165%;
   border-top: 5px solid #995125; box-shadow: inset 0 2px 0 #ffdf99, 0 -3px 10px #35100442; z-index: 1;
 }
 .portion { display: flex; align-items: center; flex-direction: column; justify-content: center; gap: 6px; border-radius: 12px; }

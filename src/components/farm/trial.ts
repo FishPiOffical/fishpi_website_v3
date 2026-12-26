@@ -127,6 +127,20 @@ export function trialResult(previous?: CropId | null, crop?: CropId, expanded = 
   })
 }
 
+// 田地、进度列表和育种手记共用当前外观。试育未收获时，不能提前展示为变种。
+export function plotArt(farm: Farm, plot: number) {
+  const bed = farm.beds[plot - 1]
+  const crop = bed && farm.crops.find(c => c.id === bed.crop)
+  if (!bed || !crop) return
+  const trial = farm.trial
+  const recipe = !bed.strain && trial?.plot === plot
+    ? trialResult(trial.previous[plot - 1], bed.crop, trial.expanded) : undefined
+  const variant = bed.strain === 'grow' || bed.strain === 'stable'
+  const suffix = bed.strain === 'trial' ? ' · 试育中' : bed.strain === 'grow' ? ' · 复种中' : ''
+  const name = variant && crop.line ? crop.line.variant : crop.name
+  return { crop, recipe, variant, title: recipe ? heirlooms[recipe].name : name + suffix }
+}
+
 export function trialGroups(farm: Farm, trial: TrialMenu) {
   const known = new Set(trial.recipes.map(r => r.id))
   const routes = routesFor(trial)

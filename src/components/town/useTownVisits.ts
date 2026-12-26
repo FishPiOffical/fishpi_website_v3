@@ -84,7 +84,7 @@ export function useTownVisits({ panel, stop, trail, openPlot, open }: {
     // 整次出门只占一条历史记录，后退一次就能回到出发位置。
     if (room.value) return router.replace(to)
     const opener = source ?? (document.activeElement instanceof HTMLElement ? document.activeElement : undefined)
-    // 走路和选择山谷路线不会改地址。出门时补记到原历史项，整页刷新后也可直接后退。
+    // 到站或选中路线后立即出门时，先确保来源历史项也记住了位置。
     if ((place.stop && place.stop !== route.query.stop) || (place.trail && place.trail !== route.query.trail)) {
       const failure = await router.replace({ path: '/town', query: { ...route.query, ...place }, hash: route.hash })
       if (failure || route.path !== '/town' || room.value || !active) return

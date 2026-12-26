@@ -11,7 +11,7 @@ defineProps<{ name: Banner }>()
 <style scoped>
 .harvest-banner {
   display: block; width: 100%; aspect-ratio: 8/15;
-  background: url('/images/town/harvest/banners.webp') 20% 0 / 375% 200% no-repeat;
+  background: var(--art-town-harvest-banners) 20% 0 / 375% 200% no-repeat;
 }
 .post { background-position-x: 80%; }
 .herb { background-position-y: 100%; }

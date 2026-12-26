@@ -27,12 +27,12 @@
 .seed-desk {
   container-type: inline-size; min-width: 0; display: grid;
   grid-template-rows: minmax(0, auto) 1fr; place-items: center; color: var(--seed-ink);
-  background: #dfa052 url('/images/farm/seed-fair.webp') center bottom / 100% 159% no-repeat;
+  background: #dfa052 var(--art-farm-seed-fair) center bottom / 100% 159% no-repeat;
 }
 /* 上沿始终保留插画的原比例，下面的纯木纹随操作栏高度延伸。 */
 .seed-desk::before {
   content: ""; width: 100%; aspect-ratio: 4.13; max-height: 100%; align-self: start;
-  background: url('/images/farm/seed-fair.webp') center top / 100% auto no-repeat;
+  background: var(--art-farm-seed-fair) center top / 100% auto no-repeat;
 }
 .seed-tray {
   grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2.3cqw, 22px);

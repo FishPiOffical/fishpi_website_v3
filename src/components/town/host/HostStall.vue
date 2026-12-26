@@ -34,9 +34,9 @@ const guest = computed(() => props.page?.guest ?? (props.group === 'street' ? un
 <style scoped>
 .host-stall {
   position: relative; isolation: isolate; container-type: inline-size; width: 100%; aspect-ratio: 3/2;
-  overflow: hidden; background: #bb6436 url('/images/town/harvest/dusk.webp') center / cover no-repeat;
+  overflow: hidden; background: #bb6436 var(--art-town-harvest-dusk) center / cover no-repeat;
 }
-.host-stall.evening { background-image: url('/images/town/harvest/night.webp'); background-color: #172d3d; }
+.host-stall.evening { background-image: var(--art-town-harvest-night); background-color: #172d3d; }
 .inscription {
   position: absolute; left: 6%; top: 5%; padding: .27em .72em .27em .34em; display: flex; gap: .4em;
   align-items: center; color: #ffedb1; font: 900 clamp(14px, 3.1cqw, 27px)/1.3 var(--town-title);

@@ -1,0 +1,55 @@
+/* 清雅古风宣纸系：温润宣纸、青绿矿彩、鎏金细框与朱砂印记 */
+.cultivation.fp-page, .town-visiting, .town-play.town-home {
+  --cult-ink: #1e3b34;
+  --cult-jade: #246555;
+  --cult-jade-deep: #1a4d40;
+  --cult-paper: #faf6ea;
+  --cult-paper-elevated: #fdfaf0;
+  --cult-paper-deep: #f0ead7;
+  --cult-line: #d4ceb9;
+  --cult-gilt: #b79555;
+  --cult-gilt-soft: rgba(183, 149, 85, .24);
+  --cult-cinnabar: #9b4335;
+  --cult-cinnabar-soft: rgba(155, 67, 53, .1);
+  --cult-reading: #56665b;
+  --cult-shadow: 0 .35rem 1.15rem rgba(24, 48, 41, .08);
+  --cult-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23246555' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  --grade-0: #7f95ab;
+  --grade-1: #288c6c;
+  --grade-2: #8a56ba;
+  --grade-3: #c78b22;
+  --grade-4: #b8423a;
+  --fp-card: var(--cult-paper-elevated);
+  --fp-title: var(--cult-ink);
+  --fp-text: #31453a;
+  --fp-muted: var(--cult-reading);
+  --fp-primary: var(--cult-jade);
+  --fp-primary-soft: #e4efe5;
+  --fp-border: var(--cult-line);
+  --fp-surface-subtle: var(--cult-paper-deep);
+  --cult-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+}
+html[data-theme='classic-dark'] :is(.cultivation.fp-page, .town-visiting, .town-play.town-home) {
+  --cult-ink: #ebe7d5;
+  --cult-paper: #1c2824;
+  --cult-paper-elevated: #23312c;
+  --cult-paper-deep: #2a3933;
+  --cult-jade: #94cbb2;
+  --cult-jade-deep: #78b79b;
+  --cult-line: #3e5249;
+  --cult-gilt: #c5a66a;
+  --cult-gilt-soft: rgba(197, 166, 106, .24);
+  --cult-cinnabar: #d87a6b;
+  --cult-cinnabar-soft: rgba(216, 122, 107, .16);
+  --cult-reading: #b5c3b6;
+  --cult-shadow: 0 .45rem 1.4rem rgba(0, 0, 0, .35);
+  --cult-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%2394cbb2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  --grade-0: #9cb2c9;
+  --grade-1: #5ccca2;
+  --grade-2: #c89ef0;
+  --grade-3: #f0be5b;
+  --grade-4: #ee7e74;
+  --fp-text: #d6dfd2;
+  --fp-primary-soft: #2e483e;
+  --fp-surface-subtle: #283731;
+}

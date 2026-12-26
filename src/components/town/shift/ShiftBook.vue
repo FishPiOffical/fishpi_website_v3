@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gameScene } from '@/utils/parkGameArt'
 import { computed, ref, watch } from 'vue'
 import { dishes, type TownDish } from '@/api/v3-town'
 import type { TownShift } from '@/api/v3-town-shift'
@@ -6,7 +7,7 @@ import PetIcon from '@/components/pets/PetIcon.vue'
 import HarvestPlate from '../harvest/HarvestPlate.vue'
 import { guests, plate } from '../harvest/menu'
 import { menu } from '../town'
-import { combos, mainArt, openings, roles } from './counter'
+import { combos, openings, roles } from './counter'
 
 const props = defineProps<{ shift: TownShift }>()
 defineEmits<{ back: []; prepare: [dish: TownDish] }>()
@@ -29,7 +30,7 @@ watch(() => recent.value && recent.value.dish + recent.value.side, () => {
         :class="{ empty: !item.page }" :aria-label="(item.page ? item.title : '待收集') + '，' + menu[item.dish].name + '配' + plate(item.side).name"
         @click="selected = index">
         <span class="sample">
-          <img :src="mainArt(item.dish)" alt="" width="88" height="72" />
+          <img :src="gameScene(item.dish)" alt="" width="88" height="72" />
           <HarvestPlate :meal="plate(item.side)" />
         </span>
         <strong>{{ item.page ? item.title : '待收集' }}</strong>
@@ -77,7 +78,7 @@ watch(() => recent.value && recent.value.dish + recent.value.side, () => {
 <style scoped>
 .book-rack {
   position: relative; isolation: isolate; min-width: 0; display: grid; place-items: center;
-  padding: clamp(12px, 2vw, 24px); background: #794520 url('/images/town/shift.webp') center / cover;
+  padding: clamp(12px, 2vw, 24px); background: #794520 var(--art-town-shift) center / cover;
 }
 .book-rack::before { content: ""; position: absolute; inset: 0; background: #491d0d45; z-index: -1; }
 .pantry {

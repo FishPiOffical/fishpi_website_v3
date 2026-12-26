@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gameScene } from '@/utils/parkGameArt'
 import { computed } from 'vue'
 import type { TownDish } from '@/api/v3-town'
 import type { Guest } from '@/api/v3-town-harvest'
@@ -6,7 +7,7 @@ import type { ActiveShift } from '@/api/v3-town-shift'
 import HarvestGuest from '../harvest/HarvestGuest.vue'
 import HarvestPlate from '../harvest/HarvestPlate.vue'
 import { plate } from '../harvest/menu'
-import { mains, mainArt, patrons, serving, type Piece } from './counter'
+import { mains, patrons, serving, type Piece } from './counter'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
 const props = defineProps<{
@@ -57,7 +58,7 @@ function label(piece: Piece, i: number) {
         :aria-disabled="disabled && movable(band, item) ? 'true' : undefined" @click="select(band, i)">
         <span v-if="item.guest" class="visitor"><HarvestGuest :name="item.guest" /></span>
         <span v-else class="meal">
-          <img v-if="item.dish" :src="mainArt(item.dish)" alt="" width="180" height="140" />
+          <img v-if="item.dish" :src="gameScene(item.dish)" alt="" width="180" height="140" />
           <HarvestPlate v-else-if="item.side" :meal="plate(item.side)" />
         </span>
         <span class="plaque">
@@ -72,7 +73,7 @@ function label(piece: Piece, i: number) {
 <style scoped>
 .shift-counter {
   isolation: isolate; overflow: clip; container-type: inline-size; position: relative; min-width: 0; width: 100%; aspect-ratio: 3/2;
-  align-self: stretch; background: #9b542d url('/images/town/shift.webp') 50% 58% / cover no-repeat;
+  align-self: stretch; background: #9b542d var(--art-town-shift) 50% 58% / cover no-repeat;
 }
 .tray {
   position: absolute; left: 6%; right: 6%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));

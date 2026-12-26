@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { gameScene } from '@/utils/parkGameArt'
 import type { HostDish } from '@/api/v3-town-host'
 import HarvestPlate from '../harvest/HarvestPlate.vue'
 import { plate } from '../harvest/menu'
-import { mainArt } from '../shift/counter'
 import { snack } from './banquet'
 
 defineProps<{ name: HostDish }>()
@@ -11,7 +11,7 @@ defineProps<{ name: HostDish }>()
 <template>
   <span class="host-dish" aria-hidden="true">
     <HarvestPlate v-if="snack(name)" :meal="plate(name)" />
-    <img v-else :src="mainArt(name)" width="160" height="130" alt="">
+    <img v-else :src="gameScene(name)" width="160" height="130" alt="">
   </span>
 </template>
 

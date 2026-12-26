@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gardenBackdrops } from '@/components/town/backdrops'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import GardenGameHeader from '@/components/garden/GardenGameHeader.vue'
@@ -160,7 +161,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
 </script>
 
 <template>
-  <main class="parking fp-page fp-page--wide fp-ui garden-game">
+  <main class="parking fp-page fp-page--wide fp-ui garden-game" :style="gardenBackdrops">
     <GardenGameHeader game="parking" :in-town="inTown" :balance="game.state?.coins" :loading="game.loading" :disabled="locked" @refresh="game.load()" />
     <div v-if="game.message || game.pending" ref="feedback" class="notice game-panel">
       <p v-if="game.message" role="status">{{ game.message }}</p>
@@ -189,20 +190,7 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('focus'
             <div class="bay-art" :class="{ vacant: !driving && !trip }">
               <ParkingCarImage v-if="trip" :car="trip.car" :paint="trip.paint" alt="" width="156" height="112" small />
               <ParkingCarImage v-else-if="driving" :car="activeCar" :paint="equippedPaint(activeCar)" alt="" width="156" height="112" small />
-              <svg v-else viewBox="0 0 160 110" aria-hidden="true">
-                <path fill="#aedccc" d="M0 83 160 36v74H0Z"/>
-                <path fill="#67ad99" d="M0 82 160 35v6L0 88Z"/>
-                <path fill="#61988c" d="m17 86 78-26 48 25-66 25H58Z"/>
-                <path d="m73 109-49-23 70-23 46 22" fill="none" stroke="#f8ffed" stroke-width="3"/>
-                <path d="m83 96 19-7m10-4 8-3" stroke="#f4d181" stroke-width="3" stroke-linecap="round"/>
-                <path d="M45 42v29" stroke="#35685d" stroke-width="5" stroke-linecap="round"/>
-                <rect x="28" y="19" width="34" height="35" rx="7" fill="#247865" stroke="#f4fffb" stroke-width="3"/>
-                <path d="M41 45V28h6a5 5 0 0 1 0 10h-6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
-                <path d="M114 49v13m21-24v17" stroke="#3e7662" stroke-width="4" stroke-linecap="round"/>
-                <ellipse cx="135" cy="28" rx="13" ry="20" fill="#35856f"/>
-                <ellipse cx="114" cy="37" rx="14" ry="20" fill="#6ab087"/>
-                <path d="M115 49V36m0 7-5-4" fill="none" stroke="#328564" stroke-width="3" stroke-linecap="round"/>
-              </svg>
+              <span v-else class="bay-garden" aria-hidden="true"></span>
             </div>
             <div class="bay-info">
               <template v-if="trip">

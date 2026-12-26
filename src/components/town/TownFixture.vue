@@ -10,7 +10,7 @@ defineProps<{ name: LampColor | 'soil' | 'wet' }>()
 <style scoped>
 .town-fixture {
   display: block; width: 100%; aspect-ratio: 1; pointer-events: none;
-  background: url(/images/town/fixtures.webp) no-repeat 0 0 / 200% 200%;
+  background: var(--art-town-fixtures) no-repeat 0 0 / 200% 200%;
 }
 .fixture-wet { background-position: 100% 0; }
 .fixture-moon { background-position: 0 100%; filter: drop-shadow(0 1px 9px #9df5ff); }

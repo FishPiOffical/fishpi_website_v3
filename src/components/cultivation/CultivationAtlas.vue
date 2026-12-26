@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { petPortrait } from '@/components/pets/animations'
 import { cultivationImage } from '@/utils/cultivationImages'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CultivationCatalog, CultivationState } from '@/api/v3-cultivation'
@@ -177,7 +178,7 @@ const summary = computed(() => {
         <dl>
           <div><dt>同行灵宠</dt>
             <dd v-if="openPage.companion" class="folio-companion">
-              <img v-if="companionSpecies" :src="'/images/pets/' + companionSpecies.id + '.webp'" width="48" height="48" alt="">
+              <img v-if="companionSpecies && petPortrait(companionSpecies.id)" :src="petPortrait(companionSpecies.id)" width="48" height="48" alt="">
               <span><b>{{ openPage.companion.name || '名字未记录' }}</b><small>{{ companionSpecies?.name || openPage.companion.species }}</small></span>
             </dd>
             <dd v-else>{{ openPage.path === 'footprints' ? '独行' : '同行灵宠未记录' }}</dd>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gameScene } from '@/utils/parkGameArt'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Town, TownDish } from '@/api/v3-town'
 import type { TownShift } from '@/api/v3-town-shift'
@@ -60,7 +61,7 @@ watch(() => game.error, error => {
         <PetIcon name="chevron" />回小院
       </button>
       <h1 ref="title" class="town-inline" tabindex="-1">
-        <img src="/images/partners/night-market/kelp-pot.webp" width="38" height="32" alt="" />换班掌勺
+        <img :src="gameScene('kelp-pot')" width="38" height="32" alt="" />换班掌勺
       </h1>
       <button type="button" class="town-inline" :aria-pressed="reading" @click="reading = !reading">
         <PetIcon name="course" />{{ reading ? '回摊位' : '手记' }}

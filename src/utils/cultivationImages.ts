@@ -1,4 +1,4 @@
-const images: Readonly<Record<string, string>> = {
+export const cultivationImageUrls: Readonly<Record<string, string>> = {
   "abode-small.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275018.webp",
   "abode.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275022.webp",
   "artifact-bottle.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275021.webp",
@@ -189,11 +189,45 @@ const images: Readonly<Record<string, string>> = {
   "spirit-array.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275241.webp",
   "station-supplies.webp": "https://file.fishpi.cn/yui/files/2026/12/01/275459.webp",
   "trial-sky.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275242.webp",
-  "wardrobe-pavilion.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275243.webp"
+  "wardrobe-pavilion.webp": "https://file.fishpi.cn/yui/files/2026/11/30/275243.webp",
+  "paperdoll/basket.png": "https://file.fishpi.cn/yui/files/2026/11/30/275186.png",
+  "paperdoll/eyes-calm.png": "https://file.fishpi.cn/yui/files/2026/11/30/275187.png",
+  "paperdoll/eyes-keen.png": "https://file.fishpi.cn/yui/files/2026/11/30/275188.png",
+  "paperdoll/face-oval-fair.png": "https://file.fishpi.cn/yui/files/2026/11/30/275189.png",
+  "paperdoll/face-oval-umber.png": "https://file.fishpi.cn/yui/files/2026/11/30/275190.png",
+  "paperdoll/face-oval-wheat.png": "https://file.fishpi.cn/yui/files/2026/11/30/275191.png",
+  "paperdoll/face-square-fair.png": "https://file.fishpi.cn/yui/files/2026/11/30/275192.png",
+  "paperdoll/face-square-umber.png": "https://file.fishpi.cn/yui/files/2026/11/30/275193.png",
+  "paperdoll/face-square-wheat.png": "https://file.fishpi.cn/yui/files/2026/11/30/275194.png",
+  "paperdoll/hair-knot.png": "https://file.fishpi.cn/yui/files/2026/11/30/275195.png",
+  "paperdoll/hair-short.png": "https://file.fishpi.cn/yui/files/2026/11/30/275196.png",
+  "paperdoll/hair-silver.png": "https://file.fishpi.cn/yui/files/2026/11/30/275197.png",
+  "paperdoll/hat.png": "https://file.fishpi.cn/yui/files/2026/11/30/275198.png",
+  "paperdoll/robe-dye.png": "https://file.fishpi.cn/yui/files/2026/11/30/275199.png",
+  "paperdoll/robe-fair.png": "https://file.fishpi.cn/yui/files/2026/11/30/275200.png",
+  "paperdoll/robe-umber.png": "https://file.fishpi.cn/yui/files/2026/11/30/275201.png",
+  "paperdoll/robe.png": "https://file.fishpi.cn/yui/files/2026/11/30/275202.png",
+  "paperdoll/sword.png": "https://file.fishpi.cn/yui/files/2026/11/30/275203.png",
+  "paperdoll/traveler-fair.png": "https://file.fishpi.cn/yui/files/2026/11/30/275204.png",
+  "paperdoll/traveler-umber.png": "https://file.fishpi.cn/yui/files/2026/11/30/275205.png",
+  "paperdoll/traveler.png": "https://file.fishpi.cn/yui/files/2026/11/30/275206.png",
+  "q-doll/basket.png": "https://file.fishpi.cn/yui/files/2026/11/30/275219.png",
+  "q-doll/default.png": "https://file.fishpi.cn/yui/files/2026/11/30/275220.png",
+  "q-doll/face-oval-calm.png": "https://file.fishpi.cn/yui/files/2026/11/30/275221.png",
+  "q-doll/face-oval-keen.png": "https://file.fishpi.cn/yui/files/2026/11/30/275222.png",
+  "q-doll/face-square-calm.png": "https://file.fishpi.cn/yui/files/2026/11/30/275223.png",
+  "q-doll/face-square-keen.png": "https://file.fishpi.cn/yui/files/2026/11/30/275224.png",
+  "q-doll/hair-knot.png": "https://file.fishpi.cn/yui/files/2026/11/30/275225.png",
+  "q-doll/hair-short.png": "https://file.fishpi.cn/yui/files/2026/11/30/275226.png",
+  "q-doll/hair-silver.png": "https://file.fishpi.cn/yui/files/2026/11/30/275227.png",
+  "q-doll/hat.png": "https://file.fishpi.cn/yui/files/2026/11/30/275228.png",
+  "q-doll/robe.png": "https://file.fishpi.cn/yui/files/2026/11/30/275229.png",
+  "q-doll/shirt.png": "https://file.fishpi.cn/yui/files/2026/11/30/275230.png",
+  "q-doll/sword.png": "https://file.fishpi.cn/yui/files/2026/11/30/275231.png"
 }
 
 export function cultivationImage(file: string): string {
-  return Object.hasOwn(images, file) ? images[file]! : '/images/cultivation/' + file
+  return Object.hasOwn(cultivationImageUrls, file) ? cultivationImageUrls[file]! : '/images/cultivation/' + file
 }
 
 export function cultivationImageCss(file: string): string {

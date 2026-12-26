@@ -1,7 +1,8 @@
+import { townImage } from '@/utils/townImageUrls'
 import { townStops } from '@/api/v3-town'
 import type { Ribbon, WindowLetter, WindowPiece } from '@/api/v3-town-window'
 import { preparePaint, png, type Paint } from '../album/paper'
-import { pic, type Picture } from '../album/pages'
+import { pic, wholePicture, type Picture } from '../picture'
 import { author, caption, letterPath, notes, recipients, reply, ribbons, sources, tablePair, visitor } from './gallery'
 
 export const sill = pic('town/window/sill')
@@ -17,7 +18,7 @@ function pictures(p: WindowPiece) {
       return [pic('town/pond'), pic('town/supper', 2, 1, p.route === 'takeout' ? 0 : 1), pic('town/dock', 2, 2, 1)]
     case 'trail': {
       const prop = p.story === 'basket' ? pic('farm/tools', 4, 2, 3) : p.story === 'letter'
-        ? pic('town/boats', 2, 2, 0) : { src: '/images/pets/weapons/leaf.png', columns: 1, rows: 1, index: 0 }
+        ? pic('town/boats', 2, 2, 0) : wholePicture(townImage('pets/weapons/leaf.png'))
       return [pic(p.route === 'ask' ? 'town/walk/summer-night' : 'town/walk/summer-day'), prop]
     }
     case 'tables': return [pic('town/harvest/night'), ...tablePair(p)]

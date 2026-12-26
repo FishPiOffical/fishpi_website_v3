@@ -2,7 +2,7 @@
 import { computed, ref, watch, watchEffect } from 'vue'
 import { colors, spots, type LampColor, type Pond } from '@/api/v3-town-pond'
 import { useTownPond } from '@/stores/townPond'
-import { parkingCarArt } from '@/utils/parkingPaint'
+import { townCarArt } from '@/utils/parkingPaint'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { remaining } from '@/components/farm/farm'
 import { day, lamps, places, type PondTab } from './pond'
@@ -82,7 +82,7 @@ function bringHome() {
         <PetIcon name="outing" />沿溪步行<small>手写路牌</small>
       </button>
       <button v-if="state.car" type="button" class="town-secondary journey" :aria-pressed="!!car" @click="car = state.car.id">
-        <img :src="parkingCarArt(state.car.id, state.car.paint)" alt="" />搭驿车<small>{{ state.car.name }}合影</small>
+        <img :src="townCarArt(state.car.id, state.car.paint)" alt="" />搭驿车<small>{{ state.car.name }}合影</small>
       </button>
       <small v-else>车库有空闲车辆时，还可以带回一张驿车合影。</small>
     </div>

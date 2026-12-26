@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { farmBackdrops } from '@/components/town/backdrops'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import TownReturn from '@/components/town/TownReturn.vue'
@@ -61,6 +62,10 @@ const tabs = [
   ['field', '种植', 'sow'], ['warehouse', '仓库', 'warehouse'], ['shop', '商店', 'shop'],
   ['expand', '扩建', 'expand'], ['friends', '好友', 'friends'],
 ] as const
+type MenuTab = typeof tabs[number][0]
+function isMenuTab(value: unknown): value is MenuTab {
+  return tabs.some(([id]) => value === id)
+}
 const challenge = computed(() => tab.value === 'challenge' && !!farm.value?.revision && !!farm.value.puzzles)
 const atFair = computed(() => tab.value === 'seed-fair' && !!farm.value?.revision && !!farm.value.seedFair)
 const atShop = computed(() => tab.value === 'old-shop' && !!farm.value?.revision && !!farm.value.oldShop)
@@ -102,9 +107,17 @@ function pick(plot: number) {
   selected.value = plot
   tab.value = 'field'
 }
-function openTab(id: typeof tabs[number][0]) {
+function replaceTab(next: FarmTab) {
+  const mode = next === 'field' ? undefined : next
+  void router.replace({ query: { ...route.query, tab: mode, plot: undefined, puzzle: undefined }, hash: route.hash })
+}
+function openTab(id: MenuTab) {
   if (id === 'field') pick(0)
-  else tab.value = id
+  else {
+    tab.value = id
+    // 主动点顶栏要能刷新回原页。手记内临时去补种、清仓仍保留原手记地址。
+    if (fromTown && route.query.tab !== id) replaceTab(id)
+  }
   resetSheet()
 }
 function resetSheet() {
@@ -161,21 +174,20 @@ watch(() => farm.value?.revision, (revision, previous) => {
   meadow.value.querySelector<HTMLButtonElement>('.farm-tools button')?.focus({ preventScroll: true })
   meadow.value.scrollIntoView({ block: 'nearest' })
 }, { flush: 'post' })
-// 只记录手记位置。临时去补种或清仓仍保留来处，刷新和独立打开都能找回同一页。
+// 手记也可从地块、出题和活动桌进入，统一在这里记录。
 watch(tab, (next, before) => {
   if (before === 'trial') selected.value = 0
   if (next === 'nursery' && farm.value?.nursery && !breeding.value) {
     breeding.value = suggested(farm.value, selected.value)?.crop ?? farm.value.nursery.growing[0] ?? 'lettuce'
   }
-  if (!farm.value || (next !== 'field' && !planning.value && next !== 'challenge' && next !== 'seed-fair' && next !== 'old-shop')) return
-  if (next === 'field' && !['mix', 'supper', 'trial', 'challenge', 'seed-fair', 'old-shop', 'nursery', 'workshop'].includes(String(route.query.tab))) return
-  const mode = next === 'field' ? undefined : next
+  if (!farm.value || (next !== 'field' && isMenuTab(next))) return
+  if (next === 'field' && !route.query.tab) return
   // 从小院带来的地号只定位一次。玩家移牌后刷新应以存档中的牌位为准。
-  if (route.query.tab === mode && (mode !== 'trial' || route.query.plot == null)) return
+  if (route.query.tab === next && (next !== 'trial' || route.query.plot == null)) return
   // 同页来回切换不会重新挂载农场。回种子会时先核对好友种袋，不能凭上次显示的六格继续操作。
   if (next === 'seed-fair' && farm.value.seedFair?.active?.source === 'friend'
     && !store.loading && !store.busy && !store.pending) void store.reload()
-  void router.replace({ query: { ...route.query, tab: mode, plot: undefined, puzzle: undefined }, hash: route.hash })
+  replaceTab(next)
 })
 // 服务器回到未支持题桌的版本时，落回正常的种植手记。
 watch(farm, current => {
@@ -199,7 +211,7 @@ watch(farm, (current, previous) => {
     if (current.revision && typeof plot === 'string' && /^[1-9]\d?$/.test(plot) && Number(plot) <= current.beds.length)
       selected.value = Number(plot)
   } else if ((target === 'supper' || target === 'mix') && current.mix) tab.value = target
-  else if (fromTown && (target === 'warehouse' || target === 'shop')) tab.value = target
+  else if (fromTown && isMenuTab(target)) tab.value = target
   else if (current.revision && fromTown && target == null && typeof plot === 'string' && /^[123]$/.test(plot)) pick(Number(plot))
 }, { once: true })
 onMounted(() => void store.enter())
@@ -207,7 +219,7 @@ onBeforeUnmount(store.leave)
 </script>
 
 <template>
-  <main class="town-play farm-page">
+  <main class="town-play farm-page" :style="farmBackdrops">
     <nav class="town-path" aria-label="农场导航">
       <template v-if="!inTown">
         <TownReturn v-if="fromTown" class="town-return"><PetIcon name="chevron" /></TownReturn>
@@ -230,6 +242,7 @@ onBeforeUnmount(store.leave)
           <div class="town-badge farm-heading">
             <div><h1>溪畔农场</h1><p v-if="farm.revision">{{ farm.level }} 级 <progress :value="farm.nextXp ? farm.xp - farm.startXp : 1" :max="(farm.nextXp ?? farm.xp) - farm.startXp || 1" aria-label="农场等级进度"></progress></p></div>
           </div>
+          <span v-if="planning && Object.keys(preview).length" class="farm-preview-label">试排中<span> · 尚未播种</span></span>
           <div class="town-badge"><PetIcon :name="farm.weather === 'rain' ? 'water' : 'wake'" />{{ farm.season }} · {{ weatherNames[farm.weather] }}</div>
         </div>
         <FarmField :farm="farm" :now="now" :selected="highlighted" :experiment="tab === 'trial' || tab === 'nursery'" :hints="hints"

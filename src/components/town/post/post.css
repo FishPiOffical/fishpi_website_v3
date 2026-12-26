@@ -27,7 +27,7 @@ html[data-theme="classic-dark"] .post-office { --post-red: #ffb384; }
 }
 .post-scene, .post-map { position: relative; overflow: hidden; container-type: inline-size; isolation: isolate; }
 .post-scene {
-  background: #bedcce center / cover no-repeat url('/images/town/post.webp');
+  background: #bedcce center / cover no-repeat var(--art-town-post);
   min-height: clamp(510px, 42vw, 595px);
 }
 .post-actor {
@@ -125,7 +125,7 @@ html[data-theme="classic-dark"] .post-office { --post-red: #ffb384; }
 }
 
 /* 桥的两侧各有两列路块。横坐标随画面伸缩，入口和出口不盖住操作格。 */
-.post-map { background: #c5dc71 url('/images/town/post-river.webp') center / 100% 100% no-repeat; min-height: clamp(510px, 42vw, 595px); }
+.post-map { background: #c5dc71 var(--art-town-post-river) center / 100% 100% no-repeat; min-height: clamp(510px, 42vw, 595px); }
 .post-terrain {
   display: grid; position: absolute; inset: 52% 0 auto; translate: 0 -50%;
   grid-template-columns: 9% 32% 18% 32% 9%; grid-template-rows: repeat(3, 16cqw); align-items: center;

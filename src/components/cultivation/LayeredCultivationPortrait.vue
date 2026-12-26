@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cultivationPortraitUrls } from '@/utils/cultivationPortraitUrls'
 import { computed, useId } from 'vue'
 import type { CultivationFace, CultivationPortraitVariant } from '@/api/v3-cultivation'
 import { wardrobeOutfits, type WardrobeOutfit } from './paperDoll'
@@ -15,17 +16,14 @@ const props = withDefaults(defineProps<{
   compact?: boolean
 }>(), { framing: 'full', pose: 'standing' })
 
-const bodies = import.meta.glob<string>('../../assets/cultivation-portraits/{layers,seated}/*.webp', {
-  eager: true, import: 'default', query: '?url',
-})
 const seated = computed(() => props.pose === 'meditate')
 const faceForPose = computed<CultivationFace>(() => seated.value ? { ...props.face, eyes: 'smile' } : props.face)
 const plateHeight = computed(() => seated.value ? 724 : 1152)
-const asset = computed(() => '../../assets/cultivation-portraits/' + (seated.value ? 'seated/' : 'layers/') + (props.variant === 'female' ? 'f-' : 'm-')
+const asset = computed(() => (seated.value ? 'seated/' : 'layers/') + (props.variant === 'female' ? 'f-' : 'm-')
   + (props.outfit === 'bamboo-traveler' ? 'bamboo' : props.outfit))
-const cloth = computed(() => bodies[asset.value + '.webp'])
-const dyeMask = computed(() => bodies[asset.value + '-dye.webp'])
-const skinMask = computed(() => bodies[asset.value + '-skin.webp'])
+const cloth = computed(() => cultivationPortraitUrls[asset.value + '.webp'])
+const dyeMask = computed(() => cultivationPortraitUrls[asset.value + '-dye.webp'])
+const skinMask = computed(() => cultivationPortraitUrls[asset.value + '-skin.webp'])
 const skinFilter = useId() + '-skin'
 const skin = computed(() => portraitSkinMultipliers[props.face.skin])
 </script>

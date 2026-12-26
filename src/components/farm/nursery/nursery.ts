@@ -5,11 +5,6 @@ export const crafts: Record<Material, string> = { lettuce: '田园野餐篮', be
 export const displayPlaces: Record<Place, string> = { yard: '小院', stall: '夜市摊位', ferry: '渡口' }
 export const rankLabels = ['普通土', '沃', '红', '黑']
 
-export function strainName(c: Crop, mode?: string) {
-  if (!c.line || !mode) return c.name
-  return mode === 'trial' ? c.name + ' · 试育中' : c.line.variant + (mode === 'grow' ? ' · 复种中' : '')
-}
-
 export function progressText(l: Line) {
   if (l.grown === 2) return l.fresh ? '本周已收' : '已留种'
   if (l.found) return '复种 ' + l.grown + '/2'

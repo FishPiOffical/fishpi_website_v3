@@ -101,7 +101,7 @@ watch([() => props.current, filtered], ([id, list]) => {
 </template>
 
 <style scoped>
-.seed-shelf { display: grid; gap: 7px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.seed-shelf { display: grid; gap: 7px; min-width: 0; grid-template-columns: minmax(0,1fr); container: seed-shelf / inline-size; }
 .shelf-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) 65px; gap: 5px; }
 .shelf-filters select, .shelf-more, .shelf-pager button {
   font: inherit; font-size: 13px; min-width: 0; padding: 3px 5px; color: var(--town-ink);
@@ -116,6 +116,22 @@ watch([() => props.current, filtered], ([id, list]) => {
 .shelf-pager button { width: 44px; min-height: 30px; color: var(--town-green); }
 .shelf-pager button:first-child svg { rotate: 180deg; }
 .shelf-pager small { min-width: 95px; text-align: center; }
+/* 窄手记仍需分清四个“全部”，给生长时间比等级多留一点空间。
+   只在这里收紧全站 select 为箭头强制预留的 46px。 */
+@container seed-shelf (max-width: 306px) {
+  .shelf-filters { grid-template-columns: repeat(2,minmax(0,1fr)) 50px; gap: 4px; }
+  .shelf-filters + .shelf-filters { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) 50px; }
+  .shelf-filters select {
+    padding-inline: 5px 18px !important;
+    background-position: right 3px center !important;
+  }
+  .shelf-more { padding-inline: 1px; font-size: 12px; white-space: nowrap; }
+  .shelf-more svg { width: 12px; }
+  .shelf-more.filtered svg { display: none; }
+}
+@container seed-shelf (max-width: 240px) {
+  .shelf-filters select { font-size: 12px; }
+}
 @media (pointer: coarse) {
   .shelf-filters select, .shelf-pager button, .shelf-more { min-height: 41px; }
 }

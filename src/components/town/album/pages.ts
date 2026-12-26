@@ -1,3 +1,5 @@
+import { cultivationImage } from '@/utils/cultivationImages'
+import { gameScene } from '@/utils/parkGameArt'
 import { albumRecipes, harvestRecipe, type Album, type Arrangement } from '@/api/v3-town-album'
 import { townStops, type Town } from '@/api/v3-town'
 import type { Pond } from '@/api/v3-town-pond'
@@ -6,6 +8,8 @@ import { guests, plate } from '../harvest/menu'
 import { greetings, lamps } from '../pond/pond'
 import { menu, routes } from '../town'
 import { places } from '../walk/guide'
+import { pic, wholePicture, type Picture } from '../picture'
+export { pic, spriteStyle, type Picture } from '../picture'
 
 export const chapters = ['winter', 'spring', 'summer', 'autumn', 'seal'] as const
 export type Chapter = typeof chapters[number]
@@ -32,22 +36,11 @@ export function pondPages(pond: Pond): NonNullable<Album['summer']>[] {
   return pages.sort((a, b) => b.at - a.at)
 }
 
-// 图片一律使用站内素材。坐标相对 3:2 的相纸，预览、缩略图和导出共用同一份构图。
-export type Picture = { src: string; preview?: string; columns: number; rows: number; index: number }
-export const pic = (src: string, columns = 1, rows = 1, index = 0): Picture => ({ src: '/images/' + src + '.webp', columns, rows, index })
+// 坐标相对 3:2 的相纸，预览、缩略图和导出共用同一份构图。
 export const snowPic = (friend: Album['snow']): Picture => ({
-  ...pic('town/album/' + friend), preview: '/images/town/album/' + friend + '-small.webp',
+  ...pic('town/album/' + friend), preview: pic('town/album/' + friend + '-small').src,
 })
 export const sealPic = (stamp: NonNullable<Album['stamp']>) => pic('town/walk/seals', 3, 2, townStops.indexOf(stamp.stop))
-export function spriteStyle(p: Picture) {
-  const x = (p.index % p.columns) / Math.max(1, p.columns - 1)
-  const y = Math.floor(p.index / p.columns) / Math.max(1, p.rows - 1)
-  return {
-    backgroundImage: p.preview ? `image-set(url("${p.preview}") 1x, url("${p.src}") 2x)` : `url("${p.src}")`,
-    backgroundSize: p.columns * 100 + '% ' + p.rows * 100 + '%',
-    backgroundPosition: x * 100 + '% ' + y * 100 + '%',
-  }
-}
 
 function piece(image: Picture, x: number, y: number, width: number, ratio = 1) {
   return { image, x, y, width, height: width * 1.5 / ratio }
@@ -65,7 +58,7 @@ export function cover(a: Arrangement): Photo {
 }
 function springPhoto(p: NonNullable<Album['spring']>): Photo {
   const route = routes[p.route]
-  return { title: route.name, line: route.sound + '，' + route.hint + '。', day: p.day, image: pic('cultivation/page-0-' + p.route), layers: [] }
+  return { title: route.name, line: route.sound + '，' + route.hint + '。', day: p.day, image: wholePicture(cultivationImage('page-0-' + p.route + '.webp')), layers: [] }
 }
 function summerPhoto(p: NonNullable<Album['summer']>): Photo {
   const color = p.lamp.startsWith('moon') ? 'moon' : 'sun'
@@ -89,11 +82,10 @@ function autumnPhoto(p: NonNullable<Album['autumn']>): Photo {
     }
   }
   if (r.type === 'harvest') throw new Error('菜谱缺少来客')
-  const image = r.dish === 'clear-cup' ? 'clear-cup-fishpi' : r.dish
   return {
     title: menu[r.dish].name, line: r.type === 'joint' ? '和搭子一起做的 ' + p.stars + ' 星联名菜' : '独自掌勺，招待' + menu[r.dish].guest,
-    day: null, image: pic('partners/night-market/stall'),
-    layers: [piece(pic('partners/night-market/' + image), 0.58, 0.91, 0.35)],
+    day: null, image: wholePicture(gameScene('stall')),
+    layers: [piece(wholePicture(gameScene(r.dish)), 0.58, 0.91, 0.35)],
   }
 }
 

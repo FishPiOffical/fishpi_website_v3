@@ -40,7 +40,7 @@
   background: radial-gradient(ellipse at 50% 0, #522406aa, transparent 70%);
 }
 .window-cat { position: absolute; width: 27%; height: auto; left: 36%; bottom: 22%; filter: drop-shadow(0 4px 5px #5d300a59); }
-.window-letter { background: url('/images/town/boats.webp') no-repeat 0 0 / 200% 200%; position: absolute;
+.window-letter { background: var(--art-town-boats) no-repeat 0 0 / 200% 200%; position: absolute;
   bottom: 22%; width: 14%; aspect-ratio: 1; left: 57%; filter: drop-shadow(0 4px 3px #5d300a66); }
 .window-guest { position: absolute; left: 9%; width: 19.3%; bottom: 20%; filter: drop-shadow(0 5px 5px #49130577); }
 .window-sheet {

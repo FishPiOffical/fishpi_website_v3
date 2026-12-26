@@ -141,7 +141,8 @@ async function useScene() {
 
 <template>
   <section v-if="yard && pets.pet" class="courtyard">
-    <div class="courtyard-scene" :class="{ night: scene === 'rain' }" :style="{ backgroundImage: `url(${gameScene(scene)})` }">
+    <div class="courtyard-scene" :class="{ night: scene === 'rain' }">
+      <img class="courtyard-backdrop" :src="gameScene(scene)" alt="" draggable="false">
       <header class="nameplate"><h2>{{ scene === 'rain' ? '雨夜窗台' : '晴日小院' }}</h2>
         <span>{{ preview && preview !== yard.scene ? '布景预览' : away ? pets.pet.name + '外出中' : resting ? pets.pet.name + '在休息' : pets.pet.name + '在家' }}</span></header>
       <div v-if="!away" class="yard-pet" :class="{ following: !resting && interaction === 'boat', near: shore === 'left' }">
@@ -217,7 +218,16 @@ async function useScene() {
   align-self: start;
   isolation: isolate;
   overflow: hidden;
-  background: #e5dfc4 center/100% 100% no-repeat;
+  background: #e5dfc4;
+}
+
+.courtyard-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .nameplate {

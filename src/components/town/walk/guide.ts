@@ -3,11 +3,6 @@ import { guestReady } from '@/api/v3-town-harvest'
 import { farmNote, petNote, tripNote } from '../town'
 import { distance, doors, square, type Point } from './paths'
 
-export const seasons = { 春: 'spring', 夏: 'summer', 秋: 'autumn', 冬: 'winter' } as const
-export function landscape(season: Town['season'], night: boolean) {
-  return '/images/town/walk/' + seasons[season] + (night ? '-night.webp' : '-day.webp')
-}
-
 // 路牌标在屋顶或树梢，走到的落脚点在门前。每个入口都能独立使用。
 export const places = {
   home: { name: '桃花小院', x: 244, y: 544, line: '推开木门，桃树下的小桌正好够两个人坐。', enter: '进小院', extra: '宠物家园', path: '/pets' },

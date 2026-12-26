@@ -1,3 +1,5 @@
+import { cultivationPortraitUrls } from '@/utils/cultivationPortraitUrls'
+import { illustration } from '@/utils/illustration'
 import type { CultivationFace } from '@/api/v3-cultivation'
 import { hairPaint, irisPaint } from './faceColors'
 
@@ -19,14 +21,12 @@ export const portraitSkinMultipliers: Record<CultivationFace['skin'], RGB> = {
   wheat: [1, 1, 1], fair: [1.07, 1.10, 1.13], honey: [.96, .87, .77],
   umber: [.70, .60, .55], rose: [1.045, .965, 1.025],
 }
-const art = import.meta.glob<string>('../../assets/cultivation-portraits/heads/*.webp', { eager: true, import: 'default' })
 const images = new Map<string, Promise<HTMLImageElement>>()
 
 function load(name: string) {
   let ready = images.get(name)
   if (!ready) {
-    const source = new Image()
-    source.src = art[`../../assets/cultivation-portraits/heads/${name}.webp`]!
+    const source = illustration(cultivationPortraitUrls['heads/' + name + '.webp']!)
     ready = source.decode().then(() => source).catch(error => {
       images.delete(name)
       throw error

@@ -66,7 +66,7 @@ function process(hens: boolean) {
           <strong>{{ item.name }}</strong>
           <small>{{ buy ? '生长 ' + duration(item.minutes) + ' · 已有 ' + item.seeds + ' 份种子' : '收购价 ' + item.sell + ' 币 / 份' }}</small>
         </div>
-        <div class="town-row">
+        <div class="town-row quantity-row">
           <label for="farm-quantity">{{ buy ? '买入' : '卖出' }}份数</label>
           <div class="farm-quantity">
             <button type="button" aria-label="减少一份" :disabled="!valid || Number(amount) <= 1" @click="amount = Number(amount) - 1">−</button>
@@ -94,12 +94,17 @@ function process(hens: boolean) {
 </template>
 
 <style scoped>
+.quantity-row { flex-wrap: wrap; white-space: nowrap; gap: 5px; }
 .farm-quantity { display: flex; border: 1px solid var(--town-line); border-radius: 9px; overflow: hidden; }
 .farm-quantity :is(button,input) { text-align: center; background: var(--town-plain); color: var(--town-ink); border: 0; min-width: 36px; min-height: 37px; font-weight: 700; }
 .farm-quantity button:last-child { padding: 0 9px; background: var(--town-tint); color: var(--town-green); }
 .farm-quantity button:disabled { opacity: .52; }
-.farm-quantity input { width: 48px; appearance: textfield; font: inherit; font-variant-numeric: tabular-nums; }
+#farm-quantity { width: 48px; padding-inline: 2px; appearance: textfield; font: inherit; font-variant-numeric: tabular-nums; }
 .farm-quantity input::-webkit-inner-spin-button { appearance: none; }
+@container farm-sheet (max-width: 250px) {
+  .quantity-row { font-size: 13px; }
+  .farm-quantity button:last-child { padding-inline: 6px; }
+}
 .farm-no-stock { text-align: center; margin: auto 0; padding: 25px 0; }
 .farm-no-stock .farm-art { width: 92px; margin-bottom: 12px; }
 </style>

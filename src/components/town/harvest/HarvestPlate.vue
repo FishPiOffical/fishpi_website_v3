@@ -10,6 +10,6 @@ defineProps<{ meal: Plate }>()
 <style scoped>
 .harvest-plate {
   display: block; aspect-ratio: 1; width: 100%; flex: none;
-  background: url('/images/town/harvest/plates.webp') no-repeat 0 0 / 400% 300%;
+  background: var(--art-town-harvest-plates) no-repeat 0 0 / 400% 300%;
 }
 </style>

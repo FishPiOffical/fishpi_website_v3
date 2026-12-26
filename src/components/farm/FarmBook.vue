@@ -5,10 +5,12 @@ import type { CropId, Farm } from '@/api/v3-farm'
 import type { TrialId } from '@/api/v3-farm-trial'
 import type { SeedCounts, SupperRoute } from '@/api/v3-farm-mix'
 import FarmArt from './FarmArt.vue'
+import TrialArt from './TrialArt.vue'
+import { plotArt } from './trial'
 import BreedingBook from './nursery/BreedingBook.vue'
 import FarmWorkshop from './nursery/FarmWorkshop.vue'
 import SeedShelf from './nursery/SeedShelf.vue'
-import { openSpots, strainName, suggested } from './nursery/nursery'
+import { openSpots, suggested } from './nursery/nursery'
 import { soils } from '@/api/v3-farm-nursery'
 import FarmMixEditor from './FarmMixEditor.vue'
 import FarmTrial from './FarmTrial.vue'
@@ -28,6 +30,11 @@ const chosen = defineModel<CropId>('seed')
 const breeding = defineModel<CropId>('breeding')
 const soil = computed(() => props.farm.nursery?.soil[props.selected - 1])
 const hint = computed(() => suggested(props.farm, props.selected))
+const growing = computed(() => {
+  const n = props.farm.nursery
+  if (!n || props.selected || hint.value) return
+  return n.lines.find(l => l.crop === n.growing[0])
+})
 const bookSeed = computed(() => breeding.value ?? hint.value?.crop ?? 'lettuce')
 const stable = computed(() => props.farm.nursery?.lines.filter(l => l.grown === 2).length ?? 0)
 function breed(id: CropId) {
@@ -35,9 +42,11 @@ function breed(id: CropId) {
   tab.value = 'nursery'
 }
 function openBook() {
-  breed(focus.value?.strain ? focus.value.crop : hint.value?.crop ?? breeding.value ?? 'lettuce')
+  breed(focus.value?.strain ? focus.value.crop : hint.value?.crop ?? growing.value?.crop ?? breeding.value ?? 'lettuce')
 }
 const focus = computed(() => props.farm.beds[props.selected - 1])
+const plants = computed(() => props.farm.beds.map((_, i) => plotArt(props.farm, i + 1)))
+const plant = computed(() => plants.value[props.selected - 1])
 const current = computed(() => tasks(props.farm, props.now))
 const available = computed(() => props.farm.crops.filter(c => c.unlocked))
 const crop = computed(() => available.value.find(c => c.id === (focus.value?.crop ?? chosen.value))
@@ -45,6 +54,7 @@ const crop = computed(() => available.value.find(c => c.id === (focus.value?.cro
 const canBreed = computed(() => crop.value.line && openSpots(props.farm, crop.value.line)
   .some(n => !props.selected || props.selected === n))
 const amount = computed(() => props.selected ? 1 : current.value.empty)
+const missingSeeds = computed(() => Math.max(0, amount.value - crop.value.seeds))
 const next = computed(() => nextExpansion(props.farm))
 const options = [['field', '单种'], ['mix', '混种'], ['trial', '试验田'], ['supper', '渡口开饭']] as const
 const modes = computed(() => options.filter(([id]) => id === 'field' || (id === 'trial' ? props.farm.trial : props.farm.mix)))
@@ -115,11 +125,12 @@ function expand() {
     <div v-if="farm.nursery && farm.revision && !individual && ['field', 'nursery', 'workshop'].includes(tab)"
       class="nursery-tabs" role="group" aria-label="土地与留种">
       <button type="button" :aria-pressed="tab === 'nursery'" @click="tab === 'nursery' ? tab = 'field' : openBook()">
-        <FarmArt :name="hint?.crop || 'lettuce'" variant />
+        <FarmArt :name="hint?.crop ?? growing?.crop ?? 'lettuce'" variant />
         <span>{{ tab === 'nursery' ? '返回种植' : '土地与育种' }}
           <small v-if="tab === 'nursery'">看田地</small>
           <small v-else-if="soil && !soil.need && !focus">{{ soil.cost ? '可改良' : '免费升沃土' }}</small>
-          <small v-else-if="hint">{{ hint.grown ? '待复种' : '可培育' }} · {{ hint.variant }}</small>
+          <small v-else-if="hint">{{ hint.found ? '待复种' : '可培育' }} · {{ hint.variant }}</small>
+          <small v-else-if="growing">培育中 · {{ growing.variant }}</small>
           <small v-else-if="soil">{{ soils[soil.rank] }} · {{ soil.days }} 个收获日</small>
           <small v-else>{{ stable ? '已留种 ' + stable + ' / 48' : '先收小葱，试育生菜' }}</small>
         </span>
@@ -201,12 +212,13 @@ function expand() {
       </button>
       <small v-else>庄园已经全部建成，金穗稻种子在商店里等你。</small>
     </template>
-    <template v-else-if="focus">
+    <template v-else-if="focus && plant">
       <div class="town-row"><h2>第 {{ selected }} 块地</h2><button type="button" class="town-link" @click="emit('pick', 0)">看全部</button></div>
       <div class="farm-selected">
-        <FarmArt :name="crop.id" :variant="!!focus.strain && focus.strain !== 'trial'" />
+        <TrialArt v-if="plant.recipe" :recipe="plant.recipe" kind="crop" class="farm-art" />
+        <FarmArt v-else :name="crop.id" :variant="plant.variant" />
         <div>
-          <h3>{{ strainName(crop, focus.strain) }}</h3>
+          <h3>{{ plant.title }}</h3>
           <p class="town-small">{{ farm.nextXp === null ? '农场已满级，收获 1 份' : '收获后 +' + harvestXp(farm, focus.xp) + ' 经验' }}</p>
         </div>
       </div>
@@ -221,7 +233,7 @@ function expand() {
           @click="store.submit('fertilize', { plot: selected })">{{ focus.fertilized ? '已施肥' : '施肥 · 消耗 1 袋，缩短 ' + farm.boostPercent + '%' }}</button>
       </div>
       <button v-else type="button" class="town-cta" :disabled="store.blocked || farm.used >= farm.tier.capacity" @click="store.submit('harvest', { plot: selected })">
-        {{ farm.used >= farm.tier.capacity ? '仓库已满' : '收获' + strainName(crop, focus.strain) }}
+        {{ farm.used >= farm.tier.capacity ? '仓库已满' : '收获' + plant.title }}
       </button>
     </template>
     <template v-else>
@@ -248,10 +260,13 @@ function expand() {
                 </button>
                 <small>{{ farm.nextXp === null ? '每块收获 1 份' : '每块 +' + harvestXp(farm, crop.xp) + ' 经验' }}</small>
               </div>
-              <p class="town-small">每块用 1 份种子，收成可卖 {{ crop.sell }} 币。{{ selected ? '' : '点田地可单种。' }}</p>
+              <p class="town-small">每块用 1 份种子，收成可卖 {{ crop.sell }} 币。<template v-if="!selected && crop.seeds">点田地可单种。</template></p>
+              <p v-if="!selected && missingSeeds" class="town-small">现有 {{ crop.seeds }} 份，种满 {{ amount }} 块还差 {{ missingSeeds }} 份。</p>
             </div>
             <button v-if="farm.relief" type="button" class="town-cta" :disabled="store.blocked" @click="store.submit('relief')">免费领 6 份应急葱种</button>
-            <button v-else-if="crop.seeds < amount" type="button" class="town-cta" @click="goMarket(crop.id, amount - crop.seeds)">种子不足，去商店</button>
+            <button v-else-if="missingSeeds" type="button" class="town-cta" @click="goMarket(crop.id, missingSeeds)">
+              去商店补 {{ missingSeeds }} 份种子
+            </button>
             <button v-else type="button" class="town-cta" :disabled="store.blocked" @click="sow">
               {{ selected ? '种下' + crop.name : '一键播种 · ' + amount + ' 块空地' }}
             </button>
@@ -261,7 +276,12 @@ function expand() {
       <template v-else>
         <div class="farm-list" aria-label="作物进度">
           <button v-for="(bed, i) in farm.beds" :key="i" type="button" class="town-row" @click="emit('pick', i + 1)">
-            <span class="town-inline"><small>{{ i + 1 }}</small><FarmArt v-if="bed" :name="bed.crop" />{{ available.find(c => c.id === bed?.crop)?.name }}</span>
+            <span class="town-inline">
+              <small>{{ i + 1 }}</small>
+              <TrialArt v-if="plants[i]?.recipe" :recipe="plants[i].recipe" kind="crop" class="farm-art" />
+              <FarmArt v-else-if="bed" :name="bed.crop" :variant="plants[i]?.variant" />
+              {{ plants[i]?.title }}
+            </span>
             <span class="town-inline">{{ bed && remaining(bed.readyAt - now) }}<PetIcon name="chevron" /></span>
           </button>
         </div>
@@ -287,6 +307,15 @@ function expand() {
 @media (max-width: 380px) {
   .nursery-tabs button { font-size: 13px; padding-inline: 4px; gap: 4px; }
   .nursery-tabs .farm-art { width: 24px; }
+}
+@container farm-sheet (max-width: 295px) {
+  .nursery-tabs button {
+    display: grid; grid-template-columns: auto auto; justify-content: center;
+    gap: 2px 4px; padding-inline: 3px; font-size: 13px;
+  }
+  .nursery-tabs .farm-art { width: 22px; }
+  .nursery-tabs button > span:last-child { display: contents; }
+  .nursery-tabs small { grid-column: 1 / -1; text-align: center; }
 }
 .farm-events { display: grid; gap: 7px; container-type: inline-size; }
 .farm-events.paired { grid-template-columns: repeat(2, minmax(0,1fr)); }
