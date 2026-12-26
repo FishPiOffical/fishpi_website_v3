@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cultivationImage } from '../src/utils/cultivationImages.ts'
 import { gameScene } from '../src/utils/parkGameArt.ts'
 import { checkLights } from './helpers/pond-lights-browser.mjs'
+import { checkGuide } from './helpers/town-guide-browser.mjs'
 import { checkShift } from './helpers/town-shift-browser.mjs'
 import { checkPost } from './helpers/town-post-browser.mjs'
 import { checkWindow } from './helpers/town-window-browser.mjs'
@@ -15,7 +16,7 @@ const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'play
 const origin = 'http://127.0.0.1:5173'
 const assets = new Map([
   [gameScene('yard'), 'public/images/pets/courtyard/yard.webp'],
-  [cultivationImage('page-0-foot.webp'), 'public/images/cultivation/page-0-foot.webp'],
+  ...['foot', 'pet', 'cart'].map(id => [cultivationImage('page-0-' + id + '.webp'), 'public/images/cultivation/page-0-' + id + '.webp']),
 ])
 const now = Date.parse('2026-12-21T10:00:00+08:00')
 const time = { serverNow: now, nextDay: now + 14 * 3600000 }
@@ -451,10 +452,11 @@ try {
   await checkPlantingControls(page, pond, tap, town)
   await checkLights(page, tap, structuredClone(initial))
   await checkShift(page, tap, structuredClone(initial))
+  await checkGuide(page, tap, structuredClone(initial))
   await checkPost(page, tap, structuredClone(initial))
   await checkWindow(page, tap, initial.town, initial.pond, checkScene)
   assert.deepEqual(problems, [])
-  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、换班掌勺、渡口点灯、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、老铺新传、渡口开饭、试验田、轮作和夜市常客通过')
+  console.log(engine.name(), '小院、三块菜畦、池塘、荷塘小路、地图、盖章、小镇导游、明信片、丰收夜市、丰收换桌、冬日画册、窗前小展、两岸通邮、换班掌勺、渡口点灯、游戏大厅直达、玩法切换、小院、农场混种、邻里种子会、老铺新传、渡口开饭、试验田、轮作和夜市常客通过')
 } finally {
   await browser.close()
 }

@@ -7,6 +7,7 @@ import { readAlbum } from './v3-town-album'
 import { readWindow } from './v3-town-window'
 import { readPost } from './v3-town-post'
 import { readShift } from './v3-town-shift'
+import { readGuide } from './v3-town-guide'
 import { dishes, townStops, valleyRoutes } from './town-catalog'
 
 export { dishes, townStops, valleyRoutes }
@@ -117,6 +118,7 @@ export function decodeTown(value: unknown) {
     window: readWindow(s.window, day, !!farm),
     post: readPost(s.post, day, parking, delivery),
     shift: readShift(s.shift, day),
+    guide: readGuide(s.guide, day, revision),
     stamps: readStamps(s.stamps), recipes: unique(list(s.recipes, 3).map(d => option(d, dishes))),
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
     market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow, farm, day), farm,

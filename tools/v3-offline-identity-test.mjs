@@ -74,8 +74,15 @@ try{
  model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
  route.name='farm';route.fullPath='/farm?tab=old-shop'
  model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
- route.name='town';route.query={visit:'farm',tab:'old-shop'};route.fullPath='/town?visit=farm&tab=old-shop'
+ route.name='town';route.query={page:'guide'};route.fullPath='/town?page=guide'
  model.onApiOffline();assert.equal(navigation.length,beforeCultivation);assert.equal(model.apiOffline.value,false)
+ routeView.value={canRecoverOffline:false}
+ model.onApiOffline();assert.deepEqual(navigation.at(-1),{path:'/offline',query:{from:'/town?page=guide'}})
+ await Promise.resolve();await Promise.resolve()
+ routeView.value={canRecoverOffline:true}
+ const afterGuide=navigation.length
+ route.name='town';route.query={visit:'farm',tab:'old-shop'};route.fullPath='/town?visit=farm&tab=old-shop'
+ model.onApiOffline();assert.equal(navigation.length,afterGuide);assert.equal(model.apiOffline.value,false)
  routeView.value={canRecoverOffline:false}
  model.onApiOffline();assert.deepEqual(navigation.at(-1),{path:'/offline',query:{from:route.fullPath}})
  await Promise.resolve();await Promise.resolve()

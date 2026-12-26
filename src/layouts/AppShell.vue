@@ -368,9 +368,10 @@ let offlineNavigation = false
 function retryPublicContent(){apiOffline.value=false;window.dispatchEvent(new CustomEvent('fp:retry-public'))}
 function onApiOffline(event?: Event) {
   if (route.name === 'offline' || offlineNavigation) return
-  // 已打开的洞府和老铺会在原位显示读错和待核对的命令。首次加载仍走全站处理。
+  // 已打开的洞府、老铺和小镇导游会在原位显示读错和待核对的命令。首次加载仍走全站处理。
   const farm = route.name === 'farm' || (route.name === 'town' && route.query.visit === 'farm')
-  if ((isCultivationPage() || farm) && routeView.value?.canRecoverOffline) return
+  const guide = route.name === 'town' && route.query.page === 'guide' && !route.query.visit
+  if ((isCultivationPage() || farm || guide) && routeView.value?.canRecoverOffline) return
   // 已有公开首页时，单个模块自己显示错误，连续断线由首页统一提示和恢复。
   if (route.name === 'home' && (event as CustomEvent | undefined)?.detail?.homeRead &&
       pageHost.value?.querySelector('[data-public-content="ready"]')) return

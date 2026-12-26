@@ -137,6 +137,9 @@ function showCard() {
       <section ref="album" class="album" aria-label="地点与纪念章">
         <div class="album-head">
           <h2>{{ stamps ? '小镇集章册' : '小镇路牌' }}</h2>
+          <button v-if="state.guide" type="button" class="to-guide" @click="emit('open', 'guide')">
+            {{ state.guide.active ? '接着带路' : '小镇导游' }}<PetIcon name="chevron" />
+          </button>
           <strong v-if="stamps" role="status" aria-atomic="true"><b>{{ count }}</b> / 6</strong>
         </div>
         <div class="seals">
@@ -203,6 +206,13 @@ function showCard() {
 .also .quick-card { display: none; }
 .album { border-top: 1px dashed var(--town-line); padding-top: 16px; }
 .album-head h2 { font-size: 19px; }
+.album-head { flex-wrap: wrap; }
+.to-guide {
+  order: 2; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 700;
+  color: var(--town-green);
+}
+.to-guide svg { width: 15px; }
+.to-guide:hover { text-decoration: underline; }
 .album-head strong { font-size: 14px; color: var(--town-muted); }
 .album-head b { font-size: 18px; color: var(--town-danger); }
 .seals { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 1vw, 17px) 2px; margin: 14px -5px; }

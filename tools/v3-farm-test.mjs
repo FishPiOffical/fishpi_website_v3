@@ -11,6 +11,7 @@ import { checkSeedFair } from './helpers/farm-seed-fair.mjs'
 import { checkPuzzles } from './helpers/farm-puzzles.mjs'
 import { checkTables } from './helpers/harvest-tables.mjs'
 import { checkLights } from './helpers/pond-lights.mjs'
+import { checkGuide } from './helpers/town-guide.mjs'
 import { checkShift } from './helpers/town-shift.mjs'
 import { checkPost } from './helpers/town-post.mjs'
 import { checkWindow } from './helpers/town-window.mjs'
@@ -257,7 +258,11 @@ const postApi = await moduleFrom('src/api/v3-town-post.ts', {
 const shiftApi = await moduleFrom('src/api/v3-town-shift.ts', {
   './town-game': common, './town-catalog': townCatalog, './v3-town-harvest': harvestApi, './v3-farm-trial': trialApi,
 })
+const guideApi = await moduleFrom('src/api/v3-town-guide.ts', {
+  './town-game': common, './town-catalog': townCatalog, './v3-farm-trial': trialApi,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-town-guide': guideApi,
   './v3-town-shift': shiftApi,
   './v3-town-post': postApi,
   './v3-town-window': windowApi,
@@ -399,7 +404,15 @@ for (const value of [null, {}, [null], [stamps[1], stamps[1]], [...stamps, stamp
   assert.throws(() => decodeTown({ ...home, stamps: value }), ApiError)
 
 // 每个门口都能互通，逐段采样检查过河只走石桥。任意路边起步也不能穿过房屋或河面。
-const { onPath, pathTo, doors, square, point, distance, along } = await import(await moduleFrom('src/components/town/walk/paths.ts'))
+const walkPaths = await moduleFrom('src/components/town/walk/paths.ts')
+const walkSites = await moduleFrom('src/components/town/walk/guide.ts', {
+  '@/api/v3-town': townApi, '@/api/v3-town-harvest': harvestApi, '../town': townUtils, './paths': walkPaths,
+})
+checkGuide({ home, empty, decodeTown, ApiError, panelName }, await import(walkPaths),
+  await import(await moduleFrom('src/components/town/guide/itinerary.ts', {
+    '@/api/town-catalog': townCatalog, '../walk/paths': walkPaths, '../walk/guide': walkSites,
+  })))
+const { onPath, pathTo, doors, square, point, distance, along } = await import(walkPaths)
 assert.deepEqual(Object.keys(doors), townStops)
 const points = [square, ...Object.values(doors)]
 for (const p of points) assert.deepEqual(onPath(p), p)
@@ -526,6 +539,33 @@ assert.equal(town.pending, null)
 assert.deepEqual(town.state.shift.offers, [])
 assert.equal(town.state.shift.pages.length, 1)
 for (const w of writes.slice(-3)) assert.deepEqual(w, order)
+
+// 借样本出发的回执丢失时，用原三站和原键核实。本人新画页生效且确认冲突后才能换题。
+const tourBook = { active: null, done: [], pages: [] }
+read = () => answer({ ...empty, guide: tourBook })
+await town.reload()
+const itinerary = ['market', 'farm', 'home']
+write = () => { throw new ApiError('带路回执中断', 503) }
+await town.submit('guide-start', { stops: itinerary, page: 'foot', borrowed: true })
+const tour = writes.at(-1)
+itinerary.reverse()
+assert.equal(tour.path, '/api/v3/me/town/guide-start')
+assert.deepEqual(JSON.parse(tour.body), { revision: empty.revision, stops: ['market', 'farm', 'home'], page: 'foot', borrowed: true })
+town.leave()
+auth.accessToken = 'guide-token'
+await town.enter()
+write = () => { throw new ApiError('待核对', 409, 'operation_outcome_unknown') }
+await town.recover()
+assert.equal(town.pending.key, tour.key)
+write = () => { throw new ApiError('画页已变化', 409, 'town_changed') }
+read = () => { throw new Error('重读中断') }
+await town.recover()
+assert.equal(town.pending.key, tour.key)
+read = () => answer({ ...home, guide: tourBook })
+await town.recover()
+assert.equal(town.pending, null)
+assert.equal(town.state.mountain.pages[0].route, 'cart')
+for (const w of writes.slice(-4)) assert.deepEqual(w, tour)
 
 // 旧账号在途中离开。迟到的回信和写回执都不能覆盖新账号。
 const oldLetter = { letter: 'reed', car: 'creek', day: home.day }

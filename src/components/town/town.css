@@ -1,7 +1,7 @@
 .town-home .town-board { align-items: stretch; }
 /* 高度交给网格，避免尺寸容器在布局时把子元素用到的 cqh 算成零。 */
 @media (min-width: 941px) {
-  .town-home .town-board:not(.harvest-board, .post-office, .shift-house, .ferry-lights) { grid-template-rows: minmax(clamp(615px, 47vw, 710px), auto); }
+  .town-home .town-board:not(.harvest-board, .post-office, .shift-house, .ferry-lights, .summer-guide) { grid-template-rows: minmax(clamp(615px, 47vw, 710px), auto); }
 }
 .town-yard {
   container-type: size;
