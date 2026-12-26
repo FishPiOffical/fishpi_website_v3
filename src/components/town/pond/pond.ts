@@ -11,7 +11,7 @@ export type PondTab = keyof typeof tabs
 export type PondPage = PondTab | 'lights'
 
 export function pondChapter(value: unknown) {
-  return value === 'trail' || value === 'lights' ? value : undefined
+  return value === 'trail' || value === 'lights' || value === 'ferry' ? value : undefined
 }
 
 export const places: Record<Spot, string> = { willow: '柳岸', bridge: '桥头', lotus: '荷丛' }

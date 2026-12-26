@@ -1,17 +1,18 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
-import { cropIds, decodeFarmMix } from './v3-farm-mix'
+import { allCropIds, cropIds, extraCropIds, decodeFarmMix, type CropId } from './v3-farm-mix'
+import { readNursery } from './v3-farm-nursery'
 import { decodeFarmTrial } from './v3-farm-trial'
 import { decodeFarmPuzzles } from './v3-farm-puzzles'
 import { decodeOldShop } from './v3-farm-shop'
 import { decodeSeedFair } from './v3-farm-seed-fair'
 import { readTablePrep } from './v3-harvest-tables'
-export { cropIds, type CropId } from './v3-farm-mix'
+export { allCropIds, cropIds, type CropId, type ClassicCropId } from './v3-farm-mix'
 const weather = ['sun', 'rain', 'cloud'] as const
 
-function decodeCrop(value: unknown) {
+function decodeCrop(value: unknown, ids: readonly CropId[]) {
   const c = row(value)
   return {
-    id: option(c.id, cropIds), name: label(c.name), minutes: count(c.minutes, 1, 1440),
+    id: option(c.id, ids), name: label(c.name), minutes: count(c.minutes, 1, 1440),
     buy: count(c.buy, 1, 9999), sell: count(c.sell, 1, 9999), xp: count(c.xp, 1),
     inSeason: flag(c.inSeason), plots: count(c.plots, 1, 24), seeds: count(c.seeds, 0, 999), stock: count(c.stock, 0, 999),
   }
@@ -19,8 +20,9 @@ function decodeCrop(value: unknown) {
 export function bedPreview(b: Record<string, unknown>) {
   const plantedAt = count(b.plantedAt, 1)
   return {
-    crop: option(b.crop, cropIds), plantedAt, readyAt: count(b.readyAt, plantedAt, plantedAt + 86400000),
+    crop: option(b.crop, allCropIds), plantedAt, readyAt: count(b.readyAt, plantedAt, plantedAt + 86400000),
     watered: flag(b.watered),
+    ...(b.strain === undefined ? {} : { strain: option(b.strain, ['trial', 'grow', 'stable']) }),
   }
 }
 function decodeBed(value: unknown) {
@@ -37,9 +39,22 @@ function decodeTier(value: unknown) {
 export function decodeFarm(value: unknown) {
   const s = row(value)
   const serverNow = count(s.serverNow, 1)
-  const crops = list(s.crops, cropIds.length, cropIds.length).map(decodeCrop)
+  const raw = list(s.crops, cropIds.length, cropIds.length).map(c => decodeCrop(c, cropIds))
+  const extension = s.nursery === undefined ? undefined : row(s.nursery)
+  if (extension) {
+    const n = extraCropIds.length
+    raw.push(...list(extension.extraCrops, n, n).map(c => decodeCrop(c, extraCropIds)))
+  }
   const tiers = list(s.tiers, 6, 6).map(decodeTier)
   const beds = list(s.beds, 24, 6).map(decodeBed)
+  const nursery = extension && readNursery(extension, beds)
+  const crops = raw.map(c => {
+    const line = nursery?.lines.find(l => l.crop === c.id)
+    const unlocked = line?.unlocked ?? c.plots <= beds.length
+    // 只有五级新品在达到地块数后仍可能锁定。不能把入门种子全部锁住的坏目录当作空背包。
+    if (unlocked ? c.plots > beds.length : c.plots <= beds.length && (line?.grade !== 5 || c.id === 'goldrice')) return invalid()
+    return { ...c, line, unlocked }
+  })
   const tier = tiers.find(t => t.plots === beds.length)
   const used = crops.reduce((sum, c) => sum + c.stock, 0)
   const revision = count(s.revision)
@@ -49,9 +64,10 @@ export function decodeFarm(value: unknown) {
   if (!tier || tier.level > level || used > tier.capacity || crops.some(c => !tiers.some(t => t.plots === c.plots))
       || new Set(crops.map(c => c.id)).size !== crops.length || beds.some(b => b && b.plantedAt > serverNow)
       || tiers.some((t, i) => t.plots !== [6, 9, 12, 16, 20, 24][i])) return invalid()
-  const available = crops.filter(c => c.plots <= beds.length).map(c => c.id)
+  const available = crops.filter(c => c.unlocked).map(c => c.id)
+  if (beds.some(b => b && (!available.includes(b.crop) || (!nursery && b.strain)))) return invalid()
   return {
-    serverNow, nextDay: count(s.nextDay, serverNow + 1), revision, crops, tiers, tier, used, beds,
+    serverNow, nextDay: count(s.nextDay, serverNow + 1), revision, crops, tiers, tier, used, beds, nursery,
     ...(s.tablePrep === undefined ? {} : { tablePrep: readTablePrep(s.tablePrep, revision ? beds.length : 0) }),
     ...(s.oldShop === undefined ? {} : { oldShop: decodeOldShop(s.oldShop, revision) }),
     ...(s.seedFair === undefined ? {} : { seedFair: decodeSeedFair(s.seedFair, crops, serverNow, revision) }),
@@ -68,7 +84,7 @@ export function decodeFarm(value: unknown) {
 }
 
 export type Farm = ReturnType<typeof decodeFarm>
-export type Crop = ReturnType<typeof decodeCrop>
+export type Crop = ReturnType<typeof decodeCrop> & { unlocked: boolean; line: import('./v3-farm-nursery').Line | undefined }
 export type Bed = ReturnType<typeof decodeBed>
 export async function getFarm() { return decodeFarm(await gameData('farm')) }
 

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import SupperLetter from '@/components/farm/SupperLetter.vue'
 import type { Pond } from '@/api/v3-town-pond'
+import FerryScenery from './FerryScenery.vue'
 import TownFixture from '../TownFixture.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { day, milestones, progress, type PondTab } from './pond'
@@ -44,6 +45,7 @@ const ferry = computed(() => props.state.ferry)
   <RouterLink v-if="state.supper === null" class="town-secondary" to="/farm?from=town&back=pond&tab=supper">
     渡口开饭 · 去农场试排
   </RouterLink>
+  <FerryScenery v-if="ferry.scenery" :scene="ferry.scenery" :contributed="ferry.contributed" />
   <div class="town-col pond-foot town-line">
     <strong>{{ ferry.contributed ? '本周已参与' : '本周还没点灯' }} · 个人累计 {{ state.contributions }} 次</strong>
     <small>自己放灯、和好友挂灯{{ state.lights ? '、点亮整组灯阵' : '' }}，每人每周合计一次。{{ day(ferry.nextWeek) }}零点起可再参与。渡口的变化会保留。</small>

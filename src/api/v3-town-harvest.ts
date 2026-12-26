@@ -1,5 +1,5 @@
 import { count, invalid, label, list, option, row } from './town-game'
-import type { CropId } from './v3-farm'
+import type { ClassicCropId } from './v3-farm'
 import { readTables } from './v3-harvest-tables'
 
 export const guestIds = ['boat', 'post', 'herb'] as const
@@ -8,7 +8,7 @@ export const dishIds = ['soup', 'bread', 'cake'] as const
 export type Guest = typeof guestIds[number]
 export type Banner = typeof bannerIds[number]
 export type Dish = typeof dishIds[number]
-export type Flavor = CropId | ''
+export type Flavor = ClassicCropId | ''
 export const flavors = {
   soup: ['', 'lettuce', 'radish', 'tomato'],
   bread: ['', 'scallion', 'wheat', 'goldrice'],

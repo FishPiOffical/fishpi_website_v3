@@ -35,7 +35,7 @@ export function nextSwap(slots: string, clues: ShiftClue[]) {
   return [a, slots.indexOf(answer[a]!)] as const
 }
 
-function source(value: unknown) {
+export function readShiftSource(value: unknown) {
   const s = row(value)
   return { role: option(s.role, ['runner', 'cook']), dish: option(s.dish, dishes), stars: count(s.stars, 1, 3) }
 }
@@ -58,7 +58,7 @@ function shift(value: unknown) {
   const s = row(value)
   const lead = option(s.lead, leads)
   const pick = lead === 'listen' ? option(s.pick, guestIds) : option(s.pick, dishes)
-  const origin = s.source === null ? null : source(s.source)
+  const origin = s.source === null ? null : readShiftSource(s.source)
   const first = s.first === null ? null : option(s.first, arrangements)
   const current = board(s.board, !!first)
   // 搭子成果只认开摊时核实的那道主菜，之后的换班不能被另一张新单替代。
@@ -78,17 +78,17 @@ export function readShift(value: unknown, today: string) {
   const s = row(value)
   const offers = list(s.offers, 3).map(v => {
     const ticket = label(row(v).ticket, 19)
-    return /^[0-9]+$/.test(ticket) ? { ...source(v), ticket } : invalid()
+    return /^[0-9]+$/.test(ticket) ? { ...readShiftSource(v), ticket } : invalid()
   })
   unique(offers.map(o => o.dish))
   unique(offers.map(o => o.ticket))
-  const seals = list(s.seals, 6).map(source)
+  const seals = list(s.seals, 6).map(readShiftSource)
   unique(seals.map(item => item.role + '/' + item.dish))
   const pages = list(s.pages, 9).map(v => {
     const p = row(v)
     const dish = option(p.dish, dishes)
     const day = farmDay(p.day)
-    const origin = p.source === null ? null : source(p.source)
+    const origin = p.source === null ? null : readShiftSource(p.source)
     if (day > today || (origin && (origin.dish !== dish ||
       !seals.some(item => item.role === origin.role && item.dish === dish)))) return invalid()
     return { dish, day, source: origin, lead: option(p.lead, leads), side: option(p.side, dishIds), guest: option(p.guest, guestIds) }

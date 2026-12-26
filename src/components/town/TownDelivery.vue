@@ -17,6 +17,13 @@ const delivery = computed(() => props.state.delivery)
 const stock = computed(() => farm.value?.goods.filter(g => g.stock >= props.state.boxSize) ?? [])
 const crop = ref<CropId>()
 const chosen = computed(() => stock.value.find(g => g.id === crop.value) ?? stock.value[0])
+const chosenIndex = computed(() => Math.max(0, stock.value.findIndex(g => g.id === chosen.value?.id)))
+const start = computed(() => Math.floor(chosenIndex.value / 6) * 6)
+function flip(step: number) {
+  if (game.blocked) return
+  crop.value = stock.value[(start.value + step * 6 + 6 * Math.ceil(stock.value.length / 6))
+    % (6 * Math.ceil(stock.value.length / 6))]?.id
+}
 const byCar = ref(false)
 watch(() => car.value?.parkedUntil, () => { byCar.value = !!car.value && !car.value.parkedUntil }, { immediate: true })
 const base = computed(() => ({ day: props.state.day, farmRevision: farm.value?.revision ?? 0 }))
@@ -71,9 +78,14 @@ function recall() {
     <template v-else-if="chosen">
       <div class="town-row"><b>选 {{ state.boxSize }} 份同种作物</b><small>每箱报价</small></div>
       <div class="town-picks" role="group" aria-label="选择发货作物">
-        <button v-for="g in stock" :key="g.id" type="button" :aria-pressed="g.id === chosen.id" @click="crop = g.id">
+        <button v-for="g in stock.slice(start, start + 6)" :key="g.id" type="button" :aria-pressed="g.id === chosen.id" @click="crop = g.id">
           <FarmArt :name="g.id" />{{ g.name }} × {{ g.stock }}<small>{{ g.total }} 币</small>
         </button>
+      </div>
+      <div v-if="stock.length > 6" class="town-row">
+        <button type="button" class="town-link" @click="flip(-1)">上一页</button>
+        <small>{{ start / 6 + 1 }} / {{ Math.ceil(stock.length / 6) }} 页</small>
+        <button type="button" class="town-link" @click="flip(1)">下一页</button>
       </div>
       <div class="town-row town-method" aria-label="配送方式">
         <button type="button" class="town-secondary" :aria-pressed="!byCar" @click="byCar = false">步行 {{ state.walkMinutes }} 分钟</button>

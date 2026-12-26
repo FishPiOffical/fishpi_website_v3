@@ -1,7 +1,7 @@
 import type { Bed, Farm } from '@/api/v3-farm'
 
 export const weatherNames = { sun: '晴', rain: '雨', cloud: '多云' }
-export type FarmTab = 'field' | 'mix' | 'trial' | 'supper' | 'warehouse' | 'shop' | 'expand' | 'friends' | 'challenge' | 'seed-fair' | 'old-shop'
+export type FarmTab = 'field' | 'mix' | 'trial' | 'supper' | 'warehouse' | 'shop' | 'expand' | 'friends' | 'challenge' | 'seed-fair' | 'old-shop' | 'nursery' | 'workshop'
 
 // 按开垦顺序从中间向外生长。数字是服务端地号，扩建不挪动原有作物。
 const fieldMap = [
@@ -10,6 +10,12 @@ const fieldMap = [
   19,  4,  5,  6, 11, 23,
   20,  7,  8,  9, 12, 24,
 ]
+
+// 普通升级能结转经验，只有升到上限的最后一级会截断。以服务端下一级门槛为准。
+export function harvestXp(farm: Pick<Farm, 'level' | 'xp' | 'nextXp'>, amount: number) {
+  if (farm.nextXp === null) return 0
+  return farm.level === 49 ? Math.min(amount, farm.nextXp - farm.xp) : amount
+}
 
 export function nextExpansion(farm: Farm) {
   return farm.tiers.find(t => t.plots > farm.beds.length)

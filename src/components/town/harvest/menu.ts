@@ -1,5 +1,5 @@
 import type { Town } from '@/api/v3-town'
-import type { CropId } from '@/api/v3-farm'
+import type { ClassicCropId } from '@/api/v3-farm'
 import { dishIds, flavors, type Banner, type Dish, type Flavor, type Guest } from '@/api/v3-town-harvest'
 
 export const guests = {
@@ -30,7 +30,7 @@ export const specialty = {
   lettuce: ['生菜', '翡翠生菜汤'], radish: ['萝卜', '白玉萝卜汤'], tomato: ['番茄', '番茄蛋花汤'],
   scallion: ['小葱', '葱油旋饼'], wheat: ['小麦', '芝麻麦饼'], goldrice: ['金穗稻', '金穗锅巴'],
   rice: ['水稻', '雪团子'], berry: ['草莓', '草莓糯米糍'], apple: ['苹果', '糖衣苹果'],
-} as const satisfies Record<CropId, [string, string]>
+} as const satisfies Record<ClassicCropId, [string, string]>
 
 export function plate(dish: Dish, crop: Flavor = '') {
   const col = flavors[dish].findIndex(id => id === crop)

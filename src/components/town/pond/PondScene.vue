@@ -7,6 +7,8 @@ import TownFixture from '../TownFixture.vue'
 import { lamps, places, tabs, wharf, type PondTab } from './pond'
 import PondArt from './PondArt.vue'
 import TrailCompanion from './TrailCompanion.vue'
+import FarmArt from '@/components/farm/FarmArt.vue'
+import CraftArt from '@/components/farm/nursery/CraftArt.vue'
 import SupperArt from '@/components/farm/SupperArt.vue'
 import { stalls } from '@/components/farm/supper'
 
@@ -27,6 +29,13 @@ const display = computed(() => {
 const right = computed(() => (view.value?.bank === 'lotus') !== across.value)
 const seat = computed(() => !props.peer && props.state?.trail?.pet?.seat ? props.state.trail.pet : null)
 const gather = computed(() => props.tab === 'story' && props.state && props.state.spots.length < spots.length)
+const scenery = computed(() => {
+  const m = props.state?.ferry.scenery?.months[0]
+  if (!m) return null
+  const flowers = Math.round(m.flowers * 10 / (m.flowers + m.lanterns))
+  // 只要当月两边都有人选，少数一侧也留一盏灯或一枝花。
+  return m.flowers && m.lanterns ? Math.max(1, Math.min(9, flowers)) : flowers
+})
 const active = computed(() => props.state?.ferry.stage ?? 0)
 const hint = computed(() => {
   if (props.peer) return props.peer.name + '的池塘'
@@ -51,8 +60,15 @@ function sail() {
       <span v-if="hint" class="pond-hint">{{ hint }}</span>
     </div>
     <template v-if="state">
+      <div v-if="scenery !== null" class="river-trim" aria-hidden="true">
+        <span v-for="n in 10" :key="n" :style="{ left: (3 + (n - 1) * 10) + '%', top: (n % 3) * 14 + '%' }">
+          <FarmArt v-if="n <= scenery" :name="n % 2 ? 'rose' : 'daisy'" variant />
+          <TownFixture v-else name="sun" />
+        </span>
+      </div>
       <button class="dock" type="button" :class="'stage-' + active" :aria-label="wharf[active] + '，查看渡口共建'"
         @click="emit('open', 'ferry')">
+        <CraftArt v-if="!peer && state.craft" :crop="state.craft" class="private-gift" />
         <TownFixture v-if="view?.stall" class="gift-light" :name="view.stall" />
         <span v-if="seat" class="companion-seat" aria-hidden="true">
           <TrailCompanion :pet="seat" action="idle" />
@@ -141,6 +157,10 @@ function sail() {
 }
 .stage-0 .companion-seat { left: 37%; bottom: 39%; width: 29%; }
 .stage-3 .companion-seat { bottom: 29%; width: 30%; }
+.dock .private-gift { position: absolute; width: 26%; left: 30%; top: 48%; }
+.river-trim { position: absolute; inset: 70% 4% auto; height: 9%; pointer-events: none; }
+.river-trim span { position: absolute; width: min(7.5%, 53px); }
+.river-trim .farm-art { width: 100%; filter: drop-shadow(0 2px 5px #ffff9c77); }
 .dock .gift-light { position: absolute; top: 52%; left: 49%; width: 21%; }
 .stage-3 .gift-light { top: 30%; left: 53%; }
 .paper-boat {

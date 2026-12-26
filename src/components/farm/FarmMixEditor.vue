@@ -8,6 +8,7 @@ import { describe, forecast, total } from './mix'
 import { conditions, request, stalls, suggestions } from './supper'
 import FarmArt from './FarmArt.vue'
 import FarmPlans from './FarmPlans.vue'
+import SeedShelf from './nursery/SeedShelf.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
 const props = defineProps<{ farm: Farm; mix: FarmMix; now: number; route?: SupperRoute }>()
@@ -19,7 +20,7 @@ const book = ref(false)
 const plansButton = ref<HTMLButtonElement>()
 const title = ref<HTMLElement>()
 const limit = computed(() => props.route ? 6 : props.farm.beds.length)
-const crops = computed(() => props.farm.crops.filter(c => c.plots <= props.farm.beds.length
+const crops = computed(() => props.farm.crops.filter(c => c.unlocked
   && (!props.route || starterIds.some(id => id === c.id))))
 const previous = computed(() => props.mix.supper.journey?.rounds ?? [])
 const round = computed(() => previous.value.length + 1)
@@ -114,8 +115,9 @@ async function plant() {
       </div>
       <fieldset class="mix-controls" :disabled="store.blocked">
         <legend class="mix-hidden">调配种法，空地 {{ estimate.empty }} 块</legend>
+        <SeedShelf v-slot="{ items }" :crops="crops">
         <div class="mix-grid">
-          <div v-for="c in crops" :key="c.id" class="mix-item" :class="{ picked: draft[c.id], short: estimate.missing[c.id] }">
+          <div v-for="c in items" :key="c.id" class="mix-item" :class="{ picked: draft[c.id], short: estimate.missing[c.id] }">
             <label class="mix-crop" :for="field + c.id" :title="duration(c.minutes)">
               <FarmArt :name="c.id" />
               <span>{{ c.name }}<small>{{ duration(c.minutes).replace(' ', '') }}</small></span>
@@ -132,7 +134,9 @@ async function plant() {
             </span>
           </div>
         </div>
+        </SeedShelf>
       </fieldset>
+      <small v-if="!route && crops.length > 9 && estimate.size">已选 {{ describe(crops, draft) }}</small>
       <div v-if="needs.length" class="mix-missing">
         <strong>补齐还需 {{ estimate.shortage }} 币</strong>
         <button v-for="c in needs" :key="c.id" type="button" class="town-link"

@@ -8,6 +8,7 @@ import { parkingCarArt } from '@/utils/parkingPaint'
 import { petAnimationClip } from '@/components/pets/animations'
 import PetAnimation from '@/components/pets/PetAnimation.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
+import CraftArt from '@/components/farm/nursery/CraftArt.vue'
 import FarmArt from '@/components/farm/FarmArt.vue'
 import { weatherNames } from '@/components/farm/farm'
 import { useTownStore } from '@/stores/town'
@@ -30,6 +31,8 @@ const pond = useTownPond()
 const scene = computed(() => props.panel === 'market' ? gameScene('stall')
   : props.panel === 'valley' ? cultivationImage('page-0-' + props.path + '.webp')
     : gameScene(props.state.pet?.rain ? 'rain' : 'yard'))
+const craft = computed(() => props.panel === 'home' ? props.state.farm?.workshop?.placed.yard
+  : props.panel === 'market' ? props.state.farm?.workshop?.placed.stall : undefined)
 const atHome = computed(() => !['market', 'valley'].includes(props.panel))
 const pet = computed(() => props.state.pet)
 const away = computed(() => !!pet.value?.activity && pet.value.activity !== 'rest')
@@ -67,6 +70,8 @@ function ring() {
 <template>
   <section class="town-scene town-yard" :class="{ journey: !atHome }" :aria-label="atHome ? '我的小院' : panels[panel]">
     <div class="town-land" :style="{ backgroundImage: 'url(' + scene + ')' }" aria-hidden="true"></div>
+    <RouterLink v-if="craft" to="/farm?from=town&tab=workshop" class="yard-craft"
+      :class="{ stall: panel === 'market' }" title="去余粮工坊更换摆件"><CraftArt :crop="craft" /></RouterLink>
     <div class="town-hud">
       <div class="town-badge town-sign"><img src="/logo.png" alt="" /><h1>摸鱼小镇</h1></div>
       <div class="town-badge town-time">

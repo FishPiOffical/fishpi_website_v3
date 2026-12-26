@@ -1,5 +1,5 @@
 import { count, invalid, label, list, option, row } from './town-game'
-import type { CropId } from './v3-farm-mix'
+import { cropIds, type CropId } from './v3-farm-mix'
 import type { Guest } from './v3-town-harvest'
 
 export const tableStories = ['swap', 'taste', 'return'] as const
@@ -23,7 +23,7 @@ export function readTablePrep(value: unknown, plots: number) {
   }
 }
 
-type Farm = { plots: number; goods: { id: CropId }[] }
+type Farm = { plots: number; goods: { id: CropId; name: string }[] }
 export type TableOrder = { guest: Guest; courses: number[][]; served: number[] }
 
 // 固定已端出的地号和本地试排，从两桌的点菜单里找一条能把六份用完的路。至多 2^6 种。
@@ -54,7 +54,9 @@ function readSeat(value: unknown, farm: Farm | null, finished: boolean) {
   const allowed = farm.goods.map(g => g.id)
   const harvest = list(seat.harvest, 6).map(item => {
     const entry = row(item)
-    return { plot: count(entry.plot, 1, farm.plots), crop: option(entry.crop, allowed) }
+    const crop = option(entry.crop, allowed)
+    return { plot: count(entry.plot, 1, farm.plots), crop,
+      ...(cropIds.some(id => id === crop) ? {} : { name: farm!.goods.find(g => g.id === crop)!.name }) }
   })
   const plots = distinct(harvest.map(h => h.plot))
   function picked(item: unknown) {

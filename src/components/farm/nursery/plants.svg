@@ -1,0 +1,910 @@
+<svg xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" stroke-linecap="round">
+  <!-- 溪畔农场种子册。坐标以 72 为一格，每个品种的轮廓和纹理共用同一组零件。 -->
+  <defs>
+    <radialGradient id="green" cx=".32" cy=".22" r=".79"><stop stop-color="#d9f368"/><stop offset=".54" stop-color="#78b72a"/><stop offset="1" stop-color="#326922"/></radialGradient>
+    <radialGradient id="jade" cx=".32" cy=".22" r=".79"><stop stop-color="#9bdb78"/><stop offset=".54" stop-color="#3f9e55"/><stop offset="1" stop-color="#196044"/></radialGradient>
+    <radialGradient id="olive" cx=".32" cy=".22" r=".79"><stop stop-color="#ecff95"/><stop offset=".54" stop-color="#92bc3a"/><stop offset="1" stop-color="#627b19"/></radialGradient>
+    <radialGradient id="teal" cx=".32" cy=".22" r=".79"><stop stop-color="#baffcc"/><stop offset=".54" stop-color="#50c598"/><stop offset="1" stop-color="#177275"/></radialGradient>
+    <radialGradient id="blue" cx=".32" cy=".22" r=".79"><stop stop-color="#c7feff"/><stop offset=".54" stop-color="#73caf2"/><stop offset="1" stop-color="#3865a0"/></radialGradient>
+    <radialGradient id="red" cx=".32" cy=".22" r=".79"><stop stop-color="#ffae69"/><stop offset=".54" stop-color="#f34631"/><stop offset="1" stop-color="#a21c30"/></radialGradient>
+    <radialGradient id="pink" cx=".32" cy=".22" r=".79"><stop stop-color="#ffd8d2"/><stop offset=".54" stop-color="#f58289"/><stop offset="1" stop-color="#c13563"/></radialGradient>
+    <radialGradient id="dark" cx=".32" cy=".22" r=".79"><stop stop-color="#c79cfa"/><stop offset=".54" stop-color="#8948a2"/><stop offset="1" stop-color="#4f275c"/></radialGradient>
+    <radialGradient id="violet" cx=".32" cy=".22" r=".79"><stop stop-color="#e6ccfa"/><stop offset=".54" stop-color="#9b7ad9"/><stop offset="1" stop-color="#594496"/></radialGradient>
+    <radialGradient id="plum" cx=".32" cy=".22" r=".79"><stop stop-color="#ffa2ab"/><stop offset=".54" stop-color="#c83c65"/><stop offset="1" stop-color="#742342"/></radialGradient>
+    <radialGradient id="gold" cx=".32" cy=".22" r=".79"><stop stop-color="#fff5a0"/><stop offset=".54" stop-color="#f9b931"/><stop offset="1" stop-color="#c26a1c"/></radialGradient>
+    <radialGradient id="orange" cx=".32" cy=".22" r=".79"><stop stop-color="#ffdc68"/><stop offset=".54" stop-color="#ff8a24"/><stop offset="1" stop-color="#b2471b"/></radialGradient>
+    <radialGradient id="honey" cx=".32" cy=".22" r=".79"><stop stop-color="#fff09e"/><stop offset=".54" stop-color="#d3a74f"/><stop offset="1" stop-color="#95512a"/></radialGradient>
+    <radialGradient id="cream" cx=".32" cy=".22" r=".79"><stop stop-color="#ffffef"/><stop offset=".54" stop-color="#ffe6a4"/><stop offset="1" stop-color="#ca8c49"/></radialGradient>
+    <radialGradient id="frost" cx=".32" cy=".22" r=".79"><stop stop-color="#ffffff"/><stop offset=".54" stop-color="#e0f3e5"/><stop offset="1" stop-color="#83b8a3"/></radialGradient>
+    <radialGradient id="brown" cx=".32" cy=".22" r=".79"><stop stop-color="#e9c184"/><stop offset=".54" stop-color="#b17845"/><stop offset="1" stop-color="#743920"/></radialGradient>
+    <radialGradient id="cocoa" cx=".32" cy=".22" r=".79"><stop stop-color="#e0a769"/><stop offset=".54" stop-color="#9a4f2f"/><stop offset="1" stop-color="#59252c"/></radialGradient>
+    <radialGradient id="ink" cx=".32" cy=".22" r=".79"><stop stop-color="#a3a7e1"/><stop offset=".54" stop-color="#585683"/><stop offset="1" stop-color="#333653"/></radialGradient>
+    <radialGradient id="pearl" cx=".32" cy=".22" r=".79"><stop stop-color="#fffcea"/><stop offset=".54" stop-color="#f7dae6"/><stop offset="1" stop-color="#b38eb9"/></radialGradient>
+    <g id="leaf">
+      <path d="M0 0C-18-12-9-26-2-32C14-24 14-7 0 0Z" stroke="#305622" stroke-width="1.6"/>
+      <path d="M0 1Q1-14-2-27M0-8L-6-16M0-13L6-20" fill="none" stroke="#f4ffab" stroke-width="1.5"/>
+    </g>
+    <g id="blade">
+      <path d="M0 0Q-11-24 0-47Q-3-23 4-1Z" stroke="#47691b" stroke-width="1.3"/>
+      <path d="M0-3L-3-28" fill="none" stroke="#d5eb78" stroke-width="1.5"/>
+    </g>
+    <g id="shine"><path d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8" fill="#fffdea" stroke="#d89a37" stroke-width="1"/></g>
+    <g id="dew"><ellipse cx="0" cy="0" rx="4" ry="4" fill="url(#blue)"/><ellipse cx="-1" cy="-1" rx="1.6" ry="1.6" fill="#fff"/></g>
+    <g id="bead"><ellipse cx="0" cy="0" rx="8" ry="8"/><path d="M-5 0Q-4-4-1-5" fill="none" stroke="#fff5dc" stroke-width="2"/></g>
+    <g id="flower">
+      <ellipse cx="0" cy="-9" rx="5.6" ry="10" transform="rotate(0)"/><ellipse cx="0" cy="-9" rx="5.6" ry="10" transform="rotate(60)"/><ellipse cx="0" cy="-9" rx="5.6" ry="10" transform="rotate(120)"/><ellipse cx="0" cy="-9" rx="5.6" ry="10" transform="rotate(180)"/><ellipse cx="0" cy="-9" rx="5.6" ry="10" transform="rotate(240)"/><ellipse cx="0" cy="-9" rx="5.6" ry="10" transform="rotate(300)"/>
+      <ellipse cx="0" cy="0" rx="7" ry="7" fill="url(#gold)"/><ellipse cx="-2" cy="-2" rx="2" ry="2" fill="#fff8a0"/>
+    </g>
+    <g id="stalk">
+      <path d="M0 0Q-2-12 0-35" fill="none" stroke="#467028" stroke-width="4"/>
+      <use href="#leaf" transform="translate(0 -4) rotate(-58) scale(0.81)" fill="url(#jade)"/><use href="#leaf" transform="translate(0 -2) rotate(53) scale(0.98)" fill="url(#green)"/>
+    </g>
+    <g id="cap"><path d="M-20 0L-8-2L-11-8L-2-4L5-11L5-4L19-4L9 1L17 6L3 3L-3 11L-5 3Z" fill="url(#green)" stroke="#47691b" stroke-width="1.5"/></g>
+    <g id="spots"><ellipse cx="0" cy="0" rx="2" ry="2" fill="#fffadc"/><ellipse cx="6" cy="5" rx="1" ry="1" fill="#fffadc"/><ellipse cx="-4" cy="6" rx="1.5" ry="1.5" fill="#fffadc"/></g>
+    <g id="frond"><path d="M0 0C-18-4-14-11-11-14C-16-22-11-25-6-24C-9-34 9-35 7-26C15-25 17-19 11-14C19-5 8 0 0 0Z" stroke="#4a7226" stroke-width="1.6"/><path d="M0 0V-25M0-8L-8-12M0-12L7-17" fill="none" stroke="#f1ff98" stroke-width="1.6"/></g>
+  </defs>
+  <!-- 小葱 · 玉白葱 -->
+  <g id="shape-scallion">
+    <use href="#blade" transform="translate(26 56) rotate(-18) scale(0.98)" fill="url(#jade)"/>
+    <use href="#blade" transform="translate(34 58) rotate(-7) scale(1.15)"/>
+    <use href="#blade" transform="translate(38 59) rotate(19) scale(1.09)" fill="url(#green)"/>
+    <use href="#blade" transform="translate(45 58) rotate(33) scale(0.92)"/>
+    <use href="#blade" transform="translate(33 57) rotate(-31) scale(0.91)"/>
+    <path d="M19 37Q25 46 23 57C22 66 32 66 34 61Q44 68 47 59L51 36L42 40L37 50L34 35L29 45Z" fill="url(#frost)" stroke="#5b883a" stroke-width="1.6"/>
+  </g>
+  <symbol id="scallion-v" viewBox="0 0 72 72">
+    <use href="#shape-scallion" fill="url(#teal)"/>
+    <path d="M25 65L25 68M32 64L34 68M43 63L45 67" fill="none" stroke="#9b7b44" stroke-width="1.5"/>
+    <use href="#shine" transform="translate(54 22) scale(0.87)"/>
+  </symbol>
+  <!-- 生菜 · 奶油生菜 -->
+  <g id="shape-lettuce">
+    <use href="#frond" transform="translate(34 49) rotate(-53) scale(1.24)" fill="url(#jade)"/>
+    <use href="#frond" transform="translate(35 45) rotate(-7) scale(1.24)"/>
+    <use href="#frond" transform="translate(37 46) rotate(47) scale(1.25)" fill="url(#green)"/>
+    <use href="#frond" transform="translate(33 51) rotate(-13) scale(0.92)" fill="url(#olive)"/>
+    <use href="#frond" transform="translate(38 55) rotate(59) scale(1.04)"/>
+    <path d="M38 61Q24 65 13 50Q2 36 16 35Q17 29 29 37Q46 39 52 55Z" fill="url(#green)" stroke="#456425" stroke-width="1.6"/>
+  </g>
+  <symbol id="lettuce-v" viewBox="0 0 72 72">
+    <use href="#shape-lettuce" fill="url(#cream)"/>
+    <path d="M27 58Q32 36 46 39C46 30 63 31 62 42Q69 55 48 61Z" fill="url(#olive)" stroke="#457520" stroke-width="1.6"/>
+    <path d="M10 40Q10 34 17 35Q21 30 29 37Q39 37 39 42M30 56Q34 40 46 40Q52 27 61 39" fill="none" stroke="#fff6c8" stroke-width="4"/>
+    <path d="M31 57L47 47M28 54L17 42" fill="none" stroke="#f3ffaf" stroke-width="2.1"/>
+  </symbol>
+  <!-- 小白菜 · 红心白菜 -->
+  <g id="shape-bokchoy">
+    <use href="#leaf" transform="translate(33 47) rotate(-52) scale(0.98)"/>
+    <use href="#leaf" transform="translate(34 40) rotate(-17) scale(1.04)" fill="url(#green)"/>
+    <use href="#leaf" transform="translate(40 46) rotate(37) scale(1.08)"/>
+    <use href="#leaf" transform="translate(44 49) rotate(56) scale(0.86)" fill="url(#green)"/>
+    <path d="M37 63Q25 63 24 51L16 32Q24 26 33 44L32 27L41 22L43 42Q50 31 57 33L50 51Q47 65 37 63Z" fill="url(#frost)" stroke="#4e712a" stroke-width="1.6"/>
+    <use href="#leaf" transform="translate(39 49) rotate(9) scale(0.89)"/>
+  </g>
+  <symbol id="bokchoy" viewBox="0 0 72 72">
+    <use href="#shape-bokchoy" fill="url(#jade)"/>
+  </symbol>
+  <symbol id="bokchoy-v" viewBox="0 0 72 72">
+    <use href="#shape-bokchoy" fill="url(#plum)"/>
+    <path d="M34 52Q22 40 33 36L38 39Q47 26 48 41Q48 46 34 52Z" fill="url(#red)"/>
+  </symbol>
+  <!-- 菠菜 · 翡翠菠菜 -->
+  <g id="shape-spinach">
+    <use href="#leaf" transform="translate(35 49) rotate(-45) scale(1.17)"/>
+    <use href="#leaf" transform="translate(40 43) rotate(-7) scale(1.21)" fill="url(#jade)"/>
+    <use href="#leaf" transform="translate(34 53) rotate(44) scale(1.28)"/>
+    <use href="#leaf" transform="translate(38 55) rotate(-16) scale(0.98)" fill="url(#green)"/>
+    <path d="M32 47L40 63M36 43L38 64M44 45L39 63" fill="none" stroke="#cf6847" stroke-width="3.4"/>
+  </g>
+  <symbol id="spinach" viewBox="0 0 72 72">
+    <use href="#shape-spinach" fill="url(#green)"/>
+  </symbol>
+  <symbol id="spinach-v" viewBox="0 0 72 72">
+    <use href="#shape-spinach" fill="url(#teal)"/>
+    <path d="M30 28L27 17M41 35L45 21M23 39L15 26" fill="none" stroke="#d6ffd1" stroke-width="2.2"/>
+    <use href="#dew" transform="translate(50 46) scale(1.3)"/>
+  </symbol>
+  <!-- 紫甘蓝 · 霞纹甘蓝 -->
+  <g id="shape-cabbage">
+    <ellipse cx="35" cy="35" rx="26" ry="25"/>
+    <path d="M33 62C12 62 5 37 10 22Q27 30 38 45Q43 28 61 19C66 42 57 65 33 62Z" stroke="#462749" stroke-width="1.6"/>
+    <path d="M15 34Q24 48 42 57M22 40L30 41M50 42L43 52M23 20Q36 18 44 33M37 16L32 24" fill="none" stroke="#f8cadf" stroke-width="2.2"/>
+  </g>
+  <symbol id="cabbage" viewBox="0 0 72 72">
+    <use href="#shape-cabbage" fill="url(#dark)"/>
+  </symbol>
+  <symbol id="cabbage-v" viewBox="0 0 72 72">
+    <use href="#shape-cabbage" fill="url(#plum)"/>
+    <path d="M15 26Q29 31 40 48M44 40L59 24M17 45Q25 52 29 52" fill="none" stroke="#ffce70" stroke-width="3"/>
+  </symbol>
+  <!-- 冰菜 · 琉璃冰菜 -->
+  <g id="shape-iceplant">
+    <ellipse cx="36" cy="21" rx="7" ry="17" transform="rotate(0 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" fill="url(#jade)" transform="rotate(36 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" transform="rotate(72 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" fill="url(#jade)" transform="rotate(108 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" transform="rotate(144 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" fill="url(#jade)" transform="rotate(180 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" transform="rotate(216 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" fill="url(#jade)" transform="rotate(252 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" transform="rotate(288 36 36)"/>
+    <ellipse cx="36" cy="21" rx="7" ry="17" fill="url(#jade)" transform="rotate(324 36 36)"/>
+    <ellipse cx="36" cy="28" rx="7" ry="12" transform="rotate(20 36 36)"/>
+    <ellipse cx="36" cy="28" rx="7" ry="12" transform="rotate(92 36 36)"/>
+    <ellipse cx="36" cy="28" rx="7" ry="12" transform="rotate(164 36 36)"/>
+    <ellipse cx="36" cy="28" rx="7" ry="12" transform="rotate(236 36 36)"/>
+    <ellipse cx="36" cy="28" rx="7" ry="12" transform="rotate(308 36 36)"/>
+    <ellipse cx="36" cy="36" rx="7" ry="7" fill="url(#green)"/>
+  </g>
+  <symbol id="iceplant" viewBox="0 0 72 72">
+    <use href="#shape-iceplant" fill="url(#teal)"/>
+  </symbol>
+  <symbol id="iceplant-v" viewBox="0 0 72 72">
+    <use href="#shape-iceplant" fill="url(#blue)"/>
+    <use href="#dew" transform="translate(34 16)"/>
+    <use href="#dew" transform="translate(18 29)"/>
+    <use href="#dew" transform="translate(41 39) scale(1.5)"/>
+    <use href="#dew" transform="translate(52 26)"/>
+    <use href="#dew" transform="translate(25 45)"/>
+    <use href="#dew" transform="translate(51 50)"/>
+    <use href="#shine" transform="translate(28 26)"/>
+  </symbol>
+  <!-- 萝卜 · 玫心萝卜 -->
+  <g id="shape-radish">
+    <use href="#frond" transform="translate(40 30) rotate(-22) scale(0.8)" fill="url(#jade)"/>
+    <use href="#frond" transform="translate(43 29) rotate(13) scale(0.84)" fill="url(#green)"/>
+    <use href="#frond" transform="translate(44 29) rotate(58) scale(0.75)" fill="url(#olive)"/>
+    <path d="M44 24C6 11 8 48 13 54L7 66L22 58C54 54 62 31 44 24Z" fill="url(#frost)" stroke="#9f5f47" stroke-width="1.6"/>
+    <path d="M20 34Q31 34 39 50C63 37 48 16 29 22Q23 23 20 34Z"/>
+  </g>
+  <symbol id="radish-v" viewBox="0 0 72 72">
+    <use href="#shape-radish" fill="url(#pink)"/>
+    <ellipse cx="45" cy="48" rx="18" ry="15" fill="url(#cream)" transform="rotate(-26 45 48)"/>
+    <ellipse cx="45" cy="48" rx="14" ry="11" fill="url(#pink)" transform="rotate(-26 45 48)"/>
+    <path d="M33 51Q39 42 43 49L45 54Q52 49 53 41" fill="none" stroke="#ffe5d4" stroke-width="2.5"/>
+  </symbol>
+  <!-- 土豆 · 金皮土豆 -->
+  <g id="shape-potato">
+    <path d="M32 13C47 5 68 15 62 33Q61 42 49 49C36 58 8 38 21 22Z" stroke="#995327" stroke-width="1.6"/>
+    <path d="M15 30C32 22 55 38 51 50C47 68 18 65 9 50Q5 38 15 30Z" stroke="#915128" stroke-width="1.6"/>
+    <path d="M18 36Q22 32 27 34M31 19L37 16" fill="none" stroke="#fff2ac" stroke-width="3"/>
+    <path d="M22 52L25 53M31 42L33 43M49 22L50 20M44 29L47 30M41 54L42 53" fill="none" stroke="#994d23" stroke-width="2.8"/>
+  </g>
+  <symbol id="potato" viewBox="0 0 72 72">
+    <use href="#shape-potato" fill="url(#honey)"/>
+  </symbol>
+  <symbol id="potato-v" viewBox="0 0 72 72">
+    <use href="#shape-potato" fill="url(#gold)"/>
+    <path d="M14 41Q25 33 36 42" fill="none" stroke="#fffbbb" stroke-width="3"/>
+    <use href="#shine" transform="translate(53 22) scale(1.25)"/>
+  </symbol>
+  <!-- 红薯 · 蜜瓤红薯 -->
+  <g id="shape-sweetpotato">
+    <path d="M8 57Q12 42 21 27C32 8 47 17 59 7C56 23 64 36 44 44Q24 48 8 57Z" stroke="#6d3140" stroke-width="1.6"/>
+    <path d="M24 60Q29 46 44 39L58 28C72 37 59 59 43 58L34 57Z" stroke="#693540" stroke-width="1.6"/>
+    <path d="M26 30L31 34M19 41L21 43M51 42L53 47" fill="none" stroke="#f9ab9b" stroke-width="2"/>
+  </g>
+  <symbol id="sweetpotato" viewBox="0 0 72 72">
+    <use href="#shape-sweetpotato" fill="url(#plum)"/>
+  </symbol>
+  <symbol id="sweetpotato-v" viewBox="0 0 72 72">
+    <use href="#shape-sweetpotato" fill="url(#red)"/>
+    <ellipse cx="48" cy="43" rx="14" ry="17" fill="url(#gold)" transform="rotate(36 48 43)"/>
+    <path d="M43 34Q38 35 39 47" fill="none" stroke="#fff3aa" stroke-width="3"/>
+  </symbol>
+  <!-- 芋头 · 雪点芋头 -->
+  <g id="shape-taro">
+    <path d="M35 16Q27 10 24 6Q11 13 25 21C9 25 5 52 30 60Q46 66 56 45Q66 27 43 18L50 9Q47 3 40 11Z" stroke="#693f30" stroke-width="1.6"/>
+    <path d="M20 24Q30 33 53 24M15 36Q30 44 57 35M18 48Q35 55 51 47" fill="none" stroke="#e2bc8d" stroke-width="2"/>
+    <path d="M29 58L27 66M35 57L36 68M43 55L46 62" fill="none" stroke="#915532" stroke-width="1.9"/>
+  </g>
+  <symbol id="taro" viewBox="0 0 72 72">
+    <use href="#shape-taro" fill="url(#brown)"/>
+  </symbol>
+  <symbol id="taro-v" viewBox="0 0 72 72">
+    <use href="#shape-taro" fill="url(#violet)"/>
+    <use href="#spots" transform="translate(26 32)"/>
+    <use href="#spots" transform="translate(34 44)"/>
+    <use href="#spots" transform="translate(46 31) scale(0.84)"/>
+    <use href="#spots" transform="translate(45 50)"/>
+    <use href="#spots" transform="translate(25 49)"/>
+  </symbol>
+  <!-- 山药 · 白玉山药 -->
+  <g id="shape-yam">
+    <path d="M10 47L44 7Q56 5 60 18L26 59Q9 66 10 47Z" stroke="#977248" stroke-width="1.6"/>
+    <path d="M16 49L48 14" fill="none" stroke="#faeac4" stroke-width="4"/>
+    <path d="M27 58L49 31Q60 26 65 42L45 65Q33 69 27 58Z" stroke="#997141" stroke-width="1.6"/>
+    <ellipse cx="54" cy="38" rx="10" ry="7" fill="url(#cream)" transform="rotate(37 54 38)"/>
+    <path d="M15 39L7 34M25 30L18 24M35 18L33 11M54 55L61 61" fill="none" stroke="#8c5629" stroke-width="1.4"/>
+  </g>
+  <symbol id="yam" viewBox="0 0 72 72">
+    <use href="#shape-yam" fill="url(#honey)"/>
+  </symbol>
+  <symbol id="yam-v" viewBox="0 0 72 72">
+    <use href="#shape-yam" fill="url(#frost)"/>
+    <ellipse cx="52" cy="40" rx="10" ry="8" fill="url(#frost)" transform="rotate(31 52 40)"/>
+    <use href="#shine" transform="translate(29 29) scale(0.89)"/>
+  </symbol>
+  <!-- 百合 · 露心百合 -->
+  <g id="shape-lily">
+    <use href="#leaf" transform="translate(32 41) rotate(-32) scale(0.91)" fill="url(#green)"/>
+    <use href="#leaf" transform="translate(40 33) rotate(22) scale(0.91)" fill="url(#jade)"/>
+    <path d="M36 65C11 61 10 43 12 29L24 37L25 21L34 35L42 19L46 35L60 23C65 45 60 61 36 65Z" stroke="#977842" stroke-width="1.6"/>
+    <path d="M36 63Q24 48 24 36Q42 48 48 61M38 57Q44 36 55 35Q52 51 38 57Z" stroke="#bf8d5b" stroke-width="1.6"/>
+  </g>
+  <symbol id="lily" viewBox="0 0 72 72">
+    <use href="#shape-lily" fill="url(#cream)"/>
+  </symbol>
+  <symbol id="lily-v" viewBox="0 0 72 72">
+    <use href="#shape-lily" fill="url(#pearl)"/>
+    <ellipse cx="35" cy="37" rx="7" ry="9" fill="url(#gold)"/>
+    <use href="#dew" transform="translate(32 35) scale(1.2)"/>
+  </symbol>
+  <!-- 番茄 · 灯笼番茄 -->
+  <g id="shape-tomato">
+    <ellipse cx="36" cy="39" rx="27" ry="24"/>
+    <path d="M27 58Q17 38 33 21Q53 30 43 60Z" stroke="#d44219" stroke-width="1.6"/>
+    <use href="#cap" transform="translate(36 19) rotate(-5)"/>
+    <path d="M16 36Q16 31 22 28" fill="none" stroke="#ffe09a" stroke-width="4"/>
+  </g>
+  <symbol id="tomato-v" viewBox="0 0 72 72">
+    <use href="#shape-tomato" fill="url(#orange)"/>
+    <path d="M22 30Q16 44 26 56M48 29Q55 43 47 55" fill="none" stroke="#ffe792" stroke-width="2.4"/>
+    <path d="M31 60H41V64H31Z" fill="url(#brown)"/>
+    <path d="M36 63V69" fill="none" stroke="#b83915" stroke-width="3"/>
+  </symbol>
+  <!-- 黄瓜 · 月牙黄瓜 -->
+  <g id="shape-cucumber">
+    <path d="M7 52C28 42 27 20 45 11Q62 6 61 21Q47 57 18 64Q6 65 7 52Z" stroke="#3e6122" stroke-width="1.6"/>
+    <path d="M15 55Q36 47 47 20" fill="none" stroke="#beef83" stroke-width="3"/>
+    <use href="#spots" transform="translate(26 43) scale(0.6)"/>
+    <use href="#spots" transform="translate(40 28) scale(0.48)"/>
+    <use href="#spots" transform="translate(47 38) scale(0.67)"/>
+    <use href="#spots" transform="translate(33 52) scale(0.53)"/>
+    <use href="#flower" transform="translate(56 13) scale(0.37)" fill="url(#gold)"/>
+  </g>
+  <symbol id="cucumber" viewBox="0 0 72 72">
+    <use href="#shape-cucumber" fill="url(#jade)"/>
+  </symbol>
+  <symbol id="cucumber-v" viewBox="0 0 72 72">
+    <use href="#shape-cucumber" fill="url(#green)"/>
+    <path d="M55 22Q37 37 47 47Q27 44 55 22Z" fill="url(#cream)"/>
+    <use href="#shine" transform="translate(52 44) scale(0.68)"/>
+  </symbol>
+  <!-- 辣椒 · 朝霞椒 -->
+  <g id="shape-pepper">
+    <path d="M11 63C13 58 29 46 29 25C29 6 63 12 56 32C51 51 28 64 11 63Z" stroke="#9b341e" stroke-width="1.6"/>
+    <path d="M22 55Q35 43 35 26" fill="none" stroke="#ffbe87" stroke-width="3"/>
+    <path d="M29 22Q28 13 42 12Q47 2 60 6L60 11Q53 7 50 14L57 22L47 19L41 25L38 19Z" fill="url(#green)" stroke="#32532b" stroke-width="1.6"/>
+  </g>
+  <symbol id="pepper" viewBox="0 0 72 72">
+    <use href="#shape-pepper" fill="url(#red)"/>
+  </symbol>
+  <symbol id="pepper-v" viewBox="0 0 72 72">
+    <use href="#shape-pepper" fill="url(#pink)"/>
+    <path d="M20 60Q38 52 46 27Q50 36 46 42Q42 54 20 60Z" fill="url(#gold)"/>
+  </symbol>
+  <!-- 南瓜 · 星斑南瓜 -->
+  <g id="shape-pumpkin">
+    <path d="M33 24Q36 9 29 7L37 5Q43 11 42 25Z" fill="url(#olive)" stroke="#5a5425" stroke-width="1.6"/>
+    <ellipse cx="20" cy="39" rx="12" ry="18" stroke="#ae5426" stroke-width="1.4"/>
+    <ellipse cx="52" cy="39" rx="12" ry="18" stroke="#ae5426" stroke-width="1.4"/>
+    <ellipse cx="26" cy="39" rx="15" ry="21" stroke="#ae5426" stroke-width="1.4"/>
+    <ellipse cx="46" cy="39" rx="15" ry="21" stroke="#ae5426" stroke-width="1.4"/>
+    <ellipse cx="36" cy="39" rx="12" ry="23" stroke="#ae5426" stroke-width="1.4"/>
+    <path d="M14 33Q12 36 12 42M31 27L29 35" fill="none" stroke="#ffe294" stroke-width="2.3"/>
+  </g>
+  <symbol id="pumpkin" viewBox="0 0 72 72">
+    <use href="#shape-pumpkin" fill="url(#orange)"/>
+  </symbol>
+  <symbol id="pumpkin-v" viewBox="0 0 72 72">
+    <use href="#shape-pumpkin" fill="url(#gold)"/>
+    <use href="#shine" transform="translate(37 33) scale(1.09)"/>
+    <use href="#shine" transform="translate(55 40) scale(0.73)"/>
+    <use href="#shine" transform="translate(20 46) scale(0.76)"/>
+    <use href="#spots" transform="translate(36 47)"/>
+  </symbol>
+  <!-- 茄子 · 墨玉茄 -->
+  <g id="shape-eggplant">
+    <path d="M33 19Q28 32 17 34C-8 51 25 78 45 52Q59 34 55 15Q41 8 33 19Z" stroke="#412654" stroke-width="1.6"/>
+    <path d="M15 48Q14 44 23 40Q32 36 37 28" fill="none" stroke="#dda3ef" stroke-width="4"/>
+    <path d="M27 26Q27 10 46 12Q54 3 62 6L63 11Q54 9 52 15L60 25L49 22L47 30L42 20Z" fill="url(#jade)" stroke="#43512a" stroke-width="1.6"/>
+  </g>
+  <symbol id="eggplant" viewBox="0 0 72 72">
+    <use href="#shape-eggplant" fill="url(#dark)"/>
+  </symbol>
+  <symbol id="eggplant-v" viewBox="0 0 72 72">
+    <use href="#shape-eggplant" fill="url(#ink)"/>
+    <path d="M31 58Q47 51 50 34M39 50L37 45M45 43L49 43" fill="none" stroke="#ace3c1" stroke-width="2"/>
+    <use href="#shine" transform="translate(26 37)"/>
+  </symbol>
+  <!-- 甜瓜 · 金丝甜瓜 -->
+  <g id="shape-melon">
+    <ellipse cx="36" cy="39" rx="26" ry="25"/>
+    <path d="M36 15Q5 31 25 58M37 15Q63 33 46 60M36 22V56" fill="none" stroke="#fff4ad" stroke-width="2.4"/>
+    <path d="M36 19Q40 10 34 7Q25 5 26 12L30 10M36 10Q44 5 52 8" fill="none" stroke="#487123" stroke-width="3.3"/>
+  </g>
+  <symbol id="melon" viewBox="0 0 72 72">
+    <use href="#shape-melon" fill="url(#olive)"/>
+  </symbol>
+  <symbol id="melon-v" viewBox="0 0 72 72">
+    <use href="#shape-melon" fill="url(#teal)"/>
+    <path d="M11 35Q32 59 58 27M13 47Q29 63 60 39M16 28Q41 50 55 29" fill="none" stroke="#ffda58" stroke-width="2.3"/>
+  </symbol>
+  <!-- 小麦 · 云絮麦 -->
+  <g id="shape-wheat">
+    <g transform="translate(31 64) rotate(-26)" fill="url(#orange)"><path d="M0 0V-45" fill="none" stroke="#7a811b" stroke-width="2"/><ellipse cx="-4" cy="-10" rx="4" ry="7" transform="rotate(-33 -4 -10)"/><ellipse cx="4" cy="-13" rx="4" ry="7" transform="rotate(33 4 -13)"/><ellipse cx="-4" cy="-17" rx="4" ry="7" transform="rotate(-33 -4 -17)"/><ellipse cx="4" cy="-20" rx="4" ry="7" transform="rotate(33 4 -20)"/><ellipse cx="-4" cy="-24" rx="4" ry="7" transform="rotate(-33 -4 -24)"/><ellipse cx="4" cy="-27" rx="4" ry="7" transform="rotate(33 4 -27)"/><ellipse cx="-4" cy="-31" rx="4" ry="7" transform="rotate(-33 -4 -31)"/><ellipse cx="4" cy="-34" rx="4" ry="7" transform="rotate(33 4 -34)"/><ellipse cx="-4" cy="-38" rx="4" ry="7" transform="rotate(-33 -4 -38)"/><ellipse cx="4" cy="-41" rx="4" ry="7" transform="rotate(33 4 -41)"/><ellipse cx="0" cy="-47" rx="4" ry="7"/></g>
+    <g transform="translate(39 66) rotate(20)"><path d="M0 0V-45" fill="none" stroke="#7a811b" stroke-width="2"/><ellipse cx="-4" cy="-10" rx="4" ry="7" transform="rotate(-33 -4 -10)"/><ellipse cx="4" cy="-13" rx="4" ry="7" transform="rotate(33 4 -13)"/><ellipse cx="-4" cy="-17" rx="4" ry="7" transform="rotate(-33 -4 -17)"/><ellipse cx="4" cy="-20" rx="4" ry="7" transform="rotate(33 4 -20)"/><ellipse cx="-4" cy="-24" rx="4" ry="7" transform="rotate(-33 -4 -24)"/><ellipse cx="4" cy="-27" rx="4" ry="7" transform="rotate(33 4 -27)"/><ellipse cx="-4" cy="-31" rx="4" ry="7" transform="rotate(-33 -4 -31)"/><ellipse cx="4" cy="-34" rx="4" ry="7" transform="rotate(33 4 -34)"/><ellipse cx="-4" cy="-38" rx="4" ry="7" transform="rotate(-33 -4 -38)"/><ellipse cx="4" cy="-41" rx="4" ry="7" transform="rotate(33 4 -41)"/><ellipse cx="0" cy="-47" rx="4" ry="7"/></g>
+    <g transform="translate(33 61) rotate(0)"><path d="M0 0V-45" fill="none" stroke="#7a811b" stroke-width="2"/><ellipse cx="-4" cy="-10" rx="4" ry="7" transform="rotate(-33 -4 -10)"/><ellipse cx="4" cy="-13" rx="4" ry="7" transform="rotate(33 4 -13)"/><ellipse cx="-4" cy="-17" rx="4" ry="7" transform="rotate(-33 -4 -17)"/><ellipse cx="4" cy="-20" rx="4" ry="7" transform="rotate(33 4 -20)"/><ellipse cx="-4" cy="-24" rx="4" ry="7" transform="rotate(-33 -4 -24)"/><ellipse cx="4" cy="-27" rx="4" ry="7" transform="rotate(33 4 -27)"/><ellipse cx="-4" cy="-31" rx="4" ry="7" transform="rotate(-33 -4 -31)"/><ellipse cx="4" cy="-34" rx="4" ry="7" transform="rotate(33 4 -34)"/><ellipse cx="-4" cy="-38" rx="4" ry="7" transform="rotate(-33 -4 -38)"/><ellipse cx="4" cy="-41" rx="4" ry="7" transform="rotate(33 4 -41)"/><ellipse cx="0" cy="-47" rx="4" ry="7"/></g>
+    <use href="#blade" transform="translate(38 64) rotate(-52) scale(0.81)" fill="url(#green)"/>
+    <use href="#blade" transform="translate(34 64) rotate(53) scale(0.83)" fill="url(#olive)"/>
+  </g>
+  <symbol id="wheat-v" viewBox="0 0 72 72">
+    <use href="#shape-wheat" fill="url(#cream)"/>
+    <ellipse cx="20" cy="18" rx="6" ry="6" fill="url(#frost)"/>
+    <ellipse cx="28" cy="21" rx="6" ry="6" fill="url(#frost)"/>
+    <ellipse cx="36" cy="18" rx="6" ry="6" fill="url(#frost)"/>
+    <ellipse cx="44" cy="21" rx="6" ry="6" fill="url(#frost)"/>
+    <use href="#shine" transform="translate(52 38)"/>
+  </symbol>
+  <!-- 水稻 · 月光稻 -->
+  <g id="shape-rice">
+    <path d="M25 64Q31-5 58 21M30 64Q25 0 13 19M34 64Q43 0 26 8" fill="none" stroke="#798b1f" stroke-width="2.8"/>
+    <ellipse cx="48" cy="14" rx="3.8" ry="6" transform="rotate(-20 48 14)"/><ellipse cx="17" cy="14" rx="3.1" ry="5" transform="rotate(19 17 14)"/><ellipse cx="32" cy="10" rx="3" ry="5"/>
+    <ellipse cx="51" cy="19" rx="3.8" ry="6" transform="rotate(-20 51 19)"/><ellipse cx="15" cy="19" rx="3.1" ry="5" transform="rotate(19 15 19)"/><ellipse cx="30" cy="14" rx="3" ry="5"/>
+    <ellipse cx="54" cy="24" rx="3.8" ry="6" transform="rotate(-20 54 24)"/><ellipse cx="13" cy="24" rx="3.1" ry="5" transform="rotate(19 13 24)"/><ellipse cx="28" cy="18" rx="3" ry="5"/>
+    <ellipse cx="57" cy="29" rx="3.8" ry="6" transform="rotate(-20 57 29)"/><ellipse cx="11" cy="29" rx="3.1" ry="5" transform="rotate(19 11 29)"/><ellipse cx="26" cy="22" rx="3" ry="5"/>
+    <ellipse cx="60" cy="34" rx="3.8" ry="6" transform="rotate(-20 60 34)"/><ellipse cx="9" cy="34" rx="3.1" ry="5" transform="rotate(19 9 34)"/><ellipse cx="24" cy="26" rx="3" ry="5"/>
+    <use href="#blade" transform="translate(30 66) rotate(54) scale(0.8)" fill="url(#green)"/>
+    <use href="#blade" transform="translate(32 63) rotate(-32) scale(0.85)" fill="url(#jade)"/>
+    <use href="#blade" transform="translate(32 63) rotate(22) scale(0.8)" fill="url(#olive)"/>
+  </g>
+  <symbol id="rice-v" viewBox="0 0 72 72">
+    <use href="#shape-rice" fill="url(#frost)"/>
+    <path d="M52 8Q42 23 59 27Q40 33 39 20Q38 10 52 8Z" fill="url(#gold)"/>
+    <use href="#shine" transform="translate(21 26)"/>
+  </symbol>
+  <!-- 黄豆 · 翠珠豆 -->
+  <g id="shape-soy">
+    <use href="#leaf" transform="translate(50 29) rotate(22) scale(0.82)" fill="url(#green)"/>
+    <use href="#leaf" transform="translate(51 26) rotate(-56) scale(0.78)" fill="url(#jade)"/>
+    <path d="M9 49Q9 35 34 27Q58 14 63 21Q59 37 42 46Q21 59 9 49Z" fill="url(#green)" stroke="#3b6027" stroke-width="1.6"/>
+    <path d="M13 47L56 23" fill="none" stroke="#f4faae" stroke-width="2.4"/>
+    <use href="#bead" transform="translate(24 42)"/>
+    <use href="#bead" transform="translate(38 35)"/>
+    <use href="#bead" transform="translate(51 28)"/>
+    <use href="#bead" transform="translate(49 56) scale(0.98)"/>
+    <use href="#bead" transform="translate(31 58) scale(0.85)"/>
+  </g>
+  <symbol id="soy" viewBox="0 0 72 72">
+    <use href="#shape-soy" fill="url(#gold)"/>
+  </symbol>
+  <symbol id="soy-v" viewBox="0 0 72 72">
+    <use href="#shape-soy" fill="url(#teal)"/>
+    <use href="#shine" transform="translate(54 51) scale(0.81)"/>
+    <use href="#shine" transform="translate(36 28) scale(0.7)"/>
+  </symbol>
+  <!-- 玉米 · 彩穗玉米 -->
+  <g id="shape-corn">
+    <path d="M11 53Q17 28 38 11Q61 1 60 25Q52 44 28 63Z" fill="url(#cream)" stroke="#995628" stroke-width="1.6"/>
+    <g transform="translate(40 12) rotate(39)"><ellipse cx="0" cy="0" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="10" cy="0" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="20" cy="0" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="0" cy="9" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="10" cy="9" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="20" cy="9" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="0" cy="18" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="10" cy="18" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="20" cy="18" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="0" cy="27" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="10" cy="27" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="20" cy="27" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="0" cy="36" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="10" cy="36" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/><ellipse cx="20" cy="36" rx="5.4" ry="5.1" stroke="#b87523" stroke-width="1"/></g>
+    <path d="M16 64Q2 45 17 22Q21 48 28 49Q46 39 66 39Q48 65 16 64Z" fill="url(#green)" stroke="#48701d" stroke-width="1.6"/>
+    <path d="M20 59Q31 50 53 45" fill="none" stroke="#f8ffb8" stroke-width="1.9"/>
+  </g>
+  <symbol id="corn" viewBox="0 0 72 72">
+    <use href="#shape-corn" fill="url(#gold)"/>
+  </symbol>
+  <symbol id="corn-v" viewBox="0 0 72 72">
+    <use href="#shape-corn" fill="url(#gold)"/>
+    <ellipse cx="44" cy="22" rx="5" ry="5" fill="url(#red)"/>
+    <ellipse cx="32" cy="24" rx="5" ry="5" fill="url(#teal)"/>
+    <ellipse cx="27" cy="31" rx="5" ry="5" fill="url(#plum)"/>
+    <ellipse cx="40" cy="29" rx="5" ry="5" fill="url(#violet)"/>
+    <ellipse cx="35" cy="37" rx="5" ry="5" fill="url(#red)"/>
+    <ellipse cx="47" cy="36" rx="5" ry="5" fill="url(#cream)"/>
+  </symbol>
+  <!-- 荞麦 · 霜花荞麦 -->
+  <g id="shape-buckwheat">
+    <path d="M33 65L27 23M32 54L53 27M31 42L12 20M30 34L44 14" fill="none" stroke="#b35634" stroke-width="3"/>
+    <use href="#leaf" transform="translate(34 61) rotate(-55) scale(0.93)" fill="url(#jade)"/>
+    <use href="#leaf" transform="translate(34 62) rotate(64)" fill="url(#green)"/>
+    <use href="#flower" transform="translate(16 23) scale(0.6)"/>
+    <use href="#flower" transform="translate(26 31) scale(0.68)"/>
+    <use href="#flower" transform="translate(30 14) scale(0.57)"/>
+    <use href="#flower" transform="translate(46 15) scale(0.62)"/>
+    <use href="#flower" transform="translate(54 30) scale(0.58)"/>
+    <use href="#flower" transform="translate(43 37) scale(0.47)"/>
+  </g>
+  <symbol id="buckwheat" viewBox="0 0 72 72">
+    <use href="#shape-buckwheat" fill="url(#pearl)"/>
+  </symbol>
+  <symbol id="buckwheat-v" viewBox="0 0 72 72">
+    <use href="#shape-buckwheat" fill="url(#frost)"/>
+    <path d="M29 5V25M19 16H40M22 9L37 22M22 22L38 9" fill="none" stroke="#83b1ec" stroke-width="2.3"/>
+    <use href="#shine" transform="translate(50 24)"/>
+  </symbol>
+  <!-- 金穗稻 · 日轮金稻 -->
+  <g id="shape-goldrice">
+    <ellipse cx="36" cy="30" rx="22" ry="22" fill="url(#orange)"/>
+    <g transform="translate(34 63) rotate(-35)" fill="url(#gold)"><path d="M0 0V-45" fill="none" stroke="#7a811b" stroke-width="2"/><ellipse cx="-4" cy="-10" rx="4" ry="7" transform="rotate(-33 -4 -10)"/><ellipse cx="4" cy="-13" rx="4" ry="7" transform="rotate(33 4 -13)"/><ellipse cx="-4" cy="-17" rx="4" ry="7" transform="rotate(-33 -4 -17)"/><ellipse cx="4" cy="-20" rx="4" ry="7" transform="rotate(33 4 -20)"/><ellipse cx="-4" cy="-24" rx="4" ry="7" transform="rotate(-33 -4 -24)"/><ellipse cx="4" cy="-27" rx="4" ry="7" transform="rotate(33 4 -27)"/><ellipse cx="-4" cy="-31" rx="4" ry="7" transform="rotate(-33 -4 -31)"/><ellipse cx="4" cy="-34" rx="4" ry="7" transform="rotate(33 4 -34)"/><ellipse cx="-4" cy="-38" rx="4" ry="7" transform="rotate(-33 -4 -38)"/><ellipse cx="4" cy="-41" rx="4" ry="7" transform="rotate(33 4 -41)"/><ellipse cx="0" cy="-47" rx="4" ry="7"/></g>
+    <g transform="translate(37 63) rotate(34)" fill="url(#gold)"><path d="M0 0V-45" fill="none" stroke="#7a811b" stroke-width="2"/><ellipse cx="-4" cy="-10" rx="4" ry="7" transform="rotate(-33 -4 -10)"/><ellipse cx="4" cy="-13" rx="4" ry="7" transform="rotate(33 4 -13)"/><ellipse cx="-4" cy="-17" rx="4" ry="7" transform="rotate(-33 -4 -17)"/><ellipse cx="4" cy="-20" rx="4" ry="7" transform="rotate(33 4 -20)"/><ellipse cx="-4" cy="-24" rx="4" ry="7" transform="rotate(-33 -4 -24)"/><ellipse cx="4" cy="-27" rx="4" ry="7" transform="rotate(33 4 -27)"/><ellipse cx="-4" cy="-31" rx="4" ry="7" transform="rotate(-33 -4 -31)"/><ellipse cx="4" cy="-34" rx="4" ry="7" transform="rotate(33 4 -34)"/><ellipse cx="-4" cy="-38" rx="4" ry="7" transform="rotate(-33 -4 -38)"/><ellipse cx="4" cy="-41" rx="4" ry="7" transform="rotate(33 4 -41)"/><ellipse cx="0" cy="-47" rx="4" ry="7"/></g>
+    <g transform="translate(36 62) rotate(0)"><path d="M0 0V-45" fill="none" stroke="#7a811b" stroke-width="2"/><ellipse cx="-4" cy="-10" rx="4" ry="7" transform="rotate(-33 -4 -10)"/><ellipse cx="4" cy="-13" rx="4" ry="7" transform="rotate(33 4 -13)"/><ellipse cx="-4" cy="-17" rx="4" ry="7" transform="rotate(-33 -4 -17)"/><ellipse cx="4" cy="-20" rx="4" ry="7" transform="rotate(33 4 -20)"/><ellipse cx="-4" cy="-24" rx="4" ry="7" transform="rotate(-33 -4 -24)"/><ellipse cx="4" cy="-27" rx="4" ry="7" transform="rotate(33 4 -27)"/><ellipse cx="-4" cy="-31" rx="4" ry="7" transform="rotate(-33 -4 -31)"/><ellipse cx="4" cy="-34" rx="4" ry="7" transform="rotate(33 4 -34)"/><ellipse cx="-4" cy="-38" rx="4" ry="7" transform="rotate(-33 -4 -38)"/><ellipse cx="4" cy="-41" rx="4" ry="7" transform="rotate(33 4 -41)"/><ellipse cx="0" cy="-47" rx="4" ry="7"/></g>
+    <use href="#blade" transform="translate(35 66) rotate(64) scale(0.7)" fill="url(#green)"/>
+    <use href="#blade" transform="translate(37 66) rotate(-66) scale(0.7)" fill="url(#olive)"/>
+  </g>
+  <symbol id="goldrice-v" viewBox="0 0 72 72">
+    <use href="#shape-goldrice" fill="url(#cream)"/>
+    <g transform="translate(36 31) rotate(0)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(40)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(80)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(120)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(160)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(200)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(240)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(280)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <g transform="translate(36 31) rotate(320)"><path d="M0-20V-25" fill="none" stroke="#eb9721" stroke-width="3"/></g>
+    <use href="#shine" transform="translate(36 35) scale(1.33)"/>
+  </symbol>
+  <!-- 樱桃 · 双子樱桃 -->
+  <g id="shape-cherry">
+    <path d="M20 43Q28 29 36 10Q49 19 51 38" fill="none" stroke="#665023" stroke-width="3"/>
+    <use href="#leaf" transform="translate(35 12) rotate(108) scale(0.85)" fill="url(#green)"/>
+    <ellipse cx="21" cy="47" rx="15" ry="16" transform="rotate(20 21 47)"/>
+    <ellipse cx="51" cy="43" rx="15" ry="16" transform="rotate(-12 51 43)"/>
+    <path d="M11 46Q12 41 18 39M41 40Q43 35 49 35" fill="none" stroke="#ffdbaf" stroke-width="3"/>
+  </g>
+  <symbol id="cherry" viewBox="0 0 72 72">
+    <use href="#shape-cherry" fill="url(#red)"/>
+  </symbol>
+  <symbol id="cherry-v" viewBox="0 0 72 72">
+    <use href="#shape-cherry" fill="url(#plum)"/>
+    <path d="M22 47Q17 41 15 47Q14 51 22 55Q30 50 28 46Q26 42 22 47M50 44Q45 38 43 44Q42 48 50 52Q58 47 57 43Q55 39 50 44" fill="none" stroke="#ffbd90" stroke-width="2.4"/>
+  </symbol>
+  <!-- 葡萄 · 琥珀葡萄 -->
+  <g id="shape-grape">
+    <path d="M35 25Q38 12 28 5M37 20Q50 4 58 18Q60 24 51 22" fill="none" stroke="#796131" stroke-width="2.7"/>
+    <use href="#frond" transform="translate(38 26) rotate(-58) scale(0.95)" fill="url(#green)"/>
+    <use href="#bead" transform="translate(36 58)"/>
+    <use href="#bead" transform="translate(28 47)"/>
+    <use href="#bead" transform="translate(44 47)"/>
+    <use href="#bead" transform="translate(21 35)"/>
+    <use href="#bead" transform="translate(36 36)"/>
+    <use href="#bead" transform="translate(51 35)"/>
+    <use href="#bead" transform="translate(27 24)"/>
+    <use href="#bead" transform="translate(43 24)"/>
+    <use href="#bead" transform="translate(36 46)"/>
+    <use href="#bead" transform="translate(28 33)"/>
+    <use href="#bead" transform="translate(44 33)"/>
+  </g>
+  <symbol id="grape" viewBox="0 0 72 72">
+    <use href="#shape-grape" fill="url(#dark)"/>
+  </symbol>
+  <symbol id="grape-v" viewBox="0 0 72 72">
+    <use href="#shape-grape" fill="url(#honey)"/>
+    <use href="#shine" transform="translate(35 28) scale(0.77)"/>
+    <use href="#shine" transform="translate(48 43) scale(0.68)"/>
+    <use href="#shine" transform="translate(23 45) scale(0.55)"/>
+  </symbol>
+  <!-- 草莓 · 初雪草莓 -->
+  <g id="shape-berry">
+    <path d="M11 27C12 7 59 6 60 28C58 47 44 64 35 65Q14 55 11 27Z" stroke="#b94e47" stroke-width="1.6"/>
+    <use href="#cap" transform="translate(35 17) rotate(-9) scale(1.19)"/>
+    <ellipse cx="19" cy="31" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 19 31)"/>
+    <ellipse cx="29" cy="31" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 29 31)"/>
+    <ellipse cx="39" cy="31" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 39 31)"/>
+    <ellipse cx="49" cy="31" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 49 31)"/>
+    <ellipse cx="24" cy="41" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 24 41)"/>
+    <ellipse cx="34" cy="41" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 34 41)"/>
+    <ellipse cx="44" cy="41" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 44 41)"/>
+    <ellipse cx="29" cy="51" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 29 51)"/>
+    <ellipse cx="39" cy="51" rx="1.4" ry="2.3" fill="#ffdb78" transform="rotate(15 39 51)"/>
+  </g>
+  <symbol id="berry-v" viewBox="0 0 72 72">
+    <use href="#shape-berry" fill="url(#pink)"/>
+    <path d="M13 28Q19 18 28 25Q40 15 44 23Q54 19 60 25Q60 40 52 36Q43 31 41 39Q36 45 31 36Q22 30 19 37Q13 36 13 28Z" fill="url(#frost)"/>
+    <use href="#shine" transform="translate(44 48) scale(0.81)"/>
+  </symbol>
+  <!-- 苹果树 · 蜜心苹果 -->
+  <g id="shape-apple">
+    <path d="M35 20C6 8 3 40 18 57Q25 67 35 61C55 73 67 39 60 27Q52 12 35 20Z" stroke="#9d4d24" stroke-width="1.6"/>
+    <path d="M36 24L32 8" fill="none" stroke="#5b4524" stroke-width="4"/>
+    <use href="#leaf" transform="translate(36 18) rotate(71) scale(0.81)" fill="url(#green)"/>
+    <path d="M17 36Q16 30 23 26" fill="none" stroke="#ffdec1" stroke-width="4"/>
+  </g>
+  <symbol id="apple-v" viewBox="0 0 72 72">
+    <use href="#shape-apple" fill="url(#gold)"/>
+    <path d="M36 38C26 23 13 43 36 56Q57 42 48 35Q42 31 36 38Z" fill="url(#red)" stroke="#fff6b5" stroke-width="2.3"/>
+  </symbol>
+  <!-- 桃树 · 晚霞桃 -->
+  <g id="shape-peach">
+    <use href="#leaf" transform="translate(26 57) rotate(-65) scale(0.83)" fill="url(#jade)"/>
+    <use href="#leaf" transform="translate(45 54) rotate(49) scale(1.01)" fill="url(#green)"/>
+    <path d="M37 63C6 62-1 31 28 17L36 8C65 18 74 55 37 63Z" stroke="#c56144" stroke-width="1.6"/>
+    <path d="M36 13Q54 33 37 55" fill="none" stroke="#da644c" stroke-width="2.8"/>
+    <path d="M17 38Q19 29 24 26" fill="none" stroke="#fff8c4" stroke-width="5"/>
+  </g>
+  <symbol id="peach" viewBox="0 0 72 72">
+    <use href="#shape-peach" fill="url(#pink)"/>
+  </symbol>
+  <symbol id="peach-v" viewBox="0 0 72 72">
+    <use href="#shape-peach" fill="url(#orange)"/>
+    <path d="M12 38Q27 50 46 41Q59 35 61 42Q56 62 35 63Q16 61 12 38Z" fill="url(#pink)"/>
+    <path d="M17 44Q30 51 39 47Q50 42 56 43" fill="none" stroke="#ffe79b" stroke-width="3"/>
+  </symbol>
+  <!-- 香梨 · 霜雪梨 -->
+  <g id="shape-pear">
+    <path d="M35 15Q25 14 22 29C-4 52 19 67 38 64C61 64 67 45 51 32Q46 14 35 15Z" stroke="#b48932" stroke-width="1.6"/>
+    <path d="M35 18L40 5" fill="none" stroke="#7b4c31" stroke-width="3.6"/>
+    <use href="#leaf" transform="translate(38 13) rotate(86) scale(0.77)" fill="url(#jade)"/>
+    <path d="M18 48Q17 42 24 37" fill="none" stroke="#fff7bf" stroke-width="4"/>
+    <use href="#spots" transform="translate(41 38) scale(0.71)"/>
+  </g>
+  <symbol id="pear" viewBox="0 0 72 72">
+    <use href="#shape-pear" fill="url(#olive)"/>
+  </symbol>
+  <symbol id="pear-v" viewBox="0 0 72 72">
+    <use href="#shape-pear" fill="url(#frost)"/>
+    <use href="#spots" transform="translate(27 34)"/>
+    <use href="#spots" transform="translate(45 49)"/>
+    <use href="#spots" transform="translate(38 24)"/>
+    <use href="#spots" transform="translate(29 53)"/>
+    <use href="#shine" transform="translate(46 44) scale(1.25)"/>
+  </symbol>
+  <!-- 雏菊 · 铃铛雏菊 -->
+  <g id="shape-daisy">
+    <use href="#stalk" transform="translate(35 65)"/>
+    <use href="#flower" transform="translate(34 24) scale(1.13)"/>
+    <use href="#flower" transform="translate(53 43) rotate(27) scale(0.59)"/>
+  </g>
+  <symbol id="daisy" viewBox="0 0 72 72">
+    <use href="#shape-daisy" fill="url(#frost)"/>
+  </symbol>
+  <symbol id="daisy-v" viewBox="0 0 72 72">
+    <use href="#shape-daisy" fill="url(#cream)"/>
+    <path d="M19 25Q18 10 34 13Q49 10 50 26L54 33H14Z" fill="url(#frost)" stroke="#93874c" stroke-width="1.6"/>
+    <ellipse cx="34" cy="34" rx="6" ry="6" fill="url(#gold)"/>
+    <path d="M22 25H48" fill="none" stroke="#f7be3b" stroke-width="2.5"/>
+  </symbol>
+  <!-- 向日葵 · 夕照葵 -->
+  <g id="shape-sunflower">
+    <use href="#stalk" transform="translate(35 65)"/>
+    <g transform="translate(36 27) rotate(0)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(24)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(48)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(72)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(96)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(120)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(144)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(168)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(192)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(216)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(240)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(264)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(288)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(312)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <g transform="translate(36 27) rotate(336)"><path d="M0 0Q-10-8 0-23Q10-8 0 0Z" stroke="#bf6025" stroke-width="0.95"/></g>
+    <ellipse cx="36" cy="27" rx="14" ry="14" fill="url(#cocoa)"/>
+    <g transform="translate(36 27) rotate(0)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(40)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(80)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(120)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(160)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(200)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(240)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(280)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <g transform="translate(36 27) rotate(320)"><ellipse cx="0" cy="9" rx="1.6" ry="1.6" fill="#f9cf64"/></g>
+    <ellipse cx="36" cy="27" rx="4" ry="4" fill="url(#brown)"/>
+  </g>
+  <symbol id="sunflower" viewBox="0 0 72 72">
+    <use href="#shape-sunflower" fill="url(#gold)"/>
+  </symbol>
+  <symbol id="sunflower-v" viewBox="0 0 72 72">
+    <use href="#shape-sunflower" fill="url(#orange)"/>
+    <path d="M26 28A10 10 0 0 1 46 28Z" fill="url(#gold)"/>
+    <path d="M25 29H47M29 34H43" fill="none" stroke="#ffc572" stroke-width="2.1"/>
+  </symbol>
+  <!-- 油菜花 · 春金菜花 -->
+  <g id="shape-rapeseed">
+    <path d="M36 64V22M36 47L18 31M35 44L54 23M35 28L23 16" fill="none" stroke="#477521" stroke-width="3.4"/>
+    <use href="#leaf" transform="translate(35 63) rotate(-56) scale(0.9)" fill="url(#green)"/>
+    <use href="#leaf" transform="translate(36 63) rotate(58) scale(0.83)" fill="url(#jade)"/>
+    <use href="#flower" transform="translate(23 15) scale(0.53)"/>
+    <use href="#flower" transform="translate(41 13) scale(0.56)"/>
+    <use href="#flower" transform="translate(54 24) scale(0.55)"/>
+    <use href="#flower" transform="translate(19 34) scale(0.72)"/>
+    <use href="#flower" transform="translate(36 30) scale(0.73)"/>
+    <use href="#flower" transform="translate(48 42) scale(0.53)"/>
+  </g>
+  <symbol id="rapeseed" viewBox="0 0 72 72">
+    <use href="#shape-rapeseed" fill="url(#gold)"/>
+  </symbol>
+  <symbol id="rapeseed-v" viewBox="0 0 72 72">
+    <use href="#shape-rapeseed" fill="url(#orange)"/>
+    <use href="#flower" transform="translate(33 27) rotate(20) scale(0.95)" fill="url(#gold)"/>
+    <use href="#shine" transform="translate(30 25) scale(0.76)"/>
+  </symbol>
+  <!-- 薰衣草 · 晚星薰衣草 -->
+  <g id="shape-lavender">
+    <path d="M33 64L14 20M36 63L35 14M37 66L55 23" fill="none" stroke="#456833" stroke-width="3"/>
+    <g transform="translate(23 46) rotate(-24)"><ellipse cx="-3" cy="0" rx="4" ry="6" transform="rotate(-26 -3 0)"/><ellipse cx="3" cy="-2" rx="4" ry="6" transform="rotate(26 3 -2)"/><ellipse cx="-3" cy="-8" rx="4" ry="6" transform="rotate(-26 -3 -8)"/><ellipse cx="3" cy="-10" rx="4" ry="6" transform="rotate(26 3 -10)"/><ellipse cx="-3" cy="-16" rx="4" ry="6" transform="rotate(-26 -3 -16)"/><ellipse cx="3" cy="-18" rx="4" ry="6" transform="rotate(26 3 -18)"/><ellipse cx="-3" cy="-24" rx="4" ry="6" transform="rotate(-26 -3 -24)"/><ellipse cx="3" cy="-26" rx="4" ry="6" transform="rotate(26 3 -26)"/><ellipse cx="0" cy="-29" rx="4" ry="6"/></g>
+    <g transform="translate(35 39) rotate(0)"><ellipse cx="-3" cy="0" rx="4" ry="6" transform="rotate(-26 -3 0)"/><ellipse cx="3" cy="-2" rx="4" ry="6" transform="rotate(26 3 -2)"/><ellipse cx="-3" cy="-8" rx="4" ry="6" transform="rotate(-26 -3 -8)"/><ellipse cx="3" cy="-10" rx="4" ry="6" transform="rotate(26 3 -10)"/><ellipse cx="-3" cy="-16" rx="4" ry="6" transform="rotate(-26 -3 -16)"/><ellipse cx="3" cy="-18" rx="4" ry="6" transform="rotate(26 3 -18)"/><ellipse cx="-3" cy="-24" rx="4" ry="6" transform="rotate(-26 -3 -24)"/><ellipse cx="3" cy="-26" rx="4" ry="6" transform="rotate(26 3 -26)"/><ellipse cx="0" cy="-29" rx="4" ry="6"/></g>
+    <g transform="translate(47 44) rotate(25)"><ellipse cx="-3" cy="0" rx="4" ry="6" transform="rotate(-26 -3 0)"/><ellipse cx="3" cy="-2" rx="4" ry="6" transform="rotate(26 3 -2)"/><ellipse cx="-3" cy="-8" rx="4" ry="6" transform="rotate(-26 -3 -8)"/><ellipse cx="3" cy="-10" rx="4" ry="6" transform="rotate(26 3 -10)"/><ellipse cx="-3" cy="-16" rx="4" ry="6" transform="rotate(-26 -3 -16)"/><ellipse cx="3" cy="-18" rx="4" ry="6" transform="rotate(26 3 -18)"/><ellipse cx="-3" cy="-24" rx="4" ry="6" transform="rotate(-26 -3 -24)"/><ellipse cx="3" cy="-26" rx="4" ry="6" transform="rotate(26 3 -26)"/><ellipse cx="0" cy="-29" rx="4" ry="6"/></g>
+    <use href="#blade" transform="translate(37 64) rotate(49) scale(0.65)" fill="url(#jade)"/>
+    <use href="#blade" transform="translate(33 63) rotate(-56) scale(0.69)" fill="url(#green)"/>
+  </g>
+  <symbol id="lavender" viewBox="0 0 72 72">
+    <use href="#shape-lavender" fill="url(#violet)"/>
+  </symbol>
+  <symbol id="lavender-v" viewBox="0 0 72 72">
+    <use href="#shape-lavender" fill="url(#ink)"/>
+    <use href="#shine" transform="translate(18 27) scale(0.71)"/>
+    <use href="#shine" transform="translate(36 15)"/>
+    <use href="#shine" transform="translate(48 39) scale(0.69)"/>
+  </symbol>
+  <!-- 玫瑰 · 晨露玫瑰 -->
+  <g id="shape-rose">
+    <use href="#stalk" transform="translate(35 65)"/>
+    <path d="M12 19Q14 7 29 10Q41 2 52 14L60 14Q67 47 36 49Q9 49 12 19Z" stroke="#9d3539" stroke-width="1.6"/>
+    <path d="M14 20Q27 17 34 31Q41 20 57 17M23 15C40 3 52 22 37 23Q26 23 33 17L39 18M24 45Q38 33 26 24M33 41L50 24" fill="none" stroke="#ffc4a6" stroke-width="2.5"/>
+  </g>
+  <symbol id="rose" viewBox="0 0 72 72">
+    <use href="#shape-rose" fill="url(#red)"/>
+  </symbol>
+  <symbol id="rose-v" viewBox="0 0 72 72">
+    <use href="#shape-rose" fill="url(#pink)"/>
+    <use href="#dew" transform="translate(26 22) scale(1.16)"/>
+    <use href="#dew" transform="translate(39 40) scale(0.86)"/>
+    <use href="#dew" transform="translate(50 22) scale(0.71)"/>
+  </symbol>
+  <!-- 牡丹 · 雪顶牡丹 -->
+  <g id="shape-peony">
+    <use href="#stalk" transform="translate(35 65)"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(0 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(36 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(72 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(108 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(144 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(180 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(216 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(252 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(288 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="17" rx="12" ry="13" transform="rotate(324 36 27)" stroke="#bb5379" stroke-width="1.2"/>
+    <ellipse cx="36" cy="20" rx="8" ry="10" transform="rotate(0 36 27)" stroke="#ffd6d0" stroke-width="1.6"/>
+    <ellipse cx="36" cy="20" rx="8" ry="10" transform="rotate(60 36 27)" stroke="#ffd6d0" stroke-width="1.6"/>
+    <ellipse cx="36" cy="20" rx="8" ry="10" transform="rotate(120 36 27)" stroke="#ffd6d0" stroke-width="1.6"/>
+    <ellipse cx="36" cy="20" rx="8" ry="10" transform="rotate(180 36 27)" stroke="#ffd6d0" stroke-width="1.6"/>
+    <ellipse cx="36" cy="20" rx="8" ry="10" transform="rotate(240 36 27)" stroke="#ffd6d0" stroke-width="1.6"/>
+    <ellipse cx="36" cy="20" rx="8" ry="10" transform="rotate(300 36 27)" stroke="#ffd6d0" stroke-width="1.6"/>
+    <ellipse cx="36" cy="28" rx="6" ry="6" fill="url(#gold)"/>
+  </g>
+  <symbol id="peony" viewBox="0 0 72 72">
+    <use href="#shape-peony" fill="url(#pink)"/>
+  </symbol>
+  <symbol id="peony-v" viewBox="0 0 72 72">
+    <use href="#shape-peony" fill="url(#plum)"/>
+    <path d="M14 21Q10 9 22 11Q34-1 43 10Q59 7 58 22L47 17L37 22L24 16Z" fill="url(#frost)"/>
+    <use href="#shine" transform="translate(42 13) scale(0.87)"/>
+  </symbol>
+  <!-- 薄荷 · 霜尖薄荷 -->
+  <g id="shape-mint">
+    <path d="M36 65L35 19M36 44L54 27M36 53L23 31" fill="none" stroke="#466b32" stroke-width="3"/>
+    <use href="#frond" transform="translate(35 54) rotate(-52)"/>
+    <use href="#frond" transform="translate(36 55) rotate(60) scale(0.96)"/>
+    <use href="#frond" transform="translate(35 37) rotate(54) scale(0.94)" fill="url(#green)"/>
+    <use href="#frond" transform="translate(37 36) rotate(-47) scale(1.03)"/>
+    <use href="#frond" transform="translate(37 29) rotate(11) scale(0.79)" fill="url(#green)"/>
+  </g>
+  <symbol id="mint" viewBox="0 0 72 72">
+    <use href="#shape-mint" fill="url(#jade)"/>
+  </symbol>
+  <symbol id="mint-v" viewBox="0 0 72 72">
+    <use href="#shape-mint" fill="url(#teal)"/>
+    <path d="M10 31L16 33L19 27M46 11L38 16L32 11M60 18L60 25L53 21M62 37L59 43L53 39" fill="none" stroke="#eafff9" stroke-width="3.6"/>
+  </symbol>
+  <!-- 罗勒 · 紫梢罗勒 -->
+  <g id="shape-basil">
+    <path d="M35 65V22" fill="none" stroke="#68912d" stroke-width="3"/>
+    <use href="#leaf" transform="translate(35 56) rotate(-73) scale(1.04)" fill="url(#jade)"/>
+    <use href="#leaf" transform="translate(34 55) rotate(65) scale(1.07)"/>
+    <use href="#leaf" transform="translate(35 45) rotate(-31) scale(1.32)"/>
+    <use href="#leaf" transform="translate(35 36) rotate(40) scale(1.19)" fill="url(#jade)"/>
+  </g>
+  <symbol id="basil" viewBox="0 0 72 72">
+    <use href="#shape-basil" fill="url(#green)"/>
+  </symbol>
+  <symbol id="basil-v" viewBox="0 0 72 72">
+    <use href="#shape-basil" fill="url(#jade)"/>
+    <use href="#leaf" transform="translate(34 38) rotate(-26) scale(0.89)" fill="url(#dark)"/>
+    <use href="#leaf" transform="translate(35 36) rotate(20) scale(0.82)" fill="url(#violet)"/>
+  </symbol>
+  <!-- 迷迭香 · 银叶迷迭香 -->
+  <g id="shape-rosemary">
+    <g transform="translate(35 65) rotate(-32)"><path d="M0 0V-46" fill="none" stroke="#845533" stroke-width="2.6"/><ellipse cx="-5" cy="-9" rx="2.6" ry="9" transform="rotate(-33 -5 -9)"/><ellipse cx="5" cy="-12" rx="2.6" ry="8" transform="rotate(35 5 -12)"/><ellipse cx="-5" cy="-16" rx="2.6" ry="9" transform="rotate(-33 -5 -16)"/><ellipse cx="5" cy="-19" rx="2.6" ry="8" transform="rotate(35 5 -19)"/><ellipse cx="-5" cy="-23" rx="2.6" ry="9" transform="rotate(-33 -5 -23)"/><ellipse cx="5" cy="-26" rx="2.6" ry="8" transform="rotate(35 5 -26)"/><ellipse cx="-5" cy="-30" rx="2.6" ry="9" transform="rotate(-33 -5 -30)"/><ellipse cx="5" cy="-33" rx="2.6" ry="8" transform="rotate(35 5 -33)"/><ellipse cx="-5" cy="-37" rx="2.6" ry="9" transform="rotate(-33 -5 -37)"/><ellipse cx="5" cy="-40" rx="2.6" ry="8" transform="rotate(35 5 -40)"/><ellipse cx="-5" cy="-44" rx="2.6" ry="9" transform="rotate(-33 -5 -44)"/><ellipse cx="5" cy="-47" rx="2.6" ry="8" transform="rotate(35 5 -47)"/></g>
+    <g transform="translate(35 62) rotate(0)"><path d="M0 0V-46" fill="none" stroke="#845533" stroke-width="2.6"/><ellipse cx="-5" cy="-9" rx="2.6" ry="9" transform="rotate(-33 -5 -9)"/><ellipse cx="5" cy="-12" rx="2.6" ry="8" transform="rotate(35 5 -12)"/><ellipse cx="-5" cy="-16" rx="2.6" ry="9" transform="rotate(-33 -5 -16)"/><ellipse cx="5" cy="-19" rx="2.6" ry="8" transform="rotate(35 5 -19)"/><ellipse cx="-5" cy="-23" rx="2.6" ry="9" transform="rotate(-33 -5 -23)"/><ellipse cx="5" cy="-26" rx="2.6" ry="8" transform="rotate(35 5 -26)"/><ellipse cx="-5" cy="-30" rx="2.6" ry="9" transform="rotate(-33 -5 -30)"/><ellipse cx="5" cy="-33" rx="2.6" ry="8" transform="rotate(35 5 -33)"/><ellipse cx="-5" cy="-37" rx="2.6" ry="9" transform="rotate(-33 -5 -37)"/><ellipse cx="5" cy="-40" rx="2.6" ry="8" transform="rotate(35 5 -40)"/><ellipse cx="-5" cy="-44" rx="2.6" ry="9" transform="rotate(-33 -5 -44)"/><ellipse cx="5" cy="-47" rx="2.6" ry="8" transform="rotate(35 5 -47)"/></g>
+    <g transform="translate(35 64) rotate(32)"><path d="M0 0V-46" fill="none" stroke="#845533" stroke-width="2.6"/><ellipse cx="-5" cy="-9" rx="2.6" ry="9" transform="rotate(-33 -5 -9)"/><ellipse cx="5" cy="-12" rx="2.6" ry="8" transform="rotate(35 5 -12)"/><ellipse cx="-5" cy="-16" rx="2.6" ry="9" transform="rotate(-33 -5 -16)"/><ellipse cx="5" cy="-19" rx="2.6" ry="8" transform="rotate(35 5 -19)"/><ellipse cx="-5" cy="-23" rx="2.6" ry="9" transform="rotate(-33 -5 -23)"/><ellipse cx="5" cy="-26" rx="2.6" ry="8" transform="rotate(35 5 -26)"/><ellipse cx="-5" cy="-30" rx="2.6" ry="9" transform="rotate(-33 -5 -30)"/><ellipse cx="5" cy="-33" rx="2.6" ry="8" transform="rotate(35 5 -33)"/><ellipse cx="-5" cy="-37" rx="2.6" ry="9" transform="rotate(-33 -5 -37)"/><ellipse cx="5" cy="-40" rx="2.6" ry="8" transform="rotate(35 5 -40)"/><ellipse cx="-5" cy="-44" rx="2.6" ry="9" transform="rotate(-33 -5 -44)"/><ellipse cx="5" cy="-47" rx="2.6" ry="8" transform="rotate(35 5 -47)"/></g>
+    <use href="#flower" transform="translate(22 35) scale(0.3)" fill="url(#violet)"/>
+    <use href="#flower" transform="translate(38 19) scale(0.35)" fill="url(#violet)"/>
+    <use href="#flower" transform="translate(49 38) scale(0.31)" fill="url(#violet)"/>
+  </g>
+  <symbol id="rosemary" viewBox="0 0 72 72">
+    <use href="#shape-rosemary" fill="url(#jade)"/>
+  </symbol>
+  <symbol id="rosemary-v" viewBox="0 0 72 72">
+    <use href="#shape-rosemary" fill="url(#teal)"/>
+    <path d="M28 46L21 36M25 38L25 30M35 25L29 12M35 38L40 25M48 44L59 37M51 31L60 26" fill="none" stroke="#edffff" stroke-width="2.4"/>
+  </symbol>
+  <!-- 紫苏 · 赤脉紫苏 -->
+  <g id="shape-perilla">
+    <path d="M35 61L22 56L24 53L12 47L15 44L7 34L12 33L8 22L15 24L14 15L24 19L36 5L44 17L55 13L54 23L63 20L59 33L65 34L56 44L60 48L47 53L51 56Z" stroke="#542040" stroke-width="1.6"/>
+    <path d="M35 66L36 16M36 51L19 40M36 43L17 26M36 48L54 31M35 34L47 23" fill="none" stroke="#e1a5bc" stroke-width="2.3"/>
+  </g>
+  <symbol id="perilla" viewBox="0 0 72 72">
+    <use href="#shape-perilla" fill="url(#dark)"/>
+  </symbol>
+  <symbol id="perilla-v" viewBox="0 0 72 72">
+    <use href="#shape-perilla" fill="url(#ink)"/>
+    <path d="M35 66L36 16M36 51L19 40M36 43L17 26M36 48L54 31M35 34L47 23" fill="none" stroke="#ff7254" stroke-width="2.7"/>
+  </symbol>
+  <!-- 柠檬草 · 柚香柠檬草 -->
+  <g id="shape-lemongrass">
+    <use href="#blade" transform="translate(28 56) rotate(-22) scale(1.08)" fill="url(#jade)"/>
+    <use href="#blade" transform="translate(33 54) rotate(-7) scale(1.05)"/>
+    <use href="#blade" transform="translate(37 57) rotate(25) scale(1.14)"/>
+    <use href="#blade" transform="translate(44 59) rotate(25) scale(0.95)" fill="url(#jade)"/>
+    <use href="#blade" transform="translate(40 54) rotate(6) scale(1.09)"/>
+    <path d="M26 40L32 38L39 58L36 66L30 62ZM36 39L46 38L46 65L39 64Z" fill="url(#cream)" stroke="#95923b" stroke-width="1.6"/>
+  </g>
+  <symbol id="lemongrass" viewBox="0 0 72 72">
+    <use href="#shape-lemongrass" fill="url(#olive)"/>
+  </symbol>
+  <symbol id="lemongrass-v" viewBox="0 0 72 72">
+    <use href="#shape-lemongrass" fill="url(#gold)"/>
+    <ellipse cx="51" cy="51" rx="13" ry="13" fill="url(#gold)"/>
+    <path d="M39 51H62M51 39V63M44 43L59 58M43 59L59 43" fill="none" stroke="#fff4b9" stroke-width="1.8"/>
+  </symbol>
+  <!-- 香荚兰 · 星点香荚兰 -->
+  <g id="shape-vanilla">
+    <path d="M24 61Q43 38 46 11M36 64Q50 53 53 18M49 61Q62 49 61 21" fill="none" stroke="#623416" stroke-width="6"/>
+    <path d="M23 59L36 42M37 62L45 50M50 58L57 48" fill="none" stroke="#b48653" stroke-width="1.7"/>
+    <use href="#leaf" transform="translate(31 36) rotate(-48)" fill="url(#green)"/>
+    <use href="#leaf" transform="translate(31 31) rotate(1) scale(0.88)" fill="url(#jade)"/>
+    <use href="#flower" transform="translate(33 26) scale(1.08)" fill="url(#cream)"/>
+  </g>
+  <symbol id="vanilla" viewBox="0 0 72 72">
+    <use href="#shape-vanilla" fill="url(#cocoa)"/>
+  </symbol>
+  <symbol id="vanilla-v" viewBox="0 0 72 72">
+    <use href="#shape-vanilla" fill="url(#honey)"/>
+    <use href="#shine" transform="translate(32 29)"/>
+    <use href="#shine" transform="translate(47 44) scale(0.7)"/>
+    <use href="#shine" transform="translate(56 51) scale(0.63)"/>
+    <use href="#spots" transform="translate(29 18)"/>
+  </symbol>
+  <!-- 水芹 · 碧梗水芹 -->
+  <g id="shape-cress">
+    <path d="M25 62L15 28M35 63L29 10M38 60L53 27M48 59L61 38" fill="none" stroke="#74a934" stroke-width="4.6"/>
+    <use href="#frond" transform="translate(16 37) rotate(-20) scale(0.81)"/>
+    <use href="#frond" transform="translate(29 31) rotate(-11) scale(0.8)" fill="url(#jade)"/>
+    <use href="#frond" transform="translate(43 32) rotate(26) scale(0.85)"/>
+    <use href="#frond" transform="translate(53 43) rotate(34) scale(0.75)" fill="url(#jade)"/>
+    <use href="#frond" transform="translate(32 45) rotate(-11) scale(0.68)"/>
+    <path d="M23 53L46 48" fill="none" stroke="#cc753a" stroke-width="4"/>
+  </g>
+  <symbol id="cress" viewBox="0 0 72 72">
+    <use href="#shape-cress" fill="url(#green)"/>
+  </symbol>
+  <symbol id="cress-v" viewBox="0 0 72 72">
+    <use href="#shape-cress" fill="url(#jade)"/>
+    <path d="M17 37L24 60M31 38L34 61M51 33L39 59M57 40L48 59" fill="none" stroke="#48cbbb" stroke-width="3.8"/>
+  </symbol>
+  <!-- 荸荠 · 冰糖荸荠 -->
+  <g id="shape-chestnut">
+    <path d="M28 23Q33 14 31 4Q41 8 39 21Q66 20 63 40Q61 56 35 55Q9 53 10 39Q10 24 28 23Z" stroke="#59252c" stroke-width="1.6"/>
+    <path d="M18 36Q35 27 56 35M23 47Q37 42 53 46" fill="none" stroke="#d59861" stroke-width="2.4"/>
+    <ellipse cx="45" cy="55" rx="18" ry="11"/>
+    <ellipse cx="45" cy="49" rx="18" ry="9" fill="url(#cream)"/>
+  </g>
+  <symbol id="chestnut" viewBox="0 0 72 72">
+    <use href="#shape-chestnut" fill="url(#cocoa)"/>
+  </symbol>
+  <symbol id="chestnut-v" viewBox="0 0 72 72">
+    <use href="#shape-chestnut" fill="url(#plum)"/>
+    <ellipse cx="45" cy="49" rx="16" ry="8" fill="url(#frost)"/>
+    <use href="#shine" transform="translate(40 45)"/>
+    <use href="#shine" transform="translate(56 53) scale(0.67)"/>
+  </symbol>
+  <!-- 菱角 · 燕尾菱 -->
+  <g id="shape-caltrop">
+    <path d="M36 23Q45 33 66 11Q68 34 51 39L63 56Q44 58 36 49Q28 59 8 56L21 39Q4 34 6 11Q24 33 36 23Z" stroke="#673326" stroke-width="2"/>
+    <path d="M11 24Q17 34 31 34M60 24Q54 34 40 34" fill="none" stroke="#f59c7a" stroke-width="2.6"/>
+    <ellipse cx="36" cy="37" rx="12" ry="13"/>
+  </g>
+  <symbol id="caltrop" viewBox="0 0 72 72">
+    <use href="#shape-caltrop" fill="url(#plum)"/>
+  </symbol>
+  <symbol id="caltrop-v" viewBox="0 0 72 72">
+    <use href="#shape-caltrop" fill="url(#ink)"/>
+    <path d="M36 41L55 55L44 53L49 64L36 56L24 64L28 52L16 55Z" fill="url(#teal)" stroke="#3b5149" stroke-width="1.6"/>
+  </symbol>
+  <!-- 茭白 · 青玉茭白 -->
+  <g id="shape-cane">
+    <use href="#blade" transform="translate(31 58) rotate(-21) scale(1.1)" fill="url(#olive)"/>
+    <use href="#blade" transform="translate(37 57) rotate(8) scale(1.15)" fill="url(#jade)"/>
+    <use href="#blade" transform="translate(41 60) rotate(26) scale(1.23)" fill="url(#green)"/>
+    <path d="M15 53Q28 28 63 9L50 37L27 64Q12 67 15 53Z" stroke="#68914a" stroke-width="1.6"/>
+    <path d="M14 54Q27 33 21 14Q39 25 32 40L60 23Q48 46 21 58Z" fill="url(#green)" stroke="#33712e" stroke-width="1.6"/>
+  </g>
+  <symbol id="cane" viewBox="0 0 72 72">
+    <use href="#shape-cane" fill="url(#frost)"/>
+  </symbol>
+  <symbol id="cane-v" viewBox="0 0 72 72">
+    <use href="#shape-cane" fill="url(#teal)"/>
+    <path d="M17 56L27 61M21 50L33 55" fill="none" stroke="#efffe6" stroke-width="3"/>
+  </symbol>
+  <!-- 莲藕 · 花窗莲藕 -->
+  <g id="shape-lotus">
+    <path d="M13 39Q7 26 29 14Q38 10 45 20Q59 11 64 19L50 36Q48 44 36 44Q21 57 13 39Z" stroke="#a96026" stroke-width="1.6"/>
+    <path d="M39 18L50 33" fill="none" stroke="#a96026" stroke-width="4"/>
+    <ellipse cx="32" cy="44" rx="24" ry="21" fill="url(#cream)" transform="rotate(-17 32 44)"/>
+    <ellipse cx="32" cy="42" rx="21" ry="18" fill="url(#frost)" transform="rotate(-17 32 42)"/>
+    <g transform="translate(32 42) rotate(0)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <g transform="translate(32 42) rotate(51)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <g transform="translate(32 42) rotate(103)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <g transform="translate(32 42) rotate(154)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <g transform="translate(32 42) rotate(206)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <g transform="translate(32 42) rotate(257)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <g transform="translate(32 42) rotate(309)"><ellipse cx="0" cy="10" rx="2.7" ry="5" fill="url(#brown)"/></g>
+    <ellipse cx="32" cy="42" rx="3" ry="3" fill="url(#honey)"/>
+  </g>
+  <symbol id="lotus" viewBox="0 0 72 72">
+    <use href="#shape-lotus" fill="url(#cream)"/>
+  </symbol>
+  <symbol id="lotus-v" viewBox="0 0 72 72">
+    <use href="#shape-lotus" fill="url(#pink)"/>
+    <g transform="translate(32 42) rotate(0)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <g transform="translate(32 42) rotate(51)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <g transform="translate(32 42) rotate(103)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <g transform="translate(32 42) rotate(154)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <g transform="translate(32 42) rotate(206)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <g transform="translate(32 42) rotate(257)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <g transform="translate(32 42) rotate(309)"><ellipse cx="0" cy="10" rx="2.3" ry="4" fill="url(#pink)"/></g>
+    <use href="#shine" transform="translate(51 25) scale(0.76)"/>
+  </symbol>
+  <!-- 芡实 · 珠光芡实 -->
+  <g id="shape-gorgon">
+    <ellipse cx="36" cy="38" rx="27" ry="24" fill="url(#jade)"/>
+    <g transform="translate(36 35) rotate(0)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(24)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(48)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(72)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(96)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(120)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(144)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(168)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(192)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(216)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(240)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(264)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(288)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(312)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <g transform="translate(36 35) rotate(336)"><path d="M-6-17L0-31L6-17Z" stroke="#84465c" stroke-width="1.1"/></g>
+    <ellipse cx="36" cy="35" rx="21" ry="22"/>
+    <use href="#bead" transform="translate(32 32) scale(0.9)" fill="url(#cream)"/>
+    <use href="#bead" transform="translate(45 31) scale(0.85)" fill="url(#cream)"/>
+    <use href="#bead" transform="translate(24 43) scale(0.77)" fill="url(#cream)"/>
+    <use href="#bead" transform="translate(43 44) scale(1.03)" fill="url(#cream)"/>
+    <use href="#bead" transform="translate(50 59) scale(0.94)" fill="url(#cream)"/>
+    <use href="#bead" transform="translate(62 50) scale(0.69)" fill="url(#cream)"/>
+  </g>
+  <symbol id="gorgon" viewBox="0 0 72 72">
+    <use href="#shape-gorgon" fill="url(#plum)"/>
+  </symbol>
+  <symbol id="gorgon-v" viewBox="0 0 72 72">
+    <use href="#shape-gorgon" fill="url(#violet)"/>
+    <use href="#bead" transform="translate(32 32) scale(0.81)" fill="url(#pearl)"/>
+    <use href="#bead" transform="translate(45 31) scale(0.82)" fill="url(#pearl)"/>
+    <use href="#bead" transform="translate(43 44) scale(0.96)" fill="url(#pearl)"/>
+    <use href="#bead" transform="translate(50 59) scale(0.87)" fill="url(#pearl)"/>
+    <use href="#shine" transform="translate(49 43)"/>
+  </symbol>
+</svg>

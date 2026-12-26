@@ -16,7 +16,7 @@ export function draftTask(crops: Crop[], start: SeedCounts, goal: PuzzleGoal): P
   const score = measure(crops, start)
   // 出题时先试着突破原值。保存以后，自己的实测成绩才是好友需要达到的目标。
   const target = goal === 'time'
-    ? Math.max(...crops.filter(c => c.plots === 6 && c.minutes < score.time).map(c => c.minutes))
+    ? Math.max(...crops.filter(c => starterIds.some(id => id === c.id) && c.minutes < score.time).map(c => c.minutes))
     : score[goal] - 1
   return { start, goal, target, best: null, answer: null }
 }

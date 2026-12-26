@@ -4,6 +4,7 @@ import { renderToString } from 'vue/server-renderer'
 import { JSDOM } from 'jsdom'
 import { createPinia, setActivePinia } from 'pinia'
 import { moduleFrom, moduleUrl } from './helpers/cultivation-ui-fixture.mjs'
+import { checkNursery, checkNurseryCommands } from './helpers/farm-nursery.mjs'
 import { checkPlanting } from './helpers/farm-planting.mjs'
 import { checkTrial } from './helpers/farm-trial.mjs'
 import { checkShop } from './helpers/farm-shop.mjs'
@@ -37,8 +38,12 @@ const fairApi = await moduleFrom('src/api/v3-farm-seed-fair.ts', {
 const shopApi = await moduleFrom('src/api/v3-farm-shop.ts', {
   './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
 })
-const tablesApi = await moduleFrom('src/api/v3-harvest-tables.ts', { './town-game': common })
+const tablesApi = await moduleFrom('src/api/v3-harvest-tables.ts', { './town-game': common, './v3-farm-mix': mixApi })
+const nurseryApi = await moduleFrom('src/api/v3-farm-nursery.ts', {
+  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi,
+})
 const api = await moduleFrom('src/api/v3-farm.ts', {
+  './v3-farm-nursery': nurseryApi,
   './v3-farm-shop': shopApi,
   './v3-farm-seed-fair': fairApi,
   './v3-harvest-tables': tablesApi,
@@ -54,11 +59,12 @@ const storeBase = await moduleFrom('src/stores/townGame.ts', {
 const { useFarmStore } = await import(await moduleFrom('src/stores/farm.ts', {
   './townGame': storeBase, '@/api/v3-farm': api,
 }))
+const nurseryUtils = await moduleFrom('src/components/farm/nursery/nursery.ts')
 const farmUtils = await moduleFrom('src/components/farm/farm.ts')
-const { tasks, stage, fieldLayout } = await import(farmUtils)
+const { tasks, stage, fieldLayout, harvestXp } = await import(farmUtils)
 const trialUtils = await moduleFrom('src/components/farm/trial.ts', { '@/api/v3-farm-trial': trialApi })
 const { default: FarmField } = await import(await moduleFrom('src/components/farm/FarmField.vue', {
-  './farm': farmUtils, './trial': trialUtils,
+  './farm': farmUtils, './trial': trialUtils, './nursery/nursery': nurseryUtils, '@/api/v3-farm-nursery': nurseryApi,
 }))
 setActivePinia(createPinia())
 const store = useFarmStore()
@@ -82,6 +88,9 @@ for (const invalid of [{ balance: null }, { revision: -1 }, { beds: [] }, { crop
   { crops: [farm.crops[1], ...farm.crops.slice(1)] }, { weather: 'wrong' }, { nextDay: 0 }]) {
   assert.throws(() => decodeFarm({ ...farm, ...invalid }), ApiError)
 }
+assert.equal(harvestXp({ level: 48, xp: 19583, nextXp: 19584 }, 19), 19)
+assert.equal(harvestXp({ level: 49, xp: 20380, nextXp: 20384 }, 19), 4)
+assert.equal(harvestXp({ level: 50, xp: 20384, nextXp: null }, 19), 0)
 assert.equal(stage(decoded.beds[0], now), 'seed')
 assert.equal(stage(decoded.beds[0], now + 200000), 'sprout')
 assert.equal(stage(decoded.beds[0], now + 500000), 'growing')
@@ -245,6 +254,7 @@ const townCatalog = await moduleFrom('src/api/town-catalog.ts')
 const lightsApi = await moduleFrom('src/api/v3-pond-lights.ts', { './town-game': common })
 const trailApi = await moduleFrom('src/api/v3-town-trail.ts', { './town-game': common })
 const pondApi = await moduleFrom('src/api/v3-town-pond.ts', {
+  './v3-farm-nursery': nurseryApi,
   './town-game': common, './v3-farm-mix': mixApi, './v3-town-trail': trailApi, './v3-pond-lights': lightsApi,
 })
 const albumApi = await moduleFrom('src/api/v3-town-album.ts', {
@@ -269,7 +279,12 @@ const hostApi = await moduleFrom('src/api/v3-town-host.ts', {
 const exhibitApi = await moduleFrom('src/api/v3-town-exhibit.ts', {
   './town-game': common, './town-catalog': townCatalog, './v3-farm-trial': trialApi,
 })
+const flowerApi = await moduleFrom('src/api/v3-town-fair.ts', {
+  './town-game': common, './v3-farm-mix': mixApi, './v3-farm-trial': trialApi, './v3-farm-nursery': nurseryApi,
+  './town-catalog': townCatalog, './v3-town-shift': shiftApi,
+})
 const townApi = await moduleFrom('src/api/v3-town.ts', {
+  './v3-farm-mix': mixApi, './v3-farm-nursery': nurseryApi, './v3-town-fair': flowerApi,
   './v3-town-host': hostApi, './v3-town-exhibit': exhibitApi,
   './v3-town-guide': guideApi,
   './v3-town-shift': shiftApi,
@@ -1019,3 +1034,7 @@ assert.equal(pond.state, null)
 assert.equal(pond.notice, '')
 assert.equal(pond.pending, null)
 console.log('池塘手记、互关来访、灯笺恢复与共建进度验证通过')
+
+const nursery = await checkNursery({ farm, home, pondState, decodeFarm, decodeTown, decodePond, ApiError,
+  crops: await import(mixApi), labels: await import(nurseryApi), utils: await import(nurseryUtils) })
+await checkNurseryCommands({ ...nursery, auth, store, game: town, ApiError })

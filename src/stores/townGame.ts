@@ -19,14 +19,15 @@ function canRefreshConflict(area: GameArea, action: string, reason: ApiError) {
       'shop-start', 'shop-first', 'shop-finish', 'shop-leave'].includes(action)
   }
   if (area === 'town/pond' && reason.code === 'pond_changed') {
-    return ['light-start', 'light-finish', 'light-cancel'].includes(action)
+    return ['light-start', 'light-finish', 'light-cancel', 'scenery'].includes(action)
   }
   return area === 'town' && reason.code === 'town_changed'
     && ['post-start', 'post-stamp', 'post-give', 'post-cancel',
       'shift-start', 'shift-pass', 'shift-serve', 'shift-cancel',
       'guide-start', 'guide-ring', 'guide-find', 'guide-cancel',
       'host-start', 'host-menu', 'host-serve', 'host-return', 'host-cancel',
-      'exhibit-start', 'exhibit-revisit', 'exhibit-bind', 'exhibit-cancel'].includes(action)
+      'exhibit-start', 'exhibit-revisit', 'exhibit-bind', 'exhibit-cancel',
+      'fair-start', 'fair-send', 'fair-help', 'fair-finish', 'fair-cancel', 'fair-visit'].includes(action)
 }
 
 /** 农场、小镇和池塘各自保留未确认命令。回执只作提示，成功后只读回当前状态。 */
@@ -149,6 +150,9 @@ export function townGame<T extends { revision: number; serverNow: number }>(area
     // 确认前复制数量表和有序选项，保留数组形状，核对原操作时不能跟着草稿变。
     const snapshot = Object.fromEntries(Object.entries(input).map(([field, value]) =>
       [field, Array.isArray(value) ? Object.freeze([...value]) : typeof value === 'object' ? Object.freeze({ ...value }) : value]))
+    // 小院与农场共用。只有读懂了这一版种子册，才允许批量照料含新品种的地块。
+    if (area === 'farm' && 'nursery' in current && current.nursery
+        && ['water', 'fertilize', 'harvest'].includes(action)) snapshot.nurseryVersion = 1
     const command: Command = { action, input: Object.freeze({ ...snapshot, revision }), key: profileOperationKey() }
     if (confirm) {
       const controller = new AbortController()

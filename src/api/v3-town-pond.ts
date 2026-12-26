@@ -1,5 +1,6 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
 import { decodeSupperDisplay } from './v3-farm-mix'
+import { materials, monday } from './v3-farm-nursery'
 import { decodeTrail } from './v3-town-trail'
 import { decodeLights } from './v3-pond-lights'
 
@@ -49,6 +50,24 @@ function draft(value: unknown, now: number) {
   return result
 }
 
+function scenery(value: unknown, contributed: boolean) {
+  function month(id: unknown) {
+    const m = label(id, 7)
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : invalid()
+  }
+  const s = row(value)
+  const current = month(s.month)
+  const choice = option(s.choice, ['', 'flowers', 'lanterns'])
+  const months = list(s.months, 12).map(item => {
+    const m = row(item)
+    const flowers = count(m.flowers), lanterns = count(m.lanterns)
+    if (!flowers && !lanterns) return invalid()
+    return { month: month(m.month), flowers, lanterns }
+  })
+  if ((choice && !contributed) || months.some((m, i) => m.month > current || (i && m.month >= months[i - 1]!.month))) return invalid()
+  return { week: monday(s.week), month: current, choice, months }
+}
+
 function progress(value: unknown, now: number) {
   const f = row(value)
   const goals = list(f.goals, 3, 3).map(v => count(v, 1))
@@ -57,6 +76,7 @@ function progress(value: unknown, now: number) {
   const contributed = flag(f.contributed)
   if (goals.some((v, i) => i > 0 && goals[i - 1]! >= v) || stage !== goals.filter(n => n <= total).length) return invalid()
   return { goals, total, stage, contributed, thisWeek: count(f.thisWeek, contributed ? 1 : 0, total),
+    ...(f.scenery === undefined ? {} : { scenery: scenery(f.scenery, contributed) }),
     nextWeek: count(f.nextWeek, now + 1) }
 }
 
@@ -89,6 +109,7 @@ export function decodePond(value: unknown) {
     car: car && { id: label(car.id, 20), name: label(car.name), paint: text(car.paint, 32) },
     ...(s.lights === undefined ? {} : { lights: decodeLights(s.lights) }),
     ...(s.trail === undefined ? {} : { trail: decodeTrail(s.trail) }),
+    ...(s.craft === undefined ? {} : { craft: option(s.craft, ['', ...materials]) }),
     ...(s.supper === undefined ? {} : { supper: decodeSupperDisplay(s.supper) }),
     ...display, lamps, memories, draft: making, ferry, contributions: count(s.contributions, ferry.contributed ? 1 : 0, ferry.total),
   }

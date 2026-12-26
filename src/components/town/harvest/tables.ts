@@ -17,8 +17,10 @@ export const endings = {
 } as const
 
 export function dishAt(seat: TableSeat, plot: number) {
-  const crop = seat.harvest.find(h => h.plot === plot)!.crop
-  return recipes.find(meal => meal.crop === crop)!
+  const item = seat.harvest.find(h => h.plot === plot)!
+  // 丰收换桌允许任何真实收成，老食谱只覆盖原来九种。
+  return recipes.find(meal => meal.crop === item.crop)
+    ?? { name: item.name + '小碟', seasonal: item.crop }
 }
 
 export function servedDishes(seat: TableSeat, plots: number[]) {

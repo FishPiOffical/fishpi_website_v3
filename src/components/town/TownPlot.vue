@@ -34,7 +34,7 @@ onBeforeUnmount(store.leave)
       <div ref="plots" class="plots" role="group" aria-label="选择菜畦">
         <button v-for="(plot, i) in farm.beds.slice(0, 3)" :key="i" type="button" :aria-pressed="bed === i + 1"
           :disabled="store.busy || store.confirming" @click="bed = i + 1">
-          <FarmArt :name="plot?.crop ?? 'sow'" />第 {{ i + 1 }} 块
+          <FarmArt :name="plot?.crop ?? 'sow'" :variant="!!plot?.strain && plot.strain !== 'trial'" />第 {{ i + 1 }} 块
         </button>
       </div>
       <FarmBook individual tab="field" v-model:seed="seed" :farm="farm" :now="now" :selected="bed"

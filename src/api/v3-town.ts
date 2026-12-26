@@ -1,5 +1,8 @@
 import { count, flag, gameData, invalid, label, list, option, row } from './town-game'
-import { bedPreview, cropIds } from './v3-farm'
+import { allCropIds, bedPreview, cropIds, type CropId } from './v3-farm'
+import { extraCropIds } from './v3-farm-mix'
+import { readWorkshop } from './v3-farm-nursery'
+import { readFair } from './v3-town-fair'
 import { readTrialMenu } from './v3-farm-trial'
 import { readHarvest } from './v3-town-harvest'
 import { readCultivationLook } from './v3-cultivation'
@@ -70,10 +73,14 @@ function shopSummary(value: unknown) {
 
 function readFarm(value: unknown, now: number) {
   const f = row(value)
-  const goods = list(f.goods, cropIds.length, 6).map(item => {
-    const g = row(item)
-    return { id: option(g.id, cropIds), name: label(g.name), stock: count(g.stock, 0, 999), total: count(g.total, 1) }
-  })
+  function itemList(value: unknown, ids: readonly CropId[], min = 0) {
+    return list(value, ids.length, min).map(item => {
+      const g = row(item)
+      return { id: option(g.id, ids), name: label(g.name), stock: count(g.stock, 0, 999), total: count(g.total, 1) }
+    })
+  }
+  const goods = itemList(f.goods, cropIds, 6)
+  if (f.extraGoods !== undefined) goods.push(...itemList(f.extraGoods, extraCropIds))
   unique(goods.map(g => g.id))
   const plots = count(f.plots, 6, 24)
   const dates = list(f.dates, plots).map(t => count(t, 1))
@@ -81,6 +88,7 @@ function readFarm(value: unknown, now: number) {
   const preview = f.preview === undefined ? undefined : list(f.preview, 3, 3).map(v => v === null ? null : bedPreview(row(v)))
   if (preview?.some(b => b && (b.plantedAt > now || !dates.includes(b.readyAt) || !goods.some(g => g.id === b.crop)))) return invalid()
   return { revision: count(f.revision, 1), level: count(f.level, 1, 50), plots, goods, dates, preview,
+    ...(f.workshop === undefined ? {} : { workshop: readWorkshop(f.workshop) }),
     ...(f.trial === undefined ? {} : { trial: readTrialMenu(f.trial, plots, goods.map(g => g.id)) }),
     ...(f.shopOrders === undefined ? {} : { shopOrders: shopSummary(f.shopOrders) }),
     ...(f.seedSeals === undefined ? {} : { seedSeals: count(f.seedSeals, 0, 6) }),
@@ -116,6 +124,7 @@ export function decodeTown(value: unknown) {
     revision, serverNow, day, nextDay: count(s.nextDay, serverNow + 1),
     balance: s.balance === null && !farm ? null : count(s.balance), pinwheel: flag(s.pinwheel), tune, souvenirs,
     weather: option(s.weather, ['sun', 'rain', 'cloud']), season: option(s.season, ['春', '夏', '秋', '冬']),
+    ...(s.fair === undefined ? {} : { fair: readFair(s.fair, farm?.goods.map(g => g.id) ?? [], day) }),
     album: readAlbum(s.album, revision, serverNow),
     window: readWindow(s.window, day, !!farm),
     post: readPost(s.post, day, parking, delivery),
@@ -127,7 +136,7 @@ export function decodeTown(value: unknown) {
     pet: s.pet === null ? null : readPet(s.pet), mountain: s.mountain === null ? null : readMountain(s.mountain),
     market: readMarket(s.market), harvest: readHarvest(s.harvest, serverNow, farm, day), farm,
     parking: parking && { id: label(parking.id, 20), name: label(parking.name), paint: text(parking.paint, 32), parkedUntil: count(parking.parkedUntil) },
-    delivery: delivery && { crop: option(delivery.crop, cropIds), name: label(delivery.name), count: count(delivery.count, 1),
+    delivery: delivery && { crop: option(delivery.crop, allCropIds), name: label(delivery.name), count: count(delivery.count, 1),
       total: count(delivery.total, 1), car: text(delivery.car, 20), readyAt: count(delivery.readyAt, 1) },
     sentToday: flag(s.sentToday), exchangedToday: flag(s.exchangedToday), searchedToday: flag(s.searchedToday),
     boxSize: count(s.boxSize, 1), riceCost: count(s.riceCost, 1), seeds: count(s.seeds, 1),

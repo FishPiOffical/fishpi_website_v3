@@ -4,6 +4,7 @@ import { tableGuests, type TableSeat, type TableStory } from '@/api/v3-harvest-t
 import HarvestGuest from './HarvestGuest.vue'
 import HarvestPlate from './HarvestPlate.vue'
 import { guests, specialty } from './menu'
+import FarmArt from '@/components/farm/FarmArt.vue'
 import { courses, dishAt, stories } from './tables'
 
 const props = defineProps<{
@@ -27,7 +28,8 @@ const dishes = computed(() => Array.from({ length: 6 }, (_, i) => {
   const chosen = props.selected.indexOf(plot)
   const used = served.value.indexOf(plot)
   const mark = used >= 0 ? guests[visitors.value[Math.floor(used / 3)]!].short : courses[chosen]
-  return { plot, meal, crop: specialty[props.seat.harvest[i]!.crop][0], chosen, mark, used, enabled: playing.value && props.choices.includes(plot) }
+  const crop = 'seasonal' in meal ? props.seat.harvest[i]!.name : meal.crop && specialty[meal.crop][0]
+  return { plot, meal, crop, chosen, mark, used, enabled: playing.value && props.choices.includes(plot) }
 }))
 </script>
 
@@ -51,7 +53,9 @@ const dishes = computed(() => Array.from({ length: 6 }, (_, i) => {
           :aria-pressed="playing ? dish.chosen >= 0 : undefined"
           :disabled="playing ? blocked || (!dish.enabled && dish.chosen < 0) : undefined"
           @click="playing && emit('pick', dish.plot, $event.detail === 0)">
-          <span class="mat"><HarvestPlate :meal="dish.meal" />
+          <span class="mat">
+            <FarmArt v-if="'seasonal' in dish.meal" class="seasonal" :name="dish.meal.seasonal" />
+            <HarvestPlate v-else :meal="dish.meal" />
             <b v-if="dish.mark">{{ dish.mark }}</b>
           </span>
           <span class="tag"><strong>{{ dish.plot }} 号田</strong>
@@ -65,6 +69,7 @@ const dishes = computed(() => Array.from({ length: 6 }, (_, i) => {
 </template>
 
 <style scoped>
+.mat .seasonal { width: 88%; border-radius: 50%; background-color: #fff9d9; box-shadow: 0 2px 0 #cca26a; }
 .banquet {
   container-type: inline-size; display: flex; flex-direction: column; min-width: 0; color: #482408;
   background: #784221; isolation: isolate;

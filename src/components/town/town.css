@@ -7,6 +7,9 @@
   container-type: size;
   background: #c8d79d;
 }
+.town-yard .yard-craft { position: absolute; left: 12%; bottom: 26%; width: clamp(39px, 10%, 96px); z-index: 3; }
+.town-yard .yard-craft.stall { left: 24%; bottom: 29%; }
+.town-yard .yard-craft .craft-art { display: block; width: 100%; }
 .town-yard img { width: 100%; display: block; user-select: none; }
 .town-land {
   position: absolute; z-index: -1; left: 50%; top: 50%; width: max(100%, 131cqh); height: max(100%, 61cqw);

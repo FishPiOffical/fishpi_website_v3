@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { cultivationImage } from '@/utils/cultivationImages'
 import PetIcon from '@/components/pets/PetIcon.vue'
 import { useTownPond } from '@/stores/townPond'
@@ -11,12 +11,24 @@ import TownArt from './TownArt.vue'
 import type { PondPage } from './pond/pond'
 import type { Town, ValleyRoute } from '@/api/v3-town'
 import { guestReady } from '@/api/v3-town-harvest'
+import { returnNote } from './flower/fair'
 import { remaining } from '@/components/farm/farm'
 import { dayNotes, hasThread, nextTask, routes, type TownPanel } from './town'
 
 const props = defineProps<{ state: Town; now: number; path: ValleyRoute }>()
 const emit = defineEmits<{ open: [panel: TownPanel, initial?: PondPage | 'tables'] }>()
 const pond = useTownPond()
+const expanded = ref(false)
+const resume = computed<{ page: TownPanel; name: string } | undefined>(() => {
+  const s = props.state
+  if (s.fair?.active) return { page: 'flower', name: '渡口花市' }
+  if (s.host?.active) return { page: 'host', name: '一日东家' }
+  if (s.guide?.active) return { page: 'guide', name: '小镇导游' }
+  if (s.post?.active) return { page: 'post', name: '两岸通邮' }
+  if (s.shift?.active) return { page: 'shift', name: '换班掌勺' }
+  if (s.window?.active) return { page: 'window', name: '窗前小展' }
+  return undefined
+})
 const pondTitle = computed(() => {
   if (pond.pending) return '核对操作'
   if (pond.error) return '重试池塘'
@@ -50,6 +62,16 @@ const entry = computed(() => {
 </script>
 
 <template>
+  <template v-if="state.fair">
+    <button type="button" class="fair-invite town-row" @click="emit('open', 'flower')">
+      <FarmArt :name="state.fair.active?.crop || 'sunflower'" variant />
+      <span><strong>渡口花市</strong><small>{{ returnNote(state.fair) }}</small></span>
+      <PetIcon name="chevron" />
+    </button>
+    <div v-if="resume && resume.page !== 'flower'" class="town-row">
+      <b>上次玩到</b><button type="button" class="town-link" @click="emit('open', resume.page)">继续{{ resume.name }}</button>
+    </div>
+  </template>
   <nav class="town-stories" :class="{ four: state.album !== undefined }" aria-label="小院故事">
     <button type="button" class="town-postcard" aria-label="去青竹谷看路线" @click="emit('open', 'valley')">
       <img :src="cultivationImage('page-0-' + (state.tune || state.mountain?.pages[0]?.route || path) + '.webp')" alt="" />
@@ -71,7 +93,10 @@ const entry = computed(() => {
       <span>冬日画册</span>
     </button>
   </nav>
-  <div v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.guide || state.host || state.exhibit || state.farm?.seedSeals != null || state.farm?.shopOrders" class="outings"
+  <button v-if="state.fair" type="button" class="town-row story-index" :aria-expanded="expanded" @click="expanded = !expanded">
+    <strong>四季故事目录</strong><span>{{ expanded ? '收起' : '查看往期' }}<PetIcon name="chevron" /></span>
+  </button>
+  <div v-show="!state.fair || expanded" v-if="pond.state?.lights || pond.state?.trail || tables || state.window || state.post || state.shift || state.guide || state.host || state.exhibit || state.farm?.seedSeals != null || state.farm?.shopOrders" class="outings"
     :class="{ trio: state.host || state.exhibit || (state.window && tables && pond.state?.trail),
       seasons: state.host || state.exhibit || !!pond.state?.lights || !!state.post || !!state.shift || !!state.guide || state.farm?.seedSeals != null || !!state.farm?.shopOrders }">
     <button v-if="state.host" type="button" class="trail-shortcut town-row hosting cookery" @click="emit('open', 'host')">
@@ -175,6 +200,14 @@ const entry = computed(() => {
 </template>
 
 <style scoped>
+.fair-invite { justify-content: flex-start; text-align: left; background: var(--town-tint); border: 1px solid var(--town-line); border-radius: 13px; padding: 6px 13px; color: var(--town-green); }
+.fair-invite .farm-art { width: 48px; }
+.fair-invite > svg { margin-left: auto; width: 18px; }
+.fair-invite small { display: block; }
+.story-index { min-height: 40px; border-block: 1px dashed var(--town-line); }
+.story-index span { display: flex; align-items: center; gap: 3px; color: var(--town-green); font-size: 13px; }
+.story-index svg { width: 16px; rotate: 90deg; }
+.story-index[aria-expanded=true] svg { rotate: -90deg; }
 .trail-shortcut {
   min-height: 46px; color: var(--town-green); gap: 7px; padding: 3px 10px;
   border-block: 1px dashed var(--town-line); background: color-mix(in srgb, var(--town-tint) 62%, transparent);

@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { CropId, Farm } from '@/api/v3-farm'
+import { soils } from '@/api/v3-farm-nursery'
+import { rankLabels, strainName } from './nursery/nursery'
 import { fieldLayout, nextExpansion, remaining, stage } from './farm'
 import { heirlooms, trialResult } from './trial'
 import TrialArt from './TrialArt.vue'
 import FarmArt from './FarmArt.vue'
 import PetIcon from '@/components/pets/PetIcon.vue'
 
-const props = defineProps<{ farm: Farm; now: number; selected: number; experiment?: boolean; preview?: Partial<Record<number, CropId>> }>()
+const props = defineProps<{
+  farm: Farm; now: number; selected: number; experiment?: boolean; preview?: Partial<Record<number, CropId>>
+  hints?: { targets: number[]; neighbors: number[]; partner: CropId }
+}>()
 const emit = defineEmits<{ pick: [number]; reset: []; expand: [plots: number] }>()
 const small = ref(false)
 const overview = ref(false)
@@ -62,11 +67,17 @@ const cells = computed(() => {
     const gathered = farm.tablePrep?.plots.includes(id)
     const marked = farm.trial?.plot === id
     const result = marked ? trialResult(farm.trial?.previous[id - 1], bed?.crop, farm.trial?.expanded) : undefined
+    const soil = farm.nursery?.soil[id - 1]
+    const target = props.hints?.targets.includes(id)
+    const neighbor = props.hints?.neighbors.includes(id)
+    const variant = !!bed?.strain && bed.strain !== 'trial'
+    const water = crop?.line?.family === '水生'
     const text = '第 ' + id + ' 块地，' + (marked ? '试验田，' : '') + (supper ? '渡口开饭，' : '')
-      + (bed && crop ? (result ? heirlooms[result].name : crop.name) + '，' + remaining(bed.readyAt - props.now)
+      + (bed && crop ? (result && !bed.strain ? heirlooms[result].name : strainName(crop, bed.strain)) + '，' + remaining(bed.readyAt - props.now)
         : plan ? '空地，试排' + plan.name : '空地')
       + (gathered ? '，本席已记过' : '')
-    return { bed, id, state, text, style, plan, supper, marked, result, gathered }
+      + (soil ? '，' + soils[soil.rank] : '') + (target ? '，适合培育' : '') + (neighbor ? '，共边田' : '')
+    return { bed, id, state, text, style, plan, supper, marked, result, gathered, soil, variant, water, target, neighbor }
   })
 })
 
@@ -80,7 +91,8 @@ function turn(delta: number) {
   <div class="farm-grid" role="group" :class="{ compact }"
     :aria-label="compact && pages > 1 ? '田地，第 ' + (page + 1) + ' 片，共 ' + pages + ' 片' : '田地'">
     <div v-for="cell in cells" :key="cell.id" class="farm-cell" :data-state="cell.state" :style="cell.style"
-      :class="{ active: selected === cell.id, wet: cell.bed?.watered, upcoming: cell.upcoming }">
+      :data-soil="cell.soil?.rank" :class="{ active: selected === cell.id, wet: cell.bed?.watered, upcoming: cell.upcoming,
+        aquatic: cell.water, candidate: cell.target, nearby: cell.neighbor, paired: cell.neighbor && cell.bed?.crop === hints?.partner }">
       <template v-if="cell.tier">
         <button type="button" class="farm-wild" :title="cell.text" :tabindex="sign?.id === cell.id ? 0 : -1"
           :aria-label="sign?.id === cell.id ? sign.text : cell.text + '，查看扩建条件'" @click="emit('expand', cell.tier.plots)">
@@ -93,15 +105,24 @@ function turn(delta: number) {
       <template v-else>
         <div class="farm-bed" aria-hidden="true"></div>
         <div class="field-crops" aria-hidden="true">
+          <span v-if="cell.soil?.rank" class="soil-pin">
+            <FarmArt v-if="cell.soil.sign" :name="cell.soil.sign" variant />
+            <template v-else>{{ rankLabels[cell.soil.rank] }}</template>
+          </span>
+          <span v-if="cell.bed?.strain && !cell.variant || cell.bed?.strain === 'grow'" class="strain-pin">
+            {{ cell.variant ? '复' : '试' }}
+          </span>
           <template v-if="cell.bed">
             <template v-if="cell.state === 'ripe'">
-              <TrialArt v-if="cell.result" :recipe="cell.result" kind="crop" class="field-plant special" />
-              <FarmArt v-else v-for="i in (cell.bed.crop === 'apple' ? 1 : 3)" :key="i" :name="cell.bed.crop" class="field-plant" />
+              <TrialArt v-if="cell.result && !cell.bed.strain" :recipe="cell.result" kind="crop" class="field-plant special" />
+              <FarmArt v-else v-for="i in (cell.variant || cell.bed.crop === 'apple' ? 1 : 3)" :key="i"
+                :name="cell.bed.crop" :variant="cell.variant" class="field-plant" :class="{ special: cell.variant || cell.bed.crop === 'apple' }" />
             </template>
             <i v-else v-for="i in 3" :key="i" class="field-plant"></i>
             <span v-if="cell.state === 'ripe'" class="farm-glint">✦</span>
           </template>
           <span v-else-if="cell.plan" class="farm-planned"><FarmArt :name="cell.plan.id" /></span>
+          <span v-else-if="cell.target || cell.neighbor" class="plot-no">{{ cell.id }}</span>
           <span v-else class="farm-plus"></span>
           <span v-if="cell.supper" class="supper-marker"></span>
           <span v-if="cell.gathered" class="gathered"><PetIcon name="check" /></span>
@@ -116,6 +137,7 @@ function turn(delta: number) {
         :transform="'rotate(' + 90 * (n - 1) + ' 30 30)'" :fill="n % 2 ? '#de622a' : '#ffdc5a'"
         stroke="#984d1b" stroke-width=".8" d="M30 30 17 6 30 1Q39 19 30 30Z"/></g>
         <circle cx="30" cy="30" r="4" fill="#fff2b7" stroke="#95471a"/></svg>
+      <FarmArt v-if="farm.nursery?.workshop.windmill" :name="farm.nursery.workshop.windmill" variant />
     </div>
   </div>
   <span v-if="preview && Object.keys(preview).length" class="farm-preview-label">试排中 · 尚未播种</span>
@@ -187,6 +209,33 @@ function turn(delta: number) {
 }
 .farm-cell:focus-within .farm-bed { transform: translateY(-2%); }
 .field-crops { display: grid; place-items: center; }
+.farm-bed::after {
+  content: ""; position: absolute; inset: 0; border-radius: 4%;
+  clip-path: polygon(50% 23%,97% 48%,50% 73%,3% 48%); background: var(--soil-color, transparent);
+}
+[data-soil="1"] { --soil-color: #4d220a49; }
+[data-soil="2"] { --soil-color: #a72507a6; }
+[data-soil="3"] { --soil-color: #201617b8; }
+.aquatic .farm-bed::after {
+  background: repeating-linear-gradient(167deg,transparent 0 8%,#defafb85 9%,transparent 10%),#50c6cdad;
+  clip-path: polygon(50% 26%,91% 48%,50% 69%,9% 48%);
+}
+.soil-pin, .strain-pin, .plot-no {
+  position: absolute; z-index: 2; display: grid; place-items: center; color: #fff7db; font-size: clamp(9px,9cqw,15px);
+  width: max(14px,16%); aspect-ratio: 1; border-radius: 50%; background: #78441d; border: 1px solid #ffdf8b;
+  box-shadow: 0 2px 3px #3c1c0099; font-weight: 750;
+}
+.soil-pin { bottom: 31%; left: 30%; }
+.soil-pin .farm-art { width: 100%; }
+[data-soil="2"] .soil-pin { background: #a83c19; }
+[data-soil="3"] .soil-pin { background: #322931; }
+.strain-pin { bottom: 31%; right: 30%; background: #215a68; }
+.plot-no { top: 36%; left: 39%; width: 22%; background: #166455; }
+.nearby .plot-no { background: #31598b; }
+.farm-cell.candidate:not(.active) .farm-bed { filter: drop-shadow(0 2px #63ffcb) drop-shadow(0 -2px #bfed79); }
+.farm-cell.nearby:not(.active) .farm-bed { filter: drop-shadow(0 2px #75d8ff) drop-shadow(0 -2px #459ccc); }
+.farm-cell.paired .farm-bed { filter: drop-shadow(0 2px #afffff) drop-shadow(0 0 6px #24caff); }
+.estate .farm-art { position: absolute; bottom: 0; right: -20%; width: 85%; background-color: #fff1c8; border-radius: 50%; border: 2px solid #805020; }
 .farm-planned {
   display: grid; place-items: center; width: 33%; aspect-ratio: 1; border: 2px dashed #fff7da; border-radius: 50%;
   background: #fff6dccc; box-shadow: 0 2px 4px #74431c66; translate: 0 -5%;
@@ -229,9 +278,9 @@ function turn(delta: number) {
   display: block; position: absolute; width: 31%; aspect-ratio: 1; bottom: 59%; left: 34%;
   filter: drop-shadow(1px 3px 1px #48260b85);
 }
-.field-plant:nth-child(2) { left: 18%; bottom: 45%; }
-.field-plant:nth-child(3) { left: 50%; bottom: 45%; }
-.field-plant.special, .field-plant:nth-last-child(2):first-child { left: 20%; width: 60%; bottom: 44%; }
+.field-plant:nth-child(2 of .field-plant) { left: 18%; bottom: 45%; }
+.field-plant:nth-child(3 of .field-plant) { left: 50%; bottom: 45%; }
+.field-plant.special { left: 20%; width: 60%; bottom: 44%; }
 i.field-plant { background: url(/images/farm/soil.webp) no-repeat 100% 100% / 200% 200%; }
 [data-state="sprout"] i.field-plant { background-position: 0 100%; }
 [data-state="seed"] i.field-plant {

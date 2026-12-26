@@ -3,7 +3,18 @@ import { count, invalid, list, option, row } from './town-game'
 export const starterIds = ['scallion', 'lettuce', 'radish', 'tomato', 'wheat', 'rice'] as const
 export const cropIds = [...starterIds, 'berry', 'apple', 'goldrice'] as const
 export const supperRoutes = ['takeout', 'table'] as const
-export type CropId = typeof cropIds[number]
+// 旧的九项仍是单独的协议段，六种入门作物也仍然是老题库的全集。
+export const extraCropIds = [
+  'bokchoy', 'spinach', 'cabbage', 'iceplant', 'potato', 'sweetpotato', 'taro',
+  'yam', 'lily', 'cucumber', 'pepper', 'pumpkin', 'eggplant', 'melon',
+  'soy', 'corn', 'buckwheat', 'cherry', 'grape', 'peach', 'pear',
+  'daisy', 'sunflower', 'rapeseed', 'lavender', 'rose', 'peony', 'mint',
+  'basil', 'rosemary', 'perilla', 'lemongrass', 'vanilla', 'cress', 'chestnut',
+  'caltrop', 'cane', 'lotus', 'gorgon',
+] as const
+export const allCropIds = [...cropIds, ...extraCropIds] as const
+export type ClassicCropId = typeof cropIds[number]
+export type CropId = typeof allCropIds[number]
 export type SeedCounts = Partial<Record<CropId, number>>
 export type SupperRoute = typeof supperRoutes[number]
 

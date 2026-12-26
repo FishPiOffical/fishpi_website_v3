@@ -20,7 +20,7 @@ const beds = computed(() => props.farm.preview?.map((bed, i) => {
     <RouterLink v-for="cell in beds" :key="cell.id" :to="{ path: '/farm', query: { from: 'town', plot: cell.id } }"
       :title="cell.label" :aria-label="'照料' + cell.label" :aria-current="selected === cell.id ? 'true' : undefined" :class="[cell.stage, { marked: cell.marked }]">
       <TownFixture :name="cell.bed?.watered ? 'wet' : 'soil'" />
-      <FarmArt v-if="cell.bed" :name="cell.bed.crop" />
+      <FarmArt v-if="cell.bed" :name="cell.bed.crop" :variant="!!cell.bed.strain && cell.bed.strain !== 'trial'" />
       <span aria-hidden="true">{{ cell.id }}</span>
     </RouterLink>
   </nav>

@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import type { CropId, Farm } from '@/api/v3-farm'
 import { useFarmStore } from '@/stores/farm'
 import FarmArt from './FarmArt.vue'
+import SeedShelf from './nursery/SeedShelf.vue'
+import { unlockedHint } from './nursery/nursery'
 import { duration } from './farm'
 
 const props = defineProps<{ farm: Farm; buy: boolean; restock?: { id: CropId; quantity: number } }>()
@@ -14,7 +16,7 @@ const price = computed(() => (props.buy ? item.value?.buy : item.value?.sell) ??
 const quota = computed(() => props.farm.salesLimit - props.farm.sales)
 const available = computed(() => {
   const c = item.value
-  if (!c || c.plots > props.farm.beds.length) return 0
+  if (!c?.unlocked) return 0
   return Math.min(props.buy ? 999 - c.seeds : c.stock, Math.floor((props.buy ? props.farm.balance ?? 0 : quota.value) / price.value))
 })
 const valid = computed(() => typeof amount.value === 'number' && Number.isSafeInteger(amount.value)
@@ -48,37 +50,44 @@ function process(hens: boolean) {
     <small>{{ buy ? '每份种一块地' : farm.used + ' / ' + farm.tier.capacity + ' 份' }}</small>
   </div>
   <div v-if="item" class="town-col">
-    <div class="farm-items">
-      <button v-for="c in items" :key="c.id" type="button" :aria-pressed="c.id === item.id"
-        class="farm-option" @click="chosen = c.id">
-        <FarmArt :name="c.id" />
-        <span>{{ c.name }}<small>{{ buy ? (c.plots > farm.tier.plots ? c.plots + ' 块地解锁' : c.buy + ' 币 / 份') : '存有 ' + c.stock + ' 份' }}</small></span>
-      </button>
-    </div>
-    <div class="town-row town-line">
-      <strong>{{ item.name }}</strong>
-      <small>{{ buy ? '生长 ' + duration(item.minutes) + ' · 已有 ' + item.seeds + ' 份种子' : '收购价 ' + item.sell + ' 币 / 份' }}</small>
-    </div>
-    <div class="town-row">
-      <label for="farm-quantity">{{ buy ? '买入' : '卖出' }}份数</label>
-      <div class="farm-quantity">
-        <button type="button" aria-label="减少一份" :disabled="!valid || Number(amount) <= 1" @click="amount = Number(amount) - 1">−</button>
-        <input id="farm-quantity" v-model.number="amount" type="number" inputmode="numeric" :disabled="!available" min="1" :max="available" />
-        <button type="button" aria-label="增加一份" :disabled="!valid || Number(amount) >= available" @click="amount = Number(amount) + 1">＋</button>
-        <button type="button" :disabled="!available" @click="amount = available">最多</button>
-      </div>
-    </div>
-    <small v-if="item.plots > farm.beds.length">扩建到 {{ item.plots }} 块地后可以购买。</small>
-    <small v-else-if="!available">{{ buy ? '游园币不足或种子已满。' : '今日剩余额度不足，明天再来吧。' }}</small>
-    <small v-else-if="!valid">请输入 1 至 {{ available }} 的整数。</small>
-    <button type="button" class="town-cta" :disabled="store.blocked || !valid" @click="trade">
-      {{ buy ? '购买种子' : '卖出作物' }}{{ valid ? ' · ' + (buy ? '花费' : '获得') + ' ' + total + ' 币' : '' }}
-    </button>
-    <div v-if="!buy" class="town-row">
-      <button type="button" class="town-secondary" :disabled="store.blocked || item.stock < 3 || farm.fertilizer > 993" @click="process(false)">3 份换 6 袋肥</button>
-      <button v-if="canFeed" type="button" class="town-secondary" :disabled="store.blocked || !farm.henReady || farm.fertilizer > 991"
-        @click="process(true)">{{ farm.henReady ? '喂鸡换 8 袋肥' : '今日已喂' }}</button>
-    </div>
+    <SeedShelf :key="Number(buy)" :crops="items" :stock="!buy" :current="item.id" @select="chosen = $event">
+      <template #default="{ items: visible }">
+        <div class="farm-items">
+          <button v-for="c in visible" :key="c.id" type="button" :aria-pressed="c.id === item.id"
+            class="farm-option" @click="chosen = c.id">
+            <FarmArt :name="c.id" />
+            <span>{{ c.name }}<small>{{ buy ? (!c.unlocked ? c.plots > farm.tier.plots ? c.plots + ' 块地解锁' : '需同类留种' : c.buy + ' 币 / 份') : '存有 ' + c.stock + ' 份' }}</small></span>
+          </button>
+        </div>
+      </template>
+      <template #selection>
+        <small v-if="item.line">{{ item.line.family }} · {{ item.line.grade }} 级 · {{ item.line.season }}季 · 变种为{{ item.line.variant }}</small>
+        <div class="town-row town-line">
+          <strong>{{ item.name }}</strong>
+          <small>{{ buy ? '生长 ' + duration(item.minutes) + ' · 已有 ' + item.seeds + ' 份种子' : '收购价 ' + item.sell + ' 币 / 份' }}</small>
+        </div>
+        <div class="town-row">
+          <label for="farm-quantity">{{ buy ? '买入' : '卖出' }}份数</label>
+          <div class="farm-quantity">
+            <button type="button" aria-label="减少一份" :disabled="!valid || Number(amount) <= 1" @click="amount = Number(amount) - 1">−</button>
+            <input id="farm-quantity" v-model.number="amount" type="number" inputmode="numeric" :disabled="!available" min="1" :max="available" />
+            <button type="button" aria-label="增加一份" :disabled="!valid || Number(amount) >= available" @click="amount = Number(amount) + 1">＋</button>
+            <button type="button" :disabled="!available" @click="amount = available">最多</button>
+          </div>
+        </div>
+        <small v-if="!item.unlocked">{{ unlockedHint(item, farm.beds.length) }}。{{ item.line?.grade === 5 && item.id !== 'goldrice' ? '五级新品还需在同类留种一次。' : '' }}</small>
+        <small v-else-if="!available">{{ buy ? '游园币不足或种子已满。' : '今日剩余额度不足，明天再来吧。' }}</small>
+        <small v-else-if="!valid">请输入 1 至 {{ available }} 的整数。</small>
+        <button type="button" class="town-cta" :disabled="store.blocked || !valid" @click="trade">
+          {{ buy ? '购买种子' : '卖出作物' }}{{ valid ? ' · ' + (buy ? '花费' : '获得') + ' ' + total + ' 币' : '' }}
+        </button>
+        <div v-if="!buy" class="town-row">
+          <button type="button" class="town-secondary" :disabled="store.blocked || item.stock < 3 || farm.fertilizer > 993" @click="process(false)">3 份换 6 袋肥</button>
+          <button v-if="canFeed" type="button" class="town-secondary" :disabled="store.blocked || !farm.henReady || farm.fertilizer > 991"
+            @click="process(true)">{{ farm.henReady ? '喂鸡换 8 袋肥' : '今日已喂' }}</button>
+        </div>
+      </template>
+    </SeedShelf>
   </div>
   <div v-else class="farm-no-stock"><FarmArt name="warehouse" /><p>还没有入库的作物</p><small>等作物成熟后，点收获就能放进来。</small></div>
   <p class="town-small">{{ buy ? '种子最多存 999 份，购买时会再次确认。' : '今日还可卖 ' + quota + ' / ' + farm.salesLimit + ' 游园币，北京时间零点恢复。' }}</p>
